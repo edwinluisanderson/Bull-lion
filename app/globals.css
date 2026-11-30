@@ -146,7 +146,7 @@ html {
   height: 1px;
   margin-bottom: -1px;
   scroll-snap-align: start;
-  scroll-snap-stop: always;
+  scroll-snap-stop: normal;
 }
 
 .page-snap[data-snap="bottom"] {
@@ -159,7 +159,7 @@ html {
 .playfield,
 .stack-plate {
   scroll-snap-align: start;
-  scroll-snap-stop: always;
+  scroll-snap-stop: normal;
 }
 
 body {

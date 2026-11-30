@@ -18,7 +18,6 @@ import {
   pageOwnsTouch,
   passStopPositions,
   planFling,
-  releaseOrigin,
   startOwnedGlide,
   stopsPassed,
   type PageGesture,
@@ -27,62 +26,18 @@ import {
 
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
 
-/** Layout position inside the scroller. A visual-viewport rect can sit ~30px off scrollTop. */
-function layoutTop(node: HTMLElement, root: Element): number {
-  let y = 0;
-  let current: HTMLElement | null = node;
-  while (current && current !== root) {
-    y += current.offsetTop;
-    const next: Element | null = current.offsetParent;
-    if (!(next instanceof HTMLElement)) break;
-    current = next;
-  }
-  if (current === root) return y;
-  const scroll = root.scrollTop;
-  return node.getBoundingClientRect().top - root.getBoundingClientRect().top + scroll;
-}
-
 function snapPoints(root: Element): { points: SnapMark[]; maxScroll: number; top: number } {
   const top = root.scrollTop;
   const maxScroll = Math.max(0, root.scrollHeight - root.clientHeight);
   const always = new Set<string>(ALWAYS_SNAP_NAMES);
   const points = [...root.ownerDocument.querySelectorAll<HTMLElement>("[data-snap]")].map((node) => ({
-    // Unclamped. My Stack is a stop only when this offset is at most maxScroll.
-    at: layoutTop(node, root),
+    // Same coordinate as scrollTop. A layout-offset sum does not match it.
+    at: node.getBoundingClientRect().top + top,
     always: always.has(node.dataset.snap ?? ""),
     name: node.dataset.snap ?? "",
   }));
   points.push({ at: 0, always: true, name: "top" }, { at: maxScroll, always: true, name: "bottom" });
   return { points, maxScroll, top };
-}
-
-/**
- * A landing that stops a few dozen pixels short of a real stop is the stop
- * measured a frame late. Gaps between stops are far larger than this.
- */
-function freshenLanding(root: Element, y: number): number {
-  const measured = snapPoints(root);
-  let best = y;
-  let bestDist = 40;
-  for (const point of measured.points) {
-    if (point.name === "top" || point.name === "wheels") continue;
-    const dist = Math.abs(point.at - y);
-    if (dist < bestDist) {
-      best = point.at;
-      bestDist = dist;
-    }
-  }
-  return Math.min(measured.maxScroll, Math.max(0, best));
-}
-
-/** Drop a native fling so it cannot carry the page past the stop we just chose. */
-function stopMomentum(root: Element, y: number) {
-  const scroller = root instanceof HTMLElement ? root : document.documentElement;
-  const previous = scroller.style.overflow;
-  scroller.style.overflow = "hidden";
-  root.scrollTop = y;
-  scroller.style.overflow = previous;
-  root.scrollTop = y;
 }
 
 function passCue(): void {
@@ -108,29 +63,32 @@ function glide(
   target: number,
   origin: number,
   maxScroll: number,
+  hold: (y: number | null) => void,
   onDone: (at: number) => void,
 ) {
   let state = startOwnedGlide(origin, velocity, target, maxScroll);
   let frame = 0;
   let last = performance.now();
   let stopped = false;
+  const place = (y: number) => {
+    hold(y);
+    root.scrollTop = y;
+  };
   const finishOnce = () => {
     if (stopped) return;
     stopped = true;
     onDone(state.y);
   };
-  stopMomentum(root, origin);
+  place(origin);
   const step = (now: number) => {
     if (stopped) return;
     const dt = Math.max(0, (now - last) / 1000);
     last = now;
     const next = advanceOwnedGlide(state, dt, state.y);
     state = next.state;
-    root.scrollTop = state.y;
+    place(state.y);
     if (state.done) {
-      const at = freshenLanding(root, state.y);
-      state = { ...state, y: at };
-      stopMomentum(root, at);
+      place(state.y);
       if (next.landed) landCue();
       finishOnce();
       return;
@@ -230,9 +188,12 @@ export function PageSnap() {
     if (!root) return;
     let cancelGlide = () => {};
     let gliding = false;
+    let held: number | null = null;
+    let holdTimer = 0;
     let gesture: PageGesture | null = null;
     let fingers = 0;
     let lastDrag = root.scrollTop;
+    let gestureStart = root.scrollTop;
     let originX = 0;
     let originY = 0;
     let lastY = 0;
@@ -240,6 +201,8 @@ export function PageSnap() {
 
     const stop = () => {
       gliding = false;
+      held = null;
+      window.clearTimeout(holdTimer);
       cancelGlide();
       cancelGlide = () => {};
     };
@@ -267,10 +230,15 @@ export function PageSnap() {
       owned = interactive || reduced ? "native" : "undecided";
       gesture = owned === "native" ? null : beginPageGesture(performance.now(), root.scrollTop, touch.clientY);
       lastDrag = root.scrollTop;
+      gestureStart = root.scrollTop;
     };
     const onTouchMove = (event: TouchEvent) => {
       const touch = event.touches[0];
       if (!touch || owned === "native") return;
+      const travelX = touch.clientX - originX;
+      const travelY = touch.clientY - originY;
+      const pullRefresh = root.scrollTop <= 0 && travelY > 0;
+      if (!pullRefresh && Math.abs(travelY) > Math.abs(travelX) && event.cancelable) event.preventDefault();
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (owned === "undecided") {
         owned = pageOwnsTouch({
@@ -301,6 +269,10 @@ export function PageSnap() {
       noteDrag(next);
     };
     const onScroll = () => {
+      if (held != null) {
+        if (Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
+        return;
+      }
       if (!gesture || gliding) return;
       const y = root.scrollTop;
       gesture = notePageScroll(gesture, performance.now(), y);
@@ -314,12 +286,15 @@ export function PageSnap() {
       gesture = null;
       if (!current) return;
       if (owned !== "own") return;
+      if (event.cancelable) event.preventDefault();
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const velocity = pageGestureVelocity(current);
-      const origin = releaseOrigin(lastDrag, root.scrollTop, velocity);
+      const origin = root.scrollTop;
       const measured = snapPoints(root);
+      // The next stop is taken from where the gesture began. A fast finger
+      // can already be past that stop when it lifts; the coast still ends there.
       const plan = planFling({
-        scrollTop: origin,
+        scrollTop: gestureStart,
         velocity,
         maxScroll: measured.maxScroll,
         points: measured.points,
@@ -329,9 +304,16 @@ export function PageSnap() {
       const speed = aimedSpeed(velocity, origin, plan.target);
       gliding = true;
       cancelGlide();
-      cancelGlide = glide(root, speed, plan.target, origin, measured.maxScroll, () => {
+      cancelGlide = glide(root, speed, plan.target, origin, measured.maxScroll, (y) => {
+        held = y;
+      }, () => {
         gliding = false;
         cancelGlide = () => {};
+        const parked = held;
+        window.clearTimeout(holdTimer);
+        holdTimer = window.setTimeout(() => {
+          if (held === parked) held = null;
+        }, 180);
       });
     };
     const onWheel = () => {
@@ -345,8 +327,8 @@ export function PageSnap() {
     document.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: false });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
-    window.addEventListener("touchend", onLift, { passive: true });
-    window.addEventListener("touchcancel", onLift, { passive: true });
+    window.addEventListener("touchend", onLift, { passive: false });
+    window.addEventListener("touchcancel", onLift, { passive: false });
     window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("keydown", onKey);
     return () => {
