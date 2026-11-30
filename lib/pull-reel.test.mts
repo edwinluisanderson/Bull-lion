@@ -485,3 +485,54 @@ test("a jump during the pull does not take the count reel", () => {
     Object.defineProperty(performance, "now", { configurable: true, value: realNow });
   }
 });
+
+test("a Same lever pull eases onto the face it left, including a gray one", () => {
+  const queued: FrameRequestCallback[] = [];
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    queued.push(callback);
+    return queued.length;
+  };
+  globalThis.cancelAnimationFrame = () => {
+    queued.length = 0;
+  };
+  let position = 4;
+  let now = 2_000;
+  const realNow = performance.now.bind(performance);
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  const count = 8;
+  try {
+    const engine = createReelEngine({
+      initialIndex: 4,
+      setKinetics(next) {
+        position = next;
+      },
+      getCount: () => count,
+      onIndex() {},
+      onMotion() {},
+      isReduced: () => false,
+      isEnabled: (index) => mod(index, count) !== 4,
+      getStretch: () => null,
+      onPieces() {},
+      onStretchFrame() {},
+      onGuest() {},
+      alternatePullStops: () => false,
+      speedCap: REEL_SPEED_CAP,
+      pullRandom: () => 1,
+      pullSame: () => true,
+    });
+    engine.lever(0);
+    for (let step = 0; step < 400 && queued.length > 0; step += 1) {
+      const batch = queued.splice(0, queued.length);
+      now += 16.7;
+      for (const callback of batch) callback(now);
+    }
+    assert.equal(mod(Math.round(position), count), 4);
+    assert.equal(queued.length, 0);
+  } finally {
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+    Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+  }
+});

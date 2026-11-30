@@ -27,7 +27,9 @@ import {
   pullLaunchVelocity,
   pullPose,
   pullStopSeconds,
+  samePullNotch,
   stillAtMs,
+  TEMP_PULL_SAME,
 } from "@/lib/pull-spin";
 
 test("every reel launches at the cap", () => {
@@ -383,6 +385,122 @@ test("an over-cap launch lowers every reel by the same overshoot", () => {
   assert.equal(speeds[2], 20);
   assert.ok(Math.abs(speeds[1] - speeds[0] - 3.2) < 1e-9);
   assert.ok(Math.abs(speeds[2] - speeds[1] - 5.2) < 1e-9);
+});
+
+test("Same lands on the start face across the jitter range, including a gray face", () => {
+  const counts = [5, 8, 16];
+  const origins = [0, 3, 3.4, 7.8];
+  for (const count of counts) {
+    for (const origin of origins) {
+      for (const order of [0, 1, 2] as const) {
+        for (const unit of [0, 0.5, 1]) {
+          const speed = pullJitteredSpeed(unit);
+          const face = modStop(Math.round(origin), count);
+          const gray = (index: number) => modStop(index, count) !== face;
+          for (const isEnabled of [() => true, gray]) {
+            let previous: { position: number; elapsed: number } | null = null;
+            let rested = false;
+            const dt = 1 / 60;
+            for (let step = 0; step <= Math.ceil((PULL_LIGHT_STOP_S[order] + 0.05) / dt); step += 1) {
+              const elapsed = Math.min(PULL_LIGHT_STOP_S[order], step * dt);
+              const frame = pullFrame({
+                origin,
+                order,
+                elapsedS: elapsed,
+                count,
+                isEnabled,
+                locked: null,
+                launchSpeed: speed,
+                sameFace: face,
+              });
+              if (elapsed + 1e-9 < PULL_FREE_SPIN_S) {
+                const pose = pullPose(origin, order, elapsed, speed);
+                assert.ok(Math.abs(frame.position - pose.position) < 1e-6, `free spin drifted at ${elapsed}`);
+                assert.ok(Math.abs(frame.velocity - pose.velocity) < 1e-6);
+              }
+              if (previous) {
+                const stepDt = elapsed - previous.elapsed;
+                assert.ok(frame.position <= previous.position + 1e-4);
+                assert.ok(
+                  previous.position - frame.position <= speed * stepDt + 0.2,
+                  `same pull jumped ${previous.position - frame.position} at ${elapsed} count ${count} order ${order}`,
+                );
+              }
+              assert.ok(frame.velocity === 0 || frame.velocity < 0);
+              if (frame.resting || elapsed >= PULL_LIGHT_STOP_S[order] - 1e-9) {
+                assert.equal(frame.resting, true);
+                assert.equal(frame.velocity, 0);
+                assert.equal(modStop(frame.position, count), face);
+                assert.equal(frame.position, samePullNotch({ origin, order, count, launchSpeed: speed, face }));
+                rested = true;
+                break;
+              }
+              previous = { position: frame.position, elapsed };
+            }
+            assert.equal(rested, true);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("Random still lets the brake and the jitter choose the face, and a gray stop rolls to a lit one", () => {
+  for (const order of [0, 1, 2] as const) {
+    for (const unit of [0, 1]) {
+      const speed = pullJitteredSpeed(unit);
+      const natural = Math.round(pullPose(0, order, PULL_LIGHT_STOP_S[order], speed).position);
+      const open = pullFrame({
+        origin: 0,
+        order,
+        elapsedS: PULL_LIGHT_STOP_S[order],
+        count: 16,
+        isEnabled: () => true,
+        locked: null,
+        launchSpeed: speed,
+      });
+      assert.equal(open.position, natural);
+      assert.equal(open.velocity, 0);
+      const blocked = new Set([natural - 1, natural, natural + 1].map((index) => modStop(index, 16)));
+      const enabled = (index: number) => !blocked.has(modStop(index, 16));
+      const gray = pullFrame({
+        origin: 0,
+        order,
+        elapsedS: PULL_LIGHT_STOP_S[order],
+        count: 16,
+        isEnabled: enabled,
+        locked: null,
+        launchSpeed: speed,
+      });
+      assert.equal(gray.resting, true);
+      assert.equal(enabled(gray.position), true);
+      assert.notEqual(modStop(gray.position, 16), modStop(natural, 16));
+    }
+  }
+});
+
+test("the Same toggle starts on every full load and is not stored", () => {
+  assert.equal(TEMP_PULL_SAME, true);
+  const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
+  assert.match(machine, /const \[pullSame, setPullSame\] = useState\(true\)/);
+  assert.match(machine, /TEMP_PULL_SAME && pullSame/);
+  assert.match(machine, /className="scrap-same"/);
+  assert.match(machine, /pullSame \? "Same" : "Random"/);
+  const dock = machine.slice(machine.indexOf('className="scrap-dock"'), machine.indexOf("<AssayDialog"));
+  assert.ok(dock.indexOf('className="scrap-clear"') < dock.indexOf('className="scrap-same"'));
+  assert.equal(machine.includes("localStorage"), false);
+  assert.equal(machine.includes("sessionStorage"), false);
+  const visible = machine.slice(machine.indexOf("visibilitychange"), machine.indexOf("visibilitychange") + 500);
+  assert.equal(visible.includes("pullSame"), false);
+  assert.match(css, /\.scrap-clear,\s*\.scrap-same \{[^}]*font-size:\s*9px/);
+  assert.match(reel, /pullSameFace = options\.pullSame\?\.\(\) \? mod\(Math\.round\(position\), count\) : null/);
+  assert.match(reel, /sameFace: pullSameFace/);
+  assert.equal(reel.includes("pointerUp"), true);
+  const finger = reel.slice(reel.indexOf("pointerUp()"), reel.indexOf("step(direction)"));
+  assert.equal(finger.includes("pullSame"), false);
+  assert.equal(finger.includes("sameFace"), false);
 });
 
 test("different caps scale the set by the largest overshoot ratio", () => {

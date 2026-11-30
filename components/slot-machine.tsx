@@ -32,6 +32,7 @@ import {
 import { LIVE_SPOT_NOTE, parsePriceBook, type PriceBook } from "@/lib/price-book";
 import { settleReels } from "@/lib/haptics";
 import { pullStartsSpin } from "@/lib/pull-stack";
+import { TEMP_PULL_SAME } from "@/lib/pull-spin";
 import { installAppAudioUnlock, preloadAppSounds } from "@/lib/sound-preload";
 import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
@@ -71,6 +72,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [countGuardHold, setCountGuardHold] = useState(false);
   const [lampCompare, setLampCompare] = useState(false);
   const [pullDebug, setPullDebug] = useState(false);
+  const [pullSame, setPullSame] = useState(true);
   const pullHold = useRef(IDLE_COUNT_GUARD);
   const lastPull = useRef(0);
 
@@ -326,6 +328,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   }}
                   onMotion={onMetalMotion}
                   onGestureMotion={onMetalHandled}
+                  pullSame={TEMP_PULL_SAME && pullSame}
                 />
                 <Reel
                   lampIndex={1}
@@ -361,6 +364,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onMotion={onWeightMotion}
                   onGestureMotion={onWeightHandled}
                   alternatePullStops
+                  pullSame={TEMP_PULL_SAME && pullSame}
                 />
                 <Reel
                   lampIndex={2}
@@ -401,6 +405,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   }}
                   onMotion={onCountMotion}
                   onGestureMotion={onCountHandled}
+                  pullSame={TEMP_PULL_SAME && pullSame}
                 />
                 </div>
                 <div className="payline" aria-hidden="true" />
@@ -464,6 +469,12 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 onClick={() => window.dispatchEvent(new Event(CLEAR_STACK_EVENT))}
               >
                 Clear all
+              </button>
+            ) : null}
+            {/* TEMP_PULL_SAME: lever landing. Remove with the flag. Starts on Same every full load. */}
+            {TEMP_PULL_SAME ? (
+              <button type="button" className="scrap-same" onClick={() => setPullSame((same) => !same)}>
+                {pullSame ? "Same" : "Random"}
               </button>
             ) : null}
             <AssayDialog

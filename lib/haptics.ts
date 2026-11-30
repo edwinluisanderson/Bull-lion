@@ -24,10 +24,8 @@ export const HAPTIC_PAGE_TICK_MS = 6;
 export const HAPTIC_DETENT_MS = HAPTIC_PAGE_TICK_MS;
 /** Reel landing and the stretch-release snap: one buzz. */
 export const HAPTIC_REEL_LANDING_MS = 20;
-/** Lever stage B snap: buzz, pause, buzz. */
-export const HAPTIC_LANDING_PATTERN = [40, 40, 40] as const;
-/** Whole stage B pattern, pause included, so a settle cannot cut it off. */
-export const HAPTIC_LANDING_MS = HAPTIC_LANDING_PATTERN.reduce((sum, step) => sum + step, 0);
+/** Lever stage B snap: one buzz. A settle cannot cut it off. */
+export const HAPTIC_STAGE_MS = 40;
 
 let lastAt = Number.NEGATIVE_INFINITY;
 let protectUntil = Number.NEGATIVE_INFINITY;
@@ -121,12 +119,13 @@ export function hapticReelLanding(): boolean {
   return pulse(HAPTIC_REEL_LANDING_MS, true, HAPTIC_REEL_LANDING_MS);
 }
 
-/**
- * One pulse. A tick closer than the gap is dropped.
- * `force` is the lever's stage B snap, not the reel landing.
- */
-export function hapticClick(force = false): boolean {
-  if (force) return pulse(HAPTIC_LANDING_PATTERN, true, HAPTIC_LANDING_MS);
+/** Lever stage B. One buzz, held long enough that a settle cannot cut it off. */
+export function hapticStageSnap(): boolean {
+  return pulse(HAPTIC_STAGE_MS, true, HAPTIC_STAGE_MS);
+}
+
+/** One ordinary tap. A tick closer than the gap is dropped. */
+export function hapticClick(): boolean {
   return pulse(HAPTIC_STOP_MS, false);
 }
 

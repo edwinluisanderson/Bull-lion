@@ -1,4 +1,4 @@
-import { HAPTIC_MIN_GAP_MS, hapticClick, reelTicksOpen, setReelTicksOpen } from "@/lib/haptics";
+import { HAPTIC_MIN_GAP_MS, hapticStageSnap, reelTicksOpen, setReelTicksOpen } from "@/lib/haptics";
 
 /**
  * Pawl ticks cut from the slow opening of "Freewheel clicks" by donkpow,
@@ -271,7 +271,7 @@ export function playReelClick(spin = false, dull = false, force = false, landing
 
 /** Haptic plus click for the pull's stage B. The reel landing buzzes from playSettledLanding. */
 export function reelSnap(): void {
-  hapticClick(true);
+  hapticStageSnap();
   playReelClick(false, false, true);
 }
 

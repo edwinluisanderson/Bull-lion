@@ -1,4 +1,4 @@
-import { grayGlidePlan, REEL_SPEED_CAP, REEL_SPEED_CAPS } from "@/lib/drum";
+import { grayGlidePlan, modStop, REEL_SPEED_CAP, REEL_SPEED_CAPS } from "@/lib/drum";
 
 /** Time between reel stops, left to right, on the light brake. */
 export const PULL_STAGGER_S = 0.4;
@@ -16,6 +16,8 @@ export const PULL_LIGHT_STOP_S = [2.5, 2.9, 3.3] as const;
  * The launch speed scales down from the cap and never goes above it.
  */
 export const PULL_LAUNCH_JITTER = 0.04;
+/** TEMP_PULL_SAME: Same/Random lever landing on the scrap plate. Remove with the toggle. */
+export const TEMP_PULL_SAME = true;
 
 /**
  * Keep a set of launch speeds under their caps without clipping one reel flat.
@@ -156,12 +158,133 @@ export type PullFrame = PullSample & {
 };
 
 /**
+ * The forward copy of `face` a Same pull can ease onto.
+ * Prefer the copy inside the normal brake. A copy past that still stops on
+ * time by coasting a little longer, then using the same locked-target ease.
+ */
+export function samePullNotch(input: {
+  origin: number;
+  order: number;
+  count: number;
+  launchSpeed?: number;
+  face?: number;
+}): number {
+  const count = Math.max(1, Math.floor(input.count));
+  const face = modStop(input.face ?? Math.round(input.origin), count);
+  const speed = Math.min(REEL_SPEED_CAP, Math.abs(input.launchSpeed ?? REEL_SPEED_CAP) || REEL_SPEED_CAP);
+  const handoff = pullPose(input.origin, input.order, PULL_FREE_SPIN_S, speed).position;
+  const natural = pullPose(input.origin, input.order, pullStopSeconds(input.order), speed).position;
+  const naturalTravel = handoff - natural;
+  const maxTravel = Math.max(naturalTravel + 0.25, speed * pullBrakeSeconds(input.order) - 1);
+  const start = Math.floor((handoff - face) / count) + 1;
+  const ahead: { notch: number; travel: number }[] = [];
+  for (let step = -1; step <= 4; step += 1) {
+    const notch = face + (start + step) * count;
+    const travel = handoff - notch;
+    if (travel >= 1 && travel <= maxTravel + 1e-6) ahead.push({ notch, travel });
+  }
+  const standard = ahead.filter((item) => item.travel <= naturalTravel + 0.25);
+  if (standard.length > 0) {
+    return standard.reduce((best, item) => (item.travel > best.travel ? item : best)).notch;
+  }
+  if (ahead.length > 0) {
+    return ahead.reduce((best, item) => (item.travel < best.travel ? item : best)).notch;
+  }
+  let notch = face + start * count;
+  if (handoff - notch <= 0.2) notch -= count;
+  return notch;
+}
+
+/**
+ * Same landing. Free spin matches a Random pull. The brake eases onto the
+ * captured face the way a locked target already eases, and rests on schedule.
+ */
+function samePullFrame(input: {
+  origin: number;
+  order: number;
+  elapsedS: number;
+  count: number;
+  launchSpeed: number;
+  sameFace: number;
+}): PullFrame {
+  const { origin, order, elapsedS } = input;
+  const speed = input.launchSpeed;
+  if (pullFreeSpinning(elapsedS)) {
+    return { ...pullPose(origin, order, elapsedS, speed), locked: null, resting: false };
+  }
+  const notch = samePullNotch({
+    origin,
+    order,
+    count: input.count,
+    launchSpeed: speed,
+    face: input.sameFace,
+  });
+  const handoff = pullPose(origin, order, PULL_FREE_SPIN_S, speed);
+  const natural = pullPose(origin, order, pullStopSeconds(order), speed);
+  const travel = handoff.position - notch;
+  const naturalTravel = handoff.position - natural.position;
+  const coastExtra =
+    travel <= naturalTravel + 0.25 ? 0 : Math.max(0, (2 * (travel - naturalTravel)) / speed);
+  const coastUntil = PULL_FREE_SPIN_S + coastExtra;
+  const delayed: PullSample = {
+    position: handoff.position + handoff.velocity * coastExtra,
+    velocity: handoff.velocity,
+  };
+  const glide = grayGlidePlan({
+    position: delayed.position,
+    velocity: delayed.velocity,
+    decel: pullDecelForSpeed(speed, order),
+    count: input.count,
+    isEnabled: () => true,
+    locked: notch,
+  });
+  const stop = pullStopSeconds(order);
+  if (elapsedS >= stop) return { position: notch, velocity: 0, locked: notch, resting: true };
+  if (elapsedS <= coastUntil) {
+    const dt = elapsedS - PULL_FREE_SPIN_S;
+    return {
+      position: handoff.position + handoff.velocity * dt,
+      velocity: handoff.velocity,
+      locked: notch,
+      resting: false,
+    };
+  }
+  const span = Math.abs(delayed.velocity) / Math.max(glide.decel, 1e-6);
+  const finish = coastUntil + span;
+  const brakeT = elapsedS - coastUntil;
+  if (!glide.fallback && elapsedS <= finish) {
+    return { ...brakePose(delayed, glide.decel, brakeT), locked: notch, resting: false };
+  }
+  if (!glide.fallback) {
+    const aim = brakePose(delayed, glide.decel, span).position;
+    const remain = Math.max(1e-4, stop - finish);
+    const u = Math.min(1, Math.max(0, (elapsedS - finish) / remain));
+    const direction = Math.sign(delayed.velocity) || -1;
+    return {
+      position: aim + (notch - aim) * u,
+      velocity: direction * (Math.abs(notch - aim) / remain) * (1 - u),
+      locked: notch,
+      resting: false,
+    };
+  }
+  const remain = Math.max(1e-4, stop - coastUntil);
+  const u = Math.min(1, Math.max(0, (elapsedS - coastUntil) / remain));
+  return {
+    position: delayed.position + (notch - delayed.position) * u,
+    velocity: ((notch - delayed.position) / remain) * (1 - u),
+    locked: notch,
+    resting: false,
+  };
+}
+
+/**
  * One displayed sample of a lever pull, including the landing snap.
  * Position and velocity are the closed form at `elapsedS`. A 25ms frame or a
  * 200ms hitch jumps to that pose. The reel is at rest at {@link pullStopSeconds},
  * not when the brake merely drops under the coast threshold.
  * A gray landing retargets once from the free-spin handoff, then eases onto
  * that face so the rest still falls on the scheduled stop.
+ * Same keeps that ease and lands on the face the pull started on.
  */
 export function pullFrame(input: {
   origin: number;
@@ -172,9 +295,21 @@ export function pullFrame(input: {
   locked: number | null;
   /** This pull's launch speed. Defaults to the cap. */
   launchSpeed?: number;
+  /** Set on a Same lever pull. Random leaves this empty. */
+  sameFace?: number | null;
 }): PullFrame {
-  const { origin, order, elapsedS, count, isEnabled } = input;
   const speed = Math.min(REEL_SPEED_CAP, Math.abs(input.launchSpeed ?? REEL_SPEED_CAP) || REEL_SPEED_CAP);
+  if (input.sameFace != null) {
+    return samePullFrame({
+      origin: input.origin,
+      order: input.order,
+      elapsedS: input.elapsedS,
+      count: input.count,
+      launchSpeed: speed,
+      sameFace: input.sameFace,
+    });
+  }
+  const { origin, order, elapsedS, count, isEnabled } = input;
   const stop = pullStopSeconds(order);
   if (pullFreeSpinning(elapsedS)) {
     return { ...pullPose(origin, order, elapsedS, speed), locked: null, resting: false };

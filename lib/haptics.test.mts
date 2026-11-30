@@ -5,11 +5,10 @@ import { afterEach, test } from "node:test";
 import { LEVER_TICK_VIBRATE_MS, leverTick } from "@/lib/lever-sound";
 import {
   HAPTIC_DETENT_MS,
-  HAPTIC_LANDING_MS,
-  HAPTIC_LANDING_PATTERN,
   HAPTIC_MIN_GAP_MS,
   HAPTIC_PAGE_TICK_MS,
   HAPTIC_REEL_LANDING_MS,
+  HAPTIC_STAGE_MS,
   HAPTIC_STOP_MS,
   hapticClick,
   hapticDetent,
@@ -251,7 +250,7 @@ test("reel landing and the stretch-release snap are one 20ms buzz", () => {
   if (nowDescriptor) Object.defineProperty(performance, "now", nowDescriptor);
 });
 
-test("lever stage B stays the double buzz and its protect window covers the whole pattern", () => {
+test("lever stage B is one 40ms buzz and its protect window covers that buzz", () => {
   const calls: Array<number | number[]> = [];
   installVibrate((pattern) => {
     calls.push(pattern);
@@ -263,17 +262,21 @@ test("lever stage B stays the double buzz and its protect window covers the whol
 
   reelSnap();
   settleReels([true, false, false], [false, false, false]);
-  assert.deepEqual(calls, [[...HAPTIC_LANDING_PATTERN]]);
-  assert.deepEqual([...HAPTIC_LANDING_PATTERN], [40, 40, 40]);
-  assert.equal(HAPTIC_LANDING_MS, 120);
+  assert.deepEqual(calls, [HAPTIC_STAGE_MS]);
+  assert.equal(HAPTIC_STAGE_MS, 40);
+  assert.equal(calls[0], 40);
 
-  now += HAPTIC_LANDING_MS - 1;
+  now += HAPTIC_STAGE_MS - 1;
   settleReels([true, false, false], [false, false, false]);
-  assert.deepEqual(calls, [[...HAPTIC_LANDING_PATTERN]]);
+  assert.deepEqual(calls, [40]);
 
   now += 1;
   settleReels([true, false, false], [false, false, false]);
-  assert.deepEqual(calls, [[...HAPTIC_LANDING_PATTERN], 0]);
+  assert.deepEqual(calls, [40, 0]);
+
+  now += 31;
+  hapticClick();
+  assert.deepEqual(calls, [40, 0, HAPTIC_STOP_MS]);
 
   if (nowDescriptor) Object.defineProperty(performance, "now", nowDescriptor);
 });
@@ -366,8 +369,12 @@ test("each haptic call site keeps the duration that belongs to it", () => {
   );
   assert.match(
     click,
-    /export function reelSnap\(\): void \{\n  hapticClick\(true\);\n  playReelClick\(false, false, true\);\n\}/,
+    /export function reelSnap\(\): void \{\n  hapticStageSnap\(\);\n  playReelClick\(false, false, true\);\n\}/,
   );
+  const haptics = readFileSync(new URL("./haptics.ts", import.meta.url), "utf8");
+  assert.match(haptics, /export function hapticClick\(\): boolean/);
+  assert.equal(haptics.includes("HAPTIC_LANDING_PATTERN"), false);
+  assert.equal(haptics.includes("HAPTIC_LANDING_MS"), false);
   assert.match(lever, /if \(previous === "a" && \(stage === "b" \|\| stage === "c"\)\) reelSnap\(\)/);
   assert.match(lever, /if \(tooth > toothRef\.current\) leverTick\(\)/);
   assert.match(page, /function passCue\(\): void \{\n  if \(!hapticPageTick\(\)\) return;\n  pagePassClick\(\);\n\}/);
