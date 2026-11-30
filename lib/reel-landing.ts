@@ -1,4 +1,4 @@
-import { hapticClick } from "@/lib/haptics";
+import { hapticReelLanding } from "@/lib/haptics";
 import { playReelClick } from "@/lib/reel-click";
 
 /** A release slower than this coasts. At or above it, the flick owes a landing. */
@@ -60,8 +60,8 @@ export function settleReelLanding(watch: LandingWatch): { watch: LandingWatch; p
   return { watch: { owed: false, played: true }, playLanding: true };
 }
 
-/** Landing pawl plus knock. Dry, and outside the tick cap and the 40ms gap. */
+/** Landing pawl plus knock, and one 20ms buzz. Dry, and outside the tick cap and the 40ms gap. */
 export function playSettledLanding(): void {
-  hapticClick(true);
+  hapticReelLanding();
   playReelClick(false, false, true, true);
 }

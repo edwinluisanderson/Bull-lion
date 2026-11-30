@@ -269,7 +269,7 @@ export function playReelClick(spin = false, dull = false, force = false, landing
   }
 }
 
-/** Haptic plus click for the pull's stage B. The reel landing uses playReelClick directly. */
+/** Haptic plus click for the pull's stage B. The reel landing buzzes from playSettledLanding. */
 export function reelSnap(): void {
   hapticClick(true);
   playReelClick(false, false, true);

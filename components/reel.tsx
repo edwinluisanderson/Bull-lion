@@ -19,7 +19,7 @@ import {
   shouldApplyGuard,
   STOP_DEGREES,
 } from "@/lib/drum";
-import { hapticClick } from "@/lib/haptics";
+import { hapticClick, hapticDetent } from "@/lib/haptics";
 import { noteReelSpinning, playReelClick, reelSnap, unlockReelClick } from "@/lib/reel-click";
 import {
   armLandingWatch,
@@ -429,7 +429,7 @@ export function createReelEngine(options: {
     }
     committed = index;
     publishCommitted(index);
-    if (detent.haptic) hapticClick(false);
+    if (detent.haptic) hapticDetent();
     if (detent.sound) playReelClick(audioSpin, false, false, false);
   }
 
