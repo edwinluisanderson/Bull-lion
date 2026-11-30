@@ -132,7 +132,7 @@
 
 html,
 body {
-  overflow-x: clip;
+  overflow-x: visible;
 }
 
 html {
@@ -194,7 +194,7 @@ button,
   max-width: 390px;
   min-height: 100dvh;
   margin-inline: auto;
-  overflow-x: clip;
+  overflow-x: visible;
   padding: 1.25rem var(--side) calc(1.5rem + env(safe-area-inset-bottom));
   background:
     radial-gradient(ellipse at 50% 0%, rgba(150, 90, 30, 0.35), transparent 42%),
@@ -1667,6 +1667,13 @@ html[data-ball="cobalt"] .pull-ball {
   top: 0;
 }
 
+.flap-tile.is-unit .flap-top span,
+.flap-tile.is-unit .flap-bottom span,
+.flap-tile.is-unit .flap-leaf span {
+  font-size: 0.72em;
+  letter-spacing: -0.06em;
+}
+
 .flap-bottom span {
   bottom: 0;
 }
@@ -2191,15 +2198,33 @@ html[data-ball="cobalt"] .pull-ball {
     filter 180ms ease;
 }
 
+.split-stack.is-reordering .stack-swipe,
+.split-stack.is-reordering .stack-swipe.is-lifted {
+  z-index: auto;
+  filter: none;
+}
+
+.split-stack.is-reordering .mock-plate {
+  z-index: 1;
+}
+
+.split-stack.is-reordering .stack-swipe-window {
+  position: relative;
+  z-index: 3;
+}
+
+.split-stack.is-reordering .stack-swipe.is-lifted .stack-swipe-window {
+  z-index: 6;
+}
+
 .split-stack.is-reordering .stack-swipe:not(.is-lifted) .stack-swipe-window {
   transform: translateY(var(--slot-shift, 0px));
   transition: transform 180ms cubic-bezier(0.22, 1.28, 0.36, 1);
 }
 
-.split-stack.is-reordering .stack-swipe:not(.is-lifted),
+.split-stack.is-reordering .stack-swipe:not(.is-lifted) .stack-card,
 .split-stack.is-reordering .split-total {
   filter: brightness(0.84);
-  transition: filter 140ms linear;
 }
 
 @media (prefers-reduced-motion: reduce) {

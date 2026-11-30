@@ -6,6 +6,7 @@ import {
   SWIPE_REVEAL_PX,
   clampSwipe,
   crossedDetent,
+  crossedLock,
   lockSwipeAxis,
   leverTapDeletes,
   settleSwipe,
@@ -40,9 +41,15 @@ test("a fast fling only opens the card when it reaches the lock, and a later lev
   assert.equal(settleSwipe(30), "shut");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX / 2), "shut");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.6), "shut");
-  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.5), "open");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.5), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 1), "shut");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX), "open");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX * 2), "open");
+  assert.equal(crossedLock(40, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), true);
+  assert.equal(crossedLock(SWIPE_REVEAL_PX, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), false);
+  assert.equal(crossedLock(SWIPE_REVEAL_PX, 40, SWIPE_REVEAL_PX), false);
+  assert.equal(crossedLock(40, SWIPE_REVEAL_PX - 1, SWIPE_REVEAL_PX), false);
+  assert.equal(crossedLock(40, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), true);
   assert.equal(leverTapDeletes(0), false);
   assert.equal(leverTapDeletes(50), false);
   assert.equal(leverTapDeletes(400), true);

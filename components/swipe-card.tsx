@@ -20,17 +20,19 @@ import { unlockAppAudio } from "@/lib/sound-preload";
 import { isDeleteIntent } from "@/lib/editor-keys";
 import {
   BOARD_HOLD_MS,
+  SWIPE_COMMIT_PX,
   holdPhase,
   latchedOffset,
   openingClickSuppressed,
   swipeZoneReach,
   type SwipeSide,
 } from "@/lib/board-gesture";
+import { hapticPageLand } from "@/lib/haptics";
 import {
-  SWIPE_LOCK_SLOP_PX,
   SWIPE_REVEAL_PX,
   LEVER_TAP_GUARD_MS,
   clampSwipe,
+  crossedLock,
   leverTapDeletes,
   settleSwipe,
   swallowGestureClick,
@@ -131,6 +133,7 @@ export function SwipeCard({
   const [reveal, setReveal] = useState(SWIPE_REVEAL_PX);
   const [glowPoint, setGlowPoint] = useState<{ x: number; y: number; r: number } | null>(null);
   const [zone, setZone] = useState({ up: 0, down: 0 });
+  const [closing, setClosing] = useState(false);
   const breathStart = useRef<number | null>(null);
   const breathAligned = useRef(false);
   const phase = useRef<LockDrag>(freshLockDrag(0));
@@ -313,6 +316,7 @@ export function SwipeCard({
       if (node && event.target instanceof Node && node.contains(event.target)) return;
       const cue = lockOutsideClose(true, drag.current.pointer !== -1);
       if (cue) playLockCue(cue);
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setClosing(true);
       onClose();
     };
     document.addEventListener("pointerdown", close);
@@ -397,7 +401,11 @@ export function SwipeCard({
     state.side = latched.side;
     const dx = latched.dx;
     const next = clampSwipe(state.origin + dx, revealRef.current);
-    if (next < revealRef.current - SWIPE_LOCK_SLOP_PX) replaySettle.current = true;
+    if (next < revealRef.current) replaySettle.current = true;
+    if (crossedLock(state.offset, next, revealRef.current)) {
+      playLockCue("end");
+      hapticPageLand();
+    }
     const moved = lockDragMoved(phase.current, next, revealRef.current);
     phase.current = moved.drag;
     if (moved.cue) playLockCue(moved.cue);
@@ -427,9 +435,15 @@ export function SwipeCard({
     const end = settleSwipe(state.offset, revealRef.current);
     const settled = lockDragSettled(phase.current, end, revealRef.current);
     phase.current = settled.drag;
-    if (settled.cue && replaySettle.current) playLockCue(settled.cue);
-    if (end === "open") onOpen();
-    else onClose();
+    if (settled.cue && end === "shut" && replaySettle.current) playLockCue(settled.cue);
+    if (end === "open") {
+      setClosing(false);
+      onOpen();
+    } else {
+      if (state.offset > 0 && !reduced()) setClosing(true);
+      else setClosing(false);
+      onClose();
+    }
   }
 
   gestureApi.current.move = onPointerMove;
@@ -441,6 +455,7 @@ export function SwipeCard({
     if (!(target instanceof Element)) return;
     if (target.closest(".stack-swipe-delete")) {
       releaseGestureClick();
+      setClosing(false);
       return;
     }
     if (target.closest(".stack-remove, .rounded-lamp")) return;
@@ -452,8 +467,14 @@ export function SwipeCard({
     setReveal((current) => (Math.abs(current - side) < 0.05 ? current : side));
     replaySettle.current = true;
     releaseGestureClick();
+    setClosing(false);
     phase.current = freshLockDrag(open ? side : 0);
     const node = event.currentTarget;
+    try {
+      node.setPointerCapture(event.pointerId);
+    } catch {
+      /* The pointer may already be gone. */
+    }
     drag.current = {
       pointer: event.pointerId,
       axis: "undecided",
@@ -481,7 +502,15 @@ export function SwipeCard({
       gestureApi.current.up(native);
     };
     const blockTouch = (touch: TouchEvent) => {
-      if (drag.current.mode === "lift" && touch.cancelable) touch.preventDefault();
+      const state = drag.current;
+      const finger = touch.touches[0];
+      const horizontal =
+        finger != null &&
+        Math.abs(finger.clientX - state.startX) >= SWIPE_COMMIT_PX &&
+        Math.abs(finger.clientX - state.startX) > Math.abs(finger.clientY - state.startY);
+      if ((state.mode === "lift" || state.mode === "swipe" || horizontal) && touch.cancelable) {
+        touch.preventDefault();
+      }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -620,7 +649,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${shown > 0 || leaving ? " is-raised" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}`}
+      className={`stack-swipe${shown > 0 || leaving || closing ? " is-raised" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
@@ -693,11 +722,16 @@ export function SwipeCard({
         <div
           ref={faceRef}
           className={dragging ? "stack-swipe-face is-dragging" : "stack-swipe-face"}
+          onTransitionEnd={(event) => {
+            if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+            setClosing(false);
+          }}
           onKeyDown={(event) => {
             if (fromEditor(event.target) || fromEditor(document.activeElement)) return;
             if (event.key !== "Backspace" && event.key !== "Delete") return;
             event.preventDefault();
             event.stopPropagation();
+            onDelete();
           }}
           onBeforeInput={(event) => {
             if (fromEditor(event.target)) return;

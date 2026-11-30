@@ -1525,22 +1525,6 @@ export function Reel({
         </div>
         <div className="reel-drum-shade" style={{ top: REST_DRUM.top, height: REST_DRUM.height }} />
       </div>
-      <div className="reel-nudge">
-        <button
-          type="button"
-          aria-label={`Previous ${label.toLowerCase()}`}
-          onClick={() => engineRef.current?.step(-1)}
-        >
-          <span aria-hidden="true">▲</span>
-        </button>
-        <button
-          type="button"
-          aria-label={`Next ${label.toLowerCase()}`}
-          onClick={() => engineRef.current?.step(1)}
-        >
-          <span aria-hidden="true">▼</span>
-        </button>
-      </div>
     </div>
   );
 }

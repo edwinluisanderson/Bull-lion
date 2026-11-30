@@ -1,10 +1,16 @@
-import { SWIPE_AXIS_SLOP, SWIPE_LOCK_SLOP_PX, lockSwipeAxis } from "@/lib/swipe-delete";
+import { SWIPE_AXIS_SLOP } from "@/lib/swipe-delete";
 
 /**
  * How long a finger must hold still before a flop board lifts.
  * Long enough that a slow scroll or a swipe is not a lift.
  */
 export const BOARD_HOLD_MS = 450;
+
+/**
+ * Sideways intent commits as soon as horizontal travel leads.
+ * Shorter than the vertical slop so a sideways drag is not lost to scroll.
+ */
+export const SWIPE_COMMIT_PX = 4;
 
 /** Neighbor slide. Slightly past the slot, then back, in about this long. */
 export const REORDER_SLIDE_MS = 180;
@@ -38,9 +44,10 @@ export function holdPhase(
   slop = SWIPE_AXIS_SLOP,
   holdMs = BOARD_HOLD_MS,
 ): HoldPhase {
-  const axis = lockSwipeAxis(dx, dy, slop);
-  if (axis === "scroll") return "scroll";
-  if (axis === "drag") return "swipe";
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  if (ax >= SWIPE_COMMIT_PX && ax > ay) return "swipe";
+  if (ay >= slop && ay > ax) return "scroll";
   if (elapsedMs >= holdMs) return "lift";
   return "pending";
 }
@@ -103,7 +110,7 @@ export function zoneOwner(y: number, cards: readonly CardEdge[], reaches: readon
  */
 export function openingClickSuppressed(open: boolean, origin: number, travel: number, reveal: number): boolean {
   const span = Number.isFinite(reveal) && reveal > 0 ? reveal : 0;
-  return open && origin >= span - SWIPE_LOCK_SLOP_PX && travel > 0;
+  return open && origin >= span && travel > 0;
 }
 
 /** A gesture keeps the side it started on. Closed only latches once it leaves zero. */

@@ -1,5 +1,5 @@
 import { presentMoney, type MoneyFit } from "@/lib/melt-abbrev";
-import { FLAP_DETAIL, flapText, padFlap } from "@/lib/split-flap";
+import { FLAP_DETAIL, FLAP_G, FLAP_KG, FLAP_OZ, flapText, padFlap } from "@/lib/split-flap";
 
 /** Flat paint for the double-wide metal cell. No sheen. */
 export type MetalTone = "gold" | "silver" | "platinum" | "palladium" | "copper";
@@ -16,15 +16,24 @@ export function metalTone(mark: string): MetalTone {
   return METAL_TONE[mark.trim().toUpperCase()] ?? "silver";
 }
 
+const WEIGHT_UNIT_FACE: Record<string, string> = {
+  g: FLAP_G,
+  kg: FLAP_KG,
+  oz: FLAP_OZ,
+};
+
 /**
  * The reel's weight, packed onto the description row.
- * The space before the unit letter is dropped: "12.5 g" becomes "12.5G".
+ * The space before the unit is always dropped, whether or not the row is tight.
+ * The unit itself is one flap: "12.5 g" becomes 12.5 plus the g face.
  */
 export function compactWeight(label: string): string {
   const clean = label.trim().replace(/\s+/g, " ");
   const match = /^(.*?)\s+(g|kg|oz)$/i.exec(clean);
   if (!match) return flapText(clean.replaceAll(" ", ""));
-  return flapText(`${match[1] ?? ""}${match[2] ?? ""}`);
+  const amount = flapText(match[1] ?? "");
+  const unit = WEIGHT_UNIT_FACE[(match[2] ?? "").toLowerCase()] ?? "";
+  return `${amount}${unit}`;
 }
 
 /** A trailing purity mark, such as 90% or 99.9%. The rest of the line is the editable name. */

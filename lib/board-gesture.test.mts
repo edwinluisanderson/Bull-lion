@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   BOARD_HOLD_MS,
   EDIT_SWIPE_ENABLED,
+  SWIPE_COMMIT_PX,
   REORDER_SLIDE_MS,
   boardShift,
   clampLatchedSwipe,
@@ -20,7 +21,7 @@ import {
   zoneOwner,
   type CardEdge,
 } from "@/lib/board-gesture";
-import { SWIPE_AXIS_SLOP, SWIPE_LOCK_SLOP_PX, SWIPE_REVEAL_PX, settleSwipe } from "@/lib/swipe-delete";
+import { SWIPE_AXIS_SLOP, SWIPE_REVEAL_PX, settleSwipe } from "@/lib/swipe-delete";
 import { stackSheetRows } from "@/lib/stack-export";
 import { BOARD_LIFT_POP_URL } from "@/lib/stretch-pop";
 import type { StackLine } from "@/lib/stack-board";
@@ -86,6 +87,9 @@ test("a still hold lifts, a vertical move scrolls, and a sideways move swipes", 
   assert.equal(holdPhase(BOARD_HOLD_MS, 0, SWIPE_AXIS_SLOP + 1), "scroll");
   assert.equal(holdPhase(0, SWIPE_AXIS_SLOP + 4, 2), "swipe");
   assert.equal(holdPhase(BOARD_HOLD_MS, SWIPE_AXIS_SLOP + 4, 1), "swipe");
+  assert.equal(SWIPE_COMMIT_PX, 4);
+  assert.equal(holdPhase(80, SWIPE_COMMIT_PX + 1, 1), "swipe");
+  assert.equal(holdPhase(BOARD_HOLD_MS, SWIPE_COMMIT_PX + 1, 1), "swipe");
 });
 
 test("delete and edit cannot cross in one gesture, and only the lock stays open", () => {
@@ -112,8 +116,8 @@ test("delete and edit cannot cross in one gesture, and only the lock stays open"
   assert.equal(editSide.offset, -46);
 
   assert.equal(settleSwipe(SWIPE_REVEAL_PX / 2), "shut");
-  assert.equal(settleSwipe(SWIPE_REVEAL_PX - SWIPE_LOCK_SLOP_PX - 0.1), "shut");
-  assert.equal(settleSwipe(SWIPE_REVEAL_PX - SWIPE_LOCK_SLOP_PX), "open");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 1), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.01), "shut");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX), "open");
   assert.equal(openingClickSuppressed(true, SWIPE_REVEAL_PX, 8, SWIPE_REVEAL_PX), true);
   assert.equal(openingClickSuppressed(true, SWIPE_REVEAL_PX, -8, SWIPE_REVEAL_PX), false);
@@ -167,6 +171,13 @@ test("the board grows a pan-y zone, lifts on its own, and the lock has no buzz",
   assert.match(css, /\.stack-swipe\.is-lifted \.stack-swipe-window \{[^}]*scale\(1\.04\)/);
   assert.match(css, /\.stack-swipe\.is-lifted\.is-settling \.stack-swipe-window \{[^}]*180ms/);
   assert.match(css, /\.split-stack\.is-reordering \.stack-swipe:not\(\.is-lifted\) \.stack-swipe-window \{[^}]*180ms/);
+  assert.match(css, /cubic-bezier\(0\.22,\s*1\.28,\s*0\.36,\s*1\)/);
+  assert.match(css, /\.split-stack\.is-reordering \.stack-swipe,\s*\.split-stack\.is-reordering \.stack-swipe\.is-lifted \{[^}]*z-index:\s*auto/);
+  assert.doesNotMatch(css, /\.split-stack\.is-reordering \.stack-swipe:not\(\.is-lifted\),/);
+  assert.match(card, /closing \? " is-raised"/);
+  assert.match(card, /crossedLock/);
+  assert.match(card, /hapticPageLand/);
+  assert.match(card, /setPointerCapture/);
   assert.doesNotMatch(css, /\.stack-swipe\.is-lifted \{[^}]*transform:/);
   const finish = card.slice(card.indexOf("function finish"), card.indexOf("function depart"));
   assert.equal(/haptic|vibrate/.test(finish), false);

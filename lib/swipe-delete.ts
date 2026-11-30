@@ -37,21 +37,21 @@ export function clampSwipe(dx: number, reveal = SWIPE_REVEAL_PX): number {
 }
 
 /**
- * How close a release must be to the end stop to count as "at the lock".
- * This is subpixel slop, not a halfway threshold.
- */
-export const SWIPE_LOCK_SLOP_PX = 0.5;
-
-/**
- * Opening means the board was dragged all the way to the lock before release.
- * Released any earlier, it springs shut. The same rule closes a board that
- * was unlocked from the fully open stop: if it is not still on the lock, it shuts.
+ * Opening means the board was dragged all the way onto the lock before release.
+ * The lock is the full reveal distance. Anything short of that, even by a pixel,
+ * springs shut. There is no pull-in from near the lock.
  * Speed never deletes; the lever is the only swipe control that removes a card.
  */
 export function settleSwipe(offset: number, reveal = SWIPE_REVEAL_PX): SwipeEnd {
   const span = Number.isFinite(reveal) && reveal > 0 ? reveal : SWIPE_REVEAL_PX;
-  if (clampSwipe(offset, span) >= span - SWIPE_LOCK_SLOP_PX) return "open";
+  if (clampSwipe(offset, span) >= span) return "open";
   return "shut";
+}
+
+/** True the sample the drag first lands on the lock. Holding there does not repeat. */
+export function crossedLock(previous: number, next: number, reveal = SWIPE_REVEAL_PX): boolean {
+  const span = Number.isFinite(reveal) && reveal > 0 ? reveal : SWIPE_REVEAL_PX;
+  return previous < span && next >= span;
 }
 
 /** A later tap on the lever deletes. The pointerup that ends the drag does not. */

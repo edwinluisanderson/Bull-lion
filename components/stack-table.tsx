@@ -898,17 +898,6 @@ export function StackTable({
           const rising = cover != null && cover.phase === "slide" && index >= cover.index;
           const above = cover != null && cover.phase === "slide" && index === cover.index - 1;
           const coverRole = above ? "front" : "row";
-          const remove = blank ? null : (
-            <button
-              type="button"
-              className="stack-remove"
-              aria-label={`Remove ${line.description}`}
-              disabled={shift !== null || cover !== null}
-              onClick={() => requestDelete(line.id)}
-            >
-              ×
-            </button>
-          );
           const moving = reorder != null && line != null && reorder.id === line.id ? reorder : null;
           const neighborShift =
             reorder != null && line != null && reorder.id !== line.id
@@ -1019,7 +1008,6 @@ export function StackTable({
                   onToggle={() => setPrecise((current) => (current === line?.id ? null : line?.id ?? null))}
                 />
               ) : null}
-              {remove}
             </div>
             </SwipeCard>
           );
