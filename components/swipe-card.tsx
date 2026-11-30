@@ -476,28 +476,33 @@ export function SwipeCard({
     const end = settleSwipe(state.offset, revealRef.current);
     const settled = lockDragSettled(phase.current, end, revealRef.current);
     phase.current = settled.drag;
-    if (settled.cue && end === "shut" && replaySettle.current) playLockCue(settled.cue);
+    const replayCue = Boolean(settled.cue && end === "shut" && replaySettle.current);
     const target = end === "open" ? revealRef.current : 0;
     const from = state.offset;
     const animate = from > 0 && end === "shut" && !reduced();
     const card = cardRef.current;
     const face = faceRef.current;
-    if (card && face) {
+    if (animate && face) {
+      // The drag already painted this transform. Only retarget it. A class
+      // change or a --swipe write here recalculates the whole card before paint.
+      springing.current = true;
+      face.style.transition = "transform 160ms ease-out";
+      face.style.transform = "translateX(0px)";
+    } else if (card && face) {
+      if (replayCue && settled.cue) playLockCue(settled.cue);
       face.classList.remove("is-dragging");
-      if (target > 0 || animate) card.classList.add("is-raised");
+      if (target > 0) card.classList.add("is-raised");
       card.style.setProperty("--swipe", `${target}px`);
-      if (animate) {
-        springing.current = true;
-        face.style.transition = "transform 160ms ease-out";
-        face.style.transform = `translateX(${target}px)`;
-      } else {
-        springing.current = false;
-        face.style.transition = "none";
-        face.style.transform = `translateX(${target}px)`;
-      }
+      springing.current = false;
+      face.style.transition = "none";
+      face.style.transform = `translateX(${target}px)`;
     }
     window.clearTimeout(reactTimer.current);
     reactTimer.current = window.setTimeout(() => {
+      if (animate && replayCue && settled.cue) playLockCue(settled.cue);
+      // The drag wrote --swipe directly. React will not write the same
+      // number twice, so park the closed value before the inline transform ends.
+      cardRef.current?.style.setProperty("--swipe", `${target}px`);
       setDragging(false);
       setOffset(target);
       if (end === "open") {
@@ -799,6 +804,8 @@ export function SwipeCard({
             if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
             if (drag.current.mode === "swipe" || drag.current.mode === "pending" || drag.current.mode === "lift") return;
             const face = faceRef.current;
+            const host = cardRef.current;
+            if (host && !open) host.style.setProperty("--swipe", "0px");
             if (face) {
               face.style.transition = "";
               face.style.transform = "";

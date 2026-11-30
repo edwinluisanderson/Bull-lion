@@ -5,7 +5,8 @@ import { createReelEngine, type StretchFrame } from "@/components/reel";
 import { DIVIDER_BRIGHT, DIVIDER_DIM, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
 import { REEL_SPEED_CAP } from "@/lib/drum";
 import { settleReels } from "@/lib/haptics";
-import { COUNTS, REEL_ITEM_HEIGHT } from "@/lib/metals";
+import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
+import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
 import {
   LANDING_KNOCK_GAIN,
   LANDING_PAWL_GAIN,
@@ -732,4 +733,83 @@ test("a stretched number stays through a Same pull and clears on a finger spin",
   const landed = visibleCylinderFaces(COUNTS, random.read().position, null);
   assert.ok(landed.every((value) => COUNTS.includes(value)));
   random.engine.destroy();
+});
+
+test("a long-press after a Same pull stretches the faces that are already showing", () => {
+  installFrame();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const grams = WEIGHTS.map((weight) => weight.grams);
+  const reels: { name: string; stops: readonly number[]; start: number; between?: typeof weightStretchBetween; origin?: typeof weightStretchOrigin }[] = [
+    { name: "count", stops: COUNTS, start: COUNTS.indexOf(10) },
+    {
+      name: "weight",
+      stops: grams,
+      start: grams.findIndex((value) => value === 10),
+      between: weightStretchBetween,
+      origin: weightStretchOrigin,
+    },
+  ];
+  try {
+    for (const reel of reels) {
+      let position = reel.start;
+      let guest: GuestCount | null = null;
+      const draw: { frame: StretchFrame | null } = { frame: null };
+      const engine = createReelEngine({
+        initialIndex: reel.start,
+        setKinetics(next) {
+          position = next;
+        },
+        getCount: () => reel.stops.length,
+        onIndex() {},
+        onMotion() {},
+        isReduced: () => false,
+        isEnabled: () => true,
+        getStretch: () => ({
+          stops: reel.stops,
+          isValueEnabled: () => true,
+          between: reel.between,
+          origin: reel.origin,
+        }),
+        onPieces() {},
+        onStretchFrame(next) {
+          draw.frame = next;
+        },
+        onGuest(next) {
+          guest = next;
+        },
+        alternatePullStops: () => false,
+        speedCap: REEL_SPEED_CAP,
+        pullSame: () => true,
+        pullRandom: () => 0,
+      });
+      const y = 400;
+      const time = 12_000;
+      engine.pointerDown(y, time, 120, 258);
+      mock.timers.tick(STRETCH_HOLD_MS);
+      engine.pointerMove(y + REEL_ITEM_HEIGHT, time + STRETCH_HOLD_MS + 40);
+      engine.pointerUp();
+      settle(() => ({ position }));
+      pumpPull();
+      const beforePull = guest ? guestWindow(reel.stops, position, guest) : [];
+      assert.ok(beforePull.length === 3, `${reel.name} stretch did not keep a window: ${beforePull.join(",")}`);
+      engine.lever(reel.name === "weight" ? 1 : 2);
+      pumpPull();
+      const showing = guest ? guestWindow(reel.stops, position, guest) : visibleCylinderFaces(reel.stops, position, null);
+      assert.deepEqual(showing, beforePull, `${reel.name} pull changed the window`);
+      engine.pointerDown(y, time + 20_000, 120, 258);
+      mock.timers.tick(STRETCH_HOLD_MS);
+      const popped = draw.frame;
+      assert.ok(popped, `${reel.name} long-press did not pop`);
+      assert.equal(popped.centered, showing[1], `${reel.name} pop centered ${popped.centered}, window was ${showing.join(",")}`);
+      for (const row of popped.rows) {
+        assert.ok(
+          showing.includes(row.value),
+          `${reel.name} pop showed ${row.value}, window was ${showing.join(",")}`,
+        );
+      }
+      engine.destroy();
+    }
+  } finally {
+    mock.timers.reset();
+  }
 });
