@@ -6,7 +6,7 @@ import { holdAfterMotion, holdForPull, IDLE_COUNT_GUARD, type CountGuardHold } f
 import { REEL_SPEED_CAP } from "@/lib/drum";
 import { settleReels } from "@/lib/haptics";
 import { REEL_ITEM_HEIGHT } from "@/lib/metals";
-import { PULL_LIGHT_STOP_S, pullPose } from "@/lib/pull-spin";
+import { PULL_LIGHT_STOP_S, randomLitFace, samePullNotch } from "@/lib/pull-spin";
 
 const FACES = [5, 16, 8];
 
@@ -130,8 +130,14 @@ function assertPull(frames: number[], guardIndex: number | null) {
     const elapsed = rest.t - origin;
     assert.ok(elapsed + 1 >= PULL_LIGHT_STOP_S[order] * 1000, `reel ${order} rested early at ${elapsed}`);
     assert.ok(elapsed - PULL_LIGHT_STOP_S[order] * 1000 <= slack + 1, `reel ${order} rested late at ${elapsed}`);
-    const face = mod(Math.round(pullPose(0, order, PULL_LIGHT_STOP_S[order]).position), FACES[order]);
-    const expected = order === 2 && guardIndex !== null ? mod(guardIndex, FACES[2]) : face;
+    const landed = samePullNotch({
+      origin: 0,
+      order,
+      count: FACES[order],
+      launchSpeed: REEL_SPEED_CAP,
+      face: 0,
+    });
+    const expected = order === 2 && guardIndex !== null ? mod(guardIndex, FACES[2]) : mod(landed, FACES[order]);
     assert.equal(rests[order], 1);
     assert.equal(rest.velocity[order], 0);
     const settled = samples.filter((sample) => sample.t >= rest.t);
@@ -166,7 +172,13 @@ test("a 135ms frame spanning the stop leaves every reel at rest with velocity 0"
     assert.ok(samples.filter((sample) => sample.t >= resting.t).every((sample) => sample.velocity[order] === 0));
     assert.equal(rests[order], 1);
     assert.equal(resting.velocity[order], 0);
-    const face = Math.round(pullPose(0, order, PULL_LIGHT_STOP_S[order]).position);
+    const face = samePullNotch({
+      origin: 0,
+      order,
+      count: FACES[order],
+      launchSpeed: REEL_SPEED_CAP,
+      face: 0,
+    });
     const after = samples.filter((sample) => sample.t >= resting.t);
     assert.ok(after.length >= 4);
     for (const sample of after) {
@@ -190,7 +202,13 @@ test("a commit lag does not start the clock before the first moving paint", () =
       const elapsed = resting.t - anchor;
       assert.ok(elapsed + 1 >= stop, `reel ${order} rested early at ${elapsed} after a ${lag}ms lag`);
       assert.ok(elapsed - stop <= 16.7 + 1, `reel ${order} rested late at ${elapsed} after a ${lag}ms lag`);
-      const face = Math.round(pullPose(0, order, PULL_LIGHT_STOP_S[order]).position);
+      const face = samePullNotch({
+      origin: 0,
+      order,
+      count: FACES[order],
+      launchSpeed: REEL_SPEED_CAP,
+      face: 0,
+    });
       for (const sample of samples.filter((item) => item.t >= resting.t)) {
         assert.equal(sample.position[order], face);
         assert.equal(sample.velocity[order], 0);
@@ -213,7 +231,13 @@ test("throttled frames land within one frame of the first moving paint", () => {
     const elapsed = resting.t - anchor;
     assert.ok(elapsed + 1 >= stop, `reel ${order} rested early at ${elapsed}`);
     assert.ok(elapsed - stop <= slack + 1, `reel ${order} rested late at ${elapsed}`);
-    const face = Math.round(pullPose(0, order, PULL_LIGHT_STOP_S[order]).position);
+    const face = samePullNotch({
+      origin: 0,
+      order,
+      count: FACES[order],
+      launchSpeed: REEL_SPEED_CAP,
+      face: 0,
+    });
     for (const sample of samples.filter((item) => item.t >= resting.t)) {
       assert.equal(sample.position[order], face);
       assert.equal(sample.velocity[order], 0);
@@ -371,6 +395,73 @@ test("a finger takes the reel once the stop time has arrived", () => {
   });
 });
 
+test("random pulls land on the lit face the injected roll picks", () => {
+  const script = [0.25, 0, 0.25, 0.5, 0.25, 0.99, 0.25, 0.25];
+  let cursor = 0;
+  const count = 8;
+  const enabled = (index: number) => index !== 3;
+  const queued: FrameRequestCallback[] = [];
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    queued.push(callback);
+    return queued.length;
+  };
+  globalThis.cancelAnimationFrame = () => {
+    queued.length = 0;
+  };
+  let position = 0;
+  let velocity = 0;
+  let now = 3_000;
+  const realNow = performance.now.bind(performance);
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  try {
+    const engine = createReelEngine({
+      initialIndex: 0,
+      setKinetics(next, speed) {
+        position = next;
+        velocity = speed;
+      },
+      getCount: () => count,
+      onIndex() {},
+      onMotion() {},
+      isReduced: () => false,
+      isEnabled: enabled,
+      getStretch: () => null,
+      onPieces() {},
+      onStretchFrame() {},
+      onGuest() {},
+      alternatePullStops: () => false,
+      speedCap: REEL_SPEED_CAP,
+      pullRandom: () => script[cursor++] ?? 0,
+    });
+    for (let pull = 0; pull < 4; pull += 1) {
+      const faceRoll = script[pull * 2 + 1] ?? 0;
+      const expected = randomLitFace(count, enabled, faceRoll);
+      const started = now;
+      engine.lever(2);
+      let restedAt: number | null = null;
+      for (let step = 0; step < 500 && queued.length > 0; step += 1) {
+        const batch = queued.splice(0, queued.length);
+        now += 16;
+        for (const callback of batch) callback(now);
+        if (restedAt === null && velocity === 0 && now - started > 500) restedAt = now;
+      }
+      assert.equal(mod(Math.round(position), count), expected, `pull ${pull} landed on the wrong face`);
+      assert.equal(enabled(mod(Math.round(position), count)), true);
+      assert.ok(restedAt !== null, `pull ${pull} never rested`);
+      assert.ok(
+        Math.abs((restedAt ?? 0) - started - PULL_LIGHT_STOP_S[2] * 1000) <= 40,
+        `pull ${pull} rested at ${(restedAt ?? 0) - started}`,
+      );
+    }
+  } finally {
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+    Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+  }
+});
+
 test("a jittered launch still lands with velocity 0", () => {
   const queued: { callback: FrameRequestCallback; id: number }[] = [];
   let nextId = 1;
@@ -479,6 +570,57 @@ test("a jump during the pull does not take the count reel", () => {
     }
     assert.ok(Math.abs(velocity) > 1);
     assert.ok(position < -5);
+  } finally {
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+    Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+  }
+});
+
+test("a Same lever pull eases onto the face it left, including a gray one", () => {
+  const queued: FrameRequestCallback[] = [];
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    queued.push(callback);
+    return queued.length;
+  };
+  globalThis.cancelAnimationFrame = () => {
+    queued.length = 0;
+  };
+  let position = 4;
+  let now = 2_000;
+  const realNow = performance.now.bind(performance);
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  const count = 8;
+  try {
+    const engine = createReelEngine({
+      initialIndex: 4,
+      setKinetics(next) {
+        position = next;
+      },
+      getCount: () => count,
+      onIndex() {},
+      onMotion() {},
+      isReduced: () => false,
+      isEnabled: (index) => mod(index, count) !== 4,
+      getStretch: () => null,
+      onPieces() {},
+      onStretchFrame() {},
+      onGuest() {},
+      alternatePullStops: () => false,
+      speedCap: REEL_SPEED_CAP,
+      pullRandom: () => 1,
+      pullSame: () => true,
+    });
+    engine.lever(0);
+    for (let step = 0; step < 400 && queued.length > 0; step += 1) {
+      const batch = queued.splice(0, queued.length);
+      now += 16.7;
+      for (const callback of batch) callback(now);
+    }
+    assert.equal(mod(Math.round(position), count), 4);
+    assert.equal(queued.length, 0);
   } finally {
     globalThis.requestAnimationFrame = realFrame;
     globalThis.cancelAnimationFrame = realCancel;

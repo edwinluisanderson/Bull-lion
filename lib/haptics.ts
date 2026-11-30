@@ -4,23 +4,28 @@
  *
  * Reduced motion is intentionally not checked. Android reports
  * `prefers-reduced-motion: reduce` when "Remove animations" is on,
- * and that setting should not mute the detent click.
+ * and that setting should not mute these taps.
  *
  * A new vibrate() call cancels the one in progress. Stops during a
  * fast spin arrive closer together than the gap, which restarts the
  * pulse before an Android motor can spin up. Those late ticks are
  * dropped. Nothing is queued, so a stopped wheel cannot keep buzzing.
- * The landing tap is forced and is not cancelled by the stop that follows it.
+ * A reel landing and the lever's stage B snap are forced, and the stop
+ * that follows either one does not cancel it.
  * Gray stops never call this.
  */
-/** Lit reel stop. */
+/** Finger lift, keyboard step, jump to a face, and the start of a lever pull. */
 export const HAPTIC_STOP_MS = 15;
 /** Minimum time between ordinary stops. Reel-click gating uses the same gap. */
 export const HAPTIC_MIN_GAP_MS = 40;
-/** Landing and the stretch-release snap: buzz, pause, buzz. */
-export const HAPTIC_LANDING_PATTERN = [40, 40, 40] as const;
-/** Whole landing pattern, pause included, so a settle cannot cut it off. */
-export const HAPTIC_LANDING_MS = HAPTIC_LANDING_PATTERN.reduce((sum, step) => sum + step, 0);
+/** Light page tick while a finger or a hard fling passes a stop. */
+export const HAPTIC_PAGE_TICK_MS = 6;
+/** Lit reel stop during a spin, drag, or flick. Same length as the page tick. */
+export const HAPTIC_DETENT_MS = HAPTIC_PAGE_TICK_MS;
+/** Reel landing and the stretch-release snap: one buzz. */
+export const HAPTIC_REEL_LANDING_MS = 20;
+/** Lever stage B snap: one buzz. A settle cannot cut it off. */
+export const HAPTIC_STAGE_MS = 40;
 
 let lastAt = Number.NEGATIVE_INFINITY;
 let protectUntil = Number.NEGATIVE_INFINITY;
@@ -53,7 +58,7 @@ export function resetHapticQueue(): void {
   ticksOpen = true;
 }
 
-/** Stop the motor. A landing tap that just started is left to finish. */
+/** Stop the motor. A landing or stage B snap that just started is left to finish. */
 export function stopHaptics(): void {
   if (nowMs() < protectUntil) return;
   try {
@@ -81,19 +86,12 @@ export function settleReels(previous: readonly boolean[], next: readonly boolean
   return true;
 }
 
-/** Light page tick while a finger or a hard fling passes a stop. */
-export const HAPTIC_PAGE_TICK_MS = 6;
-
 /**
  * Six-millisecond buzz. Dropped inside {@link HAPTIC_MIN_GAP_MS} so it cannot
  * restart the motor. Returns whether the pulse was started.
  */
 export function hapticPageTick(): boolean {
-  const now = nowMs();
-  if (now - lastAt < HAPTIC_MIN_GAP_MS) return false;
-  lastAt = now;
-  play(HAPTIC_PAGE_TICK_MS);
-  return true;
+  return pulse(HAPTIC_PAGE_TICK_MS, false);
 }
 
 /**
@@ -105,12 +103,37 @@ export function hapticPageLand(): void {
   play(HAPTIC_STOP_MS);
 }
 
-/** One pulse. A tick closer than the gap is dropped. `force` is the landing thump. */
-export function hapticClick(force = false): boolean {
+/**
+ * Lit detent. Same gap as the other ordinary ticks, and a shorter buzz.
+ * Gray stops never call this.
+ */
+export function hapticDetent(): boolean {
+  return pulse(HAPTIC_DETENT_MS, false);
+}
+
+/**
+ * Reel landing and the stretch-release snap. One buzz, outside the gap,
+ * held long enough that the settle after it cannot cut it off.
+ */
+export function hapticReelLanding(): boolean {
+  return pulse(HAPTIC_REEL_LANDING_MS, true, HAPTIC_REEL_LANDING_MS);
+}
+
+/** Lever stage B. One buzz, held long enough that a settle cannot cut it off. */
+export function hapticStageSnap(): boolean {
+  return pulse(HAPTIC_STAGE_MS, true, HAPTIC_STAGE_MS);
+}
+
+/** One ordinary tap. A tick closer than the gap is dropped. */
+export function hapticClick(): boolean {
+  return pulse(HAPTIC_STOP_MS, false);
+}
+
+function pulse(pattern: number | readonly number[], force: boolean, protectMs = 0): boolean {
   const now = nowMs();
   if (!force && now - lastAt < HAPTIC_MIN_GAP_MS) return false;
   lastAt = now;
-  if (force) protectUntil = now + HAPTIC_LANDING_MS;
-  play(force ? HAPTIC_LANDING_PATTERN : HAPTIC_STOP_MS);
+  if (force) protectUntil = now + protectMs;
+  play(pattern);
   return true;
 }

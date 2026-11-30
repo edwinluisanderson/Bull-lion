@@ -19,7 +19,7 @@ import {
   shouldApplyGuard,
   STOP_DEGREES,
 } from "@/lib/drum";
-import { hapticClick } from "@/lib/haptics";
+import { hapticClick, hapticDetent } from "@/lib/haptics";
 import { noteReelSpinning, playReelClick, reelSnap, unlockReelClick } from "@/lib/reel-click";
 import {
   armLandingWatch,
@@ -32,7 +32,7 @@ import {
   type LandingWatch,
 } from "@/lib/reel-landing";
 import { detentForStop } from "@/lib/spin-gate";
-import { pullFrame, pullJitteredSpeed, pullStopSeconds } from "@/lib/pull-spin";
+import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { createReelMotion } from "@/lib/reel-motion";
 import { setWheelLampSpeed } from "@/lib/wheel-lamp";
@@ -176,6 +176,8 @@ export function createReelEngine(options: {
   speedCap: number;
   /** 0 keeps the cap. 1 applies the full launch jitter. Defaults to Math.random. */
   pullRandom?: () => number;
+  /** Lever pull returns to the face it left. Off keeps today's landing. */
+  pullSame?: () => boolean;
 }): Engine {
   let position = options.initialIndex;
   let phase: Phase = "idle";
@@ -217,6 +219,10 @@ export function createReelEngine(options: {
   let pullFace = 0;
   let pullEcho = 0;
   let pullSpeed = options.speedCap;
+  /** Face a lever pull eases onto. Same captures the showing face. Random picks a lit one. */
+  let pullTargetFace: number | null = null;
+  /** Same keeps a stretched guest on the strip. Random lets it leave with the window. */
+  let pullHoldGuest = false;
   const publishKinetics = options.setKinetics;
   options.setKinetics = (next, speed) => {
     if (pullSettled) {
@@ -347,6 +353,7 @@ export function createReelEngine(options: {
     animTo += shift;
     if (camNotch !== null) camNotch += shift;
     if (glideTarget !== null) glideTarget += shift;
+    if (pullClock && !pullSettled) pullOrigin += shift;
     const at = mod(committed, expanded);
     if (at >= first && at <= last) committed = -1;
     else committed = mod(collapseGuestPosition(at, current, expanded), core);
@@ -371,7 +378,8 @@ export function createReelEngine(options: {
       }
       return;
     }
-    if (guest && stops && !guest.run?.length) {
+    const holdGuest = pullHoldGuest && pullClock && !pullSettled;
+    if (guest && stops && !guest.run?.length && !holdGuest) {
       if (!guestStillVisible(position, stops, guest)) {
         guest = null;
         options.onGuest(null);
@@ -391,7 +399,7 @@ export function createReelEngine(options: {
     for (const stop of stopsCrossed(previous, next)) {
       if (!enabledIndex(stop)) playReelClick(audioSpin, true);
     }
-    if (runLeft) retireExpandedGuest();
+    if (runLeft && !(pullHoldGuest && pullClock && !pullSettled)) retireExpandedGuest();
     const count = reelCount();
     const index = commitIndex(position, count, enabledExpanded);
     const landingNotch =
@@ -429,7 +437,7 @@ export function createReelEngine(options: {
     }
     committed = index;
     publishCommitted(index);
-    if (detent.haptic) hapticClick(false);
+    if (detent.haptic) hapticDetent();
     if (detent.sound) playReelClick(audioSpin, false, false, false);
   }
 
@@ -610,6 +618,7 @@ export function createReelEngine(options: {
           isEnabled: enabledExpanded,
           locked: glideTarget,
           launchSpeed: pullSpeed,
+          targetFace: pullTargetFace,
         });
       finishPull(frame.position, now);
       return;
@@ -646,6 +655,7 @@ export function createReelEngine(options: {
           isEnabled: enabledExpanded,
           locked: glideTarget,
           launchSpeed: pullSpeed,
+          targetFace: pullTargetFace,
         });
         glideTarget = frame.locked;
         if (frame.resting) {
@@ -1105,8 +1115,6 @@ export function createReelEngine(options: {
       animateTo(position + delta, options.isReduced() ? 0 : 320);
     },
     lever(order) {
-      guest = null;
-      options.onGuest(null);
       hapticClick();
       landingWatch = armLandingWatch();
       glideTarget = null;
@@ -1116,13 +1124,23 @@ export function createReelEngine(options: {
       pullRestNotified = false;
       pullEcho = 0;
       pullStarted = 0;
-      pullSpeed = pullJitteredSpeed(options.pullRandom ? options.pullRandom() : Math.random(), options.speedCap);
+      const roll = options.pullRandom ?? Math.random;
+      pullSpeed = pullJitteredSpeed(roll(), options.speedCap);
       alternated = 0;
       setAudioSpin(true);
-      const count = options.getCount();
+      const core = options.getCount();
+      pullHoldGuest = Boolean(options.pullSame?.() && guest);
+      pullTargetFace = (pullHoldGuest || options.pullSame?.())
+        ? mod(Math.round(position), reelCount())
+        : randomLitFace(core, options.isEnabled, roll());
       if (options.isReduced()) {
-        const direction = -1;
-        camToNotch(glideSettleNotch(position, direction, count, options.isEnabled), 0);
+        if (!pullHoldGuest && guest?.run?.length) retireExpandedGuest();
+        else if (!pullHoldGuest && guest) {
+          guest = null;
+          options.onGuest(null);
+        }
+        const target = pullHoldGuest ? Math.round(position) : (pullTargetFace ?? 0);
+        camToNotch(target, 0);
         return;
       }
       stop();
@@ -1164,6 +1182,7 @@ export function Reel({
   stretch = null,
   centerPieces = null,
   alternatePullStops = false,
+  pullSame = false,
   lampIndex,
   debug = false,
 }: {
@@ -1183,6 +1202,8 @@ export function Reel({
   centerPieces?: number | null;
   /** Weight, during a handle pull, sounds every other stop after the ice. */
   alternatePullStops?: boolean;
+  /** Lever pull returns to the face showing when the lever was pulled. */
+  pullSame?: boolean;
   /** Which wheel lamp follows this reel's speed. */
   lampIndex?: number;
   /** ?debug=1 readout. Hidden otherwise. */
@@ -1214,6 +1235,8 @@ export function Reel({
   const stretchRef = useRef<StretchConfig | null>(stretch);
   const alternateRef = useRef(alternatePullStops);
   alternateRef.current = alternatePullStops;
+  const pullSameRef = useRef(pullSame);
+  pullSameRef.current = pullSame;
   const lampIndexRef = useRef(lampIndex);
   lampIndexRef.current = lampIndex;
   const [stretchFrame, setStretchFrame] = useState<StretchFrame | null>(null);
@@ -1256,6 +1279,7 @@ export function Reel({
       onStretchFrame: (frame) => listenerRef.current.onStretchFrame?.(frame),
       onGuest: (next) => listenerRef.current.onGuest?.(next),
       alternatePullStops: () => alternateRef.current,
+      pullSame: () => pullSameRef.current,
       speedCap: REEL_SPEED_CAPS[spinOrder] ?? REEL_SPEED_CAPS[0],
     });
     engineRef.current = engine;

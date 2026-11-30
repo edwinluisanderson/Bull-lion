@@ -21,13 +21,16 @@ import {
   pullDecel,
   pullDecelForSpeed,
   pullJitteredSpeed,
+  randomLitFace,
   pullFrame,
   pullFreeSpinning,
   pullLaunchSpeeds,
   pullLaunchVelocity,
   pullPose,
   pullStopSeconds,
+  samePullNotch,
   stillAtMs,
+  TEMP_PULL_SAME,
 } from "@/lib/pull-spin";
 
 test("every reel launches at the cap", () => {
@@ -383,6 +386,228 @@ test("an over-cap launch lowers every reel by the same overshoot", () => {
   assert.equal(speeds[2], 20);
   assert.ok(Math.abs(speeds[1] - speeds[0] - 3.2) < 1e-9);
   assert.ok(Math.abs(speeds[2] - speeds[1] - 5.2) < 1e-9);
+});
+
+test("Same lands on the start face across the jitter range, including a gray face", () => {
+  const counts = [5, 8, 16];
+  const origins = [0, 3, 3.4, 7.8];
+  for (const count of counts) {
+    for (const origin of origins) {
+      for (const order of [0, 1, 2] as const) {
+        for (const unit of [0, 0.5, 1]) {
+          const speed = pullJitteredSpeed(unit);
+          const face = modStop(Math.round(origin), count);
+          const gray = (index: number) => modStop(index, count) !== face;
+          for (const isEnabled of [() => true, gray]) {
+            let previous: { position: number; elapsed: number } | null = null;
+            let rested = false;
+            const dt = 1 / 60;
+            for (let step = 0; step <= Math.ceil((PULL_LIGHT_STOP_S[order] + 0.05) / dt); step += 1) {
+              const elapsed = Math.min(PULL_LIGHT_STOP_S[order], step * dt);
+              const frame = pullFrame({
+                origin,
+                order,
+                elapsedS: elapsed,
+                count,
+                isEnabled,
+                locked: null,
+                launchSpeed: speed,
+                targetFace: face,
+              });
+              if (elapsed + 1e-9 < PULL_FREE_SPIN_S) {
+                const pose = pullPose(origin, order, elapsed, speed);
+                assert.ok(Math.abs(frame.position - pose.position) < 1e-6, `free spin drifted at ${elapsed}`);
+                assert.ok(Math.abs(frame.velocity - pose.velocity) < 1e-6);
+              }
+              if (previous) {
+                const stepDt = elapsed - previous.elapsed;
+                assert.ok(frame.position <= previous.position + 1e-4);
+                assert.ok(
+                  previous.position - frame.position <= speed * stepDt + 0.2,
+                  `same pull jumped ${previous.position - frame.position} at ${elapsed} count ${count} order ${order}`,
+                );
+              }
+              assert.ok(frame.velocity === 0 || frame.velocity < 0);
+              if (frame.resting || elapsed >= PULL_LIGHT_STOP_S[order] - 1e-9) {
+                assert.equal(frame.resting, true);
+                assert.equal(frame.velocity, 0);
+                assert.equal(modStop(frame.position, count), face);
+                assert.equal(frame.position, samePullNotch({ origin, order, count, launchSpeed: speed, face }));
+                rested = true;
+                break;
+              }
+              previous = { position: frame.position, elapsed };
+            }
+            assert.equal(rested, true);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("Same rests at 2.5, 2.9, and 3.3s across the jitter range", () => {
+  const starts = [
+    { name: "Au", origin: 0, count: 5, order: 0 as const, gray: false },
+    { name: "1oz", origin: 12, count: 16, order: 1 as const, gray: false },
+    { name: "x1", origin: 0, count: 8, order: 2 as const, gray: false },
+    { name: "x20", origin: 4, count: 8, order: 2 as const, gray: true },
+  ];
+  for (const start of starts) {
+    for (const unit of [0, 0.5, 1]) {
+      const speed = pullJitteredSpeed(unit);
+      const face = modStop(Math.round(start.origin), start.count);
+      const isEnabled = (index: number) => !start.gray || modStop(index, start.count) !== face;
+      const stop = PULL_LIGHT_STOP_S[start.order];
+      let rollEnd: number | null = null;
+      let restAt: number | null = null;
+      let topSpeed = 0;
+      const dt = 1 / 120;
+      let previous: { position: number; elapsed: number } | null = null;
+      for (let elapsed = 0; elapsed <= stop + dt; elapsed += dt) {
+        const frame = pullFrame({
+          origin: start.origin,
+          order: start.order,
+          elapsedS: elapsed,
+          count: start.count,
+          isEnabled,
+          locked: null,
+          launchSpeed: speed,
+          targetFace: face,
+        });
+        topSpeed = Math.max(topSpeed, Math.abs(frame.velocity));
+        if (elapsed + 1e-9 < PULL_FREE_SPIN_S) {
+          const pose = pullPose(start.origin, start.order, elapsed, speed);
+          assert.ok(Math.abs(frame.position - pose.position) < 1e-6);
+          assert.ok(Math.abs(frame.velocity - pose.velocity) < 1e-6);
+        }
+        if (rollEnd === null && elapsed > PULL_FREE_SPIN_S && Math.abs(frame.velocity) <= 1.2) rollEnd = elapsed;
+        if (previous) {
+          assert.ok(frame.position <= previous.position + 1e-4);
+          assert.ok(previous.position - frame.position <= speed * (elapsed - previous.elapsed) + 0.05);
+        }
+        assert.ok(frame.velocity <= 1e-6);
+        if (frame.resting && restAt === null) {
+          restAt = elapsed;
+          assert.equal(frame.velocity, 0);
+          assert.equal(modStop(frame.position, start.count), face);
+        }
+        previous = { position: frame.position, elapsed };
+      }
+      assert.ok(restAt !== null, `${start.name} never rested`);
+      assert.ok(
+        Math.abs((restAt ?? 0) - stop) <= 0.02,
+        `${start.name} rested at ${restAt}, expected ${stop}`,
+      );
+      assert.ok(rollEnd !== null, `${start.name} never left the roll`);
+      assert.ok(
+        stop - (rollEnd ?? 0) <= 0.13,
+        `${start.name} stopped rolling at ${rollEnd}, stop is ${stop}`,
+      );
+      assert.ok(topSpeed <= speed + 0.05, `${start.name} sped up to ${topSpeed}`);
+    }
+  }
+});
+
+test("Random still lets the brake and the jitter choose the face, and a gray stop rolls to a lit one", () => {
+  for (const order of [0, 1, 2] as const) {
+    for (const unit of [0, 1]) {
+      const speed = pullJitteredSpeed(unit);
+      const natural = Math.round(pullPose(0, order, PULL_LIGHT_STOP_S[order], speed).position);
+      const open = pullFrame({
+        origin: 0,
+        order,
+        elapsedS: PULL_LIGHT_STOP_S[order],
+        count: 16,
+        isEnabled: () => true,
+        locked: null,
+        launchSpeed: speed,
+      });
+      assert.equal(open.position, natural);
+      assert.equal(open.velocity, 0);
+      const blocked = new Set([natural - 1, natural, natural + 1].map((index) => modStop(index, 16)));
+      const enabled = (index: number) => !blocked.has(modStop(index, 16));
+      const gray = pullFrame({
+        origin: 0,
+        order,
+        elapsedS: PULL_LIGHT_STOP_S[order],
+        count: 16,
+        isEnabled: enabled,
+        locked: null,
+        launchSpeed: speed,
+      });
+      assert.equal(gray.resting, true);
+      assert.equal(enabled(gray.position), true);
+      assert.notEqual(modStop(gray.position, 16), modStop(natural, 16));
+    }
+  }
+});
+
+test("the Same toggle starts on every full load and is not stored", () => {
+  assert.equal(TEMP_PULL_SAME, true);
+  const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
+  assert.match(machine, /const \[pullSame, setPullSame\] = useState\(true\)/);
+  assert.match(machine, /TEMP_PULL_SAME && pullSame/);
+  assert.match(machine, /className="scrap-same"/);
+  assert.match(machine, /pullSame \? "Same" : "Random"/);
+  const dock = machine.slice(machine.indexOf('className="scrap-dock"'), machine.indexOf("<AssayDialog"));
+  assert.ok(dock.indexOf('className="scrap-clear"') < dock.indexOf('className="scrap-same"'));
+  assert.equal(machine.includes("localStorage"), false);
+  assert.equal(machine.includes("sessionStorage"), false);
+  const visible = machine.slice(machine.indexOf("visibilitychange"), machine.indexOf("visibilitychange") + 500);
+  assert.equal(visible.includes("pullSame"), false);
+  assert.match(css, /\.scrap-clear,\s*\.scrap-same \{[^}]*font-size:\s*9px/);
+  assert.match(reel, /pullTargetFace = \(pullHoldGuest \|\| options\.pullSame\?\.\(\)\)/);
+  assert.match(reel, /targetFace: pullTargetFace/);
+  assert.match(reel, /randomLitFace\(core, options\.isEnabled, roll\(\)\)/);
+  assert.equal(reel.includes("pointerUp"), true);
+  const finger = reel.slice(reel.indexOf("pointerUp()"), reel.indexOf("step(direction)"));
+  assert.equal(finger.includes("pullSame"), false);
+  assert.equal(finger.includes("targetFace"), false);
+  const atLever = reel.indexOf("lever(order)");
+  const lever = reel.slice(atLever, reel.indexOf("hapticClick()", atLever));
+  assert.equal(lever.includes("guest"), false);
+});
+
+test("a random lever target is uniform over the lit faces", () => {
+  function mulberry32(seed: number) {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let mix = Math.imul(state ^ (state >>> 15), 1 | state);
+      mix = (mix + Math.imul(mix ^ (mix >>> 7), 61 | mix)) ^ mix;
+      return ((mix ^ (mix >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const reels = [
+    { count: 5, gray: new Set<number>() },
+    { count: 16, gray: new Set<number>([1, 4]) },
+    { count: 8, gray: new Set<number>([3, 7]) },
+  ];
+  for (const reel of reels) {
+    const enabled = (index: number) => !reel.gray.has(index);
+    const lit = Array.from({ length: reel.count }, (_, index) => index).filter(enabled);
+    const hits = new Map<number, number>();
+    const random = mulberry32(0x5eed + reel.count);
+    const pulls = 4000;
+    for (let pull = 0; pull < pulls; pull += 1) {
+      const face = randomLitFace(reel.count, enabled, random());
+      assert.equal(reel.gray.has(face), false);
+      assert.equal(lit.includes(face), true);
+      hits.set(face, (hits.get(face) ?? 0) + 1);
+    }
+    const expected = pulls / lit.length;
+    for (const face of lit) {
+      const count = hits.get(face) ?? 0;
+      assert.ok(
+        Math.abs(count - expected) <= expected * 0.2,
+        `face ${face} of ${reel.count} landed ${count} times, expected about ${expected}`,
+      );
+    }
+    for (const face of reel.gray) assert.equal(hits.get(face) ?? 0, 0);
+  }
 });
 
 test("different caps scale the set by the largest overshoot ratio", () => {

@@ -2636,7 +2636,8 @@ html[data-ball="cobalt"] .pull-ball {
   right: auto;
 }
 
-.scrap-clear {
+.scrap-clear,
+.scrap-same {
   position: static;
   z-index: 10;
   margin: 0;

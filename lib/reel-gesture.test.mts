@@ -493,7 +493,7 @@ test("a one-step stretch from 50 to 49 keeps 25 and then sits still", () => {
   engine.destroy();
 });
 
-function trackingHarness(start = COUNTS.indexOf(20), reduced = false) {
+function trackingHarness(start = COUNTS.indexOf(20), reduced = false, same = false) {
   let position = start;
   let velocity = 0;
   let moving = false;
@@ -541,6 +541,8 @@ function trackingHarness(start = COUNTS.indexOf(20), reduced = false) {
     },
     alternatePullStops: () => false,
     speedCap: REEL_SPEED_CAP,
+    pullSame: () => same,
+    pullRandom: () => 0,
   });
   return {
     engine,
@@ -682,4 +684,52 @@ test("a handoff run of every in-between leaves by drag and by arrow", () => {
     stepUntilGone(stepped.engine, stepped.read, direction);
     stepped.engine.destroy();
   }
+});
+
+function pumpPull(ms = 16) {
+  let now = performance.now();
+  for (let frame = 0; frame < 500 && queued.length > 0; frame += 1) {
+    const batch = queued.splice(0, queued.length);
+    now += ms;
+    for (const callback of batch) callback(now);
+  }
+}
+
+test("a stretched number stays through a Same pull and clears on a finger spin", () => {
+  installFrame();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const same = trackingHarness(COUNTS.indexOf(50), false, true);
+  const y = 400;
+  const time = 8_000;
+  same.engine.pointerDown(y, time, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  same.engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
+  same.engine.pointerUp();
+  settle(same.read);
+  assert.deepEqual(same.read().guest?.run, [49]);
+  const stretched = visibleCylinderFaces(COUNTS, same.read().position, same.read().guest);
+  assert.ok(stretched.includes(49));
+  same.engine.lever(2);
+  pumpPull();
+  assert.equal(same.read().removals, 0);
+  assert.deepEqual(same.read().guest?.run, [49]);
+  assert.ok(visibleCylinderFaces(COUNTS, same.read().position, same.read().guest).includes(49));
+  scrollUntilGone(same.engine, same.read, 1);
+  assert.equal(same.read().guest, null);
+  same.engine.destroy();
+
+  const random = trackingHarness(COUNTS.indexOf(50), false, false);
+  random.engine.pointerDown(y, time + 30_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  random.engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + 30_000 + STRETCH_HOLD_MS + 300);
+  random.engine.pointerUp();
+  settle(random.read);
+  assert.deepEqual(random.read().guest?.run, [49]);
+  random.engine.lever(2);
+  pumpPull();
+  assert.ok(random.read().removals >= 1);
+  assert.equal(random.read().guest, null);
+  const landed = visibleCylinderFaces(COUNTS, random.read().position, null);
+  assert.ok(landed.every((value) => COUNTS.includes(value)));
+  random.engine.destroy();
 });

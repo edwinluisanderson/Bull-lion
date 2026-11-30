@@ -1,4 +1,4 @@
-import { grayGlidePlan, REEL_SPEED_CAP, REEL_SPEED_CAPS } from "@/lib/drum";
+import { grayGlidePlan, modStop, REEL_SPEED_CAP, REEL_SPEED_CAPS } from "@/lib/drum";
 
 /** Time between reel stops, left to right, on the light brake. */
 export const PULL_STAGGER_S = 0.4;
@@ -16,6 +16,8 @@ export const PULL_LIGHT_STOP_S = [2.5, 2.9, 3.3] as const;
  * The launch speed scales down from the cap and never goes above it.
  */
 export const PULL_LAUNCH_JITTER = 0.04;
+/** TEMP_PULL_SAME: Same/Random lever landing on the scrap plate. Remove with the toggle. */
+export const TEMP_PULL_SAME = true;
 
 /**
  * Keep a set of launch speeds under their caps without clipping one reel flat.
@@ -43,6 +45,26 @@ export function fitLaunchSpeeds(speeds: readonly number[], caps: readonly number
 /** Every reel leaves a pull at the cap. The stagger is in the brakes, not here. */
 export function pullLaunchSpeeds(caps: readonly number[] = REEL_SPEED_CAPS): number[] {
   return fitLaunchSpeeds([REEL_SPEED_CAP, REEL_SPEED_CAP, REEL_SPEED_CAP], caps);
+}
+
+/**
+ * One lit face, chosen uniformly. `unit` 0 is the first lit face and 1 is the last.
+ * Gray faces are skipped. Repeats of the face already showing are allowed.
+ */
+export function randomLitFace(
+  count: number,
+  isEnabled: (index: number) => boolean,
+  unit: number,
+): number {
+  const total = Math.max(0, Math.floor(count));
+  const lit: number[] = [];
+  for (let index = 0; index < total; index += 1) {
+    if (isEnabled(index)) lit.push(index);
+  }
+  if (lit.length === 0) return 0;
+  const span = Math.min(1, Math.max(0, unit));
+  const slot = Math.min(lit.length - 1, Math.floor(span * lit.length));
+  return lit[slot] ?? 0;
 }
 
 /** A launch speed in `[cap * (1 - jitter), cap]`. `unit` 0 is the cap; 1 is the full reduction. */
@@ -156,12 +178,112 @@ export type PullFrame = PullSample & {
 };
 
 /**
+ * Forward copy of `face` whose brake distance is closest to the normal stop.
+ * The normal distance is launch speed times half the brake, the same travel a
+ * Random pull uses. Launch speed changes which copy that is, not the face.
+ */
+export function samePullNotch(input: {
+  origin: number;
+  order: number;
+  count: number;
+  launchSpeed?: number;
+  face?: number;
+}): number {
+  const count = Math.max(1, Math.floor(input.count));
+  const face = modStop(input.face ?? Math.round(input.origin), count);
+  const speed = Math.min(REEL_SPEED_CAP, Math.abs(input.launchSpeed ?? REEL_SPEED_CAP) || REEL_SPEED_CAP);
+  const brake = pullBrakeSeconds(input.order);
+  const handoff = pullPose(input.origin, input.order, PULL_FREE_SPIN_S, speed).position;
+  const naturalTravel = (speed * brake) / 2;
+  const maxTravel = speed * brake * 0.98;
+  const anchor = Math.round((handoff - face) / count);
+  let best: { notch: number; travel: number; err: number } | null = null;
+  for (let step = anchor - 3; step <= anchor + 3; step += 1) {
+    const notch = face + step * count;
+    const travel = handoff - notch;
+    if (travel < 0.75 || travel > maxTravel) continue;
+    const err = Math.abs(travel - naturalTravel);
+    if (!best || err < best.err - 1e-9 || (Math.abs(err - best.err) <= 1e-9 && travel > best.travel)) {
+      best = { notch, travel, err };
+    }
+  }
+  if (best) return best.notch;
+  let notch = face + anchor * count;
+  if (handoff - notch <= 0.2) notch -= count;
+  return notch;
+}
+
+/**
+ * Brake from the free-spin handoff onto `notch`, arriving with no speed at the
+ * scheduled stop. Speed starts at the launch speed and only falls, so the join
+ * has no bump and the wheel never reverses.
+ */
+function sameBrake(handoff: PullSample, notch: number, order: number, elapsedS: number, speed: number): PullFrame {
+  const stop = pullStopSeconds(order);
+  const brake = Math.max(1e-4, stop - PULL_FREE_SPIN_S);
+  const distance = Math.max(0, handoff.position - notch);
+  if (elapsedS >= stop) return { position: notch, velocity: 0, locked: notch, resting: true };
+  const u = Math.min(1, Math.max(0, (elapsedS - PULL_FREE_SPIN_S) / brake));
+  const ratio = distance / (speed * brake);
+  // Inside this band the quadratic stays within the launch speed and never reverses.
+  const shaped = ratio >= 1 / 3 - 1e-6 && ratio <= 2 / 3 + 1e-6;
+  let traveled = 0;
+  let speedNow = speed;
+  if (shaped) {
+    const bend = 6 * (ratio - 0.5);
+    speedNow = speed * (1 - u) * (1 + bend * u);
+    traveled = speed * brake * (u + ((bend - 1) * u * u) / 2 - (bend * u * u * u) / 3);
+  } else {
+    const power = ratio <= 1e-4 ? 1 : ratio / Math.max(1e-4, 1 - ratio);
+    speedNow = speed * (1 - u ** power);
+    traveled = speed * brake * (u - u ** (power + 1) / (power + 1));
+  }
+  if (traveled > distance) traveled = distance;
+  if (speedNow < 0) speedNow = 0;
+  return {
+    position: handoff.position - traveled,
+    velocity: -speedNow,
+    locked: notch,
+    resting: false,
+  };
+}
+
+/**
+ * Same landing. The free spin matches a Random pull. The brake then eases
+ * onto the captured face and rests on that reel's normal stop.
+ */
+function samePullFrame(input: {
+  origin: number;
+  order: number;
+  elapsedS: number;
+  count: number;
+  launchSpeed: number;
+  targetFace: number;
+}): PullFrame {
+  const { origin, order, elapsedS } = input;
+  const speed = input.launchSpeed;
+  if (pullFreeSpinning(elapsedS)) {
+    return { ...pullPose(origin, order, elapsedS, speed), locked: null, resting: false };
+  }
+  const notch = samePullNotch({
+    origin,
+    order,
+    count: input.count,
+    launchSpeed: speed,
+    face: input.targetFace,
+  });
+  const handoff = pullPose(origin, order, PULL_FREE_SPIN_S, speed);
+  return sameBrake(handoff, notch, order, elapsedS, speed);
+}
+
+/**
  * One displayed sample of a lever pull, including the landing snap.
  * Position and velocity are the closed form at `elapsedS`. A 25ms frame or a
  * 200ms hitch jumps to that pose. The reel is at rest at {@link pullStopSeconds},
  * not when the brake merely drops under the coast threshold.
  * A gray landing retargets once from the free-spin handoff, then eases onto
  * that face so the rest still falls on the scheduled stop.
+ * Same uses its own brake and still rests on that same schedule.
  */
 export function pullFrame(input: {
   origin: number;
@@ -172,9 +294,21 @@ export function pullFrame(input: {
   locked: number | null;
   /** This pull's launch speed. Defaults to the cap. */
   launchSpeed?: number;
+  /** Face a lever pull eases onto. Empty keeps the untargeted brake. */
+  targetFace?: number | null;
 }): PullFrame {
-  const { origin, order, elapsedS, count, isEnabled } = input;
   const speed = Math.min(REEL_SPEED_CAP, Math.abs(input.launchSpeed ?? REEL_SPEED_CAP) || REEL_SPEED_CAP);
+  if (input.targetFace != null) {
+    return samePullFrame({
+      origin: input.origin,
+      order: input.order,
+      elapsedS: input.elapsedS,
+      count: input.count,
+      launchSpeed: speed,
+      targetFace: input.targetFace,
+    });
+  }
+  const { origin, order, elapsedS, count, isEnabled } = input;
   const stop = pullStopSeconds(order);
   if (pullFreeSpinning(elapsedS)) {
     return { ...pullPose(origin, order, elapsedS, speed), locked: null, resting: false };
