@@ -539,17 +539,20 @@ export function magnetCaption(distancePx: number, stopName: string): string {
 }
 
 /**
- * Two stops only. The melt plate, and My Stack or the bottom edge, whichever
- * the finger reaches first. The page top and the wheel window are not stops.
- * A stack past `maxScroll` cannot be reached, so the bottom edge is the stop.
+ * Three stops. The melt plate, the reel name plates, then My Stack or the
+ * bottom edge, whichever the finger reaches first. The page top and the wheel
+ * window are not stops. A mark past `maxScroll` cannot be reached, so the
+ * bottom edge stands in for My Stack, and a name-plate row past the end is left out.
  */
 export function collectStops(points: readonly SnapMark[], maxScroll: number, _minGap = SNAP_MIN_GAP_PX): Stop[] {
   const limit = Math.max(0, maxScroll);
   let melt: number | null = null;
+  let names: number | null = null;
   let stack: number | null = null;
   for (const point of points) {
     const name = point.name ?? "";
     if (name === "melt" || (point.always && name === "melt")) melt = point.at;
+    if (name === "names" && Number.isFinite(point.at)) names = names == null ? point.at : Math.min(names, point.at);
     if (name === "stack") stack = point.at;
   }
   const stops: Stop[] = [];
@@ -562,6 +565,7 @@ export function collectStops(points: readonly SnapMark[], maxScroll: number, _mi
     stops.push({ at, name });
   };
   if (melt != null && Number.isFinite(melt)) push(clampScroll(melt, limit), "melt");
+  if (names != null && names <= limit + 0.5) push(clampScroll(names, limit), "names");
   const stackReachable = stack != null && stack <= limit + 0.5;
   if (stackReachable && stack != null) {
     const at = clampScroll(stack, limit);

@@ -40,6 +40,7 @@ const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8")
 const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
+const nameplate = readFileSync(new URL("../components/gauge-nameplate.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const swipe = readFileSync(new URL("../components/swipe-card.tsx", import.meta.url), "utf8");
@@ -95,6 +96,69 @@ test("only the melt plate and whichever of My Stack or the bottom comes first", 
   const shared = collectStops([{ at: 200, always: true, name: "melt" }, { at: 1000, always: false, name: "stack" }], 1000);
   assert.equal(shared.find((stop) => Math.abs(stop.at - 1000) <= 0.5)?.name, "stack/bottom");
   assert.equal(shared.length, 2);
+});
+
+test("the reel name plates are a stop between the melt plate and My Stack", () => {
+  const marks = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 420, always: false, name: "names" },
+    { at: 418, always: false, name: "names" },
+    { at: 421, always: false, name: "names" },
+    { at: 538, always: true, name: "wheels" },
+    { at: 946, always: false, name: "stack" },
+    { at: 1500, always: true, name: "bottom" },
+  ];
+  const stops = collectStops(marks, 1500);
+  assert.deepEqual(
+    stops.map((stop) => stop.name),
+    ["melt", "names", "stack"],
+  );
+  assert.deepEqual(
+    stops.map((stop) => stop.at),
+    [190, 418, 946],
+  );
+  assert.equal(stops.some((stop) => stop.name === "top" || stop.name === "wheels"), false);
+  assert.deepEqual(
+    collectStops(page, 1500).map((stop) => stop.name),
+    ["melt", "stack"],
+  );
+
+  const input = { maxScroll: 1500, points: marks, reduced: false };
+  assert.equal(planFling({ ...input, scrollTop: 200, velocity: 800 }).target, 418);
+  assert.equal(planFling({ ...input, scrollTop: 500, velocity: 800 }).target, 946);
+  assert.equal(planFling({ ...input, scrollTop: 700, velocity: -800 }).target, 418);
+  assert.equal(planFling({ ...input, scrollTop: 300, velocity: -800 }).target, 190);
+  assert.deepEqual(passStopPositions(marks, 1500), [190, 418, 946]);
+
+  const namesThenBottom = collectStops(
+    [
+      { at: 80, always: true, name: "melt" },
+      { at: 300, always: false, name: "names" },
+      { at: 1400, always: false, name: "stack" },
+    ],
+    500,
+  );
+  assert.deepEqual(
+    namesThenBottom.map((stop) => [stop.name, stop.at]),
+    [
+      ["melt", 80],
+      ["names", 300],
+      ["bottom", 500],
+    ],
+  );
+  const namesPastTheEnd = collectStops(
+    [
+      { at: 100, always: true, name: "melt" },
+      { at: 900, always: false, name: "names" },
+      { at: 1400, always: false, name: "stack" },
+    ],
+    500,
+  );
+  assert.deepEqual(
+    namesPastTheEnd.map((stop) => stop.name),
+    ["melt", "bottom"],
+  );
 });
 
 test("a lift with no fling stays and every fling takes the next stop", () => {
@@ -405,6 +469,7 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(machine, /data-snap="wheels"/);
   assert.match(machine, /data-snap="stack"/);
   assert.match(readout, /data-snap="melt"/);
+  assert.match(nameplate, /data-snap="names"/);
   assert.match(css, /\.reel-viewport \{[^}]*touch-action:\s*none/);
   assert.match(css, /\.pull-ball \{[^}]*touch-action:\s*none/);
   assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*pan-y/);

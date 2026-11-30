@@ -4,7 +4,7 @@
  */
 export function GaugeNamePlate({ label }: { label: string }) {
   return (
-    <span className="gauge-nameplate" aria-hidden="true">
+    <span className="gauge-nameplate" data-snap="names" aria-hidden="true">
       <span className="gauge-nameplate-shade">{label}</span>
       <span className="gauge-nameplate-light">{label}</span>
       <span className="gauge-nameplate-cut">{label}</span>
