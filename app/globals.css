@@ -132,7 +132,7 @@
 
 html,
 body {
-  overflow-x: visible;
+  overflow-x: clip;
 }
 
 html {

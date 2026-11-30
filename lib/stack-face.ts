@@ -71,16 +71,36 @@ function take(col: { at: number }, length: number): FlapSpan | null {
   return { start, length };
 }
 
+/** Flaps left for the name after this weight, the purity, and the gaps between them. */
+function nameRoom(weight: string, purity: string, width: number): number {
+  const separators = (weight ? 1 : 0) + (purity ? 1 : 0);
+  return Math.max(0, width - [...weight].length - [...purity].length - separators);
+}
+
+/**
+ * Tenth-ounce weights paint as 1/10 plus the oz flap.
+ * They become 0.1 plus that same flap only when 1/10oz and the rest of the
+ * line would be cut off on the 16-column grid (2 metal columns plus this row).
+ */
+export function fittedWeight(weightLabel: string, description: string, width = FLAP_DETAIL): string {
+  const preferred = compactWeight(weightLabel);
+  const tenth = /^1\/10\s+oz$/i.test(weightLabel.trim().replace(/\s+/g, " "));
+  if (!tenth) return preferred;
+  const { words, purity } = splitDetailWords(description);
+  if ([...words].length <= nameRoom(preferred, purity, width)) return preferred;
+  return compactWeight("0.1 oz");
+}
+
 /**
  * Flaps the name may use on the 14-column detail row.
  * Weight, a gap, the name, a gap, and the purity share that row.
  * The 2-column metal cell is already outside it, so 16 columns is the ceiling.
+ * The oz face counts as one flap.
  */
 export function descriptionCap(weightLabel: string, description: string, width = FLAP_DETAIL): number {
-  const weight = compactWeight(weightLabel);
+  const weight = fittedWeight(weightLabel, description, width);
   const { purity } = splitDetailWords(description);
-  const separators = (weight ? 1 : 0) + (purity ? 1 : 0);
-  return Math.max(0, width - [...weight].length - [...purity].length - separators);
+  return nameRoom(weight, purity, width);
 }
 
 /** Keep a typed or pasted name inside the flap budget. */
@@ -109,9 +129,9 @@ export function commitDescription(original: string, typed: string, cap: number):
 }
 
 export function detailLayout(weightLabel: string, description: string, width = FLAP_DETAIL): DetailLayout {
-  const weight = compactWeight(weightLabel);
+  const weight = fittedWeight(weightLabel, description, width);
   const { words, purity } = splitDetailWords(description);
-  const cap = descriptionCap(weightLabel, description, width);
+  const cap = nameRoom(weight, purity, width);
   const shown = [...words].slice(0, cap).join("");
   const col = { at: 1 };
   const weightSpan = take(col, [...weight].length);

@@ -12,6 +12,7 @@ import {
   compactWeight,
   descriptionCap,
   detailLayout,
+  fittedWeight,
   metalTone,
 } from "@/lib/stack-face";
 import { stackExport, stackExportChoices, stackSheetRows } from "@/lib/stack-export";
@@ -40,6 +41,27 @@ test("the description row drops the space before the unit and keeps the percent"
   assert.equal(flapFace(FLAP_G), "g");
   assert.equal(metalTone("Au"), "gold");
   assert.equal(metalTone("Ag"), "silver");
+});
+
+test("1/10 oz becomes 0.1 oz only when the name would be cut off", () => {
+  const seven = detailLayout("1/10 oz", "POCKETS");
+  assert.equal(seven.weight, `1/10${FLAP_OZ}`);
+  assert.equal(seven.description, "POCKETS");
+  assert.equal([...seven.weight].length, 5);
+
+  const metal = detailLayout("1/10 oz", "Palladium");
+  assert.equal(metal.weight, `0.1${FLAP_OZ}`);
+  assert.equal([...metal.weight].length, 4);
+  assert.equal(metal.description, "PALLADIUM");
+  assert.equal(fittedWeight("1/10 oz", "Palladium"), `0.1${FLAP_OZ}`);
+
+  const pocket = detailLayout("1/10 oz", "Pocket coin from the old drawer");
+  assert.equal(pocket.weight, `0.1${FLAP_OZ}`);
+  assert.equal(pocket.description, "POCKET CO");
+  assert.equal(pocket.description.startsWith("POCKET C"), true);
+  assert.equal(pocket.row.trimEnd(), `0.1${FLAP_OZ} POCKET CO`);
+  assert.equal(descriptionCap("1/10 oz", "Pocket coin from the old drawer"), 9);
+  assert.equal(descriptionCap("1/10 oz", "POCKETS"), 8);
 });
 
 test("only the description flaps are editable, and the cap stays inside the row", () => {
