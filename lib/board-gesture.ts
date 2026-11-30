@@ -19,12 +19,11 @@ export const REORDER_SLIDE_MS = 180;
 export const REORDER_COVER = 0.5;
 
 /**
- * The description editor is still off (`descriptionEditingEnabled` returns false),
- * and there is no Edit reveal on the board. The latch below still refuses to
- * travel from Delete through closed into an opposite side in one gesture.
- * Turn this on only when that side has a real control.
+ * The description editor is still off (`descriptionEditingEnabled` returns false).
+ * The left swipe reveals a plain Edit placeholder. The latch still refuses to
+ * travel from one open side through closed into the other in one gesture.
  */
-export const EDIT_SWIPE_ENABLED = false;
+export const EDIT_SWIPE_ENABLED = true;
 
 export type SwipeSide = "closed" | "delete" | "edit";
 export type HoldPhase = "pending" | "scroll" | "swipe" | "lift";
@@ -110,7 +109,10 @@ export function zoneOwner(y: number, cards: readonly CardEdge[], reaches: readon
  */
 export function openingClickSuppressed(open: boolean, origin: number, travel: number, reveal: number): boolean {
   const span = Number.isFinite(reveal) && reveal > 0 ? reveal : 0;
-  return open && origin >= span && travel > 0;
+  if (!open) return false;
+  if (origin >= span - 0.01 && travel > 0) return true;
+  if (origin <= -span + 0.01 && travel < 0) return true;
+  return false;
 }
 
 /** A gesture keeps the side it started on. Closed only latches once it leaves zero. */

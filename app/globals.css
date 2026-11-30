@@ -146,7 +146,7 @@ html {
   height: 1px;
   margin-bottom: -1px;
   scroll-snap-align: start;
-  scroll-snap-stop: normal;
+  scroll-snap-stop: always;
 }
 
 .page-snap[data-snap="bottom"] {
@@ -159,7 +159,7 @@ html {
 .playfield,
 .stack-plate {
   scroll-snap-align: start;
-  scroll-snap-stop: normal;
+  scroll-snap-stop: always;
 }
 
 body {
@@ -1815,6 +1815,35 @@ html[data-ball="cobalt"] .pull-ball {
   visibility: hidden;
 }
 
+.stack-swipe.is-edit .stack-swipe-delete {
+  visibility: hidden;
+}
+
+.stack-swipe-edit {
+  position: absolute;
+  z-index: 0;
+  top: var(--open-y);
+  right: var(--open-x);
+  bottom: var(--open-y);
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 3px 3px 0;
+  background: #1a130e;
+  color: #f3e2ad;
+  font: 700 11px/1 var(--font-readout), ui-monospace, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stack-swipe:not(.is-raised) .stack-swipe-edit,
+.stack-swipe:not(.is-edit) .stack-swipe-edit {
+  visibility: hidden;
+}
+
 .stack-swipe-plate {
   position: absolute;
   inset: 0;
@@ -2224,10 +2253,6 @@ html[data-ball="cobalt"] .pull-ball {
   transition: transform 180ms cubic-bezier(0.22, 1.28, 0.36, 1);
 }
 
-.split-stack.is-reordering .stack-swipe:not(.is-lifted) .stack-card,
-.split-stack.is-reordering .split-total {
-  filter: brightness(0.84);
-}
 
 @media (prefers-reduced-motion: reduce) {
   .stack-swipe-face {
@@ -2349,6 +2374,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-metal,
 .stack-qty {
   position: relative;
+  isolation: isolate;
   display: block;
   height: calc(var(--flap-h) + var(--stack-h, 3px));
   overflow: hidden;
@@ -2408,13 +2434,14 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-face-label {
   position: absolute;
   right: 0;
-  bottom: var(--stack-h, 3px);
   left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   height: var(--flap-h);
-  transform: translateY(-0.06em);
+  /* A transform here splits the letters onto their own layer. During the
+     spring they composite against the page and the metal looks punched out. */
+  bottom: calc(var(--stack-h, 3px) + 0.06em);
 }
 
 .stack-metal[data-tone="gold"] { color: #1a100b; }

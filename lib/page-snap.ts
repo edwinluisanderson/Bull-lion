@@ -159,6 +159,18 @@ export function gestureLift(type: string): boolean {
 }
 
 /**
+ * Where the fling starts.
+ * A native jump between the last finger sample and lift would aim past the
+ * next stop. The tracked position is the one the finger actually reached.
+ */
+export function releaseOrigin(tracked: number, scrolled: number, velocity: number): number {
+  if (!Number.isFinite(tracked) || !Number.isFinite(scrolled)) return scrolled;
+  const jumped = scrolled - tracked;
+  if (Math.abs(jumped) > 1 && Math.sign(jumped) === Math.sign(velocity || jumped)) return tracked;
+  return scrolled;
+}
+
+/**
  * Page speed at lift.
  * A finger that never moved the page (a reel, the lever) is not a fling.
  * Touch samples cover the last 90ms when the browser kept delivering them.

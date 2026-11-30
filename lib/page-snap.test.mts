@@ -30,6 +30,7 @@ import {
   pageOwnsTouch,
   passStopPositions,
   planFling,
+  releaseOrigin,
   snapStops,
   startOwnedGlide,
   stopsPassed,
@@ -185,6 +186,9 @@ test("a lift with no fling stays and every fling takes the next stop", () => {
   assert.equal(planFling({ ...input, scrollTop: 400, velocity: 900, reduced: true }).target, null);
 
   assert.equal(FLING_SPEED_CAP, 1500);
+  assert.equal(releaseOrigin(100, 180, 2000), 100);
+  assert.equal(releaseOrigin(100, 180, -2000), 180);
+  assert.equal(releaseOrigin(400, 398, -1500), 400);
   assert.equal(aimedSpeed(2200, 100, 946), FLING_SPEED_CAP);
   assert.equal(aimedSpeed(-2200, 700, 0), -FLING_SPEED_CAP);
 });

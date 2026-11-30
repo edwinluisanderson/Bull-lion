@@ -6,6 +6,7 @@ import {
   SWIPE_REVEAL_PX,
   clampSwipe,
   crossedDetent,
+  crossedEditLock,
   crossedLock,
   lockSwipeAxis,
   leverTapDeletes,
@@ -44,6 +45,11 @@ test("a fast fling only opens the card when it reaches the lock, and a later lev
   assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.5), "shut");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX - 1), "shut");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX), "open");
+  assert.equal(settleSwipe(-SWIPE_REVEAL_PX), "open");
+  assert.equal(settleSwipe(-SWIPE_REVEAL_PX + 1), "shut");
+  assert.equal(crossedEditLock(-20, -SWIPE_REVEAL_PX), true);
+  assert.equal(crossedEditLock(-SWIPE_REVEAL_PX, -SWIPE_REVEAL_PX), false);
+  assert.equal(crossedDetent(-10, -30), true);
   assert.equal(settleSwipe(SWIPE_REVEAL_PX * 2), "open");
   assert.equal(crossedLock(40, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), true);
   assert.equal(crossedLock(SWIPE_REVEAL_PX, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), false);

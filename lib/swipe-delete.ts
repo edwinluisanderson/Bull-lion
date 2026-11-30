@@ -44,8 +44,15 @@ export function clampSwipe(dx: number, reveal = SWIPE_REVEAL_PX): number {
  */
 export function settleSwipe(offset: number, reveal = SWIPE_REVEAL_PX): SwipeEnd {
   const span = Number.isFinite(reveal) && reveal > 0 ? reveal : SWIPE_REVEAL_PX;
+  if (offset <= -span) return "open";
   if (clampSwipe(offset, span) >= span) return "open";
   return "shut";
+}
+
+/** True the sample a leftward drag first lands on the Edit lock. Holding there does not repeat. */
+export function crossedEditLock(previous: number, next: number, reveal = SWIPE_REVEAL_PX): boolean {
+  const span = Number.isFinite(reveal) && reveal > 0 ? reveal : SWIPE_REVEAL_PX;
+  return previous > -span && next <= -span;
 }
 
 /** True the sample the drag first lands on the lock. Holding there does not repeat. */
@@ -71,5 +78,11 @@ export function swallowGestureClick(onDeleteLever: boolean): boolean {
 /** The brass detent sits at halfway. Play the click once each time it is crossed. */
 export function crossedDetent(previous: number, next: number, reveal = SWIPE_REVEAL_PX): boolean {
   const mid = reveal / 2;
-  return (previous < mid && next >= mid) || (previous >= mid && next < mid);
+  if (previous >= 0 && next >= 0) {
+    return (previous < mid && next >= mid) || (previous >= mid && next < mid);
+  }
+  if (previous <= 0 && next <= 0) {
+    return (previous > -mid && next <= -mid) || (previous <= -mid && next > -mid);
+  }
+  return false;
 }

@@ -18,6 +18,7 @@ import {
   pageOwnsTouch,
   passStopPositions,
   planFling,
+  releaseOrigin,
   startOwnedGlide,
   stopsPassed,
   type PageGesture,
@@ -26,18 +27,62 @@ import {
 
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
 
+/** Layout position inside the scroller. A visual-viewport rect can sit ~30px off scrollTop. */
+function layoutTop(node: HTMLElement, root: Element): number {
+  let y = 0;
+  let current: HTMLElement | null = node;
+  while (current && current !== root) {
+    y += current.offsetTop;
+    const next: Element | null = current.offsetParent;
+    if (!(next instanceof HTMLElement)) break;
+    current = next;
+  }
+  if (current === root) return y;
+  const scroll = root.scrollTop;
+  return node.getBoundingClientRect().top - root.getBoundingClientRect().top + scroll;
+}
+
 function snapPoints(root: Element): { points: SnapMark[]; maxScroll: number; top: number } {
   const top = root.scrollTop;
   const maxScroll = Math.max(0, root.scrollHeight - root.clientHeight);
   const always = new Set<string>(ALWAYS_SNAP_NAMES);
   const points = [...root.ownerDocument.querySelectorAll<HTMLElement>("[data-snap]")].map((node) => ({
     // Unclamped. My Stack is a stop only when this offset is at most maxScroll.
-    at: node.getBoundingClientRect().top + top,
+    at: layoutTop(node, root),
     always: always.has(node.dataset.snap ?? ""),
     name: node.dataset.snap ?? "",
   }));
   points.push({ at: 0, always: true, name: "top" }, { at: maxScroll, always: true, name: "bottom" });
   return { points, maxScroll, top };
+}
+
+/**
+ * A landing that stops a few dozen pixels short of a real stop is the stop
+ * measured a frame late. Gaps between stops are far larger than this.
+ */
+function freshenLanding(root: Element, y: number): number {
+  const measured = snapPoints(root);
+  let best = y;
+  let bestDist = 40;
+  for (const point of measured.points) {
+    if (point.name === "top" || point.name === "wheels") continue;
+    const dist = Math.abs(point.at - y);
+    if (dist < bestDist) {
+      best = point.at;
+      bestDist = dist;
+    }
+  }
+  return Math.min(measured.maxScroll, Math.max(0, best));
+}
+
+/** Drop a native fling so it cannot carry the page past the stop we just chose. */
+function stopMomentum(root: Element, y: number) {
+  const scroller = root instanceof HTMLElement ? root : document.documentElement;
+  const previous = scroller.style.overflow;
+  scroller.style.overflow = "hidden";
+  root.scrollTop = y;
+  scroller.style.overflow = previous;
+  root.scrollTop = y;
 }
 
 function passCue(): void {
@@ -74,7 +119,7 @@ function glide(
     stopped = true;
     onDone(state.y);
   };
-  root.scrollTop = origin;
+  stopMomentum(root, origin);
   const step = (now: number) => {
     if (stopped) return;
     const dt = Math.max(0, (now - last) / 1000);
@@ -83,7 +128,9 @@ function glide(
     state = next.state;
     root.scrollTop = state.y;
     if (state.done) {
-      root.scrollTop = state.y;
+      const at = freshenLanding(root, state.y);
+      state = { ...state, y: at };
+      stopMomentum(root, at);
       if (next.landed) landCue();
       finishOnce();
       return;
@@ -269,7 +316,7 @@ export function PageSnap() {
       if (owned !== "own") return;
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const velocity = pageGestureVelocity(current);
-      const origin = root.scrollTop;
+      const origin = releaseOrigin(lastDrag, root.scrollTop, velocity);
       const measured = snapPoints(root);
       const plan = planFling({
         scrollTop: origin,

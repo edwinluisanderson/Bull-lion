@@ -93,9 +93,9 @@ test("a still hold lifts, a vertical move scrolls, and a sideways move swipes", 
 });
 
 test("delete and edit cannot cross in one gesture, and only the lock stays open", () => {
-  assert.equal(EDIT_SWIPE_ENABLED, false);
+  assert.equal(EDIT_SWIPE_ENABLED, true);
   assert.equal(latchSwipeSide("closed", 12), "delete");
-  assert.equal(latchSwipeSide("closed", -12), "closed");
+  assert.equal(latchSwipeSide("closed", -12), "edit");
   assert.equal(latchSwipeSide("closed", -12, true), "edit");
   assert.equal(latchSwipeSide("delete", -40), "delete");
   assert.equal(latchSwipeSide("edit", 40), "edit");
@@ -121,6 +121,8 @@ test("delete and edit cannot cross in one gesture, and only the lock stays open"
   assert.equal(settleSwipe(SWIPE_REVEAL_PX), "open");
   assert.equal(openingClickSuppressed(true, SWIPE_REVEAL_PX, 8, SWIPE_REVEAL_PX), true);
   assert.equal(openingClickSuppressed(true, SWIPE_REVEAL_PX, -8, SWIPE_REVEAL_PX), false);
+  assert.equal(openingClickSuppressed(true, -SWIPE_REVEAL_PX, -8, SWIPE_REVEAL_PX), true);
+  assert.equal(openingClickSuppressed(true, -SWIPE_REVEAL_PX, 8, SWIPE_REVEAL_PX), false);
   assert.equal(openingClickSuppressed(false, 0, 8, SWIPE_REVEAL_PX), false);
 });
 
@@ -163,6 +165,8 @@ test("the board grows a pan-y zone, lifts on its own, and the lock has no buzz",
   assert.equal(BOARD_LIFT_POP_URL, "/sounds/pop-1.mp3");
   assert.match(card, /stack-swipe-zone/);
   assert.match(card, /latchedOffset/);
+  assert.match(card, /stack-swipe-edit/);
+  assert.match(card, /crossedEditLock/);
   assert.match(card, /openingClickSuppressed/);
   assert.match(card, /holdPhase/);
   assert.match(card, /clampSwipe\(state\.origin \+ dx, revealRef\.current\)/);
