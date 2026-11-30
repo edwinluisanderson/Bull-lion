@@ -30,13 +30,16 @@ test("a sideways drag locks to the track and a vertical move keeps scrolling", (
   assert.equal(wellSide(Number.NaN, 6), SWIPE_REVEAL_PX);
   assert.equal(clampSwipe(200, 60.172), 60.172);
   assert.equal(settleSwipe(30, 60.172), "shut");
-  assert.equal(settleSwipe(31, 60.172), "open");
+  assert.equal(settleSwipe(31, 60.172), "shut");
+  assert.equal(settleSwipe(60.172, 60.172), "open");
 });
 
-test("a fast fling only opens the card, and a later lever tap is what deletes", () => {
+test("a fast fling only opens the card when it reaches the lock, and a later lever tap is what deletes", () => {
   assert.equal(settleSwipe(20), "shut");
-  assert.equal(settleSwipe(30), "open");
-  assert.equal(settleSwipe(SWIPE_REVEAL_PX / 2), "open");
+  assert.equal(settleSwipe(30), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX / 2), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.6), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.5), "open");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX), "open");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX * 2), "open");
   assert.equal(leverTapDeletes(0), false);
@@ -98,7 +101,8 @@ test("the delete button side is the card base well, and the swipe stop uses that
   assert.equal(wellSide(90, 6), 78);
   assert.equal(wellSide(10, 6), SWIPE_REVEAL_PX);
   assert.equal(clampSwipe(90, wellSide(72.172, 6)), 60.172);
-  assert.equal(settleSwipe(wellSide(72.172, 6) / 2, wellSide(72.172, 6)), "open");
+  assert.equal(settleSwipe(wellSide(72.172, 6) / 2, wellSide(72.172, 6)), "shut");
+  assert.equal(settleSwipe(wellSide(72.172, 6), wellSide(72.172, 6)), "open");
   assert.match(css, /\.stack-swipe-delete \{[^}]*top:\s*var\(--open-y\)/);
   assert.match(css, /\.stack-swipe-delete \{[^}]*bottom:\s*var\(--open-y\)/);
   assert.match(css, /\.stack-swipe-delete \{[^}]*aspect-ratio:\s*1/);

@@ -1,5 +1,6 @@
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { REEL_CLICK_GAIN, reelAudioContext } from "@/lib/reel-click";
+import { spinSoundEnabled } from "@/lib/spin-overlay";
 import { STRETCH_ECHO_HIGHPASS_HZ, STRETCH_ECHO_TAPS, stretchEchoTailMs } from "@/lib/stretch-echo";
 import { pickStretchPop } from "@/lib/stretch-pops";
 
@@ -130,6 +131,30 @@ function playEcho(ctx: AudioContext, buffer: AudioBuffer): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Board lift uses the first stretch pop, dry, with no echo tail. */
+export const BOARD_LIFT_POP_URL = STRETCH_POP_URLS[0];
+
+/**
+ * A little pop when a flop board lifts off its plate.
+ * pop-1.mp3, the short dry clip, not the echoed stretch pop.
+ */
+export function playBoardLiftPop(): void {
+  if (!spinSoundEnabled()) return;
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    const buffer = buffers[0];
+    if (!buffer) {
+      void load(ctx);
+      return;
+    }
+    playDry(ctx, buffer);
+  } catch {
+    /* Audio is optional. */
   }
 }
 

@@ -19,10 +19,18 @@ import {
 import { unlockAppAudio } from "@/lib/sound-preload";
 import { isDeleteIntent } from "@/lib/editor-keys";
 import {
+  BOARD_HOLD_MS,
+  holdPhase,
+  latchedOffset,
+  openingClickSuppressed,
+  swipeZoneReach,
+  type SwipeSide,
+} from "@/lib/board-gesture";
+import {
+  SWIPE_LOCK_SLOP_PX,
   SWIPE_REVEAL_PX,
   clampSwipe,
   leverTapDeletes,
-  lockSwipeAxis,
   settleSwipe,
   wellSide,
   type SwipeAxis,
@@ -64,12 +72,34 @@ export function SwipeCard({
   onClose,
   onDelete,
   onDepart,
+  canReorder = false,
+  reordering = false,
+  reorderShift = 0,
+  reorderRole = "idle",
+  reorderDrag = 0,
+  layoutIndex = 0,
+  layoutCount = 1,
+  onReorderStart,
+  onReorderMove,
+  onReorderEnd,
   children,
 }: {
   id: string;
   label: string;
   open: boolean;
   locked?: boolean;
+  /** This closed board may lift and move. The Total board is not a swipe card. */
+  canReorder?: boolean;
+  /** Another board is already lifted, so this one should not start a gesture. */
+  reordering?: boolean;
+  reorderShift?: number;
+  reorderRole?: "idle" | "lifted" | "settling";
+  reorderDrag?: number;
+  layoutIndex?: number;
+  layoutCount?: number;
+  onReorderStart?: (id: string, clientY: number) => void;
+  onReorderMove?: (id: string, clientY: number) => void;
+  onReorderEnd?: (id: string) => void;
   /** "arm" readies the slot, "over" pulls the rows up across it, "front" paints a row above it. */
   cover?: "row" | "arm" | "over" | "front";
   coverShift?: number;
@@ -98,6 +128,7 @@ export function SwipeCard({
   const [dragging, setDragging] = useState(false);
   const [reveal, setReveal] = useState(SWIPE_REVEAL_PX);
   const [glowPoint, setGlowPoint] = useState<{ x: number; y: number; r: number } | null>(null);
+  const [zone, setZone] = useState({ up: 0, down: 0 });
   const breathStart = useRef<number | null>(null);
   const breathAligned = useRef(false);
   const phase = useRef<LockDrag>(freshLockDrag(0));
@@ -106,9 +137,16 @@ export function SwipeCard({
   const revealRef = useRef(SWIPE_REVEAL_PX);
   const prevId = useRef(id);
   const prevLeaving = useRef(leaving);
+  const replaySettle = useRef(true);
+  const suppressClick = useRef(false);
+  const holdTimer = useRef(0);
+  const unlisten = useRef<(() => void) | null>(null);
+  const lastPoint = useRef({ x: 0, y: 0 });
   const drag = useRef({
     pointer: -1,
     axis: "undecided" as SwipeAxis,
+    mode: "idle" as "idle" | "pending" | "scroll" | "swipe" | "lift",
+    side: "closed" as SwipeSide,
     startX: 0,
     startY: 0,
     origin: 0,
@@ -117,6 +155,11 @@ export function SwipeCard({
     velocity: 0,
     offset: 0,
     endedAt: Number.NEGATIVE_INFINITY,
+    node: null as HTMLElement | null,
+  });
+  const gestureApi = useRef({
+    move: (_event: PointerEvent) => {},
+    up: (_event: PointerEvent) => {},
   });
   const shown = dragging || leaving ? offset : open ? reveal : 0;
 
@@ -149,6 +192,50 @@ export function SwipeCard({
     if (board instanceof HTMLElement) observer.observe(board);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const measure = () => {
+      const list = card.parentElement;
+      if (!list) return;
+      const rows = [...list.querySelectorAll(":scope > .stack-swipe")].filter(
+        (node): node is HTMLElement => node instanceof HTMLElement,
+      );
+      const index = rows.indexOf(card);
+      if (index < 0) return;
+      const boxes = rows.map((row) => {
+        const rect = row.getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom };
+      });
+      const stack = card.closest(".split-stack");
+      const head = stack?.querySelector(".split-stack-head");
+      const total = stack?.querySelector(".split-total");
+      const reach =
+        swipeZoneReach(boxes, {
+          before: head instanceof HTMLElement ? head.getBoundingClientRect().bottom : undefined,
+          after: total instanceof HTMLElement ? total.getBoundingClientRect().top : undefined,
+        })[index] ?? { up: 0, down: 0 };
+      setZone((current) =>
+        Math.abs(current.up - reach.up) < 0.25 && Math.abs(current.down - reach.down) < 0.25 ? current : reach,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    if (card.parentElement) observer.observe(card.parentElement);
+    const stack = card.closest(".split-stack");
+    const head = stack?.querySelector(".split-stack-head");
+    const total = stack?.querySelector(".split-total");
+    if (head instanceof HTMLElement) observer.observe(head);
+    if (total instanceof HTMLElement) observer.observe(total);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [id, layoutIndex, layoutCount]);
 
   const alarmLive = cardAlarmLive(open, dragging, leaving);
 
@@ -233,48 +320,67 @@ export function SwipeCard({
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
-  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (fromEditor(event.target)) return;
-    unlockAppAudio();
-    if (locked || event.button !== 0) return;
-    const side = readWell();
-    setReveal((current) => (Math.abs(current - side) < 0.05 ? current : side));
-    phase.current = freshLockDrag(open ? side : 0);
-    drag.current = {
-      pointer: event.pointerId,
-      axis: "undecided",
-      startX: event.clientX,
-      startY: event.clientY,
-      origin: open ? side : 0,
-      lastX: event.clientX,
-      lastT: event.timeStamp,
-      velocity: 0,
-      offset: open ? SWIPE_REVEAL_PX : 0,
-      endedAt: drag.current.endedAt,
-    };
+  function clearHold() {
+    window.clearTimeout(holdTimer.current);
+    holdTimer.current = 0;
   }
 
-  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+  function stopListening() {
+    unlisten.current?.();
+    unlisten.current = null;
+  }
+
+  useEffect(() => () => {
+    clearHold();
+    stopListening();
+  }, []);
+
+  function onPointerMove(event: PointerEvent) {
     const state = drag.current;
     if (state.pointer !== event.pointerId) return;
-    const dx = event.clientX - state.startX;
-    const dy = event.clientY - state.startY;
-    if (state.axis === "undecided") {
-      state.axis = lockSwipeAxis(dx, dy);
-      if (state.axis !== "drag") return;
+    lastPoint.current = { x: event.clientX, y: event.clientY };
+    const travelX = event.clientX - state.startX;
+    const travelY = event.clientY - state.startY;
+    if (state.mode === "lift") {
+      onReorderMove?.(id, event.clientY);
+      return;
+    }
+    if (state.mode !== "pending" && state.mode !== "swipe") return;
+    if (state.mode === "pending") {
+      const nextHold = holdPhase(0, travelX, travelY);
+      if (nextHold === "pending") return;
+      clearHold();
+      if (nextHold === "scroll") {
+        state.mode = "scroll";
+        state.axis = "scroll";
+        return;
+      }
+      state.mode = "swipe";
+      state.axis = "drag";
+      suppressClick.current = true;
+      const suppress = openingClickSuppressed(open, state.origin, travelX, revealRef.current);
+      if (suppress) replaySettle.current = false;
       const armed = lockDragArmed(phase.current);
       phase.current = armed.drag;
-      if (armed.cue) playLockCue(armed.cue);
+      if (armed.cue && !suppress) playLockCue(armed.cue);
       setOffset(phase.current.offset);
       setDragging(true);
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try {
+        state.node?.setPointerCapture(event.pointerId);
+      } catch {
+        /* The pointer may already be gone. */
+      }
     }
-    if (state.axis !== "drag") return;
+    if (state.mode !== "swipe") return;
     const dt = Math.max(1, event.timeStamp - state.lastT);
     state.velocity = (event.clientX - state.lastX) / dt;
     state.lastX = event.clientX;
     state.lastT = event.timeStamp;
+    const latched = latchedOffset(state.side, state.origin, travelX, revealRef.current);
+    state.side = latched.side;
+    const dx = latched.dx;
     const next = clampSwipe(state.origin + dx, revealRef.current);
+    if (next < revealRef.current - SWIPE_LOCK_SLOP_PX) replaySettle.current = true;
     const moved = lockDragMoved(phase.current, next, revealRef.current);
     phase.current = moved.drag;
     if (moved.cue) playLockCue(moved.cue);
@@ -282,24 +388,112 @@ export function SwipeCard({
     setOffset(next);
   }
 
-  function finish(event: ReactPointerEvent<HTMLDivElement>) {
+  function finish(event: { pointerId: number }) {
     const state = drag.current;
     if (state.pointer !== event.pointerId) return;
-    const axis = state.axis;
+    const mode = state.mode;
+    clearHold();
+    stopListening();
     state.pointer = -1;
+    state.mode = "idle";
     state.axis = "undecided";
     setDragging(false);
-    if (axis === "drag") state.endedAt = performance.now();
-    if (axis !== "drag") {
-      if (open && axis === "undecided") onClose();
+    if (mode === "lift") {
+      onReorderEnd?.(id);
       return;
     }
+    if (mode !== "swipe") {
+      if (open && mode === "pending") onClose();
+      return;
+    }
+    state.endedAt = performance.now();
     const end = settleSwipe(state.offset, revealRef.current);
     const settled = lockDragSettled(phase.current, end, revealRef.current);
     phase.current = settled.drag;
-    if (settled.cue) playLockCue(settled.cue);
+    if (settled.cue && replaySettle.current) playLockCue(settled.cue);
     if (end === "open") onOpen();
     else onClose();
+  }
+
+  gestureApi.current.move = onPointerMove;
+  gestureApi.current.up = finish;
+
+  function onPointerDown(event: ReactPointerEvent<HTMLLIElement>) {
+    if (event.button !== 0) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".stack-swipe-delete, .stack-remove, .rounded-lamp")) return;
+    if (fromEditor(target)) return;
+    if (locked || leaving || reordering) return;
+    if (drag.current.pointer !== -1) return;
+    unlockAppAudio();
+    const side = readWell();
+    setReveal((current) => (Math.abs(current - side) < 0.05 ? current : side));
+    replaySettle.current = true;
+    suppressClick.current = false;
+    phase.current = freshLockDrag(open ? side : 0);
+    const node = event.currentTarget;
+    drag.current = {
+      pointer: event.pointerId,
+      axis: "undecided",
+      mode: "pending",
+      side: open ? "delete" : "closed",
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: open ? side : 0,
+      lastX: event.clientX,
+      lastT: event.timeStamp,
+      velocity: 0,
+      offset: open ? side : 0,
+      endedAt: drag.current.endedAt,
+      node,
+    };
+    lastPoint.current = { x: event.clientX, y: event.clientY };
+    stopListening();
+    const pointerId = event.pointerId;
+    const move = (native: PointerEvent) => {
+      if (native.pointerId !== pointerId) return;
+      gestureApi.current.move(native);
+    };
+    const up = (native: PointerEvent) => {
+      if (native.pointerId !== pointerId) return;
+      gestureApi.current.up(native);
+    };
+    const blockTouch = (touch: TouchEvent) => {
+      if (drag.current.mode === "lift" && touch.cancelable) touch.preventDefault();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("touchmove", blockTouch, { passive: false });
+    unlisten.current = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("touchmove", blockTouch);
+      unlisten.current = null;
+    };
+    clearHold();
+    if (!canReorder || open || reorderRole !== "idle") return;
+    holdTimer.current = window.setTimeout(() => {
+      const state = drag.current;
+      if (state.mode !== "pending" || state.pointer !== pointerId) return;
+      const held = holdPhase(
+        BOARD_HOLD_MS,
+        lastPoint.current.x - state.startX,
+        lastPoint.current.y - state.startY,
+      );
+      if (held !== "lift") return;
+      state.mode = "lift";
+      state.axis = "undecided";
+      suppressClick.current = true;
+      try {
+        state.node?.setPointerCapture(pointerId);
+      } catch {
+        /* The pointer may already be gone. */
+      }
+      onReorderStart?.(id, lastPoint.current.y);
+    }, BOARD_HOLD_MS);
   }
 
   function depart() {
@@ -405,14 +599,30 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${shown > 0 || leaving ? " is-raised" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}`}
+      className={`stack-swipe${shown > 0 || leaving ? " is-raised" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
       data-winch={winch ? "card" : undefined}
+      data-zone-up={zone.up}
+      data-zone-down={zone.down}
+      onPointerDown={onPointerDown}
+      onClickCapture={(event) => {
+        if (!suppressClick.current) return;
+        suppressClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onContextMenu={(event) => {
+        if (drag.current.mode === "pending" || drag.current.mode === "lift") event.preventDefault();
+      }}
       style={{
         ["--reveal" as string]: `${reveal}px`,
         ["--swipe" as string]: `${shown}px`,
+        ["--zone-up" as string]: `${zone.up}px`,
+        ["--zone-down" as string]: `${zone.down}px`,
+        ["--drag-y" as string]: `${reorderDrag}px`,
+        ["--slot-shift" as string]: `${reorderShift}px`,
         ["--cover" as string]: cover === "arm" || cover === "over" ? `${coverShift}px` : undefined,
         ["--reel" as string]: shell ? `${shell.lift && shell.lift > 0 ? shell.lift + shell.height : shell.height}px` : undefined,
         ["--lift" as string]: shell ? `${shell.lift ?? 0}px` : undefined,
@@ -435,6 +645,8 @@ export function SwipeCard({
       <span className="mock-hole is-bottom is-left" aria-hidden="true" />
       <span className="mock-hole is-bottom is-right" aria-hidden="true" />
       <span className="stack-empty-plate" aria-hidden="true" />
+      {zone.up > 0.5 ? <div className="stack-swipe-zone is-up" aria-hidden="true" /> : null}
+      {zone.down > 0.5 ? <div className="stack-swipe-zone is-down" aria-hidden="true" /> : null}
       <button
         type="button"
         className="stack-swipe-delete"
@@ -458,10 +670,6 @@ export function SwipeCard({
         <div
           ref={faceRef}
           className={dragging ? "stack-swipe-face is-dragging" : "stack-swipe-face"}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={finish}
-          onPointerCancel={finish}
           onKeyDown={(event) => {
             if (fromEditor(event.target) || fromEditor(document.activeElement)) return;
             if (event.key !== "Backspace" && event.key !== "Delete") return;

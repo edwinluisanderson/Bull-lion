@@ -15,6 +15,18 @@ import {
   type DeleteCover,
 } from "@/lib/delete-cover";
 import { playSwipeTone, unlockFlapSamples } from "@/lib/flap-sound";
+import {
+  REORDER_SLIDE_MS,
+  clampLiftTop,
+  nextReorderHole,
+  reorderLines,
+  restingTranslate,
+  type SlotBox,
+} from "@/lib/board-gesture";
+import { hapticClick } from "@/lib/haptics";
+import { playReelClick } from "@/lib/reel-click";
+import { spinSoundEnabled } from "@/lib/spin-overlay";
+import { playBoardLiftPop } from "@/lib/stretch-pop";
 import { emptyPullAdd, finishPullCascade, notePullAdd, type PullAddResult } from "@/lib/pull-stack";
 import { DescriptionFlaps } from "@/components/description-flaps";
 import { SwipeCard } from "@/components/swipe-card";
@@ -150,6 +162,29 @@ export function StackTable({
   const [exportOpen, setExportOpen] = useState(false);
   const [precise, setPrecise] = useState<string | null>(null);
   const slackMark = useRef<string | null>(null);
+  const reorderRef = useRef<{
+    id: string;
+    from: number;
+    hole: number;
+    anchorY: number;
+    slots: SlotBox[];
+    dragY: number;
+  } | null>(null);
+  const reorderPin = useRef<(() => void) | null>(null);
+  const dropTimer = useRef(0);
+  const [reorder, setReorder] = useState<{
+    id: string;
+    from: number;
+    hole: number;
+    dragY: number;
+    settling: boolean;
+    slots: SlotBox[];
+  } | null>(null);
+
+  useEffect(() => () => {
+    window.clearTimeout(dropTimer.current);
+    reorderPin.current?.();
+  }, []);
   const queuedDelete = useRef<string | null>(null);
   const queueFrame = useRef(0);
   const coverRef = useRef<DeleteCover | null>(null);
@@ -608,6 +643,97 @@ export function StackTable({
     setExportOpen(false);
   }
 
+  function pinReorderScroll(): void {
+    reorderPin.current?.();
+    const root = document.scrollingElement;
+    if (!root) return;
+    const y = root.scrollTop;
+    const html = document.documentElement;
+    const prevHtml = html.style.overflow;
+    const prevRoot = root instanceof HTMLElement ? root.style.overflow : "";
+    html.style.overflow = "hidden";
+    if (root instanceof HTMLElement) root.style.overflow = "hidden";
+    const pin = () => {
+      if (root.scrollTop !== y) root.scrollTop = y;
+    };
+    document.addEventListener("scroll", pin, true);
+    reorderPin.current = () => {
+      document.removeEventListener("scroll", pin, true);
+      html.style.overflow = prevHtml;
+      if (root instanceof HTMLElement) root.style.overflow = prevRoot;
+      reorderPin.current = null;
+    };
+  }
+
+  function measureReorderSlots(rows: readonly StackLine[]): SlotBox[] {
+    return rows.map((line) => {
+      const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
+      const rect = node instanceof HTMLElement ? node.getBoundingClientRect() : null;
+      return { top: rect?.top ?? 0, height: rect?.height ?? 0 };
+    });
+  }
+
+  function onReorderStart(id: string, clientY: number) {
+    if (reorderRef.current || shiftRef.current || coverRef.current) return;
+    const rows = linesRef.current;
+    const from = rows.findIndex((line) => line.id === id);
+    if (from < 0) return;
+    const slots = measureReorderSlots(rows);
+    reorderRef.current = { id, from, hole: from, anchorY: clientY, slots, dragY: 0 };
+    setReorder({ id, from, hole: from, dragY: 0, settling: false, slots });
+    setOpenId(null);
+    hapticClick();
+    playBoardLiftPop();
+    pinReorderScroll();
+  }
+
+  function onReorderMove(id: string, clientY: number) {
+    const session = reorderRef.current;
+    if (!session || session.id !== id) return;
+    const height = session.slots[session.from]?.height ?? 0;
+    const rawTop = (session.slots[session.from]?.top ?? 0) + (clientY - session.anchorY);
+    const top = clampLiftTop(rawTop, height, session.slots);
+    const dragY = top - (session.slots[session.from]?.top ?? 0);
+    let hole = session.hole;
+    for (let guard = 0; guard < session.slots.length; guard += 1) {
+      const next = nextReorderHole(hole, top, height, session.slots);
+      if (next === hole) break;
+      hole = next;
+    }
+    session.hole = hole;
+    session.dragY = dragY;
+    setReorder({ id, from: session.from, hole, dragY, settling: false, slots: session.slots });
+  }
+
+  function onReorderEnd(id: string) {
+    const session = reorderRef.current;
+    if (!session || session.id !== id) return;
+    hapticClick();
+    if (spinSoundEnabled()) playReelClick(false, false, true, true);
+    const target = (session.slots[session.hole]?.top ?? 0) - (session.slots[session.from]?.top ?? 0);
+    session.dragY = target;
+    setReorder({
+      id,
+      from: session.from,
+      hole: session.hole,
+      dragY: target,
+      settling: true,
+      slots: session.slots,
+    });
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.clearTimeout(dropTimer.current);
+    dropTimer.current = window.setTimeout(() => {
+      const latest = reorderRef.current;
+      reorderRef.current = null;
+      reorderPin.current?.();
+      setReorder(null);
+      if (!latest || latest.from === latest.hole) return;
+      const next = reorderLines(linesRef.current, latest.from, latest.hole);
+      phaseRef.current = { ...phaseRef.current, lines: next };
+      setLines(next);
+    }, reducedMotion ? 0 : REORDER_SLIDE_MS);
+  }
+
   const shown: StackFace[] = shift ? (shift[shiftStep] ?? shift[0] ?? []) : lines;
   const stackSum = lines.reduce((sum, line) => {
     const melt = rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty);
@@ -618,7 +744,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}`} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}`} aria-label="My Stack">
       <div className="split-stack-head">
         <span className="mock-hole is-bottom is-left" aria-hidden="true" />
         <span className="mock-hole is-bottom is-right" aria-hidden="true" />
@@ -783,6 +909,11 @@ export function StackTable({
               ×
             </button>
           );
+          const moving = reorder != null && line != null && reorder.id === line.id ? reorder : null;
+          const neighborShift =
+            reorder != null && line != null && reorder.id !== line.id
+              ? restingTranslate(index, reorder.from, reorder.hole, reorder.slots)
+              : 0;
           return (
             <SwipeCard
               key={line == null ? `blank-${index}` : line.id}
@@ -790,6 +921,16 @@ export function StackTable({
               label={line?.description ?? "entry"}
               open={line != null && openId === line.id}
               locked={deleteRowLocked(shift !== null, blank, cover?.id ?? null, line?.id ?? null)}
+              canReorder={line != null && shift == null && cover == null && reorder == null}
+              reordering={reorder != null}
+              reorderShift={neighborShift}
+              reorderRole={moving == null ? "idle" : moving.settling ? "settling" : "lifted"}
+              reorderDrag={moving == null ? 0 : moving.dragY}
+              layoutIndex={index}
+              layoutCount={shown.length}
+              onReorderStart={onReorderStart}
+              onReorderMove={onReorderMove}
+              onReorderEnd={onReorderEnd}
               leaving={line != null && cover?.id === line.id}
               winch={cover?.phase === "slide" && index === cover.index - 1}
               paying={false}
