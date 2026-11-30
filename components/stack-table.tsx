@@ -169,6 +169,7 @@ export function StackTable({
     anchorY: number;
     slots: SlotBox[];
     dragY: number;
+    windowNode: HTMLElement | null;
   } | null>(null);
   const reorderPin = useRef<(() => void) | null>(null);
   const dropTimer = useRef(0);
@@ -679,12 +680,32 @@ export function StackTable({
     const from = rows.findIndex((line) => line.id === id);
     if (from < 0) return;
     const slots = measureReorderSlots(rows);
-    reorderRef.current = { id, from, hole: from, anchorY: clientY, slots, dragY: 0 };
+    const windowNode = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"] .stack-swipe-window`);
+    reorderRef.current = {
+      id,
+      from,
+      hole: from,
+      anchorY: clientY,
+      slots,
+      dragY: 0,
+      windowNode: windowNode instanceof HTMLElement ? windowNode : null,
+    };
     setReorder({ id, from, hole: from, dragY: 0, settling: false, slots });
     setOpenId(null);
     hapticClick();
     playBoardLiftPop();
     pinReorderScroll();
+  }
+
+  function paintNeighbors(session: { id: string; from: number; hole: number; slots: SlotBox[] }) {
+    const rows = linesRef.current;
+    for (let index = 0; index < rows.length; index += 1) {
+      const line = rows[index];
+      if (!line || line.id === session.id) continue;
+      const shift = restingTranslate(index, session.from, session.hole, session.slots);
+      const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
+      if (node instanceof HTMLElement) node.style.setProperty("--slot-shift", `${shift}px`);
+    }
   }
 
   function onReorderMove(id: string, clientY: number) {
@@ -700,9 +721,11 @@ export function StackTable({
       if (next === hole) break;
       hole = next;
     }
+    const holeChanged = hole !== session.hole;
     session.hole = hole;
     session.dragY = dragY;
-    setReorder({ id, from: session.from, hole, dragY, settling: false, slots: session.slots });
+    if (session.windowNode) session.windowNode.style.transform = `translateY(${dragY}px) scale(1.04)`;
+    if (holeChanged) paintNeighbors(session);
   }
 
   function onReorderEnd(id: string) {
@@ -712,18 +735,32 @@ export function StackTable({
     if (spinSoundEnabled()) playReelClick(false, false, true, true);
     const target = (session.slots[session.hole]?.top ?? 0) - (session.slots[session.from]?.top ?? 0);
     session.dragY = target;
-    setReorder({
-      id,
-      from: session.from,
-      hole: session.hole,
-      dragY: target,
-      settling: true,
-      slots: session.slots,
-    });
+    const board = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"]`);
+    if (board instanceof HTMLElement) board.classList.add("is-settling");
+    if (session.windowNode) {
+      session.windowNode.style.transition = "transform 180ms cubic-bezier(0.22, 1.15, 0.36, 1), filter 180ms ease";
+      session.windowNode.style.transform = `translateY(${target}px) scale(1)`;
+    }
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => {
+      const current = reorderRef.current;
+      if (!current || current.id !== id) return;
+      setReorder({
+        id,
+        from: current.from,
+        hole: current.hole,
+        dragY: target,
+        settling: true,
+        slots: current.slots,
+      });
+    }, 0);
     window.clearTimeout(dropTimer.current);
     dropTimer.current = window.setTimeout(() => {
       const latest = reorderRef.current;
+      if (latest?.windowNode) {
+        latest.windowNode.style.transition = "";
+        latest.windowNode.style.transform = "";
+      }
       reorderRef.current = null;
       reorderPin.current?.();
       setReorder(null);
@@ -898,10 +935,11 @@ export function StackTable({
           const rising = cover != null && cover.phase === "slide" && index >= cover.index;
           const above = cover != null && cover.phase === "slide" && index === cover.index - 1;
           const coverRole = above ? "front" : "row";
+          const liveReorder = reorderRef.current;
           const moving = reorder != null && line != null && reorder.id === line.id ? reorder : null;
           const neighborShift =
-            reorder != null && line != null && reorder.id !== line.id
-              ? restingTranslate(index, reorder.from, reorder.hole, reorder.slots)
+            liveReorder && line != null && liveReorder.id !== line.id
+              ? restingTranslate(index, liveReorder.from, liveReorder.hole, liveReorder.slots)
               : 0;
           return (
             <SwipeCard

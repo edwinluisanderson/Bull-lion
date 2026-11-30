@@ -2143,6 +2143,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-swipe-face.is-dragging {
   transition: none;
   user-select: none;
+  will-change: transform;
 }
 
 /* Invisible hit strips. They fill halfway to the next board and do not paint. */
@@ -2179,6 +2180,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-swipe.is-lifted .stack-swipe-window {
   position: relative;
   z-index: 5;
+  will-change: transform;
   transform: translateY(var(--drag-y, 0px)) scale(1.04);
   filter:
     drop-shadow(0 14px 18px rgba(0, 0, 0, 0.5))

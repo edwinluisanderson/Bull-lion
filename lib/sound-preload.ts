@@ -37,6 +37,21 @@ export function preloadAppSounds(): void {
   else start();
 }
 
+/**
+ * Build the shared context after first paint, before a finger arrives.
+ * Constructing it inside the first touch is what made that touch late.
+ */
+export function prewarmAppAudio(): void {
+  if (typeof window === "undefined") return;
+  window.setTimeout(() => {
+    try {
+      reelAudioContext();
+    } catch {
+      /* Audio is optional. */
+    }
+  }, 0);
+}
+
 /** Resume the shared context and make sure the clips are decoding. */
 export function unlockAppAudio(): void {
   try {

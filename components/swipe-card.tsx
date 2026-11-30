@@ -147,6 +147,10 @@ export function SwipeCard({
   const suppressTimer = useRef(0);
   const holdTimer = useRef(0);
   const unlisten = useRef<(() => void) | null>(null);
+  const swipeFrame = useRef(0);
+  const swipePending = useRef<number | null>(null);
+  const springing = useRef(false);
+  const reactTimer = useRef(0);
   const lastPoint = useRef({ x: 0, y: 0 });
   const drag = useRef({
     pointer: -1,
@@ -354,7 +358,28 @@ export function SwipeCard({
     clearHold();
     releaseGestureClick();
     stopListening();
+    cancelAnimationFrame(swipeFrame.current);
+    window.clearTimeout(reactTimer.current);
   }, []);
+
+  /** One transform per frame. React state catches up when the finger lifts. */
+  function paintSwipe(px: number) {
+    swipePending.current = px;
+    const card = cardRef.current;
+    const face = faceRef.current;
+    if (card) card.classList.toggle("is-raised", px > 0);
+    if (face && !face.classList.contains("is-dragging")) face.classList.add("is-dragging");
+    if (swipeFrame.current) return;
+    swipeFrame.current = requestAnimationFrame(() => {
+      swipeFrame.current = 0;
+      const next = swipePending.current;
+      const node = faceRef.current;
+      const host = cardRef.current;
+      if (next == null || !node || !host) return;
+      host.style.setProperty("--swipe", `${next}px`);
+      node.style.transform = `translateX(${next}px)`;
+    });
+  }
 
   function onPointerMove(event: PointerEvent) {
     const state = drag.current;
@@ -384,8 +409,7 @@ export function SwipeCard({
       const armed = lockDragArmed(phase.current);
       phase.current = armed.drag;
       if (armed.cue && !suppress) playLockCue(armed.cue);
-      setOffset(phase.current.offset);
-      setDragging(true);
+      paintSwipe(phase.current.offset);
       try {
         state.node?.setPointerCapture(event.pointerId);
       } catch {
@@ -410,7 +434,7 @@ export function SwipeCard({
     phase.current = moved.drag;
     if (moved.cue) playLockCue(moved.cue);
     state.offset = next;
-    setOffset(next);
+    paintSwipe(next);
   }
 
   function finish(event: { pointerId: number }) {
@@ -419,16 +443,33 @@ export function SwipeCard({
     const mode = state.mode;
     clearHold();
     stopListening();
+    cancelAnimationFrame(swipeFrame.current);
+    swipeFrame.current = 0;
     state.pointer = -1;
     state.mode = "idle";
     state.axis = "undecided";
-    setDragging(false);
     if (mode === "lift") {
       onReorderEnd?.(id);
       return;
     }
     if (mode !== "swipe") {
-      if (open && mode === "pending") onClose();
+      if (open && mode === "pending") {
+        const card = cardRef.current;
+        const face = faceRef.current;
+        const ease = !reduced();
+        if (card && face && ease) {
+          springing.current = true;
+          card.classList.add("is-raised");
+          face.style.transition = "transform 160ms ease-out";
+          face.style.transform = "translateX(0px)";
+          card.style.setProperty("--swipe", "0px");
+        }
+        window.clearTimeout(reactTimer.current);
+        reactTimer.current = window.setTimeout(() => {
+          if (ease) setClosing(true);
+          onClose();
+        }, 0);
+      }
       return;
     }
     state.endedAt = performance.now();
@@ -436,14 +477,45 @@ export function SwipeCard({
     const settled = lockDragSettled(phase.current, end, revealRef.current);
     phase.current = settled.drag;
     if (settled.cue && end === "shut" && replaySettle.current) playLockCue(settled.cue);
-    if (end === "open") {
-      setClosing(false);
-      onOpen();
-    } else {
-      if (state.offset > 0 && !reduced()) setClosing(true);
-      else setClosing(false);
-      onClose();
+    const target = end === "open" ? revealRef.current : 0;
+    const from = state.offset;
+    const animate = from > 0 && end === "shut" && !reduced();
+    const card = cardRef.current;
+    const face = faceRef.current;
+    if (card && face) {
+      face.classList.remove("is-dragging");
+      if (target > 0 || animate) card.classList.add("is-raised");
+      card.style.setProperty("--swipe", `${target}px`);
+      if (animate) {
+        springing.current = true;
+        face.style.transition = "transform 160ms ease-out";
+        face.style.transform = `translateX(${target}px)`;
+      } else {
+        springing.current = false;
+        face.style.transition = "none";
+        face.style.transform = `translateX(${target}px)`;
+      }
     }
+    window.clearTimeout(reactTimer.current);
+    reactTimer.current = window.setTimeout(() => {
+      setDragging(false);
+      setOffset(target);
+      if (end === "open") {
+        setClosing(false);
+        onOpen();
+        requestAnimationFrame(() => {
+          if (springing.current || drag.current.pointer !== -1) return;
+          const node = faceRef.current;
+          if (!node) return;
+          node.style.transition = "";
+          node.style.transform = "";
+        });
+      } else {
+        if (animate) setClosing(true);
+        else setClosing(false);
+        onClose();
+      }
+    }, 0);
   }
 
   gestureApi.current.move = onPointerMove;
@@ -462,12 +534,11 @@ export function SwipeCard({
     if (fromEditor(target)) return;
     if (locked || leaving || reordering) return;
     if (drag.current.pointer !== -1) return;
-    unlockAppAudio();
-    const side = readWell();
-    setReveal((current) => (Math.abs(current - side) < 0.05 ? current : side));
+    window.setTimeout(() => unlockAppAudio(), 0);
+    const side = revealRef.current;
     replaySettle.current = true;
     releaseGestureClick();
-    setClosing(false);
+    if (closing) setClosing(false);
     phase.current = freshLockDrag(open ? side : 0);
     const node = event.currentTarget;
     try {
@@ -512,9 +583,9 @@ export function SwipeCard({
         touch.preventDefault();
       }
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("pointerup", up, { passive: true });
+    window.addEventListener("pointercancel", up, { passive: true });
     window.addEventListener("touchmove", blockTouch, { passive: false });
     unlisten.current = () => {
       window.removeEventListener("pointermove", move);
@@ -562,6 +633,8 @@ export function SwipeCard({
     depart();
   }
 
+  const liveSwipe = drag.current.mode === "swipe" ? drag.current.offset : shown;
+  const liveDragging = dragging || drag.current.mode === "swipe";
   const alarm = leaving ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
 
   useLayoutEffect(() => {
@@ -649,7 +722,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${shown > 0 || leaving || closing ? " is-raised" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}`}
+      className={`stack-swipe${liveSwipe > 0 || leaving || closing ? " is-raised" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
@@ -670,7 +743,7 @@ export function SwipeCard({
       }}
       style={{
         ["--reveal" as string]: `${reveal}px`,
-        ["--swipe" as string]: `${shown}px`,
+        ["--swipe" as string]: `${liveSwipe}px`,
         ["--zone-up" as string]: `${zone.up}px`,
         ["--zone-down" as string]: `${zone.down}px`,
         ["--drag-y" as string]: `${reorderDrag}px`,
@@ -721,9 +794,16 @@ export function SwipeCard({
       <div className={`stack-swipe-window${paying || lowering ? " is-masked" : ""}`}>
         <div
           ref={faceRef}
-          className={dragging ? "stack-swipe-face is-dragging" : "stack-swipe-face"}
+          className={liveDragging ? "stack-swipe-face is-dragging" : "stack-swipe-face"}
           onTransitionEnd={(event) => {
             if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+            if (drag.current.mode === "swipe" || drag.current.mode === "pending" || drag.current.mode === "lift") return;
+            const face = faceRef.current;
+            if (face) {
+              face.style.transition = "";
+              face.style.transform = "";
+            }
+            springing.current = false;
             setClosing(false);
           }}
           onKeyDown={(event) => {

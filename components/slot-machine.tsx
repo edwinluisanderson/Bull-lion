@@ -33,7 +33,7 @@ import { LIVE_SPOT_NOTE, parsePriceBook, type PriceBook } from "@/lib/price-book
 import { settleReels } from "@/lib/haptics";
 import { pullStartsSpin } from "@/lib/pull-stack";
 import { TEMP_PULL_SAME } from "@/lib/pull-spin";
-import { installAppAudioUnlock, preloadAppSounds } from "@/lib/sound-preload";
+import { installAppAudioUnlock, preloadAppSounds, prewarmAppAudio } from "@/lib/sound-preload";
 import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
 import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
@@ -169,6 +169,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   useEffect(() => {
     preloadAppSounds();
+    prewarmAppAudio();
     installAppAudioUnlock();
   }, []);
 

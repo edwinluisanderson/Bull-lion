@@ -181,6 +181,13 @@ test("the board grows a pan-y zone, lifts on its own, and the lock has no buzz",
   assert.doesNotMatch(css, /\.stack-swipe\.is-lifted \{[^}]*transform:/);
   const finish = card.slice(card.indexOf("function finish"), card.indexOf("function depart"));
   assert.equal(/haptic|vibrate/.test(finish), false);
+  const move = card.slice(card.indexOf("function onPointerMove"), card.indexOf("function finish"));
+  assert.equal(move.includes("setOffset"), false);
+  assert.equal(move.includes("setDragging"), false);
+  assert.match(move, /paintSwipe\(next\)/);
+  const down = card.slice(card.indexOf("function onPointerDown"), card.indexOf("function depart"));
+  assert.equal(down.includes("readWell("), false);
+  assert.match(down, /unlockAppAudio\(\)/);
   assert.match(table, /playBoardLiftPop\(\)/);
   assert.match(table, /playReelClick\(false, false, true, true\)/);
   assert.match(table, /hapticClick\(\)/);
