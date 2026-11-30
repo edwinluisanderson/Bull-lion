@@ -29,9 +29,11 @@ import {
 import {
   SWIPE_LOCK_SLOP_PX,
   SWIPE_REVEAL_PX,
+  LEVER_TAP_GUARD_MS,
   clampSwipe,
   leverTapDeletes,
   settleSwipe,
+  swallowGestureClick,
   wellSide,
   type SwipeAxis,
 } from "@/lib/swipe-delete";
@@ -139,6 +141,7 @@ export function SwipeCard({
   const prevLeaving = useRef(leaving);
   const replaySettle = useRef(true);
   const suppressClick = useRef(false);
+  const suppressTimer = useRef(0);
   const holdTimer = useRef(0);
   const unlisten = useRef<(() => void) | null>(null);
   const lastPoint = useRef({ x: 0, y: 0 });
@@ -325,6 +328,19 @@ export function SwipeCard({
     holdTimer.current = 0;
   }
 
+  function armGestureClick() {
+    suppressClick.current = true;
+    window.clearTimeout(suppressTimer.current);
+    suppressTimer.current = window.setTimeout(() => {
+      suppressClick.current = false;
+    }, LEVER_TAP_GUARD_MS);
+  }
+
+  function releaseGestureClick() {
+    suppressClick.current = false;
+    window.clearTimeout(suppressTimer.current);
+  }
+
   function stopListening() {
     unlisten.current?.();
     unlisten.current = null;
@@ -332,6 +348,7 @@ export function SwipeCard({
 
   useEffect(() => () => {
     clearHold();
+    releaseGestureClick();
     stopListening();
   }, []);
 
@@ -357,7 +374,7 @@ export function SwipeCard({
       }
       state.mode = "swipe";
       state.axis = "drag";
-      suppressClick.current = true;
+      armGestureClick();
       const suppress = openingClickSuppressed(open, state.origin, travelX, revealRef.current);
       if (suppress) replaySettle.current = false;
       const armed = lockDragArmed(phase.current);
@@ -422,7 +439,11 @@ export function SwipeCard({
     if (event.button !== 0) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest(".stack-swipe-delete, .stack-remove, .rounded-lamp")) return;
+    if (target.closest(".stack-swipe-delete")) {
+      releaseGestureClick();
+      return;
+    }
+    if (target.closest(".stack-remove, .rounded-lamp")) return;
     if (fromEditor(target)) return;
     if (locked || leaving || reordering) return;
     if (drag.current.pointer !== -1) return;
@@ -430,7 +451,7 @@ export function SwipeCard({
     const side = readWell();
     setReveal((current) => (Math.abs(current - side) < 0.05 ? current : side));
     replaySettle.current = true;
-    suppressClick.current = false;
+    releaseGestureClick();
     phase.current = freshLockDrag(open ? side : 0);
     const node = event.currentTarget;
     drag.current = {
@@ -486,7 +507,7 @@ export function SwipeCard({
       if (held !== "lift") return;
       state.mode = "lift";
       state.axis = "undecided";
-      suppressClick.current = true;
+      armGestureClick();
       try {
         state.node?.setPointerCapture(pointerId);
       } catch {
@@ -609,7 +630,9 @@ export function SwipeCard({
       onPointerDown={onPointerDown}
       onClickCapture={(event) => {
         if (!suppressClick.current) return;
-        suppressClick.current = false;
+        const onLever = event.target instanceof Element && event.target.closest(".stack-swipe-delete") != null;
+        if (!swallowGestureClick(onLever)) return;
+        releaseGestureClick();
         event.preventDefault();
         event.stopPropagation();
       }}

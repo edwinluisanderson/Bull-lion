@@ -9,6 +9,7 @@ import {
   lockSwipeAxis,
   leverTapDeletes,
   settleSwipe,
+  swallowGestureClick,
   wellSide,
 } from "@/lib/swipe-delete";
 
@@ -50,6 +51,20 @@ test("a fast fling only opens the card when it reaches the lock, and a later lev
   assert.equal(crossedDetent(60, 20), true);
   assert.match(card, /leverTapDeletes/);
   assert.equal(card.includes('end === "delete"'), false);
+});
+
+test("a fresh tap on the Delete lever is not swallowed by the swipe click", () => {
+  assert.equal(swallowGestureClick(true), false);
+  assert.equal(swallowGestureClick(false), true);
+  assert.match(card, /swallowGestureClick\(onLever\)/);
+  assert.match(card, /closest\("\.stack-swipe-delete"\)/);
+  assert.match(card, /releaseGestureClick\(\)/);
+  assert.match(card, /LEVER_TAP_GUARD_MS/);
+  const capture = card.slice(card.indexOf("onClickCapture"), card.indexOf("onContextMenu"));
+  assert.match(capture, /swallowGestureClick\(onLever\)/);
+  assert.equal(capture.includes("event.preventDefault()"), true);
+  const beforePrevent = capture.slice(0, capture.indexOf("event.preventDefault()"));
+  assert.match(beforePrevent, /if \(!swallowGestureClick\(onLever\)\) return/);
 });
 
 test("the card slides on a vertical-scroll track and the clicks share the flap limiter", () => {

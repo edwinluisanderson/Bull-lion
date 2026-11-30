@@ -59,6 +59,15 @@ export function leverTapDeletes(msSinceDragEnd: number, guard = LEVER_TAP_GUARD_
   return msSinceDragEnd >= guard;
 }
 
+/**
+ * The click that follows a swipe or a lift is swallowed so it cannot land on the board.
+ * A click on the Delete lever is never swallowed. The lever's own guard ignores the
+ * pointerup that ended the drag, and a later tap deletes on the first try.
+ */
+export function swallowGestureClick(onDeleteLever: boolean): boolean {
+  return !onDeleteLever;
+}
+
 /** The brass detent sits at halfway. Play the click once each time it is crossed. */
 export function crossedDetent(previous: number, next: number, reveal = SWIPE_REVEAL_PX): boolean {
   const mid = reveal / 2;
