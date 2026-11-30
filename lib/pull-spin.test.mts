@@ -445,6 +445,69 @@ test("Same lands on the start face across the jitter range, including a gray fac
   }
 });
 
+test("Same rests at 2.5, 2.9, and 3.3s across the jitter range", () => {
+  const starts = [
+    { name: "Au", origin: 0, count: 5, order: 0 as const, gray: false },
+    { name: "1oz", origin: 12, count: 16, order: 1 as const, gray: false },
+    { name: "x1", origin: 0, count: 8, order: 2 as const, gray: false },
+    { name: "x20", origin: 4, count: 8, order: 2 as const, gray: true },
+  ];
+  for (const start of starts) {
+    for (const unit of [0, 0.5, 1]) {
+      const speed = pullJitteredSpeed(unit);
+      const face = modStop(Math.round(start.origin), start.count);
+      const isEnabled = (index: number) => !start.gray || modStop(index, start.count) !== face;
+      const stop = PULL_LIGHT_STOP_S[start.order];
+      let rollEnd: number | null = null;
+      let restAt: number | null = null;
+      let topSpeed = 0;
+      const dt = 1 / 120;
+      let previous: { position: number; elapsed: number } | null = null;
+      for (let elapsed = 0; elapsed <= stop + dt; elapsed += dt) {
+        const frame = pullFrame({
+          origin: start.origin,
+          order: start.order,
+          elapsedS: elapsed,
+          count: start.count,
+          isEnabled,
+          locked: null,
+          launchSpeed: speed,
+          sameFace: face,
+        });
+        topSpeed = Math.max(topSpeed, Math.abs(frame.velocity));
+        if (elapsed + 1e-9 < PULL_FREE_SPIN_S) {
+          const pose = pullPose(start.origin, start.order, elapsed, speed);
+          assert.ok(Math.abs(frame.position - pose.position) < 1e-6);
+          assert.ok(Math.abs(frame.velocity - pose.velocity) < 1e-6);
+        }
+        if (rollEnd === null && elapsed > PULL_FREE_SPIN_S && Math.abs(frame.velocity) <= 1.2) rollEnd = elapsed;
+        if (previous) {
+          assert.ok(frame.position <= previous.position + 1e-4);
+          assert.ok(previous.position - frame.position <= speed * (elapsed - previous.elapsed) + 0.05);
+        }
+        assert.ok(frame.velocity <= 1e-6);
+        if (frame.resting && restAt === null) {
+          restAt = elapsed;
+          assert.equal(frame.velocity, 0);
+          assert.equal(modStop(frame.position, start.count), face);
+        }
+        previous = { position: frame.position, elapsed };
+      }
+      assert.ok(restAt !== null, `${start.name} never rested`);
+      assert.ok(
+        Math.abs((restAt ?? 0) - stop) <= 0.02,
+        `${start.name} rested at ${restAt}, expected ${stop}`,
+      );
+      assert.ok(rollEnd !== null, `${start.name} never left the roll`);
+      assert.ok(
+        stop - (rollEnd ?? 0) <= 0.13,
+        `${start.name} stopped rolling at ${rollEnd}, stop is ${stop}`,
+      );
+      assert.ok(topSpeed <= speed + 0.05, `${start.name} sped up to ${topSpeed}`);
+    }
+  }
+});
+
 test("Random still lets the brake and the jitter choose the face, and a gray stop rolls to a lit one", () => {
   for (const order of [0, 1, 2] as const) {
     for (const unit of [0, 1]) {

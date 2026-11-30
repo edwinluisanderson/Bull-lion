@@ -158,9 +158,9 @@ export type PullFrame = PullSample & {
 };
 
 /**
- * The forward copy of `face` a Same pull can ease onto.
- * Prefer the copy inside the normal brake. A copy past that still stops on
- * time by coasting a little longer, then using the same locked-target ease.
+ * Forward copy of `face` whose brake distance is closest to the normal stop.
+ * The normal distance is launch speed times half the brake, the same travel a
+ * Random pull uses. Launch speed changes which copy that is, not the face.
  */
 export function samePullNotch(input: {
   origin: number;
@@ -172,32 +172,65 @@ export function samePullNotch(input: {
   const count = Math.max(1, Math.floor(input.count));
   const face = modStop(input.face ?? Math.round(input.origin), count);
   const speed = Math.min(REEL_SPEED_CAP, Math.abs(input.launchSpeed ?? REEL_SPEED_CAP) || REEL_SPEED_CAP);
+  const brake = pullBrakeSeconds(input.order);
   const handoff = pullPose(input.origin, input.order, PULL_FREE_SPIN_S, speed).position;
-  const natural = pullPose(input.origin, input.order, pullStopSeconds(input.order), speed).position;
-  const naturalTravel = handoff - natural;
-  const maxTravel = Math.max(naturalTravel + 0.25, speed * pullBrakeSeconds(input.order) - 1);
-  const start = Math.floor((handoff - face) / count) + 1;
-  const ahead: { notch: number; travel: number }[] = [];
-  for (let step = -1; step <= 4; step += 1) {
-    const notch = face + (start + step) * count;
+  const naturalTravel = (speed * brake) / 2;
+  const maxTravel = speed * brake * 0.98;
+  const anchor = Math.round((handoff - face) / count);
+  let best: { notch: number; travel: number; err: number } | null = null;
+  for (let step = anchor - 3; step <= anchor + 3; step += 1) {
+    const notch = face + step * count;
     const travel = handoff - notch;
-    if (travel >= 1 && travel <= maxTravel + 1e-6) ahead.push({ notch, travel });
+    if (travel < 0.75 || travel > maxTravel) continue;
+    const err = Math.abs(travel - naturalTravel);
+    if (!best || err < best.err - 1e-9 || (Math.abs(err - best.err) <= 1e-9 && travel > best.travel)) {
+      best = { notch, travel, err };
+    }
   }
-  const standard = ahead.filter((item) => item.travel <= naturalTravel + 0.25);
-  if (standard.length > 0) {
-    return standard.reduce((best, item) => (item.travel > best.travel ? item : best)).notch;
-  }
-  if (ahead.length > 0) {
-    return ahead.reduce((best, item) => (item.travel < best.travel ? item : best)).notch;
-  }
-  let notch = face + start * count;
+  if (best) return best.notch;
+  let notch = face + anchor * count;
   if (handoff - notch <= 0.2) notch -= count;
   return notch;
 }
 
 /**
- * Same landing. Free spin matches a Random pull. The brake eases onto the
- * captured face the way a locked target already eases, and rests on schedule.
+ * Brake from the free-spin handoff onto `notch`, arriving with no speed at the
+ * scheduled stop. Speed starts at the launch speed and only falls, so the join
+ * has no bump and the wheel never reverses.
+ */
+function sameBrake(handoff: PullSample, notch: number, order: number, elapsedS: number, speed: number): PullFrame {
+  const stop = pullStopSeconds(order);
+  const brake = Math.max(1e-4, stop - PULL_FREE_SPIN_S);
+  const distance = Math.max(0, handoff.position - notch);
+  if (elapsedS >= stop) return { position: notch, velocity: 0, locked: notch, resting: true };
+  const u = Math.min(1, Math.max(0, (elapsedS - PULL_FREE_SPIN_S) / brake));
+  const ratio = distance / (speed * brake);
+  // Inside this band the quadratic stays within the launch speed and never reverses.
+  const shaped = ratio >= 1 / 3 - 1e-6 && ratio <= 2 / 3 + 1e-6;
+  let traveled = 0;
+  let speedNow = speed;
+  if (shaped) {
+    const bend = 6 * (ratio - 0.5);
+    speedNow = speed * (1 - u) * (1 + bend * u);
+    traveled = speed * brake * (u + ((bend - 1) * u * u) / 2 - (bend * u * u * u) / 3);
+  } else {
+    const power = ratio <= 1e-4 ? 1 : ratio / Math.max(1e-4, 1 - ratio);
+    speedNow = speed * (1 - u ** power);
+    traveled = speed * brake * (u - u ** (power + 1) / (power + 1));
+  }
+  if (traveled > distance) traveled = distance;
+  if (speedNow < 0) speedNow = 0;
+  return {
+    position: handoff.position - traveled,
+    velocity: -speedNow,
+    locked: notch,
+    resting: false,
+  };
+}
+
+/**
+ * Same landing. The free spin matches a Random pull. The brake then eases
+ * onto the captured face and rests on that reel's normal stop.
  */
 function samePullFrame(input: {
   origin: number;
@@ -220,61 +253,7 @@ function samePullFrame(input: {
     face: input.sameFace,
   });
   const handoff = pullPose(origin, order, PULL_FREE_SPIN_S, speed);
-  const natural = pullPose(origin, order, pullStopSeconds(order), speed);
-  const travel = handoff.position - notch;
-  const naturalTravel = handoff.position - natural.position;
-  const coastExtra =
-    travel <= naturalTravel + 0.25 ? 0 : Math.max(0, (2 * (travel - naturalTravel)) / speed);
-  const coastUntil = PULL_FREE_SPIN_S + coastExtra;
-  const delayed: PullSample = {
-    position: handoff.position + handoff.velocity * coastExtra,
-    velocity: handoff.velocity,
-  };
-  const glide = grayGlidePlan({
-    position: delayed.position,
-    velocity: delayed.velocity,
-    decel: pullDecelForSpeed(speed, order),
-    count: input.count,
-    isEnabled: () => true,
-    locked: notch,
-  });
-  const stop = pullStopSeconds(order);
-  if (elapsedS >= stop) return { position: notch, velocity: 0, locked: notch, resting: true };
-  if (elapsedS <= coastUntil) {
-    const dt = elapsedS - PULL_FREE_SPIN_S;
-    return {
-      position: handoff.position + handoff.velocity * dt,
-      velocity: handoff.velocity,
-      locked: notch,
-      resting: false,
-    };
-  }
-  const span = Math.abs(delayed.velocity) / Math.max(glide.decel, 1e-6);
-  const finish = coastUntil + span;
-  const brakeT = elapsedS - coastUntil;
-  if (!glide.fallback && elapsedS <= finish) {
-    return { ...brakePose(delayed, glide.decel, brakeT), locked: notch, resting: false };
-  }
-  if (!glide.fallback) {
-    const aim = brakePose(delayed, glide.decel, span).position;
-    const remain = Math.max(1e-4, stop - finish);
-    const u = Math.min(1, Math.max(0, (elapsedS - finish) / remain));
-    const direction = Math.sign(delayed.velocity) || -1;
-    return {
-      position: aim + (notch - aim) * u,
-      velocity: direction * (Math.abs(notch - aim) / remain) * (1 - u),
-      locked: notch,
-      resting: false,
-    };
-  }
-  const remain = Math.max(1e-4, stop - coastUntil);
-  const u = Math.min(1, Math.max(0, (elapsedS - coastUntil) / remain));
-  return {
-    position: delayed.position + (notch - delayed.position) * u,
-    velocity: ((notch - delayed.position) / remain) * (1 - u),
-    locked: notch,
-    resting: false,
-  };
+  return sameBrake(handoff, notch, order, elapsedS, speed);
 }
 
 /**
@@ -284,7 +263,7 @@ function samePullFrame(input: {
  * not when the brake merely drops under the coast threshold.
  * A gray landing retargets once from the free-spin handoff, then eases onto
  * that face so the rest still falls on the scheduled stop.
- * Same keeps that ease and lands on the face the pull started on.
+ * Same uses its own brake and still rests on that same schedule.
  */
 export function pullFrame(input: {
   origin: number;
