@@ -21,6 +21,7 @@ import {
   pullDecel,
   pullDecelForSpeed,
   pullJitteredSpeed,
+  randomLitFace,
   pullFrame,
   pullFreeSpinning,
   pullLaunchSpeeds,
@@ -411,7 +412,7 @@ test("Same lands on the start face across the jitter range, including a gray fac
                 isEnabled,
                 locked: null,
                 launchSpeed: speed,
-                sameFace: face,
+                targetFace: face,
               });
               if (elapsed + 1e-9 < PULL_FREE_SPIN_S) {
                 const pose = pullPose(origin, order, elapsed, speed);
@@ -472,7 +473,7 @@ test("Same rests at 2.5, 2.9, and 3.3s across the jitter range", () => {
           isEnabled,
           locked: null,
           launchSpeed: speed,
-          sameFace: face,
+          targetFace: face,
         });
         topSpeed = Math.max(topSpeed, Math.abs(frame.velocity));
         if (elapsed + 1e-9 < PULL_FREE_SPIN_S) {
@@ -558,12 +559,55 @@ test("the Same toggle starts on every full load and is not stored", () => {
   const visible = machine.slice(machine.indexOf("visibilitychange"), machine.indexOf("visibilitychange") + 500);
   assert.equal(visible.includes("pullSame"), false);
   assert.match(css, /\.scrap-clear,\s*\.scrap-same \{[^}]*font-size:\s*9px/);
-  assert.match(reel, /pullSameFace = options\.pullSame\?\.\(\) \? mod\(Math\.round\(position\), count\) : null/);
-  assert.match(reel, /sameFace: pullSameFace/);
+  assert.match(reel, /pullTargetFace = \(pullHoldGuest \|\| options\.pullSame\?\.\(\)\)/);
+  assert.match(reel, /targetFace: pullTargetFace/);
+  assert.match(reel, /randomLitFace\(core, options\.isEnabled, roll\(\)\)/);
   assert.equal(reel.includes("pointerUp"), true);
   const finger = reel.slice(reel.indexOf("pointerUp()"), reel.indexOf("step(direction)"));
   assert.equal(finger.includes("pullSame"), false);
-  assert.equal(finger.includes("sameFace"), false);
+  assert.equal(finger.includes("targetFace"), false);
+  const atLever = reel.indexOf("lever(order)");
+  const lever = reel.slice(atLever, reel.indexOf("hapticClick()", atLever));
+  assert.equal(lever.includes("guest"), false);
+});
+
+test("a random lever target is uniform over the lit faces", () => {
+  function mulberry32(seed: number) {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let mix = Math.imul(state ^ (state >>> 15), 1 | state);
+      mix = (mix + Math.imul(mix ^ (mix >>> 7), 61 | mix)) ^ mix;
+      return ((mix ^ (mix >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const reels = [
+    { count: 5, gray: new Set<number>() },
+    { count: 16, gray: new Set<number>([1, 4]) },
+    { count: 8, gray: new Set<number>([3, 7]) },
+  ];
+  for (const reel of reels) {
+    const enabled = (index: number) => !reel.gray.has(index);
+    const lit = Array.from({ length: reel.count }, (_, index) => index).filter(enabled);
+    const hits = new Map<number, number>();
+    const random = mulberry32(0x5eed + reel.count);
+    const pulls = 4000;
+    for (let pull = 0; pull < pulls; pull += 1) {
+      const face = randomLitFace(reel.count, enabled, random());
+      assert.equal(reel.gray.has(face), false);
+      assert.equal(lit.includes(face), true);
+      hits.set(face, (hits.get(face) ?? 0) + 1);
+    }
+    const expected = pulls / lit.length;
+    for (const face of lit) {
+      const count = hits.get(face) ?? 0;
+      assert.ok(
+        Math.abs(count - expected) <= expected * 0.2,
+        `face ${face} of ${reel.count} landed ${count} times, expected about ${expected}`,
+      );
+    }
+    for (const face of reel.gray) assert.equal(hits.get(face) ?? 0, 0);
+  }
 });
 
 test("different caps scale the set by the largest overshoot ratio", () => {

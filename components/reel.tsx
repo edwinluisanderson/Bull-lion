@@ -32,7 +32,7 @@ import {
   type LandingWatch,
 } from "@/lib/reel-landing";
 import { detentForStop } from "@/lib/spin-gate";
-import { pullFrame, pullJitteredSpeed, pullStopSeconds } from "@/lib/pull-spin";
+import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { createReelMotion } from "@/lib/reel-motion";
 import { setWheelLampSpeed } from "@/lib/wheel-lamp";
@@ -219,8 +219,10 @@ export function createReelEngine(options: {
   let pullFace = 0;
   let pullEcho = 0;
   let pullSpeed = options.speedCap;
-  /** Face index captured at the lever pull. Null keeps a Random landing. */
-  let pullSameFace: number | null = null;
+  /** Face a lever pull eases onto. Same captures the showing face. Random picks a lit one. */
+  let pullTargetFace: number | null = null;
+  /** Same keeps a stretched guest on the strip. Random lets it leave with the window. */
+  let pullHoldGuest = false;
   const publishKinetics = options.setKinetics;
   options.setKinetics = (next, speed) => {
     if (pullSettled) {
@@ -351,6 +353,7 @@ export function createReelEngine(options: {
     animTo += shift;
     if (camNotch !== null) camNotch += shift;
     if (glideTarget !== null) glideTarget += shift;
+    if (pullClock && !pullSettled) pullOrigin += shift;
     const at = mod(committed, expanded);
     if (at >= first && at <= last) committed = -1;
     else committed = mod(collapseGuestPosition(at, current, expanded), core);
@@ -375,7 +378,8 @@ export function createReelEngine(options: {
       }
       return;
     }
-    if (guest && stops && !guest.run?.length) {
+    const holdGuest = pullHoldGuest && pullClock && !pullSettled;
+    if (guest && stops && !guest.run?.length && !holdGuest) {
       if (!guestStillVisible(position, stops, guest)) {
         guest = null;
         options.onGuest(null);
@@ -395,7 +399,7 @@ export function createReelEngine(options: {
     for (const stop of stopsCrossed(previous, next)) {
       if (!enabledIndex(stop)) playReelClick(audioSpin, true);
     }
-    if (runLeft) retireExpandedGuest();
+    if (runLeft && !(pullHoldGuest && pullClock && !pullSettled)) retireExpandedGuest();
     const count = reelCount();
     const index = commitIndex(position, count, enabledExpanded);
     const landingNotch =
@@ -614,7 +618,7 @@ export function createReelEngine(options: {
           isEnabled: enabledExpanded,
           locked: glideTarget,
           launchSpeed: pullSpeed,
-          sameFace: pullSameFace,
+          targetFace: pullTargetFace,
         });
       finishPull(frame.position, now);
       return;
@@ -651,7 +655,7 @@ export function createReelEngine(options: {
           isEnabled: enabledExpanded,
           locked: glideTarget,
           launchSpeed: pullSpeed,
-          sameFace: pullSameFace,
+          targetFace: pullTargetFace,
         });
         glideTarget = frame.locked;
         if (frame.resting) {
@@ -1111,8 +1115,6 @@ export function createReelEngine(options: {
       animateTo(position + delta, options.isReduced() ? 0 : 320);
     },
     lever(order) {
-      guest = null;
-      options.onGuest(null);
       hapticClick();
       landingWatch = armLandingWatch();
       glideTarget = null;
@@ -1122,17 +1124,22 @@ export function createReelEngine(options: {
       pullRestNotified = false;
       pullEcho = 0;
       pullStarted = 0;
-      pullSpeed = pullJitteredSpeed(options.pullRandom ? options.pullRandom() : Math.random(), options.speedCap);
+      const roll = options.pullRandom ?? Math.random;
+      pullSpeed = pullJitteredSpeed(roll(), options.speedCap);
       alternated = 0;
       setAudioSpin(true);
-      const count = options.getCount();
-      pullSameFace = options.pullSame?.() ? mod(Math.round(position), count) : null;
+      const core = options.getCount();
+      pullHoldGuest = Boolean(options.pullSame?.() && guest);
+      pullTargetFace = (pullHoldGuest || options.pullSame?.())
+        ? mod(Math.round(position), reelCount())
+        : randomLitFace(core, options.isEnabled, roll());
       if (options.isReduced()) {
-        const direction = -1;
-        const target =
-          pullSameFace === null
-            ? glideSettleNotch(position, direction, count, options.isEnabled)
-            : Math.round(position);
+        if (!pullHoldGuest && guest?.run?.length) retireExpandedGuest();
+        else if (!pullHoldGuest && guest) {
+          guest = null;
+          options.onGuest(null);
+        }
+        const target = pullHoldGuest ? Math.round(position) : (pullTargetFace ?? 0);
         camToNotch(target, 0);
         return;
       }

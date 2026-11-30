@@ -47,6 +47,26 @@ export function pullLaunchSpeeds(caps: readonly number[] = REEL_SPEED_CAPS): num
   return fitLaunchSpeeds([REEL_SPEED_CAP, REEL_SPEED_CAP, REEL_SPEED_CAP], caps);
 }
 
+/**
+ * One lit face, chosen uniformly. `unit` 0 is the first lit face and 1 is the last.
+ * Gray faces are skipped. Repeats of the face already showing are allowed.
+ */
+export function randomLitFace(
+  count: number,
+  isEnabled: (index: number) => boolean,
+  unit: number,
+): number {
+  const total = Math.max(0, Math.floor(count));
+  const lit: number[] = [];
+  for (let index = 0; index < total; index += 1) {
+    if (isEnabled(index)) lit.push(index);
+  }
+  if (lit.length === 0) return 0;
+  const span = Math.min(1, Math.max(0, unit));
+  const slot = Math.min(lit.length - 1, Math.floor(span * lit.length));
+  return lit[slot] ?? 0;
+}
+
 /** A launch speed in `[cap * (1 - jitter), cap]`. `unit` 0 is the cap; 1 is the full reduction. */
 export function pullJitteredSpeed(unit: number, cap = REEL_SPEED_CAP): number {
   const span = Math.min(1, Math.max(0, unit));
@@ -238,7 +258,7 @@ function samePullFrame(input: {
   elapsedS: number;
   count: number;
   launchSpeed: number;
-  sameFace: number;
+  targetFace: number;
 }): PullFrame {
   const { origin, order, elapsedS } = input;
   const speed = input.launchSpeed;
@@ -250,7 +270,7 @@ function samePullFrame(input: {
     order,
     count: input.count,
     launchSpeed: speed,
-    face: input.sameFace,
+    face: input.targetFace,
   });
   const handoff = pullPose(origin, order, PULL_FREE_SPIN_S, speed);
   return sameBrake(handoff, notch, order, elapsedS, speed);
@@ -274,18 +294,18 @@ export function pullFrame(input: {
   locked: number | null;
   /** This pull's launch speed. Defaults to the cap. */
   launchSpeed?: number;
-  /** Set on a Same lever pull. Random leaves this empty. */
-  sameFace?: number | null;
+  /** Face a lever pull eases onto. Empty keeps the untargeted brake. */
+  targetFace?: number | null;
 }): PullFrame {
   const speed = Math.min(REEL_SPEED_CAP, Math.abs(input.launchSpeed ?? REEL_SPEED_CAP) || REEL_SPEED_CAP);
-  if (input.sameFace != null) {
+  if (input.targetFace != null) {
     return samePullFrame({
       origin: input.origin,
       order: input.order,
       elapsedS: input.elapsedS,
       count: input.count,
       launchSpeed: speed,
-      sameFace: input.sameFace,
+      targetFace: input.targetFace,
     });
   }
   const { origin, order, elapsedS, count, isEnabled } = input;
