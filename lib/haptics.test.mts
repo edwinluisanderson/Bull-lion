@@ -353,7 +353,7 @@ test("each haptic call site keeps the duration that belongs to it", () => {
   assert.equal(reel.includes("hapticClick(false)"), false);
   assert.equal(reel.includes("hapticClick(true)"), false);
   assert.equal(reel.match(/hapticClick\(\)/g)?.length, 4);
-  assert.match(reel, /pointerUp\(\) \{\n[\s\S]*?\n      hapticClick\(\);/);
+  assert.match(reel, /pointerUp\([^)]*\) \{\n[\s\S]*?\n      hapticClick\(\);/);
   assert.match(reel, /step\(direction\) \{\n[\s\S]*?\n      hapticClick\(\);/);
   assert.match(reel, /jump\(index\) \{\n[\s\S]*?\n      hapticClick\(\);/);
   assert.match(reel, /lever\(order\) \{\n      hapticClick\(\);/);

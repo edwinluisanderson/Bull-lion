@@ -4,7 +4,7 @@ import { afterEach, mock, test } from "node:test";
 import { createReelEngine, type StretchFrame } from "@/components/reel";
 import { DIVIDER_BRIGHT, DIVIDER_DIM, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
 import { REEL_SPEED_CAP } from "@/lib/drum";
-import { settleReels } from "@/lib/haptics";
+import { HAPTIC_REEL_LANDING_MS, resetHapticQueue, settleReels } from "@/lib/haptics";
 import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
 import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
 import {
@@ -294,7 +294,7 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   assert.ok(Math.abs(mixed.read().position - from) > 0.5);
   mixed.engine.pointerUp();
   settle(mixed.read);
-  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [20, 25, 50]);
+  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [18, 20, 25]);
   mixed.engine.destroy();
 });
 
@@ -812,4 +812,50 @@ test("a long-press after a Same pull stretches the faces that are already showin
   } finally {
     mock.timers.reset();
   }
+});
+
+test("a quick flick with no pointermove uses the lift sample, and a 1ms spike does not", () => {
+  installFrame();
+  const y = 400;
+  const quick = harness();
+  const origin = quick.read().position;
+  quick.engine.pointerDown(y, 1_000, 10, 258);
+  quick.engine.pointerUp(y - 120, 1_020);
+  coastUntilRest();
+  assert.ok(quick.read().position - origin > 8, `lift sample did not coast: ${quick.read().position}`);
+  quick.engine.destroy();
+
+  const slow = harness();
+  const from = slow.read().position;
+  slow.engine.pointerDown(y, 2_000, 10, 258);
+  slow.engine.pointerMove(y - 10, 2_040);
+  slow.engine.pointerUp(y - 13, 2_041);
+  coastUntilRest();
+  assert.ok(slow.read().position - from < 6, `spike coasted to ${slow.read().position}`);
+  slow.engine.destroy();
+});
+
+test("a finger-flick coast ends on the landing buzz", () => {
+  installFrame();
+  resetHapticQueue();
+  const calls: Array<number | number[]> = [];
+  Object.defineProperty(Navigator.prototype, "vibrate", {
+    configurable: true,
+    writable: true,
+    value: (pattern: number | number[]) => {
+      calls.push(pattern);
+      return true;
+    },
+  });
+  const flick = harness();
+  const y = 400;
+  flick.engine.pointerDown(y, 3_000, 10, 258);
+  flick.engine.pointerMove(y - 160, 3_024);
+  flick.engine.pointerUp(y - 200, 3_040);
+  coastUntilRest();
+  const landingAt = calls.lastIndexOf(HAPTIC_REEL_LANDING_MS);
+  assert.ok(landingAt >= 0, `landing buzz missing from ${calls.join(",")}`);
+  assert.equal(calls.slice(landingAt + 1).includes(0), false, `idle cancelled the landing: ${calls.join(",")}`);
+  flick.engine.destroy();
+  resetHapticQueue();
 });

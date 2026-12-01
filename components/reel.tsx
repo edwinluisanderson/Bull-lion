@@ -137,7 +137,7 @@ function insertGuest(
 type Engine = {
   pointerDown: (y: number, time: number, localY?: number, height?: number) => void;
   pointerMove: (y: number, time: number) => void;
-  pointerUp: () => void;
+  pointerUp: (y?: number, time?: number) => void;
   step: (direction: number) => void;
   jump: (index: number) => void;
   /** Put the reel on `index` with no animation and no velocity. A pull already at rest stays still. */
@@ -675,11 +675,15 @@ export function createReelEngine(options: {
         velocity = step.velocity;
         if (step.done) {
           velocity = 0;
+          const face = step.position;
           glideTarget = null;
-          setPos(step.position);
+          camNotch = face;
+          setPos(face);
+          camNotch = null;
+          velocity = 0;
           setAudioSpin(false);
-          setPhase("idle");
           settleLanding();
+          setPhase("idle");
           return;
         }
         setPos(step.position);
@@ -1029,7 +1033,7 @@ export function createReelEngine(options: {
         drag.samples.shift();
       }
     },
-    pointerUp() {
+    pointerUp(y?: number, time?: number) {
       clearHold();
       if (gesture === "stretch") {
         releaseStretch();
@@ -1045,6 +1049,13 @@ export function createReelEngine(options: {
       }
       handedOff = false;
       if (phase !== "drag" || !drag) return;
+      if (y !== undefined && time !== undefined) {
+        const last = drag.samples[drag.samples.length - 1];
+        if (!last || last.t !== time || last.y !== y) {
+          drag.samples.push({ t: time, y });
+          setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
+        }
+      }
       const samples = drag.samples;
       drag = null;
       hapticClick();

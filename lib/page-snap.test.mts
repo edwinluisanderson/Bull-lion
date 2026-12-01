@@ -194,6 +194,13 @@ test("a lift with no fling stays and every fling takes the next stop", () => {
   assert.equal(aimedSpeed(-2200, 700, 0), -FLING_SPEED_CAP);
 });
 
+test("a fast fling that drags past the next stop still lands on it", () => {
+  const input = { maxScroll: 1500, points: page, reduced: false as const };
+  assert.equal(flingStop({ start: 0, released: 200, velocity: 900, ...input }), 190);
+  assert.equal(flingStop({ start: 0, released: 250, velocity: 1200, ...input }), 190);
+  assert.equal(flingStop({ start: 0, released: 300, velocity: 1600, ...input }), 190);
+});
+
 test("a flick that starts just behind a stop advances and does not pull back", () => {
   const input = { maxScroll: 1500, points: page, reduced: false as const };
   const down = flingStop({ start: 189, released: 230, velocity: 900, ...input });
@@ -202,7 +209,7 @@ test("a flick that starts just behind a stop advances and does not pull back", (
   const up = flingStop({ start: 191, released: 150, velocity: -900, ...input });
   assert.equal(up, 0);
   assert.ok((up ?? 0) < 150);
-  for (const offset of [1, 8, 16]) {
+  for (const offset of [1, 10, 16]) {
     const past = flingStop({
       start: 190 + offset,
       released: 190 + offset + 50,

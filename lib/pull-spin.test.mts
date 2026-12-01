@@ -563,7 +563,7 @@ test("the Same toggle starts on every full load and is not stored", () => {
   assert.match(reel, /targetFace: pullTargetFace/);
   assert.match(reel, /randomLitFace\(core, options\.isEnabled, roll\(\)\)/);
   assert.equal(reel.includes("pointerUp"), true);
-  const finger = reel.slice(reel.indexOf("pointerUp()"), reel.indexOf("step(direction)"));
+  const finger = reel.slice(reel.indexOf("pointerUp("), reel.indexOf("step(direction)"));
   assert.equal(finger.includes("pullSame"), false);
   assert.equal(finger.includes("targetFace"), false);
   const atLever = reel.indexOf("lever(order)");

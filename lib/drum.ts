@@ -152,10 +152,10 @@ export const BRAKE_PRESETS = { light: 8 } as const;
  */
 export const FINGER_FLICK_CAP = 28;
 /**
- * Exponential decay rate. Distance is speed / decay, so a 10 stops/s flick
- * rolls about 9 faces and a 28 stops/s flick rolls about 25.
+ * Exponential decay rate. Distance is speed / decay.
+ * 1.7 sits between the short 2.7 coast and the long 1.1 coast.
  */
-export const FINGER_FLICK_DECAY = 1.1;
+export const FINGER_FLICK_DECAY = 1.7;
 /** Last stretch of a finger coast. Constant brake, so it arrives and stops. */
 const FINGER_EASE_STOPS = 0.4;
 export const COAST_SETTLE_SPEED = 0.5;
@@ -399,10 +399,15 @@ export function stopsCrossed(previous: number, next: number): number[] {
   return stops;
 }
 
+/** Flick speed uses this much of the lift, as one distance over one time. */
+export const FLING_WINDOW_MS = 50;
+
 /**
- * Peak speed of the recent pointer samples, in stops per second.
- * A slow sample at the end of the flick does not pull the peak down.
- * Sub-4ms gaps stay in, so a high-refresh phone is not ignored.
+ * Speed of the recent pointer samples, in stops per second.
+ * One window: the distance from the sample about {@link FLING_WINDOW_MS} back
+ * to the lift, divided by that time. A 1ms jitter spike is part of the
+ * distance, not the whole speed. A flick shorter than the window still counts,
+ * including the gaps on a high-refresh phone.
  */
 export function flingVelocity(
   samples: { t: number; y: number }[],
@@ -410,18 +415,16 @@ export function flingVelocity(
   max = REEL_SPEED_CAP,
 ): number {
   if (samples.length < 2 || itemHeight <= 0) return 0;
-  const recent = samples.slice(-12);
-  let peak = 0;
-  let time = 0;
-  for (let i = 1; i < recent.length; i += 1) {
-    const dt = recent[i].t - recent[i - 1].t;
-    if (!(dt > 0) || dt > 80) continue;
-    const slots = -((recent[i].y - recent[i - 1].y) / dt) * (1000 / itemHeight);
-    time += dt;
-    if (Math.abs(slots) > Math.abs(peak)) peak = slots;
+  const end = samples[samples.length - 1];
+  let start = samples[samples.length - 2];
+  for (let i = samples.length - 2; i >= 0; i -= 1) {
+    start = samples[i];
+    if (end.t - samples[i].t >= FLING_WINDOW_MS) break;
   }
-  if (time < 2) return 0;
-  return Math.min(max, Math.max(-max, peak));
+  const dt = end.t - start.t;
+  if (!(dt > 0)) return 0;
+  const slots = -((end.y - start.y) / dt) * (1000 / itemHeight);
+  return Math.min(max, Math.max(-max, slots));
 }
 
 /** Nearest enabled integer stop. Ties keep the stop closer to `position`. */

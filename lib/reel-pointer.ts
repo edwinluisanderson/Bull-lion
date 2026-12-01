@@ -21,7 +21,7 @@ export type ReelPointerHost = {
 export type ReelPointerEngine = {
   pointerDown(y: number, time: number, localY?: number, height?: number): void;
   pointerMove(y: number, time: number): void;
-  pointerUp(): void;
+  pointerUp(y?: number, time?: number): void;
 };
 
 /**
@@ -48,7 +48,7 @@ export function beginReelPointer(input: {
   const pointerId = event.pointerId;
   let closed = false;
   let captureArmed = false;
-  const endGesture = (type: string) => {
+  const endGesture = (type: string, pointerEvent: ReelPointerEvent) => {
     if (closed) return;
     closed = true;
     input.onType?.(type);
@@ -63,7 +63,7 @@ export function beginReelPointer(input: {
         /* The pointer is already gone. */
       }
     }
-    engine?.pointerUp();
+    engine?.pointerUp(pointerEvent.clientY, pointerEvent.timeStamp);
     host.blur();
   };
   const onMove = (moveEvent: ReelPointerEvent) => {
@@ -74,12 +74,12 @@ export function beginReelPointer(input: {
   };
   const onUp = (upEvent: ReelPointerEvent) => {
     if (upEvent.pointerId !== pointerId) return;
-    endGesture(upEvent.type || "pointerup");
+    endGesture(upEvent.type || "pointerup", upEvent);
   };
   const onLost = (lostEvent: ReelPointerEvent) => {
     if (lostEvent.pointerId !== pointerId) return;
     if (!captureArmed) return;
-    endGesture("lostpointercapture");
+    endGesture("lostpointercapture", lostEvent);
   };
   input.add("pointermove", onMove);
   input.add("pointerup", onUp);

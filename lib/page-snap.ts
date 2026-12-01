@@ -223,8 +223,9 @@ export function clusterTarget(cluster: StopCluster, y: number, dir: 1 | -1): num
 
 /**
  * Next stop in the flick direction from where the gesture started.
- * If the finger has already passed that stop, keep going forward.
- * Never glide back onto the stop the page was resting on.
+ * Dragging past that stop before the lift does not skip it.
+ * A stop the page was already resting on is not a target, so the page
+ * never glides back onto the one it just left.
  */
 export function flingStop(input: {
   start: number;
@@ -234,18 +235,9 @@ export function flingStop(input: {
   points: readonly SnapMark[];
   reduced: boolean;
 }): number | null {
-  const dir: 1 | -1 = input.velocity > 0 ? 1 : -1;
-  const fromStart = planFling({
-    scrollTop: input.start,
-    velocity: input.velocity,
-    maxScroll: input.maxScroll,
-    points: input.points,
-    reduced: input.reduced,
-  }).target;
-  if (fromStart == null) return null;
-  if ((fromStart - input.released) * dir >= -0.5) return fromStart;
+  void input.released;
   return planFling({
-    scrollTop: input.released,
+    scrollTop: input.start,
     velocity: input.velocity,
     maxScroll: input.maxScroll,
     points: input.points,

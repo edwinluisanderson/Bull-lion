@@ -199,13 +199,13 @@ test("zero deceleration keeps the speed and covers speed times time", () => {
   assert.ok(Math.abs(step.position - (2 - REEL_SPEED_CAP * 0.02)) < 1e-9);
 });
 
-test("a finger flick rolls about nine faces at 10 stops/s and about 25 at the cap", () => {
-  assert.equal(FINGER_FLICK_DECAY, 1.1);
+test("a finger flick decays at 1.7 and still lands on the predicted face", () => {
+  assert.equal(FINGER_FLICK_DECAY, 1.7);
   const normal = fingerFlickRest(0, 10);
   const full = fingerFlickRest(0.2, FINGER_FLICK_CAP);
-  assert.ok(Math.abs(normal - 10 / 1.1) < 1e-9);
-  assert.ok(normal > 8.5 && normal < 9.5, `10 stops/s rolled ${normal}`);
-  assert.ok(full - 0.2 > 24 && full - 0.2 < 26, `cap rolled ${full - 0.2}`);
+  assert.ok(Math.abs(normal - 10 / 1.7) < 1e-9);
+  assert.ok(normal > 5 && normal < 7, `10 stops/s rolled ${normal}`);
+  assert.ok(full - 0.2 > 15 && full - 0.2 < 18, `cap rolled ${full - 0.2}`);
 
   const count = 40;
   const enabled = () => true;
@@ -230,20 +230,24 @@ test("a finger flick rolls about nine faces at 10 stops/s and about 25 at the ca
   assert.ok(furthest <= position + 1e-6);
 });
 
-test("fling speed keeps the peak sample and a high-refresh gap", () => {
-  const dragged = [
+test("a slow push with a 1ms spike stays slow, and a short high-refresh flick stays fast", () => {
+  const pushed = [
     { t: 0, y: 0 },
-    { t: 16, y: 40 },
-    { t: 40, y: 42 },
+    { t: 16, y: 2 },
+    { t: 32, y: 4 },
+    { t: 48, y: 6 },
+    { t: 49, y: 9 },
   ];
-  const peak = -((40 - 0) / 16) * (1000 / 86);
-  assert.ok(Math.abs(Math.abs(flingVelocity(dragged, 86, 28)) - Math.min(28, Math.abs(peak))) < 0.2);
+  const windowed = -((9 - 0) / 49) * (1000 / 86);
+  assert.ok(Math.abs(flingVelocity(pushed, 86, 28) - windowed) < 0.2);
+  assert.ok(Math.abs(flingVelocity(pushed, 86, 28)) < 4, "a 1ms spike reached the cap");
   const highRefresh = [
     { t: 0, y: 0 },
     { t: 3, y: 6 },
+    { t: 6, y: 12 },
   ];
-  const quick = -((6 - 0) / 3) * (1000 / 86);
-  assert.ok(Math.abs(flingVelocity(highRefresh, 86, 28)) > 15, "a 3ms sample was dropped");
+  const quick = -((12 - 0) / 6) * (1000 / 86);
+  assert.ok(Math.abs(flingVelocity(highRefresh, 86, 28)) > 15, "a sub-4ms flick was dropped");
   assert.ok(Math.abs(Math.abs(flingVelocity(highRefresh, 86, 28)) - Math.min(28, Math.abs(quick))) < 0.2);
 });
 
