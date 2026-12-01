@@ -75,13 +75,19 @@ function glide(
   let frame = 0;
   let last = performance.now();
   let stopped = false;
+  let placed = Number.NaN;
   const place = (y: number) => {
     if (documentHasOpenOverlay(document)) {
       stopped = true;
       return;
     }
     hold(y);
-    root.scrollTop = y;
+    // Chrome stores an integer scrollTop. Write the next pixel only when it
+    // changes, so a sub-pixel step does not round one way and get written back.
+    const next = Math.round(y);
+    if (next === placed) return;
+    placed = next;
+    root.scrollTop = next;
   };
   const finishOnce = () => {
     if (stopped) return;
@@ -364,11 +370,15 @@ export function bindPageSnap(): () => void {
         if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
       }
+      // The glide is already writing scrollTop. Pinning `held` here fights that
+      // write: Chrome's integer scrollTop is more than half a pixel off the
+      // fractional position, so this handler sets it again in the same frame.
+      if (gliding) return;
       if (held != null) {
         if (Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
       }
-      if (!gesture || gliding) return;
+      if (!gesture) return;
       const y = root.scrollTop;
       gesture = notePageScroll(gesture, performance.now(), y);
       noteDrag(y);

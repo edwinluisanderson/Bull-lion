@@ -7,6 +7,7 @@ import {
   CUSHION_ZONE_PX,
   FLING_MIN_PX_PER_SEC,
   FLING_SPEED_CAP,
+  GLIDE_EASE,
   GLIDE_PX,
   GLIDE_SPEED,
   LAND_EPS_PX,
@@ -399,9 +400,9 @@ test("touch samples over the last 90ms are the release velocity", () => {
   assert.ok(Math.abs(pageGestureVelocity(gesture) - 2000) < 1);
 });
 
-test("an owned glide keeps going when the scroller drifts and holds 56 in the cushion", () => {
+test("an owned glide keeps going when the scroller drifts and eases through the cushion", () => {
   let state = startOwnedGlide(0, 900, 400);
-  let sawGlide = false;
+  let sawApproach = false;
   for (let frame = 0; frame < 500 && !state.done; frame += 1) {
     const before = state.y;
     const remaining = Math.abs(state.target - before);
@@ -409,13 +410,14 @@ test("an owned glide keeps going when the scroller drifts and holds 56 in the cu
     const next = advanceOwnedGlide(state, 0.016, drifted);
     if (remaining <= CUSHION_ZONE_PX - CATCH_PX && remaining > SETTLE_PX + 2 && !next.landed) {
       const moved = Math.abs(next.state.y - before) / 0.016;
-      assert.ok(Math.abs(moved - GLIDE_SPEED) < 1.5, `glide speed ${moved}`);
-      sawGlide = true;
+      assert.ok(moved <= GLIDE_SPEED + 1.5, `approach sped up to ${moved}`);
+      assert.ok(moved >= GLIDE_EASE - 1.5, `approach crawled at ${moved}`);
+      sawApproach = true;
     }
     assert.notEqual(next.state.y, drifted);
     state = next.state;
   }
-  assert.equal(sawGlide, true);
+  assert.equal(sawApproach, true);
   assert.equal(state.done, true);
   assert.equal(state.y, 400);
 });
@@ -546,25 +548,31 @@ test("catch speed stays continuous when frame times are uneven", () => {
   assert.equal(state.y, 500);
 });
 
-test("the cushion keeps the fling speed at the catch, glides at 56, and stops at zero", () => {
+test("the cushion eases the fling down through the glide band and stops at zero", () => {
   assert.equal(CUSHION_ZONE_PX, 60);
   assert.equal(CATCH_PX, 20);
   assert.equal(SETTLE_PX, 10);
   assert.equal(GLIDE_PX, 30);
-  assert.equal(GLIDE_SPEED, 56);
+  assert.equal(GLIDE_SPEED, 130);
+  assert.equal(GLIDE_EASE, 120);
+  assert.ok(GLIDE_EASE >= 120 && GLIDE_SPEED <= 140 && GLIDE_EASE <= GLIDE_SPEED);
   const fling = 900;
   assert.equal(cushionSpeed(60, fling), fling);
   assert.equal(cushionSpeed(61, fling), fling);
   assert.ok(Math.abs(cushionSpeed(40.001, fling) - GLIDE_SPEED) < 1);
-  assert.equal(cushionSpeed(30, fling), GLIDE_SPEED);
-  assert.equal(cushionSpeed(10, fling), GLIDE_SPEED);
+  const at35 = cushionSpeed(35, fling);
+  const at20 = cushionSpeed(20, fling);
+  assert.ok(at35 < GLIDE_SPEED && at35 > at20, `approach ${at35} then ${at20}`);
+  assert.ok(at20 > GLIDE_EASE);
+  assert.ok(Math.abs(cushionSpeed(10, fling) - GLIDE_EASE) < 1);
   assert.equal(cushionSpeed(0, fling), 0);
-  assert.ok(cushionSpeed(5, fling) > 0 && cushionSpeed(5, fling) < GLIDE_SPEED);
+  assert.ok(cushionSpeed(5, fling) > 0 && cushionSpeed(5, fling) < GLIDE_EASE);
 
   const started = 50;
   assert.equal(cushionSpeed(started, fling, started), fling);
   assert.ok(Math.abs(cushionSpeed(40.001, fling, started) - GLIDE_SPEED) < 1);
-  assert.equal(cushionSpeed(20, 400), GLIDE_SPEED);
+  const carried = cushionSpeed(20, 400);
+  assert.ok(carried < GLIDE_SPEED && carried > GLIDE_EASE, `carried approach ${carried}`);
 });
 
 test("the sliding cap is about 600 at 30px and the glide speed in the last 10", () => {
@@ -673,6 +681,7 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.equal(/HANDLED_DRAG = "[^"]*stack-swipe/.test(snapSource), false);
   assert.match(snapSource, /frozen/);
   assert.match(snapSource, /pinScroll/);
+  assert.match(snapSource, /if \(gliding\) return/);
 });
 
 test("the page owns a vertical drag and leaves pull-to-refresh, sideways, and controls alone", () => {
@@ -931,6 +940,36 @@ test("a glide that coasts into open space follows the same 80px rule", () => {
   ];
   const armed = noteRestStop({ y: REST_LEAVE_PX + 1, maxScroll: 800, points: farther, disabledStop: null });
   assert.equal(noteRestStop({ y: 0, maxScroll: 800, points: farther, disabledStop: armed }), null);
+});
+
+test("a 120Hz frame through the approach moves a full pixel and the settle is short", () => {
+  const frame = 1 / 120;
+  let state = startOwnedGlide(0, 900, 400);
+  let sawApproach = false;
+  for (let step = 0; step < 800 && !state.done; step += 1) {
+    const before = state.y;
+    const remaining = Math.abs(state.target - before);
+    const next = advanceOwnedGlide(state, frame, before);
+    if (remaining <= CUSHION_ZONE_PX - CATCH_PX && remaining > SETTLE_PX + 1 && !next.landed) {
+      const moved = Math.abs(next.state.y - before);
+      assert.ok(moved >= 1 - 1e-6, `frame moved ${moved}px at ${remaining}px out`);
+      assert.ok(moved < 1.4, `frame jumped ${moved}px at ${remaining}px out`);
+      sawApproach = true;
+    }
+    state = next.state;
+  }
+  assert.equal(sawApproach, true);
+  assert.equal(state.y, 400);
+
+  let settling = startOwnedGlide(190 - SETTLE_PX, 400, 190, 800);
+  let elapsed = 0;
+  for (let step = 0; step < 80 && !settling.done; step += 1) {
+    settling = advanceOwnedGlide(settling, frame, settling.y).state;
+    elapsed += frame;
+  }
+  assert.equal(settling.done, true);
+  assert.equal(settling.y, 190);
+  assert.ok(elapsed < 0.25, `settle took ${elapsed}s`);
 });
 
 test("a flick into the page edge does not yank onto a resting stop that sits there", () => {

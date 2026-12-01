@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { bindPageSnap } from "@/components/page-snap";
-import { resumePageScroll } from "@/lib/page-scroll-lock";
+import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
 
 /**
  * The resting-stop state lives in the page binder, so these gestures run it
@@ -221,8 +221,8 @@ function mount(start: number) {
     const fire = (type: string, x: number, y: number) => {
       for (const listener of [...(listeners.get(type) ?? [])]) listener(pointer(type, x, y));
     };
-    const pump = () => {
-      for (let frame = 0; frame < 900 && frames.length > 0; frame += 1) {
+    const pump = (max = 900) => {
+      for (let frame = 0; frame < max && frames.length > 0; frame += 1) {
         const callback = frames.shift();
         if (!callback) break;
         now += 16;
@@ -237,7 +237,7 @@ function mount(start: number) {
         scrollTop = value;
       },
       /** Finger down moves the page up. 80px in 40ms is a flick. */
-      flick(dy: number) {
+      flick(dy: number, framesToRun = 900) {
         const startY = 420;
         now += 30;
         fire("touchstart", 24, startY);
@@ -245,7 +245,19 @@ function mount(start: number) {
         fire("touchmove", 24, startY + dy);
         now += 20;
         fire("touchend", 24, startY + dy);
-        pump();
+        pump(framesToRun);
+      },
+      pump,
+      scroll() {
+        const event = {
+          type: "scroll",
+          target: {},
+          cancelable: false,
+          preventDefault() {},
+          touches: [],
+          changedTouches: [],
+        };
+        for (const listener of [...(doc.listeners.get("scroll") ?? [])]) listener(event);
       },
       /** Page moves down by `pixels` across more than half a second. */
       slow(pixels: number) {
@@ -341,5 +353,37 @@ test("a resting soft stop stays off for the next flick until the page leaves it"
     } finally {
       page.close();
     }
+  }
+});
+
+test("a scroll event does not fight an active glide, and pins again once it has rested", () => {
+  const page = mount(400);
+  try {
+    page.flick(80, 3);
+    const mid = page.y;
+    assert.ok(mid < 400 && mid > 190, `glide should still be on the way, at ${mid}`);
+    page.y = mid + 4;
+    page.scroll();
+    assert.equal(page.y, mid + 4, "onScroll must not rewrite scrollTop while the glide is running");
+    page.pump();
+    assert.equal(page.y, 190);
+    page.y = 198;
+    page.scroll();
+    assert.equal(page.y, 190, "after the glide, the resting hold pins the page again");
+  } finally {
+    page.close();
+  }
+});
+
+test("a paused page still pins scroll while a glide does not", () => {
+  const page = mount(220);
+  try {
+    pausePageScroll();
+    page.y = 248;
+    page.scroll();
+    assert.equal(page.y, 220);
+  } finally {
+    resumePageScroll();
+    page.close();
   }
 });
