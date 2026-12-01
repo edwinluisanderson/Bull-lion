@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { APP_VERSION } from "@/lib/version";
+
+const dialog = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
+const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+
+test("the info dialog is the Operator's Manual and the tag is v6.2", () => {
+  assert.equal(APP_VERSION, "v6.2");
+  assert.equal(dialog.includes("Assay notes"), false);
+  assert.equal(machine.includes("Assay notes"), false);
+  assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);
+  assert.ok(dialog.includes(">{\"The Bull-lion Operator's Manual\"}<"));
+  assert.ok(dialog.includes("<em>{\"Est. 2026. No refunds on gold you don't actually own.\"}</em>"));
+  assert.match(machine, /aria-label="Operator's Manual"/);
+  assert.match(machine, /className="assay-info"/);
+
+  const steps = [
+    ["1. Choose thy metal.", "Spin the first reel. Gold, silver, platinum, palladium, or copper for the humble."],
+    [
+      "2. Weigh thy treasure.",
+      "Spin the second reel to the weight of one piece. Grams, troy ounces, or kilos — the machine doesn't judge.",
+    ],
+    [
+      "3. Count thy hoard.",
+      "Spin the third reel. Missing a weight or a number? Press and hold the weight or quantity reel to stretch it to whatever you need. You can even go past 100. Show-off.",
+    ],
+    ["4. Behold the melt plate.", "That's what your stack is worth if you melted it down. Please don't melt it down."],
+    ["5. Pull the lever to stack it.", "That's how your treasure goes onto My Stack. Pull hard. The lion respects commitment."],
+    [
+      "6. Manage My Stack.",
+      "Every pull drops a flop board onto the pile. Swipe right to toss one, swipe left to rewrite history, or press and hold to lift and reorder your hoard.",
+    ],
+    ["7. Mind the Live Wire.", "Green means fresh, yellow is getting stale, red means the prices took a nap."],
+  ];
+  for (const [title, body] of steps) {
+    assert.match(dialog, new RegExp(`<h3>${title}</h3>`));
+    assert.ok(dialog.includes(body), body);
+  }
+
+  assert.match(dialog, /<h3>The fine print<\/h3>/);
+  assert.ok(
+    dialog.includes(
+      "Pure metal at spot price only. Dealers, taxes, and your uncle's opinion not included. Prices supplied by Gold API, not by the lion.",
+    ),
+  );
+  assert.match(
+    dialog,
+    /<strong>Final warning:<\/strong> This machine contains hidden tricks\. Poke things\. Hold things\. The lion is watching\./,
+  );
+  assert.match(dialog, /<em>Built by Winged Creations\. Hecho con cariño\.<\/em>/);
+});

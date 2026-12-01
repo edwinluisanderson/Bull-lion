@@ -21,7 +21,7 @@ import {
   IDLE_COUNT_GUARD,
   notePullStarted,
 } from "@/lib/count-guard";
-import { formatTroyOunces, formatUsd } from "@/lib/format";
+import { formatUsd } from "@/lib/format";
 import {
   COUNTS,
   DEFAULT_COUNT_INDEX,
@@ -159,9 +159,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   const noun = pieces === 1 ? "piece" : "pieces";
   const total = metal ? meltValue(metal.usdPerTroyOz, weight.grams, pieces) : 0;
-  const formula = metal
-    ? `${formatUsd(metal.usdPerTroyOz)} / oz t × ${formatTroyOunces(weight.grams)} × ${pieces}`
-    : undefined;
   const announcement = spinning
     ? "Reels in motion"
     : metal
@@ -481,9 +478,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               </button>
             ) : null}
             <AssayDialog
-              formula={formula}
               trigger={
-                <button type="button" className="assay-info" aria-label="Assay notes">
+                <button type="button" className="assay-info" aria-label="Operator's Manual">
                   <AssayInfoIcon />
                 </button>
               }
