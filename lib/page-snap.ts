@@ -409,6 +409,77 @@ export function pageOwnsTouch(input: {
   return true;
 }
 
+/**
+ * Dialogs scroll on their own. A touch, wheel, or key that starts inside
+ * one of these stays with the browser. The backdrop is not in this list:
+ * while a modal is open, events on the scrim are held so the page behind
+ * the dialog stays where it is.
+ */
+export const NATIVE_SCROLL_SELECTOR = [
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[data-slot="dialog-content"]',
+  ".assay-dialog",
+].join(", ");
+
+/**
+ * A modal is covering the page. The download menu is `role="dialog"` too,
+ * but it is an inline list, so it does not freeze the page around it.
+ * Its own events still match {@link NATIVE_SCROLL_SELECTOR}.
+ */
+export const MODAL_SCROLL_SELECTOR = [
+  '[role="alertdialog"]',
+  '[data-slot="dialog-content"]',
+  '[data-slot="dialog-overlay"]',
+  ".assay-dialog",
+].join(", ");
+
+/** Closed popups that stay mounted must not keep the page locked. */
+export function overlayNodeOpen(node: Element): boolean {
+  if (node.closest("[hidden], [aria-hidden='true']")) return false;
+  const open = node.getAttribute("data-open");
+  if (open === "false") return false;
+  if (node.hasAttribute("data-closed") && open !== "true") return false;
+  return true;
+}
+
+export function eventElement(target: EventTarget | null): Element | null {
+  if (typeof Element === "undefined") return null;
+  if (target instanceof Element) return target;
+  if (typeof Node !== "undefined" && target instanceof Node) return target.parentElement;
+  return null;
+}
+
+/** The event target is inside an open dialog, overlay, or manual. */
+export function eventInNativeScroll(target: EventTarget | null): boolean {
+  const element = eventElement(target);
+  if (!element) return false;
+  const host = element.closest(NATIVE_SCROLL_SELECTOR);
+  return host != null && overlayNodeOpen(host);
+}
+
+/** An open modal is on screen, so the page behind it has to stay put. */
+export function documentHasOpenOverlay(doc: ParentNode): boolean {
+  if (typeof doc.querySelectorAll !== "function") return false;
+  for (const node of doc.querySelectorAll(MODAL_SCROLL_SELECTOR)) {
+    if (node instanceof Element && overlayNodeOpen(node)) return true;
+  }
+  return false;
+}
+
+/**
+ * `native` — inside an open dialog. Leave the event alone and do not write scrollTop.
+ * `hold` — a modal is open and this event would move the page behind it.
+ * `page` — PageSnap may handle the gesture.
+ */
+export type OverlayClaim = "native" | "hold" | "page";
+
+export function overlayGesture(input: { target: EventTarget | null; overlayOpen: boolean }): OverlayClaim {
+  if (eventInNativeScroll(input.target)) return "native";
+  if (input.overlayOpen) return "hold";
+  return "page";
+}
+
 export type OwnedGlide = {
   y: number;
   /** Release speed. Kept for the free stretch; the catch does not speed back up to it. */
