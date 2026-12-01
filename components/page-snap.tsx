@@ -15,6 +15,8 @@ import {
   notePageScroll,
   notePageTouchMove,
   pageGestureVelocity,
+  documentHasOpenOverlay,
+  overlayGesture,
   pageOwnsTouch,
   passStopPositions,
   flingStop,
@@ -72,6 +74,10 @@ function glide(
   let last = performance.now();
   let stopped = false;
   const place = (y: number) => {
+    if (documentHasOpenOverlay(document)) {
+      stopped = true;
+      return;
+    }
     hold(y);
     root.scrollTop = y;
   };
@@ -88,6 +94,7 @@ function glide(
     const next = advanceOwnedGlide(state, dt, state.y);
     state = next.state;
     place(state.y);
+    if (stopped) return;
     if (state.done) {
       place(state.y);
       if (next.landed) landCue();
@@ -181,12 +188,12 @@ function mountMagnetCaption(): () => void {
  * The page follows the finger one pixel per pixel, then flings on its own.
  * Native momentum never starts, so the first frames cannot fight it.
  * A pull down at the top, a sideways swipe, and the reel, handle, and cards
- * keep the browser's touch. A new touch, wheel, or scroll key stops the glide.
+ * keep the browser's touch. An open dialog keeps it too, and the page behind
+ * that dialog stays where it is. A new touch, wheel, or scroll key stops the glide.
  */
-export function PageSnap() {
-  useEffect(() => {
-    const root = document.scrollingElement;
-    if (!root) return;
+export function bindPageSnap(): () => void {
+  const root = document.scrollingElement;
+  if (!root) return () => {};
     let cancelGlide = () => {};
     let gliding = false;
     let held: number | null = null;
@@ -216,6 +223,14 @@ export function PageSnap() {
       cancelGlide();
       cancelGlide = () => {};
     };
+    const claim = (target: EventTarget | null) =>
+      overlayGesture({ target, overlayOpen: documentHasOpenOverlay(document) });
+    const releaseOverlay = () => {
+      stop();
+      gesture = null;
+      owned = "native";
+      frozen = null;
+    };
 
     const noteDrag = (y: number) => {
       if (gliding) return;
@@ -244,6 +259,10 @@ export function PageSnap() {
     if (pageScrollPaused()) onPause(true);
 
     const onTouchStart = (event: TouchEvent) => {
+      if (claim(event.target) !== "page") {
+        releaseOverlay();
+        return;
+      }
       if (pageScrollPaused()) {
         freeze();
         return;
@@ -272,6 +291,16 @@ export function PageSnap() {
       setOverscroll(root.scrollTop <= 0);
     };
     const onTouchMove = (event: TouchEvent) => {
+      const claimed = claim(event.target);
+      if (claimed === "native") {
+        releaseOverlay();
+        return;
+      }
+      if (claimed === "hold") {
+        if (event.cancelable) event.preventDefault();
+        releaseOverlay();
+        return;
+      }
       if (pageScrollPaused()) {
         if (event.cancelable) event.preventDefault();
         if (held != null) root.scrollTop = held;
@@ -312,6 +341,10 @@ export function PageSnap() {
       noteDrag(next);
     };
     const onScroll = () => {
+      if (documentHasOpenOverlay(document)) {
+        releaseOverlay();
+        return;
+      }
       if (pageScrollPaused()) {
         if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
@@ -326,6 +359,10 @@ export function PageSnap() {
       noteDrag(y);
     };
     const onLift = (event: TouchEvent) => {
+      if (claim(event.target) !== "page") {
+        releaseOverlay();
+        return;
+      }
       if (pageScrollPaused()) {
         gesture = null;
         owned = "native";
@@ -380,6 +417,16 @@ export function PageSnap() {
       });
     };
     const onWheel = (event: WheelEvent) => {
+      const claimed = claim(event.target);
+      if (claimed === "native") {
+        releaseOverlay();
+        return;
+      }
+      if (claimed === "hold") {
+        event.preventDefault();
+        releaseOverlay();
+        return;
+      }
       if (pageScrollPaused()) {
         event.preventDefault();
         return;
@@ -387,7 +434,18 @@ export function PageSnap() {
       stop();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (pageScrollPaused() && SCROLL_KEYS.has(event.key)) {
+      const scrolling = SCROLL_KEYS.has(event.key);
+      const claimed = claim(event.target);
+      if (scrolling && claimed === "native") {
+        releaseOverlay();
+        return;
+      }
+      if (scrolling && claimed === "hold") {
+        event.preventDefault();
+        releaseOverlay();
+        return;
+      }
+      if (pageScrollPaused() && scrolling) {
         event.preventDefault();
         return;
       }
@@ -413,7 +471,10 @@ export function PageSnap() {
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKey);
     };
-  }, []);
+}
+
+export function PageSnap() {
+  useEffect(() => bindPageSnap(), []);
 
   useEffect(() => mountMagnetCaption(), []);
 

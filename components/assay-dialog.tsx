@@ -34,7 +34,7 @@ export function AssayDialog({ trigger }: { trigger: ReactElement }) {
       <DialogTrigger render={trigger} />
       <DialogContent
         aria-label="The Bull-lion Operator's Manual"
-        className="assay-dialog max-h-[min(85dvh,42rem)] overflow-y-auto sm:max-w-lg"
+        className="assay-dialog max-h-[min(85dvh,calc(100svh-1rem),42rem)] overflow-y-auto overscroll-contain touch-pan-y landscape:max-h-[min(90dvh,calc(100svh-0.5rem))] sm:max-w-lg"
       >
         <DialogHeader>
           <DialogTitle className="assay-dialog-title gap-2 pr-8">
