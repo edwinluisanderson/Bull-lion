@@ -10,7 +10,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { LIVE_SPOT_NOTE } from "@/lib/price-book";
 
 export function AssayInfoIcon() {
   return (
@@ -29,81 +28,47 @@ export function AssayInfoIcon() {
   );
 }
 
-export function AssayDialog({
-  formula,
-  trigger,
-}: {
-  formula?: string;
-  trigger: ReactElement;
-}) {
+export function AssayDialog({ trigger }: { trigger: ReactElement }) {
   return (
     <Dialog>
       <DialogTrigger render={trigger} />
-      <DialogContent className="assay-dialog max-h-[min(85dvh,42rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        aria-label="The Bull-lion Operator's Manual"
+        className="assay-dialog max-h-[min(85dvh,42rem)] overflow-y-auto sm:max-w-lg"
+      >
         <DialogHeader>
-          <DialogTitle className="assay-dialog-title">
+          <DialogTitle className="assay-dialog-title gap-2 pr-8">
             <span className="assay-dialog-mark">
               <AssayInfoIcon />
             </span>
-            <span className="sr-only">Assay notes</span>
+            <span>{"The Bull-lion Operator's Manual"}</span>
           </DialogTitle>
           <DialogDescription>
-            How the three reels turn a spot price into a melt value.
+            <em>{"Est. 2026. No refunds on gold you don't actually own."}</em>
           </DialogDescription>
         </DialogHeader>
         <div className="assay-copy">
-          <h3>The third reel is a piece count</h3>
+          <h3>1. Choose thy metal.</h3>
+          <p>Spin the first reel. Gold, silver, platinum, palladium, or copper for the humble.</p>
+          <h3>2. Weigh thy treasure.</h3>
+          <p>{"Spin the second reel to the weight of one piece. Grams, troy ounces, or kilos — the machine doesn't judge."}</p>
+          <h3>3. Count thy hoard.</h3>
+          <p>Spin the third reel. Missing a weight or a number? Press and hold the weight or quantity reel to stretch it to whatever you need. You can even go past 100. Show-off.</p>
+          <h3>4. Behold the melt plate.</h3>
+          <p>{"That's what your stack is worth if you melted it down. Please don't melt it down."}</p>
+          <h3>5. Pull the lever to stack it.</h3>
+          <p>{"That's how your treasure goes onto My Stack. Pull hard. The lion respects commitment."}</p>
+          <h3>6. Manage My Stack.</h3>
+          <p>Every pull drops a flop board onto the pile. Swipe right to toss one, swipe left to rewrite history, or press and hold to lift and reorder your hoard.</p>
+          <h3>7. Mind the Live Wire.</h3>
+          <p>Green means fresh, yellow is getting stale, red means the prices took a nap.</p>
+          <h3>The fine print</h3>
+          <p>{"Pure metal at spot price only. Dealers, taxes, and your uncle's opinion not included. Prices supplied by Gold API, not by the lion."}</p>
           <p>
-            Reel 1 is the metal. Reel 2 is the weight of one piece. Reel 3 is how
-            many of those pieces are in the stack: 1, 2, 5, 10, 20, 25, 50, or 100.
-            That matches the question the glass is built to answer, such as ten
-            1 oz coins or a single kilo bar.
+            <strong>Final warning:</strong> This machine contains hidden tricks. Poke things. Hold things. The lion is watching.
           </p>
           <p>
-            Purity stays at fine metal. Spot times weight is the melt of .999 and
-            better. A karat reel would bury that answer under jewelry math, so it
-            is not on the machine.
-          </p>
-          <h3>The sum</h3>
-          <p>{LIVE_SPOT_NOTE}</p>
-          <p>
-            Drag or flick a reel. It coasts and snaps. Pull the lever to throw all
-            three, or use the keyboard.
-          </p>
-          <p>Melt value = spot per troy ounce × weight in troy ounces × pieces.</p>
-          {formula ? <p>{formula}</p> : null}
-          <p>
-            A troy ounce is 31.1034768 grams. The 1/10 oz, 1/4 oz, 1/2 oz, 1 oz,
-            2 oz, 5 oz, and 10 oz stops use that ounce. Gram and kilo stops are metric,
-            then converted before they are multiplied.
-          </p>
-          <h3>Copper</h3>
-          <p>
-            Gold, silver, platinum, and palladium arrive as USD per troy ounce.
-            Copper arrives as USD per avoirdupois pound, the COMEX HG quote. One
-            pound is 14.5833 troy ounces. The machine converts copper before the
-            reels multiply, and the readout shows both figures.
-          </p>
-          <h3>Where the numbers come from</h3>
-          <p>
-            Live prices come from{" "}
-            <a href="https://gold-api.com" target="_blank" rel="noreferrer">
-              Gold API
-            </a>
-            , which serves real-time quotes with no key. The server caches them
-            for about 30 seconds. If the feed fails, the cabinet keeps a labeled
-            sample card stamped 12 Nov 2026 so the reels still turn.
-          </p>
-          <p>
-            This is spot only. Dealer premium, fabrication, and tax are not in
-            the window.
-          </p>
-          <h3>Working the reels</h3>
-          <p>
-            Drag or flick a reel. It coasts, slows, and snaps to a stop. The
-            lever throws all three. Arrow keys step the focused reel. If the
-            system asks for reduced motion, the reels jump straight to the stop
-            and the gears stay still.
+            <em>Built by Winged Creations. Hecho con cariño.</em>
           </p>
         </div>
       </DialogContent>
