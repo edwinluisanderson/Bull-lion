@@ -680,13 +680,14 @@ export function createReelEngine(options: {
           velocity = 0;
           const face = step.position;
           glideTarget = null;
-          // Do not let this frame consume the landing buzz. Idle sends
-          // vibrate(0); the landing has to be the call after that.
+          // A detent on this frame must not be the last buzz. Idle may send
+          // vibrate(0). The landing is one vibrate(20) after both of those.
           camNotch = null;
           setPos(face);
           setAudioSpin(false);
           setPhase("idle");
-          settleLanding();
+          landingWatch = { owed: false, played: true };
+          playSettledLanding();
           return;
         }
         setPos(step.position);

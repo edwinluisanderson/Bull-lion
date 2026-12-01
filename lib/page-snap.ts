@@ -228,9 +228,9 @@ export function clusterTarget(cluster: StopCluster, y: number, dir: 1 | -1): num
 
 /**
  * Next stop in the flick direction from where the gesture started.
- * Dragging past that stop before the lift does not skip it.
- * A stop the page was already resting on is not a target, so the page
- * never glides back onto the one it just left.
+ * A real flick that drags past that stop still lands on it.
+ * A slow drag stays where the finger lifts, even if it crossed a stop.
+ * A stop the page was already resting on is not a target.
  */
 export function flingStop(input: {
   start: number;
@@ -240,28 +240,14 @@ export function flingStop(input: {
   points: readonly SnapMark[];
   reduced: boolean;
 }): number | null {
-  const fromStart = planFling({
+  if (input.reduced || Math.abs(input.velocity) < FLING_MIN_PX_PER_SEC) return null;
+  return planFling({
     scrollTop: input.start,
     velocity: input.velocity,
     maxScroll: input.maxScroll,
     points: input.points,
-    reduced: input.reduced,
-  }).target;
-  if (fromStart != null) return fromStart;
-  const travel = input.released - input.start;
-  if (input.reduced || Math.abs(travel) < 1) return null;
-  // A slow tail can read as no fling after the finger has already passed the
-  // stop. That stop is still the landing; do not pin in the gap beyond it.
-  const crossed = planFling({
-    scrollTop: input.start,
-    velocity: Math.sign(travel) * (FLING_MIN_PX_PER_SEC + 1),
-    maxScroll: input.maxScroll,
-    points: input.points,
     reduced: false,
   }).target;
-  if (crossed == null) return null;
-  if ((input.released - crossed) * Math.sign(travel) > 0.5) return crossed;
-  return null;
 }
 
 /**

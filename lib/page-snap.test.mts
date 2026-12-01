@@ -263,7 +263,6 @@ test("dragging past the last stop still glides back onto it", () => {
     for (const travel of [40, 120, 200]) {
       const released = Math.min(1055, start + travel);
       const velocity = (travel / 110) * 1000;
-      assert.equal(flingStop({ start, released, velocity: 40, ...input }), stack, `slow ${ahead}/${travel}`);
       const target = flingStop({ start, released, velocity, ...input });
       assert.equal(target, stack, `fast ${ahead}/${travel}`);
       let state = startOwnedGlide(released, aimedSpeed(velocity, released, target ?? stack), target ?? stack, 1055);
@@ -274,6 +273,33 @@ test("dragging past the last stop still glides back onto it", () => {
       assert.ok(Math.abs(state.y - stack) <= 1, `ended at ${state.y}, stack is ${stack}`);
     }
   }
+  for (const [travel, ms] of [[40, 50], [80, 70], [120, 80], [200, 110]] as const) {
+    const start = stack - 16;
+    const released = Math.min(1055, start + travel);
+    const velocity = (travel / ms) * 1000;
+    assert.ok(velocity >= FLING_MIN_PX_PER_SEC);
+    assert.equal(flingStop({ start, released, velocity, ...input }), stack, `${travel}/${ms}`);
+  }
+});
+
+test("a slow drag across a stop stays where the finger lifts", () => {
+  const stack = 893.73;
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 503, always: false, name: "names" },
+    { at: stack, always: false, name: "stack" },
+    { at: 1055, always: true, name: "bottom" },
+  ];
+  const start = 814;
+  const released = 934;
+  const velocity = (120 / 600) * 1000;
+  assert.ok(velocity < FLING_MIN_PX_PER_SEC);
+  assert.ok(start < stack && released > stack);
+  assert.equal(
+    flingStop({ start, released, velocity, maxScroll: 1055, points, reduced: false }),
+    null,
+  );
 });
 
 test("a pointercancel in the middle of a pan still flings from the later samples", () => {

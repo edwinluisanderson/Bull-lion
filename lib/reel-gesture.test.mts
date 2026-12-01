@@ -835,6 +835,37 @@ test("a quick flick with no pointermove uses the lift sample, and a 1ms spike do
   slow.engine.destroy();
 });
 
+test("a moderate coast and a longer coast both end on the landing buzz", () => {
+  installFrame();
+  resetHapticQueue();
+  const calls: Array<number | number[]> = [];
+  Object.defineProperty(Navigator.prototype, "vibrate", {
+    configurable: true,
+    writable: true,
+    value: (pattern: number | number[]) => {
+      calls.push(pattern);
+      return true;
+    },
+  });
+  const flick = (dy: number, ms: number) => {
+    calls.length = 0;
+    resetHapticQueue();
+    const reel = harness();
+    const y = 400;
+    reel.engine.pointerDown(y, 5_000, 10, 258);
+    reel.engine.pointerMove(y - dy * 0.5, 5_000 + ms * 0.5);
+    reel.engine.pointerUp(y - dy, 5_000 + ms);
+    coastUntilRest();
+    const nonzero = calls.filter((pattern) => pattern !== 0);
+    assert.equal(nonzero.at(-1), HAPTIC_REEL_LANDING_MS, `last buzz ${nonzero.join(",")} after ${dy}px/${ms}ms`);
+    reel.engine.destroy();
+  };
+  flick(19, 50);
+  flick(-19, 50);
+  flick(140, 200);
+  flick(-80, 200);
+});
+
 test("a finger-flick coast ends on the landing buzz", () => {
   installFrame();
   resetHapticQueue();
