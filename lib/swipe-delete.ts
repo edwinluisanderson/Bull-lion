@@ -37,12 +37,28 @@ export function clampSwipe(dx: number, reveal = SWIPE_REVEAL_PX): number {
 }
 
 /**
- * Past halfway stays open. Anything shorter snaps shut.
+ * Opening means the board was dragged all the way onto the lock before release.
+ * The lock is the full reveal distance. Anything short of that, even by a pixel,
+ * springs shut. There is no pull-in from near the lock.
  * Speed never deletes; the lever is the only swipe control that removes a card.
  */
 export function settleSwipe(offset: number, reveal = SWIPE_REVEAL_PX): SwipeEnd {
-  if (clampSwipe(offset, reveal) >= reveal / 2) return "open";
+  const span = Number.isFinite(reveal) && reveal > 0 ? reveal : SWIPE_REVEAL_PX;
+  if (offset <= -span) return "open";
+  if (clampSwipe(offset, span) >= span) return "open";
   return "shut";
+}
+
+/** True the sample a leftward drag first lands on the Edit lock. Holding there does not repeat. */
+export function crossedEditLock(previous: number, next: number, reveal = SWIPE_REVEAL_PX): boolean {
+  const span = Number.isFinite(reveal) && reveal > 0 ? reveal : SWIPE_REVEAL_PX;
+  return previous > -span && next <= -span;
+}
+
+/** True the sample the drag first lands on the lock. Holding there does not repeat. */
+export function crossedLock(previous: number, next: number, reveal = SWIPE_REVEAL_PX): boolean {
+  const span = Number.isFinite(reveal) && reveal > 0 ? reveal : SWIPE_REVEAL_PX;
+  return previous < span && next >= span;
 }
 
 /** A later tap on the lever deletes. The pointerup that ends the drag does not. */
@@ -50,8 +66,23 @@ export function leverTapDeletes(msSinceDragEnd: number, guard = LEVER_TAP_GUARD_
   return msSinceDragEnd >= guard;
 }
 
+/**
+ * The click that follows a swipe or a lift is swallowed so it cannot land on the board.
+ * A click on the Delete lever is never swallowed. The lever's own guard ignores the
+ * pointerup that ended the drag, and a later tap deletes on the first try.
+ */
+export function swallowGestureClick(onDeleteLever: boolean): boolean {
+  return !onDeleteLever;
+}
+
 /** The brass detent sits at halfway. Play the click once each time it is crossed. */
 export function crossedDetent(previous: number, next: number, reveal = SWIPE_REVEAL_PX): boolean {
   const mid = reveal / 2;
-  return (previous < mid && next >= mid) || (previous >= mid && next < mid);
+  if (previous >= 0 && next >= 0) {
+    return (previous < mid && next >= mid) || (previous >= mid && next < mid);
+  }
+  if (previous <= 0 && next <= 0) {
+    return (previous > -mid && next <= -mid) || (previous <= -mid && next > -mid);
+  }
+  return false;
 }

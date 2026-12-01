@@ -12,11 +12,12 @@ import {
   compactWeight,
   descriptionCap,
   detailLayout,
+  fittedWeight,
   metalTone,
 } from "@/lib/stack-face";
 import { stackExport, stackExportChoices, stackSheetRows } from "@/lib/stack-export";
 import { arrivalShowsBlank, CHAIN_INSET_PX, CHAIN_PAY_MS, STACK_LOWER_MS } from "@/lib/stack-motion";
-import { FLAP_ALPHABET, FLAP_CAP_MS, FLAP_DESCRIPTION, FLAP_STEP_MS, flapFrames, flapStride } from "@/lib/split-flap";
+import { FLAP_ALPHABET, FLAP_CAP_MS, FLAP_DESCRIPTION, FLAP_G, FLAP_KG, FLAP_OZ, FLAP_STEP_MS, flapFace, flapFrames, flapStride } from "@/lib/split-flap";
 import type { StackLine } from "@/lib/stack-board";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -24,37 +25,67 @@ const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.
 
 test("the description row drops the space before the unit and keeps the percent", () => {
   assert.equal(FLAP_ALPHABET.includes("%"), true);
-  assert.equal(compactWeight("12.5 g"), "12.5G");
-  assert.equal(compactWeight("1 oz"), "1OZ");
-  assert.equal(compactWeight("1/10 oz"), "1/10OZ");
-  assert.equal(cardDetail("12.5 g", "Junk 90%").trimEnd(), "12.5G JUNK 90%");
+  assert.equal(FLAP_ALPHABET.includes(FLAP_G), true);
+  assert.equal(FLAP_ALPHABET.includes(FLAP_KG), true);
+  assert.equal(FLAP_ALPHABET.includes(FLAP_OZ), true);
+  assert.equal(compactWeight("12.5 g"), `12.5${FLAP_G}`);
+  assert.equal(compactWeight("1 oz"), `1${FLAP_OZ}`);
+  assert.equal(compactWeight("2 kg"), `2${FLAP_KG}`);
+  assert.equal([...compactWeight("1/10 oz")].length, 5);
+  assert.equal(compactWeight("1/10 oz"), `1/10${FLAP_OZ}`);
+  assert.equal(cardDetail("12.5 g", "Junk 90%").trimEnd(), `12.5${FLAP_G} JUNK 90%`);
+  assert.equal(cardDetail("1 oz", "Maple").trimEnd(), `1${FLAP_OZ} MAPLE`);
   assert.equal(cardDetail("12.5 g", "Junk 90%").length, FLAP_DESCRIPTION);
+  assert.equal(flapFace(FLAP_OZ), "oz");
+  assert.equal(flapFace(FLAP_KG), "kg");
+  assert.equal(flapFace(FLAP_G), "g");
   assert.equal(metalTone("Au"), "gold");
   assert.equal(metalTone("Ag"), "silver");
 });
 
+test("1/10 oz becomes 0.1 oz only when the name would be cut off", () => {
+  const seven = detailLayout("1/10 oz", "POCKETS");
+  assert.equal(seven.weight, `1/10${FLAP_OZ}`);
+  assert.equal(seven.description, "POCKETS");
+  assert.equal([...seven.weight].length, 5);
+
+  const metal = detailLayout("1/10 oz", "Palladium");
+  assert.equal(metal.weight, `0.1${FLAP_OZ}`);
+  assert.equal([...metal.weight].length, 4);
+  assert.equal(metal.description, "PALLADIUM");
+  assert.equal(fittedWeight("1/10 oz", "Palladium"), `0.1${FLAP_OZ}`);
+
+  const pocket = detailLayout("1/10 oz", "Pocket coin from the old drawer");
+  assert.equal(pocket.weight, `0.1${FLAP_OZ}`);
+  assert.equal(pocket.description, "POCKET CO");
+  assert.equal(pocket.description.startsWith("POCKET C"), true);
+  assert.equal(pocket.row.trimEnd(), `0.1${FLAP_OZ} POCKET CO`);
+  assert.equal(descriptionCap("1/10 oz", "Pocket coin from the old drawer"), 9);
+  assert.equal(descriptionCap("1/10 oz", "POCKETS"), 8);
+});
+
 test("only the description flaps are editable, and the cap stays inside the row", () => {
   const junk = detailLayout("12.5 g", "Junk 90%");
-  assert.equal(junk.weight, "12.5G");
+  assert.equal(junk.weight, `12.5${FLAP_G}`);
   assert.equal(junk.description, "JUNK");
   assert.equal(junk.purity, "90%");
   assert.equal(junk.descriptionCap, 4);
   assert.equal(junk.weightSpan?.length, 5);
   assert.equal(junk.descriptionSpan?.length, 4);
   assert.equal(junk.puritySpan?.length, 3);
-  assert.equal(junk.row.trimEnd(), "12.5G JUNK 90%");
+  assert.equal(junk.row.trimEnd(), `12.5${FLAP_G} JUNK 90%`);
   assert.equal([...junk.row].length, FLAP_DESCRIPTION);
 
-  assert.equal(descriptionCap("1 oz", "Maple"), 10);
-  assert.equal(descriptionCap("1/10 oz", "Coin"), 7);
+  assert.equal(descriptionCap("1 oz", "Maple"), 11);
+  assert.equal(descriptionCap("1/10 oz", "Coin"), 8);
   const long = detailLayout("1 oz", "Pocket coin from the old drawer");
-  assert.equal(long.descriptionCap, 10);
-  assert.equal(long.description, "POCKET COI");
+  assert.equal(long.descriptionCap, 11);
+  assert.equal(long.description, "POCKET COIN");
   assert.equal([...long.row].length, FLAP_DESCRIPTION);
   assert.equal(commitDescription("Pocket coin from the old drawer", "POCKET COI", 10), "POCKET COIN FROM THE OLD DRAWER");
   assert.equal(commitDescription("Junk 90%", "COIN", 4), "COIN 90%");
   assert.equal(clampDescription("PASTE THIS WHOLE SENTENCE", 4), "PAST");
-  assert.equal(cardDetail("12.5 g", "Junk 90%").trimEnd(), "12.5G JUNK 90%");
+  assert.equal(cardDetail("12.5 g", "Junk 90%").trimEnd(), `12.5${FLAP_G} JUNK 90%`);
 });
 
 test("quantity sits on the left and the melt on the right", () => {

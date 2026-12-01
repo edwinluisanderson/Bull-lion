@@ -136,10 +136,10 @@ body {
 }
 
 html {
-  /* The glide runs after scrollend. The document keeps native overscroll so
-     Android Chrome can pull to refresh when the page is at the top. */
+  /* The glide owns momentum. Overscroll stays off except while a finger pulls
+     down at the top, which the page snap turns back on for refresh. */
   scroll-snap-type: none;
-  overscroll-behavior-y: auto;
+  overscroll-behavior-y: none;
 }
 
 .page-snap {
@@ -177,6 +177,24 @@ button,
   color: #1a100b;
 }
 
+.app-version {
+  position: absolute;
+  top: 0.28rem;
+  right: 0.55rem;
+  z-index: 2;
+  margin: 0;
+  max-width: 8rem;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-readout), ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: rgba(246, 236, 212, 0.42);
+}
+
 .workshop {
   --side: 0.85rem;
   /* Both nameplates. At a 16px root this is the old column formula
@@ -194,7 +212,7 @@ button,
   max-width: 390px;
   min-height: 100dvh;
   margin-inline: auto;
-  overflow-x: clip;
+  overflow-x: visible;
   padding: 1.25rem var(--side) calc(1.5rem + env(safe-area-inset-bottom));
   background:
     radial-gradient(ellipse at 50% 0%, rgba(150, 90, 30, 0.35), transparent 42%),
@@ -1658,32 +1676,46 @@ html[data-ball="cobalt"] .pull-ball {
   height: var(--flap-h, calc(var(--flap-font) * 1.34));
   align-items: center;
   justify-content: center;
-  /* The glyph fills most of the flap and sits a little above the center split. */
-  transform: translateY(-0.06em);
+  /* A transform here splits the glyph onto its own layer. During the spring
+     it composites against the page and the flap looks punched out. */
 }
 
 .flap-top span,
 .flap-leaf span {
-  top: 0;
+  top: -0.06em;
+}
+
+.flap-tile.is-unit .flap-top span,
+.flap-tile.is-unit .flap-bottom span,
+.flap-tile.is-unit .flap-leaf span {
+  font-size: 0.72em;
+  letter-spacing: -0.06em;
 }
 
 .flap-bottom span {
-  bottom: 0;
+  bottom: 0.06em;
 }
 
 .flap-leaf {
   z-index: 1;
   transform-origin: center bottom;
   animation: flap-turn 70ms linear;
+}
+
+/* Kept off the animated rule. The optimizer otherwise drops it, and the spring
+   then repaints every glyph. A translateZ on each tile is a heavier 3D layer. */
+.flap-tile > .flap-leaf {
   backface-visibility: hidden;
 }
 
 @keyframes flap-turn {
   from {
     transform: rotateX(-88deg);
+    backface-visibility: hidden;
   }
   to {
     transform: rotateX(0deg);
+    backface-visibility: hidden;
   }
 }
 
@@ -1775,7 +1807,7 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 1;
   overflow: visible;
   border-radius: 10px;
-  touch-action: pan-y;
+  touch-action: none;
   background: none;
   box-shadow: none;
   /* The Card base well starts inside the Card base ring and 8px from the sides. */
@@ -1805,6 +1837,35 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .stack-swipe:not(.is-raised) .stack-swipe-delete {
+  visibility: hidden;
+}
+
+.stack-swipe.is-edit .stack-swipe-delete {
+  visibility: hidden;
+}
+
+.stack-swipe-edit {
+  position: absolute;
+  z-index: 0;
+  top: var(--open-y);
+  right: var(--open-x);
+  bottom: var(--open-y);
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 3px 3px 0;
+  background: #1a130e;
+  color: #f3e2ad;
+  font: 700 11px/1 var(--font-readout), ui-monospace, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stack-swipe:not(.is-raised) .stack-swipe-edit,
+.stack-swipe:not(.is-edit) .stack-swipe-edit {
   visibility: hidden;
 }
 
@@ -2118,7 +2179,7 @@ html[data-ball="cobalt"] .pull-ball {
   background: transparent;
   /* The ring lives on the stationary plate. Only the inner flap board travels with the swipe. */
   clip-path: inset(var(--open-y) var(--open-x) round 3px);
-  touch-action: pan-y;
+  touch-action: none;
   user-select: none;
   pointer-events: auto;
   transform: translateX(var(--swipe, 0px));
@@ -2136,10 +2197,91 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-swipe-face.is-dragging {
   transition: none;
   user-select: none;
+  will-change: transform;
 }
+
+/* Invisible hit strips. They fill halfway to the next board and do not paint. */
+.stack-swipe-zone {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 4;
+  touch-action: none;
+  background: transparent;
+}
+
+.stack-swipe-zone.is-up {
+  top: calc(-1 * var(--zone-up, 0px));
+  height: var(--zone-up, 0px);
+}
+
+.stack-swipe-zone.is-down {
+  bottom: calc(-1 * var(--zone-down, 0px));
+  height: var(--zone-down, 0px);
+}
+
+/* The plate and the chains stay. Only the flap board lifts. */
+.stack-swipe.is-lifted {
+  z-index: 6;
+  touch-action: none;
+}
+
+.stack-swipe.is-lifted .stack-swipe-face,
+.stack-swipe.is-lifted .stack-swipe-zone {
+  touch-action: none;
+}
+
+.stack-swipe.is-lifted .stack-swipe-window {
+  position: relative;
+  z-index: 5;
+  will-change: transform;
+  transform: translateY(var(--drag-y, 0px)) scale(1.04);
+  filter:
+    drop-shadow(0 14px 18px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 3px 6px rgba(0, 0, 0, 0.38));
+  transition: none;
+}
+
+.stack-swipe.is-lifted.is-settling .stack-swipe-window {
+  transform: translateY(var(--drag-y, 0px)) scale(1);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.18));
+  transition:
+    transform 180ms cubic-bezier(0.22, 1.15, 0.36, 1),
+    filter 180ms ease;
+}
+
+.split-stack.is-reordering .stack-swipe,
+.split-stack.is-reordering .stack-swipe.is-lifted {
+  z-index: auto;
+  filter: none;
+}
+
+.split-stack.is-reordering .stack-swipe > .mock-plate {
+  z-index: 1;
+}
+
+.split-stack.is-reordering .stack-swipe-window {
+  position: relative;
+  z-index: 3;
+}
+
+.split-stack.is-reordering .stack-swipe.is-lifted .stack-swipe-window {
+  z-index: 6;
+}
+
+.split-stack.is-reordering .stack-swipe:not(.is-lifted) .stack-swipe-window {
+  transform: translateY(var(--slot-shift, 0px));
+  transition: transform 180ms cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
 
 @media (prefers-reduced-motion: reduce) {
   .stack-swipe-face {
+    transition: none;
+  }
+
+  .stack-swipe.is-lifted.is-settling .stack-swipe-window,
+  .split-stack.is-reordering .stack-swipe:not(.is-lifted) .stack-swipe-window {
     transition: none;
   }
 
@@ -2253,6 +2395,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-metal,
 .stack-qty {
   position: relative;
+  isolation: isolate;
   display: block;
   height: calc(var(--flap-h) + var(--stack-h, 3px));
   overflow: hidden;
@@ -2312,13 +2455,14 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-face-label {
   position: absolute;
   right: 0;
-  bottom: var(--stack-h, 3px);
   left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   height: var(--flap-h);
-  transform: translateY(-0.06em);
+  /* A transform here splits the letters onto their own layer. During the
+     spring they composite against the page and the metal looks punched out. */
+  bottom: calc(var(--stack-h, 3px) + 0.06em);
 }
 
 .stack-metal[data-tone="gold"] { color: #1a100b; }
@@ -2355,6 +2499,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-qty .stack-face-label {
   font-size: calc(var(--flap-h) * 12.5 / 17.125);
   letter-spacing: -0.05em;
+  background: #000;
 }
 
 .stack-export {
@@ -2648,8 +2793,9 @@ html[data-ball="cobalt"] .pull-ball {
   box-shadow: inset 0 1px 0 #fff6d8, 0 1px 2px rgba(0, 0, 0, 0.45);
   color: #140c06;
   font-family: var(--font-readout), ui-monospace, monospace;
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.12em;
+  white-space: nowrap;
   line-height: 1;
   text-transform: uppercase;
   pointer-events: auto;

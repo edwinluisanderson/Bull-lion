@@ -20,6 +20,7 @@ import {
   cushionSpeed,
   dragCues,
   flingCues,
+  flingStop,
   gestureLift,
   magnetCaption,
   nearestStop,
@@ -30,6 +31,7 @@ import {
   pageOwnsTouch,
   passStopPositions,
   planFling,
+  releaseOrigin,
   snapStops,
   startOwnedGlide,
   stopsPassed,
@@ -40,6 +42,7 @@ const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8")
 const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
+const nameplate = readFileSync(new URL("../components/gauge-nameplate.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const swipe = readFileSync(new URL("../components/swipe-card.tsx", import.meta.url), "utf8");
@@ -97,6 +100,72 @@ test("only the melt plate and whichever of My Stack or the bottom comes first", 
   assert.equal(shared.length, 2);
 });
 
+test("the reel name plates are a stop between the melt plate and My Stack", () => {
+  const marks = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 420, always: false, name: "names" },
+    { at: 418, always: false, name: "names" },
+    { at: 421, always: false, name: "names" },
+    { at: 538, always: true, name: "wheels" },
+    { at: 946, always: false, name: "stack" },
+    { at: 1500, always: true, name: "bottom" },
+  ];
+  const stops = collectStops(marks, 1500);
+  assert.deepEqual(
+    stops.map((stop) => stop.name),
+    ["melt", "names", "stack"],
+  );
+  assert.deepEqual(
+    stops.map((stop) => stop.at),
+    [190, 418, 946],
+  );
+  assert.equal(stops.some((stop) => stop.name === "top" || stop.name === "wheels"), false);
+  assert.deepEqual(
+    collectStops(page, 1500).map((stop) => stop.name),
+    ["melt", "stack"],
+  );
+
+  const input = { maxScroll: 1500, points: marks, reduced: false };
+  assert.equal(planFling({ ...input, scrollTop: 200, velocity: 800 }).target, 418);
+  assert.equal(planFling({ ...input, scrollTop: 500, velocity: 800 }).target, 946);
+  assert.equal(planFling({ ...input, scrollTop: 700, velocity: -800 }).target, 418);
+  assert.equal(planFling({ ...input, scrollTop: 300, velocity: -800 }).target, 190);
+  assert.deepEqual(passStopPositions(marks, 1500), [190, 418, 946]);
+
+  const namesThenBottom = collectStops(
+    [
+      { at: 80, always: true, name: "melt" },
+      { at: 300, always: false, name: "names" },
+      { at: 1400, always: false, name: "stack" },
+    ],
+    500,
+  );
+  assert.deepEqual(
+    namesThenBottom.map((stop) => [stop.name, stop.at]),
+    [
+      ["melt", 80],
+      ["names", 300],
+      ["bottom", 500],
+    ],
+  );
+  const namesPastTheEnd = collectStops(
+    [
+      { at: 100, always: true, name: "melt" },
+      { at: 900, always: false, name: "names" },
+      { at: 1400, always: false, name: "stack" },
+    ],
+    500,
+  );
+  assert.deepEqual(
+    namesPastTheEnd.map((stop) => [stop.name, stop.at]),
+    [
+      ["melt", 100],
+      ["bottom/names", 500],
+    ],
+  );
+});
+
 test("a lift with no fling stays and every fling takes the next stop", () => {
   const input = { maxScroll: 1500, points: page, reduced: false };
   const stay = planFling({ ...input, scrollTop: 210, velocity: 40 });
@@ -121,8 +190,167 @@ test("a lift with no fling stays and every fling takes the next stop", () => {
   assert.equal(planFling({ ...input, scrollTop: 400, velocity: 900, reduced: true }).target, null);
 
   assert.equal(FLING_SPEED_CAP, 1500);
+  assert.equal(releaseOrigin(100, 180, 2000), 100);
+  assert.equal(releaseOrigin(100, 180, -2000), 180);
+  assert.equal(releaseOrigin(400, 398, -1500), 400);
   assert.equal(aimedSpeed(2200, 100, 946), FLING_SPEED_CAP);
   assert.equal(aimedSpeed(-2200, 700, 0), -FLING_SPEED_CAP);
+});
+
+test("a fast fling that drags past the next stop still lands on it", () => {
+  const input = { maxScroll: 1500, points: page, reduced: false as const };
+  assert.equal(flingStop({ start: 0, released: 200, velocity: 900, ...input }), 190);
+  assert.equal(flingStop({ start: 0, released: 250, velocity: 1200, ...input }), 190);
+  assert.equal(flingStop({ start: 0, released: 300, velocity: 1600, ...input }), 190);
+});
+
+test("a flick that starts just behind a stop advances and does not pull back", () => {
+  const input = { maxScroll: 1500, points: page, reduced: false as const };
+  const down = flingStop({ start: 189, released: 230, velocity: 900, ...input });
+  assert.equal(down, 190);
+  const up = flingStop({ start: 191, released: 150, velocity: -900, ...input });
+  assert.equal(up, 190);
+  for (const offset of [1, 10, 16]) {
+    const past = flingStop({
+      start: 190 + offset,
+      released: 190 + offset + 50,
+      velocity: 900,
+      ...input,
+    });
+    assert.notEqual(past, 190);
+    assert.ok((past ?? 0) > 190 + offset, `down ${offset} pulled to ${past}`);
+    const before = flingStop({
+      start: 190 - offset,
+      released: 190 - offset - 40,
+      velocity: -900,
+      ...input,
+    });
+    assert.notEqual(before, 190);
+    assert.ok((before ?? 1) < 190 - offset, `up ${offset} pulled to ${before}`);
+  }
+});
+
+test("one to sixteen pixels before a stop lands on that stop", () => {
+  const input = { maxScroll: 1500, points: page, reduced: false as const };
+  for (const offset of [1, 10, 16]) {
+    assert.equal(
+      flingStop({ start: 190 - offset, released: 190 - offset + 30, velocity: 900, ...input }),
+      190,
+      `down ${offset}`,
+    );
+    assert.equal(
+      flingStop({ start: 190 + offset, released: 190 + offset - 30, velocity: -900, ...input }),
+      190,
+      `up ${offset}`,
+    );
+  }
+  assert.equal(flingStop({ start: 190, released: 240, velocity: 900, ...input }), 946);
+  assert.equal(flingStop({ start: 190, released: 140, velocity: -900, ...input }), 0);
+});
+
+test("dragging past the last stop still glides back onto it", () => {
+  const stack = 893.73;
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 503, always: false, name: "names" },
+    { at: stack, always: false, name: "stack" },
+    { at: 1055, always: true, name: "bottom" },
+  ];
+  const input = { maxScroll: 1055, points, reduced: false as const };
+  for (const ahead of [1, 8, 16]) {
+    const start = stack - ahead;
+    for (const travel of [40, 120, 200]) {
+      const released = Math.min(1055, start + travel);
+      const velocity = (travel / 110) * 1000;
+      const target = flingStop({ start, released, velocity, ...input });
+      assert.equal(target, stack, `fast ${ahead}/${travel}`);
+      let state = startOwnedGlide(released, aimedSpeed(velocity, released, target ?? stack), target ?? stack, 1055);
+      for (let frame = 0; frame < 500 && !state.done; frame += 1) {
+        state = advanceOwnedGlide(state, 0.016, state.y).state;
+      }
+      assert.ok(state.done, `glide did not finish from ${ahead}px / ${travel}px`);
+      assert.ok(Math.abs(state.y - stack) <= 1, `ended at ${state.y}, stack is ${stack}`);
+    }
+  }
+  for (const [travel, ms] of [[40, 50], [80, 70], [120, 80], [200, 110]] as const) {
+    const start = stack - 16;
+    const released = Math.min(1055, start + travel);
+    const velocity = (travel / ms) * 1000;
+    assert.ok(velocity >= FLING_MIN_PX_PER_SEC);
+    assert.equal(flingStop({ start, released, velocity, ...input }), stack, `${travel}/${ms}`);
+  }
+});
+
+test("multi-step touches keep a real flick and leave a slow drag put", () => {
+  const stack = 893.73;
+  const maxScroll = 1028;
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 503, always: false, name: "names" },
+    { at: stack, always: false, name: "stack" },
+    { at: maxScroll, always: true, name: "bottom" },
+  ];
+  const input = { maxScroll, points, reduced: false as const };
+  function gestureFor(start: number, travel: number, ms: number, steps: number, pauseMs = 0) {
+    let gesture = beginPageGesture(0, start, 400);
+    for (let step = 1; step <= steps; step += 1) {
+      const t = (ms * step) / steps;
+      const moved = (travel * step) / steps;
+      const finger = 400 - moved;
+      const scroll = Math.min(maxScroll, start + moved);
+      gesture = notePageTouchMove(gesture, t, finger);
+      gesture = notePageScroll(gesture, t, scroll);
+    }
+    if (pauseMs > 0) {
+      gesture = notePageTouchMove(gesture, ms + pauseMs, 400 - travel);
+    }
+    return gesture;
+  }
+  for (const ahead of [1, 5, 10, 16]) {
+    const start = stack - ahead;
+    for (const [travel, ms] of [[40, 50], [80, 70], [120, 80], [200, 110]] as const) {
+      const gesture = gestureFor(start, travel, ms, Math.max(2, Math.round(ms / 16)), 30);
+      const velocity = pageGestureVelocity(gesture);
+      const bare = gestureFor(start, travel, ms, Math.max(2, Math.round(ms / 16)), 0);
+      assert.ok(pageGestureVelocity(bare) >= FLING_MIN_PX_PER_SEC, `empty lift ${travel}/${ms}`);
+      assert.ok(velocity >= FLING_MIN_PX_PER_SEC, `${travel}/${ms} from ${ahead}px read ${velocity}`);
+      const released = Math.min(maxScroll, start + travel);
+      assert.equal(
+        flingStop({ start, released, velocity, ...input }),
+        stack,
+        `${travel}/${ms} from ${ahead}px`,
+      );
+    }
+  }
+  const slow = gestureFor(814, 120, 600, 12);
+  const slowSpeed = pageGestureVelocity(slow);
+  assert.ok(slowSpeed < FLING_MIN_PX_PER_SEC, `slow drag read ${slowSpeed}`);
+  assert.equal(
+    flingStop({ start: 814, released: 934, velocity: slowSpeed, ...input }),
+    null,
+  );
+});
+
+test("a slow drag across a stop stays where the finger lifts", () => {
+  const stack = 893.73;
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 503, always: false, name: "names" },
+    { at: stack, always: false, name: "stack" },
+    { at: 1055, always: true, name: "bottom" },
+  ];
+  const start = 814;
+  const released = 934;
+  const velocity = (120 / 600) * 1000;
+  assert.ok(velocity < FLING_MIN_PX_PER_SEC);
+  assert.ok(start < stack && released > stack);
+  assert.equal(
+    flingStop({ start, released, velocity, maxScroll: 1055, points, reduced: false }),
+    null,
+  );
 });
 
 test("a pointercancel in the middle of a pan still flings from the later samples", () => {
@@ -389,12 +617,13 @@ test("reduced motion does not pull the page", () => {
 
 test("the page eases after scrollend and the plates are marked", () => {
   assert.match(css, /html \{[^}]*scroll-snap-type:\s*none/);
-  assert.match(css, /html \{[^}]*overscroll-behavior-y:\s*auto/);
+  assert.match(css, /html \{[^}]*overscroll-behavior-y:\s*none/);
   const htmlBlocks = css.match(/html \{[^}]*\}/g) ?? [];
   assert.equal(
-    htmlBlocks.some((block) => /overscroll-behavior(?:-y)?:\s*(?:contain|none)/.test(block)),
+    htmlBlocks.some((block) => /overscroll-behavior(?:-y)?:\s*contain/.test(block)),
     false,
   );
+  assert.match(snapSource, /overscrollBehaviorY = atTop \? "auto" : "none"/);
   assert.equal(css.includes("scroll-snap-type: y proximity"), false);
   assert.equal(css.includes("scroll-snap-type: y mandatory"), false);
   assert.match(css, /scroll-snap-align:\s*start/);
@@ -405,13 +634,16 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(machine, /data-snap="wheels"/);
   assert.match(machine, /data-snap="stack"/);
   assert.match(readout, /data-snap="melt"/);
+  assert.match(nameplate, /data-snap="names"/);
   assert.match(css, /\.reel-viewport \{[^}]*touch-action:\s*none/);
   assert.match(css, /\.pull-ball \{[^}]*touch-action:\s*none/);
-  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*pan-y/);
+  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.stack-swipe-face \{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.stack-swipe-zone \{[^}]*touch-action:\s*none/);
   assert.match(reel, /preventDefault\(\)/);
   assert.match(lever, /preventDefault\(\)/);
   assert.match(swipe, /onPointerDown/);
-  assert.match(snapSource, /planFling/);
+  assert.match(snapSource, /flingStop/);
   assert.match(snapSource, /advanceOwnedGlide/);
   assert.match(snapSource, /scrollingElement/);
   assert.match(snapSource, /touchstart/);
@@ -433,7 +665,9 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(snapSource, /passStopPositions/);
   assert.match(snapSource, /reel-viewport/);
   assert.match(snapSource, /pull-ball/);
-  assert.match(snapSource, /stack-swipe/);
+  assert.equal(/HANDLED_DRAG = "[^"]*stack-swipe/.test(snapSource), false);
+  assert.match(snapSource, /frozen/);
+  assert.match(snapSource, /pinScroll/);
 });
 
 test("the page owns a vertical drag and leaves pull-to-refresh, sideways, and controls alone", () => {

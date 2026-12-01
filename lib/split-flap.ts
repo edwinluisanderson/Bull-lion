@@ -1,7 +1,28 @@
 import { presentMoney } from "@/lib/melt-abbrev";
 
+/** One flap each. Painted as g, kg, and oz, not as separate letters. */
+export const FLAP_G = "\uE000";
+export const FLAP_KG = "\uE001";
+export const FLAP_OZ = "\uE002";
+
 /** Train-board alphabet. Unknown marks fall back to a blank. */
-export const FLAP_ALPHABET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$.,/-+'!%";
+export const FLAP_ALPHABET = ` ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$.,/-+'!%${FLAP_G}${FLAP_KG}${FLAP_OZ}`;
+
+const FLAP_UNIT_LABEL: Record<string, string> = {
+  [FLAP_G]: "g",
+  [FLAP_KG]: "kg",
+  [FLAP_OZ]: "oz",
+};
+
+/** The letters drawn on one flap. Unit faces are g, kg, or oz. */
+export function flapFace(char: string): string {
+  return FLAP_UNIT_LABEL[char] ?? (char === " " ? "" : char);
+}
+
+/** oz and kg share one flap, so they paint a little smaller. g is one letter. */
+export function flapUnitTight(char: string): boolean {
+  return flapFace(char).length > 1;
+}
 
 /** A card row. The first cell is two columns wide; the rest are single flaps. */
 export const FLAP_COLUMNS = 16;
@@ -70,6 +91,9 @@ const FLAP_EM: Record<string, number> = {
   "'": 0.28,
   "!": 0.4,
   "%": 0.72,
+  [FLAP_G]: 0.62,
+  [FLAP_KG]: 0.72,
+  [FLAP_OZ]: 0.72,
 };
 
 export function flapEm(char: string): number {

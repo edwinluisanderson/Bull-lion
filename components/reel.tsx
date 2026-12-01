@@ -780,19 +780,22 @@ export function createReelEngine(options: {
     if (!drag || !config) return;
     gesture = "stretch";
     const stops = config.stops;
+    // A pull rests on an unwrapped copy of this face. The cylinder mods it,
+    // so the window looks right, but the stretch index does not.
+    const here = canonicalNotch(position, reelCount());
     const fromRun =
       guest?.run?.length && guest.insertAfter != null
-        ? guest.run[Math.round(position) - (guest.insertAfter + 1)]
+        ? guest.run[here - (guest.insertAfter + 1)]
         : undefined;
     const centeredGuest =
       fromRun ??
-      (guest && visibleTriple(position, countRows(stops, guest))[1] === guest.value ? guest.value : null);
+      (guest && visibleTriple(here, countRows(stops, guest))[1] === guest.value ? guest.value : null);
     if (centeredGuest == null) {
-      anchorIndex = mod(Math.round(position), stops.length);
+      anchorIndex = mod(here, stops.length);
       stretchOrigin = originNow(stops, stops[anchorIndex] ?? anchorIndex);
       setPos(anchorIndex);
     } else if (guest) {
-      const [above, center, below] = guestWindow(stops, position, guest);
+      const [above, center, below] = guestWindow(stops, here, guest);
       const insertAfter = guest.insertAfter ?? Math.floor(guest.slot);
       stretchOrigin =
         center === centeredGuest
@@ -1524,22 +1527,6 @@ export function Reel({
         </div>
         </div>
         <div className="reel-drum-shade" style={{ top: REST_DRUM.top, height: REST_DRUM.height }} />
-      </div>
-      <div className="reel-nudge">
-        <button
-          type="button"
-          aria-label={`Previous ${label.toLowerCase()}`}
-          onClick={() => engineRef.current?.step(-1)}
-        >
-          <span aria-hidden="true">▲</span>
-        </button>
-        <button
-          type="button"
-          aria-label={`Next ${label.toLowerCase()}`}
-          onClick={() => engineRef.current?.step(1)}
-        >
-          <span aria-hidden="true">▼</span>
-        </button>
       </div>
     </div>
   );

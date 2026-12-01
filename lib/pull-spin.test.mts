@@ -558,7 +558,7 @@ test("the Same toggle starts on every full load and is not stored", () => {
   assert.equal(machine.includes("sessionStorage"), false);
   const visible = machine.slice(machine.indexOf("visibilitychange"), machine.indexOf("visibilitychange") + 500);
   assert.equal(visible.includes("pullSame"), false);
-  assert.match(css, /\.scrap-clear,\s*\.scrap-same \{[^}]*font-size:\s*9px/);
+  assert.match(css, /\.scrap-clear,\s*\.scrap-same \{[^}]*font-size:\s*12px/);
   assert.match(reel, /pullTargetFace = \(pullHoldGuest \|\| options\.pullSame\?\.\(\)\)/);
   assert.match(reel, /targetFace: pullTargetFace/);
   assert.match(reel, /randomLitFace\(core, options\.isEnabled, roll\(\)\)/);

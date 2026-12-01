@@ -81,18 +81,27 @@ function smoothstep(unit: number): number {
   return u * u * (3 - 2 * u);
 }
 
+/** Last sample that actually moved. A stationary touchend is not part of the speed. */
+function movingEnd(samples: readonly { t: number; y: number }[]): number {
+  let last = samples.length - 1;
+  while (last > 0 && samples[last].y === samples[last - 1].y) last -= 1;
+  return last;
+}
+
 /** Speed from the last moments of a drag. `y` grows as the page moves down. Too short a sample is not a fling. */
 export function releaseVelocity(samples: readonly { t: number; y: number }[]): number {
   if (samples.length < 2) return 0;
-  const last = samples[samples.length - 1];
-  let first = samples[0];
-  for (let index = samples.length - 1; index >= 0; index -= 1) {
-    first = samples[index];
-    if (last.t - samples[index].t >= RELEASE_SAMPLE_MS) break;
+  const lastIndex = movingEnd(samples);
+  if (lastIndex === 0) return 0;
+  const end = samples[lastIndex];
+  let firstIndex = 0;
+  for (let index = lastIndex; index >= 0; index -= 1) {
+    firstIndex = index;
+    if (end.t - samples[index].t >= RELEASE_SAMPLE_MS) break;
   }
-  const dt = (last.t - first.t) / 1000;
-  if (dt < 0.016) return 0;
-  return (last.y - first.y) / dt;
+  const dt = (end.t - samples[firstIndex].t) / 1000;
+  if (!(dt >= 0.016)) return 0;
+  return (end.y - samples[firstIndex].y) / dt;
 }
 
 /**
@@ -118,11 +127,6 @@ function remember(samples: readonly { t: number; y: number }[], sample: { t: num
   const cutoff = sample.t - SAMPLE_KEEP_MS;
   while (next.length > 2 && next[0].t < cutoff) next.shift();
   return next;
-}
-
-function sampleSpan(samples: readonly { t: number; y: number }[]): number {
-  if (samples.length < 2) return 0;
-  return samples[samples.length - 1].t - samples[0].t;
 }
 
 function sampleTravel(samples: readonly { t: number; y: number }[]): number {
@@ -159,15 +163,28 @@ export function gestureLift(type: string): boolean {
 }
 
 /**
- * Page speed at lift.
- * A finger that never moved the page (a reel, the lever) is not a fling.
- * Touch samples cover the last 90ms when the browser kept delivering them.
- * When a pan cancels those and only scroll positions remain, the scroll deltas win.
+ * Where the fling starts.
+ * A native jump between the last finger sample and lift would aim past the
+ * next stop. The tracked position is the one the finger actually reached.
+ */
+export function releaseOrigin(tracked: number, scrolled: number, velocity: number): number {
+  if (!Number.isFinite(tracked) || !Number.isFinite(scrolled)) return scrolled;
+  const jumped = scrolled - tracked;
+  if (Math.abs(jumped) > 1 && Math.sign(jumped) === Math.sign(velocity || jumped)) return tracked;
+  return scrolled;
+}
+
+/**
+ * Page speed at lift, from the finger.
+ * `clientY` is never clamped, so a flick that pins against the bottom still
+ * counts, and a short flick is not judged by a slow last scroll sample.
+ * A finger that never moved (a reel, the lever) is not a fling. If the touch
+ * stream was cancelled and only scroll positions remain, those are the fallback.
  */
 export function pageGestureVelocity(gesture: PageGesture): number {
-  if (sampleTravel(gesture.scrollSamples) <= 1) return 0;
-  if (sampleSpan(gesture.touchSamples) >= 80) return touchScrollVelocity(gesture.touchSamples);
-  return releaseVelocity(gesture.scrollSamples);
+  const finger = sampleTravel(gesture.touchSamples) > 1 ? touchScrollVelocity(gesture.touchSamples) : 0;
+  const scrolled = sampleTravel(gesture.scrollSamples) > 1 ? releaseVelocity(gesture.scrollSamples) : 0;
+  return Math.abs(finger) >= Math.abs(scrolled) ? finger : scrolled;
 }
 
 export type FlingPlan = {
@@ -192,14 +209,50 @@ export function clusterStops(stops: readonly number[], gap = COINCIDENT_STOP_PX)
   return clusters;
 }
 
-/** The edge of a cluster still ahead of `y`. Null when the whole cluster is behind. */
+/**
+ * The page is resting on a stop this close, so that stop is not a target.
+ * Anything further ahead, even one pixel, is still the next stop.
+ */
+export const REST_STOP_PX = 2;
+
+/**
+ * The edge of a cluster still ahead of `y`.
+ * A stop ahead is never skipped. A stop the page is already on, or just past,
+ * is not a target, so a flick does not yank backward onto it.
+ */
 export function clusterTarget(cluster: StopCluster, y: number, dir: 1 | -1): number | null {
   if (dir > 0) {
-    if (cluster.to <= y + 0.5) return null;
-    return cluster.from > y + 0.5 ? cluster.from : cluster.to;
+    if (cluster.from > y + 0.5) return cluster.from;
+    if (cluster.to > y + 0.5) return cluster.to;
+    return null;
   }
-  if (cluster.from >= y - 0.5) return null;
-  return cluster.to < y - 0.5 ? cluster.to : cluster.from;
+  if (cluster.to < y - 0.5) return cluster.to;
+  if (cluster.from < y - 0.5) return cluster.from;
+  return null;
+}
+
+/**
+ * Next stop in the flick direction from where the gesture started.
+ * A real flick that drags past that stop still lands on it.
+ * A slow drag stays where the finger lifts, even if it crossed a stop.
+ * A stop the page was already resting on is not a target.
+ */
+export function flingStop(input: {
+  start: number;
+  released: number;
+  velocity: number;
+  maxScroll: number;
+  points: readonly SnapMark[];
+  reduced: boolean;
+}): number | null {
+  if (input.reduced || Math.abs(input.velocity) < FLING_MIN_PX_PER_SEC) return null;
+  return planFling({
+    scrollTop: input.start,
+    velocity: input.velocity,
+    maxScroll: input.maxScroll,
+    points: input.points,
+    reduced: false,
+  }).target;
 }
 
 /**
@@ -252,13 +305,16 @@ export function zoneEntryCap(remainingPx: number): number {
  */
 export function aimedSpeed(velocity: number, scrollTop: number, target: number): number {
   const magnitude = Math.min(FLING_SPEED_CAP, Math.abs(velocity));
-  const sign = Math.sign(velocity) || (target >= scrollTop ? 1 : -1);
+  let sign = Math.sign(velocity) || (target >= scrollTop ? 1 : -1);
+  // The finger can drag past the stop it still owes. Come back to it
+  // instead of keeping a speed that points further away.
+  if ((target - scrollTop) * sign < -0.5) sign = Math.sign(target - scrollTop) || sign;
   const remaining = Math.abs(target - scrollTop);
   const toward = (target - scrollTop) * sign >= -0.5;
   if (toward && remaining < CUSHION_ZONE_PX) {
-    return sign * Math.min(magnitude, zoneEntryCap(remaining));
+    return sign * Math.min(magnitude || FLING_MIN_PX_PER_SEC, zoneEntryCap(remaining));
   }
-  return sign * magnitude;
+  return sign * (magnitude || FLING_MIN_PX_PER_SEC);
 }
 
 /**
@@ -539,17 +595,20 @@ export function magnetCaption(distancePx: number, stopName: string): string {
 }
 
 /**
- * Two stops only. The melt plate, and My Stack or the bottom edge, whichever
- * the finger reaches first. The page top and the wheel window are not stops.
- * A stack past `maxScroll` cannot be reached, so the bottom edge is the stop.
+ * Three stops. The melt plate, the reel name plates, then My Stack or the
+ * bottom edge, whichever the finger reaches first. The page top and the wheel
+ * window are not stops. A mark past `maxScroll` cannot be reached, so the
+ * bottom edge stands in for My Stack, and a name-plate row past the end is left out.
  */
 export function collectStops(points: readonly SnapMark[], maxScroll: number, _minGap = SNAP_MIN_GAP_PX): Stop[] {
   const limit = Math.max(0, maxScroll);
   let melt: number | null = null;
+  let names: number | null = null;
   let stack: number | null = null;
   for (const point of points) {
     const name = point.name ?? "";
     if (name === "melt" || (point.always && name === "melt")) melt = point.at;
+    if (name === "names" && Number.isFinite(point.at)) names = names == null ? point.at : Math.min(names, point.at);
     if (name === "stack") stack = point.at;
   }
   const stops: Stop[] = [];
@@ -562,6 +621,7 @@ export function collectStops(points: readonly SnapMark[], maxScroll: number, _mi
     stops.push({ at, name });
   };
   if (melt != null && Number.isFinite(melt)) push(clampScroll(melt, limit), "melt");
+  if (names != null && Number.isFinite(names)) push(clampScroll(names, limit), "names");
   const stackReachable = stack != null && stack <= limit + 0.5;
   if (stackReachable && stack != null) {
     const at = clampScroll(stack, limit);

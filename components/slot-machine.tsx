@@ -33,10 +33,11 @@ import { LIVE_SPOT_NOTE, parsePriceBook, type PriceBook } from "@/lib/price-book
 import { settleReels } from "@/lib/haptics";
 import { pullStartsSpin } from "@/lib/pull-stack";
 import { TEMP_PULL_SAME } from "@/lib/pull-spin";
-import { installAppAudioUnlock, preloadAppSounds } from "@/lib/sound-preload";
+import { installAppAudioUnlock, preloadAppSounds, prewarmAppAudio } from "@/lib/sound-preload";
 import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
 import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
+import { APP_VERSION } from "@/lib/version";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -169,6 +170,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   useEffect(() => {
     preloadAppSounds();
+    prewarmAppAudio();
     installAppAudioUnlock();
   }, []);
 
@@ -241,6 +243,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   return (
     <div className="workshop">
+      <p className="app-version" aria-hidden="true">{APP_VERSION}</p>
       <main className="machine-wrap">
         <section className="cabinet" aria-label="Bullion slot machine">
           <span className="rivet" data-corner="tl" />

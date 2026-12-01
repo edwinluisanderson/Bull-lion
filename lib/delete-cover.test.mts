@@ -98,14 +98,16 @@ test("the deleted plate slides up with the stack and does not fade", () => {
   assert.match(css, /\.split-rows \{[^}]*gap:\s*8px/);
 });
 
-test("the visible remove button uses the same reel as a swipe delete", () => {
-  const button = table.slice(table.indexOf('className="stack-remove"'), table.indexOf("</button>", table.indexOf('className="stack-remove"')));
-  assert.match(button, /onClick=\{\(\) => requestDelete\(line\.id\)\}/);
-  assert.equal(button.includes("removeLine"), false);
-  assert.equal(button.includes("setLines"), false);
+test("a focused card deletes from the keyboard and the hover X is gone", () => {
+  assert.equal(table.includes('className="stack-remove"'), false);
   assert.match(table, /function requestDelete\(lineId: string\)/);
   assert.match(table, /prefers-reduced-motion: reduce/);
   assert.match(table, /armCover\(lineId, rows\)/);
+  assert.match(card, /tabIndex=\{0\}/);
+  const keys = card.slice(card.indexOf("onKeyDown={"), card.indexOf("onBeforeInput"));
+  assert.match(keys, /Backspace/);
+  assert.match(keys, /Delete/);
+  assert.match(keys, /onDelete\(\)/);
 });
 
 test("chains stay behind the plates and a deleted plate reels up behind the one above", () => {

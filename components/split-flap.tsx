@@ -3,14 +3,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { playFlapSound, trackFlippingFlap } from "@/lib/flap-sound";
-import { FLAP_STEP_MS, flapEm, flapFrames, padFlap } from "@/lib/split-flap";
+import { FLAP_STEP_MS, flapEm, flapFace, flapFrames, flapUnitTight, padFlap } from "@/lib/split-flap";
 
 function Tile({ char, index, cursor }: { char: string; index: number; cursor: boolean }) {
-  const shown = char === " " ? "" : char;
+  const shown = flapFace(char);
+  const tight = flapUnitTight(char);
+  const className = ["flap-tile", cursor ? "is-cursor" : "", tight ? "is-unit" : ""].filter(Boolean).join(" ");
   return (
     <span
-      className={cursor ? "flap-tile is-cursor" : "flap-tile"}
+      className={className}
       data-flap-index={index}
+      data-unit={tight ? shown : undefined}
       style={{ "--flap-em": flapEm(char) } as React.CSSProperties}
       aria-hidden="true"
     >

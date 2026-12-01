@@ -6,9 +6,12 @@ import {
   SWIPE_REVEAL_PX,
   clampSwipe,
   crossedDetent,
+  crossedEditLock,
+  crossedLock,
   lockSwipeAxis,
   leverTapDeletes,
   settleSwipe,
+  swallowGestureClick,
   wellSide,
 } from "@/lib/swipe-delete";
 
@@ -30,15 +33,29 @@ test("a sideways drag locks to the track and a vertical move keeps scrolling", (
   assert.equal(wellSide(Number.NaN, 6), SWIPE_REVEAL_PX);
   assert.equal(clampSwipe(200, 60.172), 60.172);
   assert.equal(settleSwipe(30, 60.172), "shut");
-  assert.equal(settleSwipe(31, 60.172), "open");
+  assert.equal(settleSwipe(31, 60.172), "shut");
+  assert.equal(settleSwipe(60.172, 60.172), "open");
 });
 
-test("a fast fling only opens the card, and a later lever tap is what deletes", () => {
+test("a fast fling only opens the card when it reaches the lock, and a later lever tap is what deletes", () => {
   assert.equal(settleSwipe(20), "shut");
-  assert.equal(settleSwipe(30), "open");
-  assert.equal(settleSwipe(SWIPE_REVEAL_PX / 2), "open");
+  assert.equal(settleSwipe(30), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX / 2), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.6), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 0.5), "shut");
+  assert.equal(settleSwipe(SWIPE_REVEAL_PX - 1), "shut");
   assert.equal(settleSwipe(SWIPE_REVEAL_PX), "open");
+  assert.equal(settleSwipe(-SWIPE_REVEAL_PX), "open");
+  assert.equal(settleSwipe(-SWIPE_REVEAL_PX + 1), "shut");
+  assert.equal(crossedEditLock(-20, -SWIPE_REVEAL_PX), true);
+  assert.equal(crossedEditLock(-SWIPE_REVEAL_PX, -SWIPE_REVEAL_PX), false);
+  assert.equal(crossedDetent(-10, -30), true);
   assert.equal(settleSwipe(SWIPE_REVEAL_PX * 2), "open");
+  assert.equal(crossedLock(40, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), true);
+  assert.equal(crossedLock(SWIPE_REVEAL_PX, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), false);
+  assert.equal(crossedLock(SWIPE_REVEAL_PX, 40, SWIPE_REVEAL_PX), false);
+  assert.equal(crossedLock(40, SWIPE_REVEAL_PX - 1, SWIPE_REVEAL_PX), false);
+  assert.equal(crossedLock(40, SWIPE_REVEAL_PX, SWIPE_REVEAL_PX), true);
   assert.equal(leverTapDeletes(0), false);
   assert.equal(leverTapDeletes(50), false);
   assert.equal(leverTapDeletes(400), true);
@@ -49,9 +66,23 @@ test("a fast fling only opens the card, and a later lever tap is what deletes", 
   assert.equal(card.includes('end === "delete"'), false);
 });
 
+test("a fresh tap on the Delete lever is not swallowed by the swipe click", () => {
+  assert.equal(swallowGestureClick(true), false);
+  assert.equal(swallowGestureClick(false), true);
+  assert.match(card, /swallowGestureClick\(onLever\)/);
+  assert.match(card, /closest\("\.stack-swipe-delete"\)/);
+  assert.match(card, /releaseGestureClick\(\)/);
+  assert.match(card, /LEVER_TAP_GUARD_MS/);
+  const capture = card.slice(card.indexOf("onClickCapture"), card.indexOf("onContextMenu"));
+  assert.match(capture, /swallowGestureClick\(onLever\)/);
+  assert.equal(capture.includes("event.preventDefault()"), true);
+  const beforePrevent = capture.slice(0, capture.indexOf("event.preventDefault()"));
+  assert.match(beforePrevent, /if \(!swallowGestureClick\(onLever\)\) return/);
+});
+
 test("the card slides on a vertical-scroll track and the clicks share the flap limiter", () => {
   assert.match(css, /\.stack-swipe \{[^}]*overflow:\s*visible/);
-  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*pan-y/);
+  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*none/);
   assert.match(css, /\.stack-plate:has\(\.stack-swipe\.is-raised\) \{[^}]*overflow:\s*visible/);
   assert.match(css, /\.stack-swipe\.is-raised \.stack-card \{[^}]*box-shadow:/);
   assert.match(css, /\.stack-swipe-face\.is-dragging \{[^}]*user-select:\s*none/);
@@ -98,7 +129,8 @@ test("the delete button side is the card base well, and the swipe stop uses that
   assert.equal(wellSide(90, 6), 78);
   assert.equal(wellSide(10, 6), SWIPE_REVEAL_PX);
   assert.equal(clampSwipe(90, wellSide(72.172, 6)), 60.172);
-  assert.equal(settleSwipe(wellSide(72.172, 6) / 2, wellSide(72.172, 6)), "open");
+  assert.equal(settleSwipe(wellSide(72.172, 6) / 2, wellSide(72.172, 6)), "shut");
+  assert.equal(settleSwipe(wellSide(72.172, 6), wellSide(72.172, 6)), "open");
   assert.match(css, /\.stack-swipe-delete \{[^}]*top:\s*var\(--open-y\)/);
   assert.match(css, /\.stack-swipe-delete \{[^}]*bottom:\s*var\(--open-y\)/);
   assert.match(css, /\.stack-swipe-delete \{[^}]*aspect-ratio:\s*1/);

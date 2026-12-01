@@ -245,10 +245,16 @@ test("the split-flap stack keeps its board and the flaps stay quiet when sound i
   assert.match(table, /readStack\(window\.localStorage\)/);
   assert.match(table, /writeStack\(window\.localStorage, lines\)/);
   assert.equal(table.includes("resolveAdd"), false);
-  assert.match(table, /Remove \$\{line\.description\}/);
+  assert.equal(table.includes("Remove ${line.description}"), false);
+  assert.match(table, /requestDelete\(line\.id\)/);
   assert.match(flap, /prefers-reduced-motion: reduce/);
   assert.match(css, /\.gear-panel \{[^}]*margin-top:\s*20px/);
-  assert.match(css, /\.flap-top span,\s*\.flap-bottom span,\s*\.flap-leaf span \{[^}]*transform:\s*translateY\(-0\.06em\)/);
+  assert.equal(
+    /\.flap-top span,\s*\.flap-bottom span,\s*\.flap-leaf span \{[^}]*transform:/.test(css),
+    false,
+  );
+  assert.match(css, /\.flap-top span,\s*\.flap-leaf span \{[^}]*top:\s*-0\.06em/);
+  assert.match(css, /\.flap-bottom span \{[^}]*bottom:\s*0\.06em/);
   assert.match(table, />My Stack</);
   assert.match(css, /\.split-stack-title \{[^}]*text-transform:\s*none/);
   assert.match(css, /\.stack-card \{[^}]*--flap-font:\s*calc\(var\(--flap-h\) \* 0\.88\)/);
@@ -282,6 +288,9 @@ test("the split-flap stack keeps its board and the flaps stay quiet when sound i
   assert.match(table, /prefers-reduced-motion: reduce/);
   assert.match(css, /\.split-stack \{/);
   assert.match(css, /\.flap-leaf \{[^}]*animation:\s*flap-turn 70ms linear/);
+  assert.match(css, /\.flap-tile > \.flap-leaf \{[^}]*backface-visibility:\s*hidden/);
+  assert.equal(/\.flap-tile \{[^}]*transform:/.test(css), false);
+  assert.equal(/\.flap-tile \{[^}]*isolation:/.test(css), false);
   const reduced = css
     .split("@media (prefers-reduced-motion: reduce)")
     .slice(1)
