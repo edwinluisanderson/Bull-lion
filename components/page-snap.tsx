@@ -56,7 +56,7 @@ function landCue(): void {
   pageLandClick();
 }
 
-const HANDLED_DRAG = ".reel-column, .reel-viewport, .pull-ball";
+const HANDLED_DRAG = ".reel-column, .reel-viewport, .pull-ball, .sound-mixer-slider, input[type='range']";
 
 /**
  * Owned fling. The finger already moved the page, so native momentum never
@@ -195,8 +195,8 @@ function mountMagnetCaption(): () => void {
 /**
  * The page follows the finger one pixel per pixel, then flings on its own.
  * Native momentum never starts, so the first frames cannot fight it.
- * A pull down at the top, a sideways swipe, and the reel, handle, and cards
- * keep the browser's touch. An open dialog keeps it too, and the page behind
+ * A pull down at the top, a sideways swipe, and the reel, handle, cards,
+ * and volume sliders keep the browser's touch. An open dialog keeps it too, and the page behind
  * that dialog stays where it is. A new touch, wheel, or scroll key stops the glide.
  */
 export function bindPageSnap(): () => void {

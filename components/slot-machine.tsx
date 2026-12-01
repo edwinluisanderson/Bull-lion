@@ -11,6 +11,7 @@ import { pulseWheelLamp } from "@/lib/wheel-lamp";
 import { StackTable } from "@/components/stack-table";
 import { PullBall } from "@/components/lever";
 import { AssayDialog, AssayInfoIcon } from "@/components/assay-dialog";
+import { SoundMixer } from "@/components/sound-mixer";
 import { Readout } from "@/components/readout";
 import { Reel, type ReelSymbol } from "@/components/reel";
 import { weightShowsDollars } from "@/lib/affordable-weight";
@@ -485,6 +486,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               }
             />
           </div>
+          <SoundMixer />
         </div>
         {lampCompare ? (
           <div className="lamp-compare">

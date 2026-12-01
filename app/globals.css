@@ -1259,9 +1259,16 @@ html[data-ball="cobalt"] .pull-ball {
 
 .gear-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
   min-height: 360px;
   margin-top: 20px;
   margin-bottom: 0;
+  /* The button row used to sit in the middle of the 360px plate. Keep that
+     offset, then let the mixer continue downward past the old bottom edge. */
+  padding-top: 168px;
   overflow: hidden;
   border-radius: var(--cabinet-radius);
   background:
@@ -2762,16 +2769,14 @@ html[data-ball="cobalt"] .pull-ball {
 
 /* TEMP_CLEAR_ALL: Clear all and the info button share a centered row on the scrap plate. */
 .scrap-dock {
-  position: absolute;
+  position: relative;
   z-index: 10;
-  top: 50%;
-  left: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 14px;
+  width: 100%;
   margin: 0;
-  transform: translate(-50%, -50%);
   pointer-events: auto;
 }
 
@@ -2800,6 +2805,45 @@ html[data-ball="cobalt"] .pull-ball {
   text-transform: uppercase;
   pointer-events: auto;
   cursor: pointer;
+}
+
+.sound-mixer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 18px;
+  padding: 0 28px 36px;
+  color: #f6ecd4;
+  font-family: var(--font-readout), ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.sound-mixer-row {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr) 3.25rem;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.sound-mixer-row label {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.sound-mixer-readout {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-mixer input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  touch-action: none;
 }
 
 .gear-panel-nixie-live {

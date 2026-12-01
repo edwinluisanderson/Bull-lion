@@ -202,7 +202,8 @@ test("the spin bus rolls off only while a reel is spinning", async () => {
   let now = 2_000;
   Object.defineProperty(performance, "now", { configurable: true, value: () => now });
   reelSnap();
-  assert.deepEqual(fake.routes, ["dest", "dest"]);
+  assert.deepEqual(fake.routes, ["dest", "bus", "bus", "bus"]);
+  assert.equal(fake.routes.filter((route) => route === "dest").length, 1);
   assert.deepEqual(fake.filterTargets, []);
 
   noteReelSpinning(true);
@@ -225,7 +226,8 @@ test("the spin bus rolls off only while a reel is spinning", async () => {
 
   now += 40;
   playReelClick(false);
-  assert.equal(fake.routes.at(-1), "dest");
+  assert.equal(fake.routes.at(-1), "bus");
+  assert.equal(fake.routes.filter((route) => route === "dest").length, 1);
   assert.equal(fake.gains.at(-2), PAWL_GAIN);
   assert.equal(fake.gains.at(-1), KNOCK_GAIN);
 });

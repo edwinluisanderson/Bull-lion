@@ -218,9 +218,9 @@ test("the delete clunk is a loud low body, a short knock, and a short echo", () 
   assert.match(tone, /setValueAtTime\(0\.16, now\)/);
   assert.match(tone, /setValueAtTime\(880, now\)/);
   const clunk = sound.slice(sound.indexOf("function playDeleteClunk"), sound.indexOf("export function playSwipeTone"));
-  assert.match(clunk, /bodyGain\.connect\(ctx\.destination\)/);
-  assert.match(clunk, /knockGain\.connect\(ctx\.destination\)/);
-  assert.match(clunk, /echoGain\.connect\(ctx\.destination\)/);
+  assert.match(clunk, /bodyGain\.connect\(mixerBus\(ctx, "flaps"\)\)/);
+  assert.match(clunk, /knockGain\.connect\(mixerBus\(ctx, "flaps"\)\)/);
+  assert.match(clunk, /echoGain\.connect\(mixerBus\(ctx, "flaps"\)\)/);
   assert.match(clunk, /type = "lowpass"/);
   assert.equal(clunk.includes("flapSum"), false);
 });

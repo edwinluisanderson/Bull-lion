@@ -1,5 +1,6 @@
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { REEL_CLICK_GAIN, reelAudioContext } from "@/lib/reel-click";
+import { mixerBus } from "@/lib/sound-mixer";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
 
 /**
@@ -124,7 +125,7 @@ function flapSum(ctx: AudioContext): AudioNode {
   const shaper = ctx.createWaveShaper();
   shaper.curve = flapCurve();
   shaper.oversample = "none";
-  shaper.connect(ctx.destination);
+  shaper.connect(mixerBus(ctx, "flaps"));
   sumBus = shaper;
   sumContext = ctx;
   return shaper;
@@ -296,9 +297,9 @@ function pageVisibility(): string {
 }
 
 /**
- * Delete clunk body. The flap sum hard-clips at 0.5, so this goes straight
- * to the context output. The body is 0.8 rather than 0.92 so the knock can
- * sit on top and the two peaks still add to 0.94, under 0.95.
+ * Delete clunk body. The flap sum hard-clips at 0.5, so the clunk skips that
+ * sum and enters the flaps channel directly. The body is 0.8 rather than 0.92
+ * so the knock can sit on top and the two peaks still add to 0.94, under 0.95.
  */
 export const CLUNK_GAIN = 0.8;
 export const CLUNK_START_HZ = 130;
@@ -345,7 +346,7 @@ function playDeleteClunk(ctx: AudioContext, now: number): void {
   bodyGain.gain.setValueAtTime(CLUNK_GAIN, now);
   bodyGain.gain.exponentialRampToValueAtTime(0.001, now + CLUNK_DECAY_S);
   body.connect(bodyGain);
-  bodyGain.connect(ctx.destination);
+  bodyGain.connect(mixerBus(ctx, "flaps"));
   body.start(now);
   body.stop(now + CLUNK_STOP_S);
 
@@ -356,7 +357,7 @@ function playDeleteClunk(ctx: AudioContext, now: number): void {
   knockGain.gain.setValueAtTime(CLUNK_KNOCK_GAIN, now);
   knockGain.gain.exponentialRampToValueAtTime(0.001, now + CLUNK_KNOCK_S);
   knock.connect(knockGain);
-  knockGain.connect(ctx.destination);
+  knockGain.connect(mixerBus(ctx, "flaps"));
   knock.start(now);
   knock.stop(now + CLUNK_KNOCK_S);
 
@@ -374,7 +375,7 @@ function playDeleteClunk(ctx: AudioContext, now: number): void {
     echoGain.gain.exponentialRampToValueAtTime(0.001, when + CLUNK_ECHO_DECAY_S);
     echo.connect(filter);
     filter.connect(echoGain);
-    echoGain.connect(ctx.destination);
+    echoGain.connect(mixerBus(ctx, "flaps"));
     echo.start(when);
     echo.stop(when + CLUNK_ECHO_STOP_S);
   });
@@ -418,6 +419,15 @@ export function playFlapSound(now = typeof performance !== "undefined" ? perform
     if (!flapSoundAllowed(audible, visibility)) stopActiveFlapSources();
     return false;
   }
+  return startFlapTick();
+}
+
+/** One flap tick for the mixer preview. The board does not have to be on screen. */
+export function playFlapPreview(): void {
+  startFlapTick();
+}
+
+function startFlapTick(): boolean {
   try {
     const ctx = reelAudioContext();
     if (!ctx) return false;

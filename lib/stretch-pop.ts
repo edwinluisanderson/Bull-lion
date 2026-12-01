@@ -1,5 +1,6 @@
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { REEL_CLICK_GAIN, reelAudioContext } from "@/lib/reel-click";
+import { mixerBus } from "@/lib/sound-mixer";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
 import { STRETCH_ECHO_HIGHPASS_HZ, STRETCH_ECHO_TAPS, stretchEchoTailMs } from "@/lib/stretch-echo";
 import { pickStretchPop } from "@/lib/stretch-pops";
@@ -80,7 +81,7 @@ function playDry(ctx: AudioContext, buffer: AudioBuffer): void {
   const gain = ctx.createGain();
   gain.gain.value = STRETCH_POP_GAIN;
   source.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(mixerBus(ctx, "pops"));
   source.start();
 }
 
@@ -92,7 +93,7 @@ function playEcho(ctx: AudioContext, buffer: AudioBuffer): boolean {
     const dry = ctx.createGain();
     dry.gain.value = STRETCH_POP_GAIN;
     source.connect(dry);
-    dry.connect(ctx.destination);
+    dry.connect(mixerBus(ctx, "pops"));
 
     const color = ctx.createBiquadFilter();
     color.type = "highpass";
@@ -107,7 +108,7 @@ function playEcho(ctx: AudioContext, buffer: AudioBuffer): boolean {
       gain.gain.value = STRETCH_POP_GAIN * tap.gain;
       color.connect(delay);
       delay.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(mixerBus(ctx, "pops"));
       return { delay, gain };
     });
 

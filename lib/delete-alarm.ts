@@ -1,5 +1,6 @@
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { reelAudioContext } from "@/lib/reel-click";
+import { mixerBus } from "@/lib/sound-mixer";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
 
 /**
@@ -47,6 +48,8 @@ export function breathPeakOffsetMs(startedAt: number, now: number, breathMs = DE
   return delta;
 }
 export const DELETE_AHOOGA_GAIN = 0.42;
+/** Trimmed horn length. The mixer preview waits longer than this so blasts do not stack. */
+export const DELETE_AHOOGA_SECONDS = 1.78;
 /** Card face travel. The shell stays until the rows below cover it. */
 export const DELETE_SHOOT_MS = 460;
 
@@ -63,6 +66,7 @@ export function deleteAlarmDue(lastPlayedAt: number, now: number, every = DELETE
 let buffer: AudioBuffer | null = null;
 let loading: Promise<void> | null = null;
 let voice: AudioBufferSourceNode | null = null;
+let previewVoice: AudioBufferSourceNode | null = null;
 let generation = 0;
 
 function pageVisibility(): string {
@@ -122,7 +126,7 @@ export async function playDeleteAhooga(): Promise<boolean> {
     const gain = ctx.createGain();
     gain.gain.value = DELETE_AHOOGA_GAIN;
     source.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(mixerBus(ctx, "deleteHorn"));
     source.onended = () => {
       if (voice === source) voice = null;
     };
@@ -139,5 +143,39 @@ export async function playDeleteAhooga(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** One full horn for the mixer. The card's own blast is left alone. */
+export function playDeleteHornPreview(): void {
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    if (!buffer) {
+      void load(ctx);
+      return;
+    }
+    if (previewVoice) {
+      try {
+        previewVoice.stop();
+      } catch {
+        /* The previous blast already ended. */
+      }
+      previewVoice = null;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = DELETE_AHOOGA_GAIN;
+    source.connect(gain);
+    gain.connect(mixerBus(ctx, "deleteHorn"));
+    source.start();
+    previewVoice = source;
+    source.onended = () => {
+      if (previewVoice === source) previewVoice = null;
+    };
+  } catch {
+    /* Audio is optional. */
   }
 }
