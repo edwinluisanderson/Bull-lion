@@ -249,7 +249,12 @@ test("the split-flap stack keeps its board and the flaps stay quiet when sound i
   assert.match(table, /requestDelete\(line\.id\)/);
   assert.match(flap, /prefers-reduced-motion: reduce/);
   assert.match(css, /\.gear-panel \{[^}]*margin-top:\s*20px/);
-  assert.match(css, /\.flap-top span,\s*\.flap-bottom span,\s*\.flap-leaf span \{[^}]*transform:\s*translateY\(-0\.06em\)/);
+  assert.equal(
+    /\.flap-top span,\s*\.flap-bottom span,\s*\.flap-leaf span \{[^}]*transform:/.test(css),
+    false,
+  );
+  assert.match(css, /\.flap-top span,\s*\.flap-leaf span \{[^}]*top:\s*-0\.06em/);
+  assert.match(css, /\.flap-bottom span \{[^}]*bottom:\s*0\.06em/);
   assert.match(table, />My Stack</);
   assert.match(css, /\.split-stack-title \{[^}]*text-transform:\s*none/);
   assert.match(css, /\.stack-card \{[^}]*--flap-font:\s*calc\(var\(--flap-h\) \* 0\.88\)/);

@@ -1573,6 +1573,10 @@ html[data-ball="cobalt"] .pull-ball {
 .flap-tile {
   --flap-em: 0.7;
   position: relative;
+  /* One opaque layer per flap, built before a swipe, so the spring moves the
+     tile instead of repainting every glyph. Glyphs themselves are not transformed. */
+  transform: translateZ(0);
+  transform-style: preserve-3d;
   display: block;
   flex: none;
   width: auto;
@@ -1658,13 +1662,13 @@ html[data-ball="cobalt"] .pull-ball {
   height: var(--flap-h, calc(var(--flap-font) * 1.34));
   align-items: center;
   justify-content: center;
-  /* The glyph fills most of the flap and sits a little above the center split. */
-  transform: translateY(-0.06em);
+  /* A transform here splits the glyph onto its own layer. During the spring
+     it composites against the page and the flap looks punched out. */
 }
 
 .flap-top span,
 .flap-leaf span {
-  top: 0;
+  top: -0.06em;
 }
 
 .flap-tile.is-unit .flap-top span,
@@ -1675,22 +1679,23 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .flap-bottom span {
-  bottom: 0;
+  bottom: 0.06em;
 }
 
 .flap-leaf {
   z-index: 1;
   transform-origin: center bottom;
   animation: flap-turn 70ms linear;
-  backface-visibility: hidden;
 }
 
 @keyframes flap-turn {
   from {
     transform: rotateX(-88deg);
+    backface-visibility: hidden;
   }
   to {
     transform: rotateX(0deg);
+    backface-visibility: hidden;
   }
 }
 
@@ -2478,6 +2483,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-qty .stack-face-label {
   font-size: calc(var(--flap-h) * 12.5 / 17.125);
   letter-spacing: -0.05em;
+  background: #000;
 }
 
 .stack-export {
