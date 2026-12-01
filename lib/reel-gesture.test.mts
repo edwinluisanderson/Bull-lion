@@ -254,7 +254,7 @@ function visibleFaces(position: number, guest: GuestCount | null): number[] {
 
 function settle(read: () => { position: number }) {
   let now = performance.now();
-  for (let frame = 0; frame < 80 && queued.length > 0; frame += 1) {
+  for (let frame = 0; frame < 400 && queued.length > 0; frame += 1) {
     const batch = queued.splice(0, queued.length);
     now += 16;
     for (const callback of batch) callback(now);
@@ -294,7 +294,7 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   assert.ok(Math.abs(mixed.read().position - from) > 0.5);
   mixed.engine.pointerUp();
   settle(mixed.read);
-  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [18, 20, 25]);
+  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [20, 25, 50]);
   mixed.engine.destroy();
 });
 

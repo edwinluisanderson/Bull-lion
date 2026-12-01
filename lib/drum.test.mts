@@ -199,19 +199,23 @@ test("zero deceleration keeps the speed and covers speed times time", () => {
   assert.ok(Math.abs(step.position - (2 - REEL_SPEED_CAP * 0.02)) < 1e-9);
 });
 
-test("a max finger flick coasts for about a second and a half and stops on the predicted face", () => {
-  const count = 8;
+test("a finger flick rolls about nine faces at 10 stops/s and about 25 at the cap", () => {
+  assert.equal(FINGER_FLICK_DECAY, 1.1);
+  const normal = fingerFlickRest(0, 10);
+  const full = fingerFlickRest(0.2, FINGER_FLICK_CAP);
+  assert.ok(Math.abs(normal - 10 / 1.1) < 1e-9);
+  assert.ok(normal > 8.5 && normal < 9.5, `10 stops/s rolled ${normal}`);
+  assert.ok(full - 0.2 > 24 && full - 0.2 < 26, `cap rolled ${full - 0.2}`);
+
+  const count = 40;
   const enabled = () => true;
   let position = 0.2;
   let velocity = FINGER_FLICK_CAP;
   let locked: number | null = null;
   const target = fingerFlickTarget(position, velocity, count, enabled, null);
-  const natural = fingerFlickRest(position, velocity);
-  assert.ok(Math.abs(natural - position - FINGER_FLICK_CAP / FINGER_FLICK_DECAY) < 1e-9);
-  assert.equal(target, Math.round(natural));
-  let elapsed = 0;
+  assert.equal(target, Math.round(full));
   let furthest = position;
-  for (let frame = 0; frame < 200 && velocity !== 0; frame += 1) {
+  for (let frame = 0; frame < 500 && velocity !== 0; frame += 1) {
     const step = fingerCoastStep({ position, velocity, dt: 1 / 60, count, isEnabled: enabled, locked });
     assert.ok(step.position + 1e-6 >= position, "the coast reversed");
     assert.ok(step.position <= step.locked + 1e-6, "the coast passed the face");
@@ -219,14 +223,28 @@ test("a max finger flick coasts for about a second and a half and stops on the p
     position = step.position;
     velocity = step.velocity;
     locked = step.locked;
-    elapsed += 1 / 60;
     if (step.done) break;
   }
   assert.equal(velocity, 0);
-  assert.equal(position, locked);
-  assert.ok(Math.abs(position - target) < 1e-6);
-  assert.ok(elapsed > 1.2 && elapsed < 1.9, `coast took ${elapsed}s`);
+  assert.equal(position, target);
   assert.ok(furthest <= position + 1e-6);
+});
+
+test("fling speed keeps the peak sample and a high-refresh gap", () => {
+  const dragged = [
+    { t: 0, y: 0 },
+    { t: 16, y: 40 },
+    { t: 40, y: 42 },
+  ];
+  const peak = -((40 - 0) / 16) * (1000 / 86);
+  assert.ok(Math.abs(Math.abs(flingVelocity(dragged, 86, 28)) - Math.min(28, Math.abs(peak))) < 0.2);
+  const highRefresh = [
+    { t: 0, y: 0 },
+    { t: 3, y: 6 },
+  ];
+  const quick = -((6 - 0) / 3) * (1000 / 86);
+  assert.ok(Math.abs(flingVelocity(highRefresh, 86, 28)) > 15, "a 3ms sample was dropped");
+  assert.ok(Math.abs(Math.abs(flingVelocity(highRefresh, 86, 28)) - Math.min(28, Math.abs(quick))) < 0.2);
 });
 
 test("the flick brake is locked to the light preset", () => {

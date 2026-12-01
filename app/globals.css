@@ -1573,10 +1573,6 @@ html[data-ball="cobalt"] .pull-ball {
 .flap-tile {
   --flap-em: 0.7;
   position: relative;
-  /* One opaque layer per flap, built before a swipe, so the spring moves the
-     tile instead of repainting every glyph. Glyphs themselves are not transformed. */
-  transform: translateZ(0);
-  transform-style: preserve-3d;
   display: block;
   flex: none;
   width: auto;
@@ -1686,6 +1682,12 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 1;
   transform-origin: center bottom;
   animation: flap-turn 70ms linear;
+}
+
+/* Kept off the animated rule. The optimizer otherwise drops it, and the spring
+   then repaints every glyph. A translateZ on each tile is a heavier 3D layer. */
+.flap-tile > .flap-leaf {
+  backface-visibility: hidden;
 }
 
 @keyframes flap-turn {

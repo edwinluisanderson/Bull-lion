@@ -17,7 +17,7 @@ import {
   pageGestureVelocity,
   pageOwnsTouch,
   passStopPositions,
-  planFling,
+  flingStop,
   startOwnedGlide,
   stopsPassed,
   type PageGesture,
@@ -291,20 +291,19 @@ export function PageSnap() {
       const velocity = pageGestureVelocity(current);
       const origin = root.scrollTop;
       const measured = snapPoints(root);
-      // The next stop is taken from where the gesture began. A fast finger
-      // can already be past that stop when it lifts; the coast still ends there.
-      const plan = planFling({
-        scrollTop: gestureStart,
+      const target = flingStop({
+        start: gestureStart,
+        released: origin,
         velocity,
         maxScroll: measured.maxScroll,
         points: measured.points,
         reduced,
       });
-      if (plan.target == null) return;
-      const speed = aimedSpeed(velocity, origin, plan.target);
+      if (target == null) return;
+      const speed = aimedSpeed(velocity, origin, target);
       gliding = true;
       cancelGlide();
-      cancelGlide = glide(root, speed, plan.target, origin, measured.maxScroll, (y) => {
+      cancelGlide = glide(root, speed, target, origin, measured.maxScroll, (y) => {
         held = y;
       }, () => {
         gliding = false;

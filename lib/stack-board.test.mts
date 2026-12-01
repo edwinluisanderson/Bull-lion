@@ -288,6 +288,9 @@ test("the split-flap stack keeps its board and the flaps stay quiet when sound i
   assert.match(table, /prefers-reduced-motion: reduce/);
   assert.match(css, /\.split-stack \{/);
   assert.match(css, /\.flap-leaf \{[^}]*animation:\s*flap-turn 70ms linear/);
+  assert.match(css, /\.flap-tile > \.flap-leaf \{[^}]*backface-visibility:\s*hidden/);
+  assert.equal(/\.flap-tile \{[^}]*transform:/.test(css), false);
+  assert.equal(/\.flap-tile \{[^}]*isolation:/.test(css), false);
   const reduced = css
     .split("@media (prefers-reduced-motion: reduce)")
     .slice(1)

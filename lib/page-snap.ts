@@ -204,14 +204,53 @@ export function clusterStops(stops: readonly number[], gap = COINCIDENT_STOP_PX)
   return clusters;
 }
 
-/** The edge of a cluster still ahead of `y`. Null when the whole cluster is behind. */
+/**
+ * A stop this close to the resting scroll is the one the page is already on.
+ * Wider than a device pixel, so the URL bar and rounding cannot select it again.
+ */
+export const REST_STOP_PX = 16;
+
+/** The edge of a cluster still ahead of `y`. Null when the page is already on it, or it is behind. */
 export function clusterTarget(cluster: StopCluster, y: number, dir: 1 | -1): number | null {
+  if (y >= cluster.from - REST_STOP_PX && y <= cluster.to + REST_STOP_PX) return null;
   if (dir > 0) {
     if (cluster.to <= y + 0.5) return null;
     return cluster.from > y + 0.5 ? cluster.from : cluster.to;
   }
   if (cluster.from >= y - 0.5) return null;
   return cluster.to < y - 0.5 ? cluster.to : cluster.from;
+}
+
+/**
+ * Next stop in the flick direction from where the gesture started.
+ * If the finger has already passed that stop, keep going forward.
+ * Never glide back onto the stop the page was resting on.
+ */
+export function flingStop(input: {
+  start: number;
+  released: number;
+  velocity: number;
+  maxScroll: number;
+  points: readonly SnapMark[];
+  reduced: boolean;
+}): number | null {
+  const dir: 1 | -1 = input.velocity > 0 ? 1 : -1;
+  const fromStart = planFling({
+    scrollTop: input.start,
+    velocity: input.velocity,
+    maxScroll: input.maxScroll,
+    points: input.points,
+    reduced: input.reduced,
+  }).target;
+  if (fromStart == null) return null;
+  if ((fromStart - input.released) * dir >= -0.5) return fromStart;
+  return planFling({
+    scrollTop: input.released,
+    velocity: input.velocity,
+    maxScroll: input.maxScroll,
+    points: input.points,
+    reduced: input.reduced,
+  }).target;
 }
 
 /**

@@ -20,6 +20,7 @@ import {
   cushionSpeed,
   dragCues,
   flingCues,
+  flingStop,
   gestureLift,
   magnetCaption,
   nearestStop,
@@ -191,6 +192,34 @@ test("a lift with no fling stays and every fling takes the next stop", () => {
   assert.equal(releaseOrigin(400, 398, -1500), 400);
   assert.equal(aimedSpeed(2200, 100, 946), FLING_SPEED_CAP);
   assert.equal(aimedSpeed(-2200, 700, 0), -FLING_SPEED_CAP);
+});
+
+test("a flick that starts just behind a stop advances and does not pull back", () => {
+  const input = { maxScroll: 1500, points: page, reduced: false as const };
+  const down = flingStop({ start: 189, released: 230, velocity: 900, ...input });
+  assert.equal(down, 946);
+  assert.ok((down ?? 0) > 230);
+  const up = flingStop({ start: 191, released: 150, velocity: -900, ...input });
+  assert.equal(up, 0);
+  assert.ok((up ?? 0) < 150);
+  for (const offset of [1, 8, 16]) {
+    const past = flingStop({
+      start: 190 + offset,
+      released: 190 + offset + 50,
+      velocity: 900,
+      ...input,
+    });
+    assert.notEqual(past, 190);
+    assert.ok((past ?? 0) > 190 + offset, `down ${offset} pulled to ${past}`);
+    const before = flingStop({
+      start: 190 - offset,
+      released: 190 - offset - 40,
+      velocity: -900,
+      ...input,
+    });
+    assert.notEqual(before, 190);
+    assert.ok((before ?? 1) < 190 - offset, `up ${offset} pulled to ${before}`);
+  }
 });
 
 test("a pointercancel in the middle of a pan still flings from the later samples", () => {
@@ -480,7 +509,7 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(reel, /preventDefault\(\)/);
   assert.match(lever, /preventDefault\(\)/);
   assert.match(swipe, /onPointerDown/);
-  assert.match(snapSource, /planFling/);
+  assert.match(snapSource, /flingStop/);
   assert.match(snapSource, /advanceOwnedGlide/);
   assert.match(snapSource, /scrollingElement/);
   assert.match(snapSource, /touchstart/);
