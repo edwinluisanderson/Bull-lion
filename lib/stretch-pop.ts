@@ -81,7 +81,7 @@ function playDry(ctx: AudioContext, buffer: AudioBuffer): void {
   const gain = ctx.createGain();
   gain.gain.value = STRETCH_POP_GAIN;
   source.connect(gain);
-  gain.connect(mixerBus(ctx, "popsAlarm"));
+  gain.connect(mixerBus(ctx, "pops"));
   source.start();
 }
 
@@ -93,7 +93,7 @@ function playEcho(ctx: AudioContext, buffer: AudioBuffer): boolean {
     const dry = ctx.createGain();
     dry.gain.value = STRETCH_POP_GAIN;
     source.connect(dry);
-    dry.connect(mixerBus(ctx, "popsAlarm"));
+    dry.connect(mixerBus(ctx, "pops"));
 
     const color = ctx.createBiquadFilter();
     color.type = "highpass";
@@ -108,7 +108,7 @@ function playEcho(ctx: AudioContext, buffer: AudioBuffer): boolean {
       gain.gain.value = STRETCH_POP_GAIN * tap.gain;
       color.connect(delay);
       delay.connect(gain);
-      gain.connect(mixerBus(ctx, "popsAlarm"));
+      gain.connect(mixerBus(ctx, "pops"));
       return { delay, gain };
     });
 

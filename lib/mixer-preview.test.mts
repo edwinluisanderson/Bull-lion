@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { DELETE_AHOOGA_SECONDS } from "@/lib/delete-alarm";
+import { LOCK_END_SECONDS } from "@/lib/lock-sound";
 import { COINS_PREVIEW_S } from "@/lib/spin-overlay";
 import { stretchEchoTailMs } from "@/lib/stretch-echo";
 import {
@@ -76,15 +78,17 @@ test("a drag repeats the sample, then plays once more on release", () => {
   assert.equal(clock.live(), 0);
 });
 
-test("coins and pops wait longer than their own tails", () => {
+test("the horn, coins, lock, and pops wait longer than their own tails", () => {
+  assert.ok(DELETE_AHOOGA_SECONDS * 1000 < PREVIEW_INTERVAL_MS.deleteHorn);
   assert.ok(COINS_PREVIEW_S * 1000 < PREVIEW_INTERVAL_MS.coins);
-  assert.ok(stretchEchoTailMs() < PREVIEW_INTERVAL_MS.popsAlarm);
+  assert.ok(LOCK_END_SECONDS * 1000 < PREVIEW_INTERVAL_MS.lock);
+  assert.ok(stretchEchoTailMs() < PREVIEW_INTERVAL_MS.pops);
   const { clock, preview } = harness();
   preview.pointerDown("coins");
   preview.input("coins");
-  preview.pointerDown("popsAlarm");
-  preview.input("popsAlarm");
-  assert.deepEqual(clock.intervals, [PREVIEW_INTERVAL_MS.coins, PREVIEW_INTERVAL_MS.popsAlarm]);
+  preview.pointerDown("pops");
+  preview.input("pops");
+  assert.deepEqual(clock.intervals, [PREVIEW_INTERVAL_MS.coins, PREVIEW_INTERVAL_MS.pops]);
   preview.cancel();
   assert.equal(clock.live(), 0);
 });
@@ -110,22 +114,22 @@ test("a tap or a keyboard step plays once, and a second change does not", () => 
 
 test("release at 0% does not play, and cancel or unmount stops the loop", () => {
   const silent = harness(0);
-  silent.preview.pointerDown("leverLock");
-  silent.preview.input("leverLock");
-  silent.preview.input("leverLock");
+  silent.preview.pointerDown("lever");
+  silent.preview.input("lever");
+  silent.preview.input("lever");
   silent.clock.fire();
-  silent.preview.pointerUp("leverLock");
-  silent.preview.change("leverLock");
+  silent.preview.pointerUp("lever");
+  silent.preview.change("lever");
   assert.deepEqual(silent.played, []);
 
   const drag = harness(60);
-  drag.preview.pointerDown("popsAlarm");
-  drag.preview.input("popsAlarm");
+  drag.preview.pointerDown("pops");
+  drag.preview.input("pops");
   drag.clock.fire();
   assert.equal(drag.played.length, 2);
   drag.preview.cancel();
   drag.clock.fire();
-  drag.preview.pointerUp("popsAlarm");
+  drag.preview.pointerUp("pops");
   assert.equal(drag.played.length, 2);
   assert.equal(drag.clock.live(), 0);
 
@@ -148,8 +152,10 @@ test("each slider previews its own family, and master borrows a reel click", () 
   const source = readFileSync(new URL("./mixer-preview.ts", import.meta.url), "utf8");
   const ui = readFileSync(new URL("../components/sound-mixer.tsx", import.meta.url), "utf8");
   assert.match(source, /case "master":\s*case "reels":\s*playReelClick\(false, false, true\)/);
+  assert.match(source, /playDeleteHornPreview\(\)/);
   assert.match(source, /playFlapPreview\(\)/);
   assert.match(source, /playLeverPreview\(\)/);
+  assert.match(source, /playLockPreview\(\)/);
   assert.match(source, /playCoinsPreview\(\)/);
   assert.match(source, /playStretchPop\(\)/);
   assert.match(ui, /mixerPreview\(\)\.cancel\(\)/);

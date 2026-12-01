@@ -14,6 +14,8 @@ export const LOCK_START_URL = "/sounds/lock-start.mp3";
 export const LOCK_MIDDLE_URL = "/sounds/lock-middle.mp3";
 export const LOCK_END_URL = "/sounds/lock-end.mp3";
 export const LOCK_SOUND_URLS = [LOCK_START_URL, LOCK_MIDDLE_URL, LOCK_END_URL] as const;
+/** lock-end.mp3. The mixer preview waits longer than this clunk. */
+export const LOCK_END_SECONDS = 0.27;
 
 export type LockCue = "start" | "middle" | "end";
 
@@ -88,6 +90,7 @@ const urlFor: Record<LockCue, string> = {
 
 let buffers: Record<LockCue, AudioBuffer | null> = { start: null, middle: null, end: null };
 let loading: Promise<void> | null = null;
+let previewVoice: AudioBufferSourceNode | null = null;
 
 export function loadLockSounds(): Promise<void> {
   try {
@@ -126,8 +129,43 @@ export function playLockCue(cue: LockCue): void {
     const gain = ctx.createGain();
     gain.gain.value = lockCueGain(cue);
     source.connect(gain);
-    gain.connect(mixerBus(ctx, "leverLock"));
+    gain.connect(mixerBus(ctx, "lock"));
     source.start();
+  } catch {
+    /* Audio is optional. */
+  }
+}
+
+/** Final bolt clunk for the mixer. A new drag cuts the previous clunk. */
+export function playLockPreview(): void {
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    const clip = buffers.end;
+    if (!clip) {
+      void loadLockSounds();
+      return;
+    }
+    if (previewVoice) {
+      try {
+        previewVoice.stop();
+      } catch {
+        /* The previous clunk already ended. */
+      }
+      previewVoice = null;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = clip;
+    const gain = ctx.createGain();
+    gain.gain.value = lockCueGain("end");
+    source.connect(gain);
+    gain.connect(mixerBus(ctx, "lock"));
+    source.start();
+    previewVoice = source;
+    source.onended = () => {
+      if (previewVoice === source) previewVoice = null;
+    };
   } catch {
     /* Audio is optional. */
   }

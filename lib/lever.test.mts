@@ -59,8 +59,8 @@ test("the release thunk plays once inside the commit, not on the way home", () =
   assert.match(sound, /RELEASE_NOISE_HZ = 800/);
   assert.match(sound, /RELEASE_NOISE_S = 0\.015/);
   assert.match(sound, /RELEASE_NOISE_GAIN = 0\.06/);
-  assert.match(sound, /osc\.connect\(tone\)\.connect\(mixerBus\(ctx, "leverLock"\)\)/);
-  assert.match(sound, /tap\.connect\(low\)\.connect\(tapGain\)\.connect\(mixerBus\(ctx, "leverLock"\)\)/);
+  assert.match(sound, /osc\.connect\(tone\)\.connect\(mixerBus\(ctx, "lever"\)\)/);
+  assert.match(sound, /tap\.connect\(low\)\.connect\(tapGain\)\.connect\(mixerBus\(ctx, "lever"\)\)/);
   assert.equal(sound.includes("flapSum"), false);
   assert.equal(sound.includes("leverClunk"), false);
 });

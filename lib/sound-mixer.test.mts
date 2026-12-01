@@ -89,7 +89,12 @@ afterEach(() => {
 
 test("every control defaults to 100%, which is unity gain", () => {
   const levels = defaultMixerPercents();
-  assert.deepEqual(MIXER_CONTROLS.map((control) => levels[control]), [100, 100, 100, 100, 100, 100]);
+  assert.deepEqual(
+    [...MIXER_CHANNELS],
+    ["deleteHorn", "coins", "flaps", "reels", "lever", "lock", "pops"],
+  );
+  assert.equal(MIXER_CONTROLS.length, 8);
+  assert.deepEqual(MIXER_CONTROLS.map((control) => levels[control]), [100, 100, 100, 100, 100, 100, 100, 100]);
   assert.deepEqual(readMixerPercents(), levels);
   for (const control of MIXER_CONTROLS) assert.equal(percentToGain(levels[control]), 1);
   assert.equal(percentToGain(0), 0);
@@ -128,19 +133,21 @@ test("levels persist in localStorage and survive a reload", () => {
   setMixerPercent("master", 80);
   setMixerPercent("reels", 0);
   setMixerPercent("flaps", -15);
-  setMixerPercent("leverLock", 240);
+  setMixerPercent("lever", 240);
   setMixerPercent("master", 200);
   setMixerPercent("coins", 35);
-  setMixerPercent("popsAlarm", 12);
+  setMixerPercent("pops", 12);
 
   const stored = JSON.parse(storage.get(MIXER_STORAGE_KEY) as string) as Record<string, number>;
   assert.deepEqual(stored, {
     master: 200,
-    reels: 0,
-    flaps: 0,
-    leverLock: 200,
+    deleteHorn: 100,
     coins: 35,
-    popsAlarm: 12,
+    flaps: 0,
+    reels: 0,
+    lever: 200,
+    lock: 100,
+    pops: 12,
   });
 
   resetMixerForTests();
@@ -148,10 +155,10 @@ test("levels persist in localStorage and survive a reload", () => {
   assert.equal(reloaded.master, 200);
   assert.equal(reloaded.reels, 0);
   assert.equal(reloaded.flaps, 0);
-  assert.equal(reloaded.leverLock, 200);
+  assert.equal(reloaded.lever, 200);
   assert.equal(percentToGain(reloaded.master), 2);
   assert.equal(reloaded.coins, 35);
-  assert.equal(reloaded.popsAlarm, 12);
+  assert.equal(reloaded.pops, 12);
   assert.equal(percentToGain(reloaded.coins), 0.35);
 });
 
@@ -173,16 +180,18 @@ test("missing or malformed storage stays at 100% and out-of-range fields clamp",
 
   installed.storage.set(
     MIXER_STORAGE_KEY,
-    JSON.stringify({ master: 150, reels: -4, flaps: "nope", leverLock: "40", coins: 35, popsAlarm: 250, extra: 1 }),
+    JSON.stringify({ master: 150, reels: -4, flaps: "nope", lever: "40", coins: 35, pops: 250, extra: 1 }),
   );
   resetMixerForTests();
   assert.deepEqual(readMixerPercents(), {
     master: 150,
-    reels: 0,
-    flaps: 100,
-    leverLock: 40,
+    deleteHorn: 100,
     coins: 35,
-    popsAlarm: 200,
+    flaps: 100,
+    reels: 0,
+    lever: 40,
+    lock: 100,
+    pops: 200,
   });
 
   installed.throwOnGet.current = true;
@@ -195,40 +204,60 @@ test("missing or malformed storage stays at 100% and out-of-range fields clamp",
   assert.equal(readMixerPercents().coins, 20);
 });
 
-test("the five channel gains feed one master gain into the destination", () => {
+test("an older six-key mix keeps the matching names and starts the new channels at 100%", () => {
+  const { storage } = installWindow();
+  storage.set(
+    MIXER_STORAGE_KEY,
+    JSON.stringify({ master: 80, reels: 20, flaps: 30, leverLock: 10, coins: 40, popsAlarm: 50 }),
+  );
+  assert.deepEqual(readMixerPercents(), {
+    master: 80,
+    deleteHorn: 100,
+    coins: 40,
+    flaps: 30,
+    reels: 20,
+    lever: 100,
+    lock: 100,
+    pops: 100,
+  });
+});
+
+test("the seven channel gains feed one master gain into the destination", () => {
   const fake = new FakeAudio();
   const ctx = fake as unknown as AudioContext;
   setMixerPercent("reels", 40);
   setMixerPercent("master", 50);
 
-  const channels = MIXER_CHANNELS.map((channel) => mixerBus(ctx, channel) as unknown as Gain);
-  const master = channels[0].links[0] as Gain;
-  assert.equal(channels.length, 5);
-  for (const channel of channels) {
-    assert.equal(channel.links.length, 1);
-    assert.equal(channel.links[0], master);
-    assert.notEqual(channel.links[0], fake.destination);
+  const channels = Object.fromEntries(
+    MIXER_CHANNELS.map((channel) => [channel, mixerBus(ctx, channel) as unknown as Gain]),
+  ) as Record<(typeof MIXER_CHANNELS)[number], Gain>;
+  const master = channels.reels.links[0] as Gain;
+  assert.equal(MIXER_CHANNELS.length, 7);
+  for (const channel of MIXER_CHANNELS) {
+    assert.equal(channels[channel].links.length, 1);
+    assert.equal(channels[channel].links[0], master);
+    assert.notEqual(channels[channel].links[0], fake.destination);
   }
   assert.deepEqual(master.links, [fake.destination]);
   assert.equal(fake.gains.filter((node) => node.links.includes(fake.destination)).length, 1);
 
-  assert.equal(channels[0].gain.value, 0.4);
+  assert.equal(channels.reels.gain.value, 0.4);
   assert.equal(master.gain.value, 0.5);
-  assert.equal(channels[1].gain.value, 1);
+  assert.equal(channels.coins.gain.value, 1);
 
   setMixerPercent("reels", 10);
   setMixerPercent("master", 200);
   assert.equal(master.gain.value, 2);
   setMixerPercent("master", 0);
-  setMixerPercent("popsAlarm", 25);
-  assert.equal(channels[0].gain.value, 0.1);
+  setMixerPercent("pops", 25);
+  assert.equal(channels.reels.gain.value, 0.1);
   assert.equal(master.gain.value, 0);
-  assert.equal(channels[4].gain.value, 0.25);
-  assert.equal(channels[1].gain.value, 1);
+  assert.equal(channels.pops.gain.value, 0.25);
+  assert.equal(channels.coins.gain.value, 1);
   assert.deepEqual(master.links, [fake.destination]);
 
   mixerBus(ctx, "reels");
-  assert.equal(channels[0].links.length, 1);
+  assert.equal(channels.reels.links.length, 1);
   assert.equal(fake.gains.filter((node) => node.links.includes(fake.destination)).length, 1);
 });
 
@@ -261,11 +290,11 @@ test("sound files reach the speakers only through the mixer", () => {
   const routed: Record<string, string> = {
     "reel-click.ts": "reels",
     "flap-sound.ts": "flaps",
-    "lever-sound.ts": "leverLock",
-    "lock-sound.ts": "leverLock",
+    "lever-sound.ts": "lever",
+    "lock-sound.ts": "lock",
     "spin-overlay.ts": "coins",
-    "stretch-pop.ts": "popsAlarm",
-    "delete-alarm.ts": "popsAlarm",
+    "stretch-pop.ts": "pops",
+    "delete-alarm.ts": "deleteHorn",
   };
   for (const [name, channel] of Object.entries(routed)) {
     const source = readFileSync(new URL(name, libDir), "utf8");
@@ -280,7 +309,7 @@ test("sound files reach the speakers only through the mixer", () => {
   assert.match(alarm, /gain\.gain\.value = DELETE_AHOOGA_GAIN/);
 });
 
-test("the scrap plate stacks the six sliders under the button row", () => {
+test("the scrap plate stacks the eight sliders under the button row", () => {
   const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
   const mixerUi = readFileSync(new URL("../components/sound-mixer.tsx", import.meta.url), "utf8");
   const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
@@ -291,7 +320,7 @@ test("the scrap plate stacks the six sliders under the button row", () => {
   assert.ok(dock > 0 && mixer > dock);
   assert.equal(machine.includes("localStorage"), false);
 
-  const labels = ["Master", "Reels", "Flaps", "Lever & Lock", "Coins", "Pops & Alarm"];
+  const labels = ["Master", "Delete Horn", "Coins", "Flaps", "Reels", "Lever", "Lock", "Pops"];
   let at = 0;
   for (const label of labels) {
     const next = mixerUi.indexOf(`label: "${label}"`, at);

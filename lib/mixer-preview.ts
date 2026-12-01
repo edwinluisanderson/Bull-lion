@@ -1,5 +1,7 @@
+import { playDeleteHornPreview } from "@/lib/delete-alarm";
 import { playFlapPreview } from "@/lib/flap-sound";
 import { playLeverPreview } from "@/lib/lever-sound";
+import { playLockPreview } from "@/lib/lock-sound";
 import { playReelClick } from "@/lib/reel-click";
 import { readMixerPercents, type MixerControl } from "@/lib/sound-mixer";
 import { playCoinsPreview } from "@/lib/spin-overlay";
@@ -12,11 +14,13 @@ import { playStretchPop } from "@/lib/stretch-pop";
  */
 export const PREVIEW_INTERVAL_MS: Record<MixerControl, number> = {
   master: 240,
-  reels: 240,
-  flaps: 240,
-  leverLock: 300,
+  deleteHorn: 2100,
   coins: 720,
-  popsAlarm: 360,
+  flaps: 240,
+  reels: 240,
+  lever: 300,
+  lock: 480,
+  pops: 360,
 };
 
 /** One sample at the current mix. Master borrows a reel click. */
@@ -26,16 +30,22 @@ export function playMixerSample(control: MixerControl): void {
     case "reels":
       playReelClick(false, false, true);
       return;
-    case "flaps":
-      playFlapPreview();
-      return;
-    case "leverLock":
-      playLeverPreview();
+    case "deleteHorn":
+      playDeleteHornPreview();
       return;
     case "coins":
       playCoinsPreview();
       return;
-    case "popsAlarm":
+    case "flaps":
+      playFlapPreview();
+      return;
+    case "lever":
+      playLeverPreview();
+      return;
+    case "lock":
+      playLockPreview();
+      return;
+    case "pops":
       playStretchPop();
       return;
     default: {

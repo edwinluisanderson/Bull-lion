@@ -14,11 +14,13 @@ import {
 
 const ROWS: readonly { id: MixerControl; label: string }[] = [
   { id: "master", label: "Master" },
-  { id: "reels", label: "Reels" },
-  { id: "flaps", label: "Flaps" },
-  { id: "leverLock", label: "Lever & Lock" },
+  { id: "deleteHorn", label: "Delete Horn" },
   { id: "coins", label: "Coins" },
-  { id: "popsAlarm", label: "Pops & Alarm" },
+  { id: "flaps", label: "Flaps" },
+  { id: "reels", label: "Reels" },
+  { id: "lever", label: "Lever" },
+  { id: "lock", label: "Lock" },
+  { id: "pops", label: "Pops" },
 ];
 
 function MixerRow({ id, label, percent }: { id: MixerControl; label: string; percent: number }) {

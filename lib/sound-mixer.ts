@@ -3,12 +3,15 @@
  * Each family keeps the gain it was tuned at, then multiplies by its channel
  * and the master. 100% is that tuned level (unity). 200% is twice as loud.
  * 0% is silent.
- * The six levels live in localStorage so a reload keeps the mix.
+ * The eight levels live in localStorage so a reload keeps the mix.
+ * An older save with the combined lever/lock and pops/alarm keys keeps the
+ * names that still match, and any new channel starts at 100%.
  */
 
 export const MIXER_STORAGE_KEY = "bull-lion-sound-mixer";
 
-export const MIXER_CHANNELS = ["reels", "flaps", "leverLock", "coins", "popsAlarm"] as const;
+/** Loudest family first, after Master. */
+export const MIXER_CHANNELS = ["deleteHorn", "coins", "flaps", "reels", "lever", "lock", "pops"] as const;
 export type MixerChannel = (typeof MIXER_CHANNELS)[number];
 
 export const MIXER_CONTROLS = ["master", ...MIXER_CHANNELS] as const;
@@ -23,11 +26,13 @@ export const MIXER_GAIN_MAX = 2;
 
 const DEFAULT_PERCENTS: MixerPercents = Object.freeze({
   master: 100,
-  reels: 100,
-  flaps: 100,
-  leverLock: 100,
+  deleteHorn: 100,
   coins: 100,
-  popsAlarm: 100,
+  flaps: 100,
+  reels: 100,
+  lever: 100,
+  lock: 100,
+  pops: 100,
 });
 
 type MixerGraph = {
