@@ -680,13 +680,13 @@ export function createReelEngine(options: {
           velocity = 0;
           const face = step.position;
           glideTarget = null;
-          camNotch = face;
-          setPos(face);
+          // Do not let this frame consume the landing buzz. Idle sends
+          // vibrate(0); the landing has to be the call after that.
           camNotch = null;
-          velocity = 0;
+          setPos(face);
           setAudioSpin(false);
-          settleLanding();
           setPhase("idle");
+          settleLanding();
           return;
         }
         setPos(step.position);

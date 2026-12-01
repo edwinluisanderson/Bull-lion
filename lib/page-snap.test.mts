@@ -248,6 +248,34 @@ test("one to sixteen pixels before a stop lands on that stop", () => {
   assert.equal(flingStop({ start: 190, released: 140, velocity: -900, ...input }), 0);
 });
 
+test("dragging past the last stop still glides back onto it", () => {
+  const stack = 893.73;
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 503, always: false, name: "names" },
+    { at: stack, always: false, name: "stack" },
+    { at: 1055, always: true, name: "bottom" },
+  ];
+  const input = { maxScroll: 1055, points, reduced: false as const };
+  for (const ahead of [1, 8, 16]) {
+    const start = stack - ahead;
+    for (const travel of [40, 120, 200]) {
+      const released = Math.min(1055, start + travel);
+      const velocity = (travel / 110) * 1000;
+      assert.equal(flingStop({ start, released, velocity: 40, ...input }), stack, `slow ${ahead}/${travel}`);
+      const target = flingStop({ start, released, velocity, ...input });
+      assert.equal(target, stack, `fast ${ahead}/${travel}`);
+      let state = startOwnedGlide(released, aimedSpeed(velocity, released, target ?? stack), target ?? stack, 1055);
+      for (let frame = 0; frame < 500 && !state.done; frame += 1) {
+        state = advanceOwnedGlide(state, 0.016, state.y).state;
+      }
+      assert.ok(state.done, `glide did not finish from ${ahead}px / ${travel}px`);
+      assert.ok(Math.abs(state.y - stack) <= 1, `ended at ${state.y}, stack is ${stack}`);
+    }
+  }
+});
+
 test("a pointercancel in the middle of a pan still flings from the later samples", () => {
   assert.equal(gestureLift("pointercancel"), false);
   assert.equal(gestureLift("pointerup"), false);

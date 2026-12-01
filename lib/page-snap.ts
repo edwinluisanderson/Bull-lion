@@ -240,14 +240,28 @@ export function flingStop(input: {
   points: readonly SnapMark[];
   reduced: boolean;
 }): number | null {
-  void input.released;
-  return planFling({
+  const fromStart = planFling({
     scrollTop: input.start,
     velocity: input.velocity,
     maxScroll: input.maxScroll,
     points: input.points,
     reduced: input.reduced,
   }).target;
+  if (fromStart != null) return fromStart;
+  const travel = input.released - input.start;
+  if (input.reduced || Math.abs(travel) < 1) return null;
+  // A slow tail can read as no fling after the finger has already passed the
+  // stop. That stop is still the landing; do not pin in the gap beyond it.
+  const crossed = planFling({
+    scrollTop: input.start,
+    velocity: Math.sign(travel) * (FLING_MIN_PX_PER_SEC + 1),
+    maxScroll: input.maxScroll,
+    points: input.points,
+    reduced: false,
+  }).target;
+  if (crossed == null) return null;
+  if ((input.released - crossed) * Math.sign(travel) > 0.5) return crossed;
+  return null;
 }
 
 /**
@@ -300,13 +314,16 @@ export function zoneEntryCap(remainingPx: number): number {
  */
 export function aimedSpeed(velocity: number, scrollTop: number, target: number): number {
   const magnitude = Math.min(FLING_SPEED_CAP, Math.abs(velocity));
-  const sign = Math.sign(velocity) || (target >= scrollTop ? 1 : -1);
+  let sign = Math.sign(velocity) || (target >= scrollTop ? 1 : -1);
+  // The finger can drag past the stop it still owes. Come back to it
+  // instead of keeping a speed that points further away.
+  if ((target - scrollTop) * sign < -0.5) sign = Math.sign(target - scrollTop) || sign;
   const remaining = Math.abs(target - scrollTop);
   const toward = (target - scrollTop) * sign >= -0.5;
   if (toward && remaining < CUSHION_ZONE_PX) {
-    return sign * Math.min(magnitude, zoneEntryCap(remaining));
+    return sign * Math.min(magnitude || FLING_MIN_PX_PER_SEC, zoneEntryCap(remaining));
   }
-  return sign * magnitude;
+  return sign * (magnitude || FLING_MIN_PX_PER_SEC);
 }
 
 /**
