@@ -16,12 +16,14 @@ import {
   notePageTouchMove,
   pageGestureVelocity,
   documentHasOpenOverlay,
+  noteRestStop,
   overlayGesture,
   pageOwnsTouch,
   passStopPositions,
   flingStop,
   startOwnedGlide,
   stopsPassed,
+  type DisabledStop,
   type PageGesture,
   type SnapMark,
 } from "@/lib/page-snap";
@@ -207,6 +209,18 @@ export function bindPageSnap(): () => void {
     let lastY = 0;
     let owned: "undecided" | "own" | "native" = "native";
     let frozen: { points: SnapMark[]; maxScroll: number } | null = null;
+    // The stop under a finished rest is off until the page lands on another
+    // stop, or stops in open space more than a short drag away.
+    let disabledStop: DisabledStop | null = null;
+    const rememberRest = (y: number) => {
+      const measured = snapPoints(root);
+      disabledStop = noteRestStop({
+        y,
+        maxScroll: measured.maxScroll,
+        points: measured.points,
+        disabledStop,
+      });
+    };
 
     const pinScroll = (y: number) => {
       held = y;
@@ -257,6 +271,7 @@ export function bindPageSnap(): () => void {
     };
     const unsubscribePause = subscribePageScroll(onPause);
     if (pageScrollPaused()) onPause(true);
+    rememberRest(root.scrollTop);
 
     const onTouchStart = (event: TouchEvent) => {
       if (claim(event.target) !== "page") {
@@ -390,10 +405,12 @@ export function bindPageSnap(): () => void {
         maxScroll: measured.maxScroll,
         points: measured.points,
         reduced,
+        disabledStop,
       });
       setOverscroll(false);
       if (target == null) {
         pinScroll(origin);
+        rememberRest(origin);
         const parked = origin;
         window.clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
@@ -406,9 +423,10 @@ export function bindPageSnap(): () => void {
       cancelGlide();
       cancelGlide = glide(root, speed, target, origin, measured.maxScroll, (y) => {
         held = y;
-      }, () => {
+      }, (at) => {
         gliding = false;
         cancelGlide = () => {};
+        rememberRest(at);
         const parked = held;
         window.clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
@@ -453,23 +471,34 @@ export function bindPageSnap(): () => void {
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (SCROLL_KEYS.has(event.key)) stop();
     };
+    const onSettled = () => {
+      if (gliding || gesture || pageScrollPaused()) return;
+      if (documentHasOpenOverlay(document)) return;
+      rememberRest(root.scrollTop);
+    };
     document.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("scrollend", onSettled);
     window.addEventListener("touchstart", onTouchStart, { passive: false });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onLift, { passive: false });
     window.addEventListener("touchcancel", onLift, { passive: false });
     window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onSettled);
+    window.visualViewport?.addEventListener("resize", onSettled);
     return () => {
       stop();
       unsubscribePause();
       document.removeEventListener("scroll", onScroll);
+      document.removeEventListener("scrollend", onSettled);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onLift);
       window.removeEventListener("touchcancel", onLift);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onSettled);
+      window.visualViewport?.removeEventListener("resize", onSettled);
     };
 }
 
