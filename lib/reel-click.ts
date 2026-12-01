@@ -1,4 +1,5 @@
 import { HAPTIC_MIN_GAP_MS, hapticStageSnap, reelTicksOpen, setReelTicksOpen } from "@/lib/haptics";
+import { mixerBus } from "@/lib/sound-mixer";
 
 /**
  * Pawl ticks cut from the slow opening of "Freewheel clicks" by donkpow,
@@ -170,7 +171,7 @@ function ensureSpinBus(ctx: AudioContext): GainNode | null {
     spinFilter.Q.value = SPIN_LOWPASS_Q;
     spinFilter.frequency.value = SPIN_OPEN_HZ;
     spinTrim.connect(spinFilter);
-    spinFilter.connect(ctx.destination);
+    spinFilter.connect(mixerBus(ctx, "reels"));
     return spinTrim;
   } catch {
     spinTrim = null;
@@ -226,16 +227,16 @@ function startVoice(ctx: AudioContext, clip: AudioBuffer, gainValue: number, rat
   if (spin) {
     const bus = ensureSpinBus(ctx);
     if (bus) gain.connect(bus);
-    else gain.connect(ctx.destination);
+    else gain.connect(mixerBus(ctx, "reels"));
   } else {
-    gain.connect(ctx.destination);
+    gain.connect(mixerBus(ctx, "reels"));
   }
   source.start();
 }
 
 /**
  * Play one snap. `spin` routes it through the shared lowpass bus.
- * Stopped clicks, the lock, and the pull's stage B stay on the dry output.
+ * Stopped clicks and the pull's stage B stay on the dry reels channel.
  * Ticks closer than 40ms, or any tick after the reels have stopped, are dropped.
  * `force` skips that spacing. `landing` is the reel coming to rest: last pawl,
  * louder and deeper, with the knock. It skips the 40ms spacing and the

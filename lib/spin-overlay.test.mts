@@ -160,8 +160,8 @@ test("a handle pull starts one coin pour on the shared context", async () => {
   assert.equal(fake.filterType, "highpass");
   assert.equal(fake.filterHz, COINS_FALL_HIGHPASS_HZ);
   assert.equal(fake.filterQ, COINS_FALL_HIGHPASS_Q);
-  assert.deepEqual(fake.gains, [COINS_FALL_GAIN]);
-  assert.deepEqual(fake.routes, ["dest"]);
+  assert.equal(fake.gains.at(-1), COINS_FALL_GAIN);
+  assert.deepEqual(fake.routes, ["dest", "other", "other"]);
 });
 
 test("a second pull fades the first pour instead of stacking it", async () => {

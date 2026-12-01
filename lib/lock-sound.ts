@@ -1,5 +1,6 @@
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { REEL_CLICK_GAIN, reelAudioContext } from "@/lib/reel-click";
+import { mixerBus } from "@/lib/sound-mixer";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
 import { SWIPE_REVEAL_PX, crossedDetent, type SwipeEnd } from "@/lib/swipe-delete";
 
@@ -125,7 +126,7 @@ export function playLockCue(cue: LockCue): void {
     const gain = ctx.createGain();
     gain.gain.value = lockCueGain(cue);
     source.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(mixerBus(ctx, "leverLock"));
     source.start();
   } catch {
     /* Audio is optional. */

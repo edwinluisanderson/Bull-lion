@@ -1,4 +1,5 @@
 import { reelAudioContext } from "@/lib/reel-click";
+import { mixerBus } from "@/lib/sound-mixer";
 
 /**
  * Synthesized lever sounds, no new audio files. Shares the reel-click AudioContext.
@@ -51,7 +52,7 @@ function pageClick(gainValue: number): void {
     band.Q.value = 2.5;
     const gain = ctx.createGain();
     gain.gain.value = gainValue;
-    source.connect(band).connect(gain).connect(ctx.destination);
+    source.connect(band).connect(gain).connect(mixerBus(ctx, "leverLock"));
     source.start();
   } catch {
     /* Audio is optional. */
@@ -81,7 +82,7 @@ export function leverTick(): void {
     band.Q.value = 2.5;
     const gain = ctx.createGain();
     gain.gain.value = LEVER_TICK_GAIN;
-    source.connect(band).connect(gain).connect(ctx.destination);
+    source.connect(band).connect(gain).connect(mixerBus(ctx, "leverLock"));
     source.start();
   } catch {
     /* Audio is optional. */
@@ -101,7 +102,7 @@ export function leverRelease(): void {
     const tone = ctx.createGain();
     tone.gain.setValueAtTime(RELEASE_GAIN, now);
     tone.gain.exponentialRampToValueAtTime(RELEASE_FLOOR, now + RELEASE_DECAY_S);
-    osc.connect(tone).connect(ctx.destination);
+    osc.connect(tone).connect(mixerBus(ctx, "leverLock"));
     osc.start(now);
     osc.stop(now + RELEASE_DECAY_S);
     const tap = ctx.createBufferSource();
@@ -111,7 +112,7 @@ export function leverRelease(): void {
     low.frequency.value = RELEASE_NOISE_HZ;
     const tapGain = ctx.createGain();
     tapGain.gain.value = RELEASE_NOISE_GAIN;
-    tap.connect(low).connect(tapGain).connect(ctx.destination);
+    tap.connect(low).connect(tapGain).connect(mixerBus(ctx, "leverLock"));
     tap.start(now);
   } catch {
     /* Audio is optional. */

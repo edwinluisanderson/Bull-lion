@@ -1,5 +1,6 @@
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { reelAudioContext } from "@/lib/reel-click";
+import { mixerBus } from "@/lib/sound-mixer";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
 
 /**
@@ -122,7 +123,7 @@ export async function playDeleteAhooga(): Promise<boolean> {
     const gain = ctx.createGain();
     gain.gain.value = DELETE_AHOOGA_GAIN;
     source.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(mixerBus(ctx, "popsAlarm"));
     source.onended = () => {
       if (voice === source) voice = null;
     };

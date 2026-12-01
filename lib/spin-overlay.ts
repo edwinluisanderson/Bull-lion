@@ -1,4 +1,5 @@
 import { reelAudioContext } from "@/lib/reel-click";
+import { mixerBus } from "@/lib/sound-mixer";
 
 /**
  * Coins poured over a handle pull.
@@ -118,7 +119,7 @@ function start(ctx: AudioContext): void {
   gain.gain.value = COINS_FALL_GAIN;
   source.connect(highpass);
   highpass.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(mixerBus(ctx, "coins"));
   source.start(now);
   voice = { source, gain };
   source.onended = () => {
