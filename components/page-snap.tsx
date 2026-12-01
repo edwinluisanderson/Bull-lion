@@ -299,7 +299,9 @@ export function PageSnap() {
       if (!gestureLift(event.type)) return;
       fingers = event.touches.length;
       if (fingers > 0) return;
-      const current = gesture;
+      const lift = event.changedTouches[0];
+      let current = gesture;
+      if (lift && current) current = notePageTouchMove(current, performance.now(), lift.clientY);
       gesture = null;
       if (!current) return;
       if (owned !== "own") return;

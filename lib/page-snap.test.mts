@@ -282,6 +282,53 @@ test("dragging past the last stop still glides back onto it", () => {
   }
 });
 
+test("multi-step touches keep a real flick and leave a slow drag put", () => {
+  const stack = 893.73;
+  const maxScroll = 1028;
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 190, always: true, name: "melt" },
+    { at: 503, always: false, name: "names" },
+    { at: stack, always: false, name: "stack" },
+    { at: maxScroll, always: true, name: "bottom" },
+  ];
+  const input = { maxScroll, points, reduced: false as const };
+  function gestureFor(start: number, travel: number, ms: number, steps: number) {
+    let gesture = beginPageGesture(0, start, 400);
+    for (let step = 1; step <= steps; step += 1) {
+      const t = (ms * step) / steps;
+      const moved = (travel * step) / steps;
+      const finger = 400 - moved;
+      const scroll = Math.min(maxScroll, start + moved);
+      gesture = notePageTouchMove(gesture, t, finger);
+      gesture = notePageScroll(gesture, t, scroll);
+    }
+    gesture = notePageTouchMove(gesture, ms, 400 - travel);
+    return gesture;
+  }
+  for (const ahead of [1, 5, 10, 16]) {
+    const start = stack - ahead;
+    for (const [travel, ms] of [[40, 50], [80, 70], [120, 80], [200, 110]] as const) {
+      const gesture = gestureFor(start, travel, ms, Math.max(2, Math.round(ms / 16)));
+      const velocity = pageGestureVelocity(gesture);
+      assert.ok(velocity >= FLING_MIN_PX_PER_SEC, `${travel}/${ms} from ${ahead}px read ${velocity}`);
+      const released = Math.min(maxScroll, start + travel);
+      assert.equal(
+        flingStop({ start, released, velocity, ...input }),
+        stack,
+        `${travel}/${ms} from ${ahead}px`,
+      );
+    }
+  }
+  const slow = gestureFor(814, 120, 600, 12);
+  const slowSpeed = pageGestureVelocity(slow);
+  assert.ok(slowSpeed < FLING_MIN_PX_PER_SEC, `slow drag read ${slowSpeed}`);
+  assert.equal(
+    flingStop({ start: 814, released: 934, velocity: slowSpeed, ...input }),
+    null,
+  );
+});
+
 test("a slow drag across a stop stays where the finger lifts", () => {
   const stack = 893.73;
   const points = [

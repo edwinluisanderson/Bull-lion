@@ -171,14 +171,17 @@ export function releaseOrigin(tracked: number, scrolled: number, velocity: numbe
 }
 
 /**
- * Page speed at lift.
- * A finger that never moved the page (a reel, the lever) is not a fling.
- * Touch samples cover the last 90ms when the browser kept delivering them.
- * When a pan cancels those and only scroll positions remain, the scroll deltas win.
+ * Page speed at lift, from the finger.
+ * `clientY` is never clamped, so a flick that pins against the bottom still
+ * counts, and a short flick is not judged by a slow last scroll sample.
+ * A finger that never moved (a reel, the lever) is not a fling. If the touch
+ * stream was cancelled and only scroll positions remain, those are the fallback.
  */
 export function pageGestureVelocity(gesture: PageGesture): number {
+  if (sampleTravel(gesture.touchSamples) > 1 && sampleSpan(gesture.touchSamples) >= 16) {
+    return touchScrollVelocity(gesture.touchSamples);
+  }
   if (sampleTravel(gesture.scrollSamples) <= 1) return 0;
-  if (sampleSpan(gesture.touchSamples) >= 80) return touchScrollVelocity(gesture.touchSamples);
   return releaseVelocity(gesture.scrollSamples);
 }
 

@@ -30,6 +30,8 @@ export const HAPTIC_STAGE_MS = 40;
 let lastAt = Number.NEGATIVE_INFINITY;
 let protectUntil = Number.NEGATIVE_INFINITY;
 let ticksOpen = true;
+/** A reel landing just played. Idle must not send vibrate(0) after it. */
+let landingUnstopped = false;
 
 export function reelTicksOpen(): boolean {
   return ticksOpen;
@@ -56,10 +58,12 @@ export function resetHapticQueue(): void {
   lastAt = Number.NEGATIVE_INFINITY;
   protectUntil = Number.NEGATIVE_INFINITY;
   ticksOpen = true;
+  landingUnstopped = false;
 }
 
 /** Stop the motor. A landing or stage B snap that just started is left to finish. */
 export function stopHaptics(): void {
+  if (landingUnstopped) return;
   if (nowMs() < protectUntil) return;
   try {
     if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
@@ -116,6 +120,7 @@ export function hapticDetent(): boolean {
  * held long enough that the settle after it cannot cut it off.
  */
 export function hapticReelLanding(): boolean {
+  landingUnstopped = true;
   return pulse(HAPTIC_REEL_LANDING_MS, true, HAPTIC_REEL_LANDING_MS);
 }
 
@@ -132,6 +137,7 @@ export function hapticClick(): boolean {
 function pulse(pattern: number | readonly number[], force: boolean, protectMs = 0): boolean {
   const now = nowMs();
   if (!force && now - lastAt < HAPTIC_MIN_GAP_MS) return false;
+  if (!force || protectMs === 0) landingUnstopped = false;
   lastAt = now;
   if (force) protectUntil = now + protectMs;
   play(pattern);

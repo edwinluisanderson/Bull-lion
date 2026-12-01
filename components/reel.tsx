@@ -21,7 +21,6 @@ import { noteReelSpinning, playReelClick, reelSnap, unlockReelClick } from "@/li
 import {
   armLandingWatch,
   clearLandingWatch,
-  commitReelStop,
   FLICK_COAST_SPEED,
   flickOwesLanding,
   playSettledLanding,
@@ -405,18 +404,7 @@ export function createReelEngine(options: {
       index !== null &&
       Math.abs(position - camNotch) < 0.5 &&
       index === mod(Math.round(camNotch), count);
-    if (index === null || index === committed) {
-      if (landingNotch && landingWatch.owed && !landingWatch.played) {
-        const noted = commitReelStop(landingWatch, true);
-        landingWatch = noted.watch;
-        setAudioSpin(false);
-        pullSpin = false;
-        if (noted.playLanding) playSettledLanding();
-      }
-      return;
-    }
-    const noted = commitReelStop(landingWatch, landingNotch);
-    landingWatch = noted.watch;
+    if (index === null || index === committed) return;
     const detent = detentForStop({
       pullSpin,
       alternate: options.alternatePullStops(),
@@ -430,7 +418,6 @@ export function createReelEngine(options: {
       pullSpin = false;
       committed = index;
       publishCommitted(index);
-      if (noted.playLanding) playSettledLanding();
       return;
     }
     committed = index;
@@ -1114,6 +1101,7 @@ export function createReelEngine(options: {
       options.setKinetics(target, 0);
       if (options.onIndex) options.onIndex(target);
       setPhase("idle");
+      settleLanding();
     },
     jump(index) {
       if (pullSpin) return;
