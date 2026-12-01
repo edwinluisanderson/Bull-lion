@@ -279,6 +279,30 @@ test("a short flick keeps its speed when the lift pauses, and a slow release sta
   ];
   const flung = -((360 - 400) / 30) * (1000 / 86);
   assert.ok(Math.abs(flingVelocity(wobble, 86, 28) - Math.min(28, flung)) < 0.2, "a 0.8px wobble zeroed the flick");
+  const traced = [
+    { t: 0, y: 650 },
+    { t: 15, y: 635 },
+    { t: 30, y: 620 },
+    { t: 40, y: 620.6 },
+    { t: 45, y: 620.6 },
+  ];
+  const tracedSpeed = -((620 - 650) / 30) * (1000 / 86);
+  assert.ok(Math.abs(flingVelocity(traced, 86) - tracedSpeed) < 0.2, "a reverse wobble erased the stroke");
+  const sameWay = [
+    { t: 0, y: 650 },
+    { t: 15, y: 635 },
+    { t: 30, y: 620 },
+    { t: 40, y: 619.4 },
+    { t: 70, y: 619.2 },
+  ];
+  assert.ok(Math.abs(flingVelocity(sameWay, 86) - tracedSpeed) < 0.2, "a same-direction wobble erased the stroke");
+  const creep = [
+    { t: 0, y: 650 },
+    { t: 20, y: 620 },
+    { t: 80, y: 621.6 },
+    { t: 100, y: 622 },
+  ];
+  assert.ok(Math.abs(flingVelocity(creep, 86)) > 5, "a 2px creep hid the flick");
 });
 
 test("a slow push with a 1ms spike stays slow, and a short high-refresh flick stays fast", () => {

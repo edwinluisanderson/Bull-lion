@@ -436,14 +436,19 @@ export function stopsCrossed(previous: number, next: number): number[] {
 /** Flick speed uses this much of the lift, as one distance over one time. */
 export const FLING_WINDOW_MS = 50;
 
-/** A trailing wobble smaller than this is the finger leaving, not the flick. */
-const PAUSE_TAIL_PX = 1.5;
+/** A trailing wobble or creep smaller than this is the finger leaving, not the flick. */
+const PAUSE_TAIL_PX = 2.5;
+
+/** A short stroke of at least this many pixels, inside this long, is the flick. */
+const BURST_PX = 12;
+const BURST_MS = 80;
+const BURST_MIN_DT = 8;
 
 /**
  * Last sample of the real stroke.
- * Samples that stay within {@link PAUSE_TAIL_PX} of the final point are the
- * paused lift, including a 0.4–0.8px thumb wobble. A slow drag eases across
- * more than that, so its release speed is unchanged.
+ * A 0.4–0.8px wobble, in either direction, stays inside {@link PAUSE_TAIL_PX}
+ * of the final point, so it does not become the speed window. A slow drag
+ * eases across more than that and keeps its release speed.
  */
 function movingEnd(samples: { t: number; y: number }[]): number {
   const end = samples.length - 1;
@@ -452,6 +457,29 @@ function movingEnd(samples: { t: number; y: number }[]): number {
   let cursor = end;
   while (cursor > 0 && Math.abs(y - samples[cursor - 1].y) < PAUSE_TAIL_PX) cursor -= 1;
   return cursor > 0 ? cursor : end;
+}
+
+/** Speed of a 12px+ stroke in the last {@link BURST_MS}, ignoring a slow tail. */
+function burstVelocity(
+  samples: { t: number; y: number }[],
+  endIndex: number,
+  itemHeight: number,
+): number {
+  const end = samples[endIndex];
+  if (!end) return 0;
+  let best = 0;
+  for (let index = endIndex - 1; index >= 0; index -= 1) {
+    const start = samples[index];
+    if (!start) continue;
+    const dt = end.t - start.t;
+    if (dt > BURST_MS) break;
+    if (dt < BURST_MIN_DT) continue;
+    const dy = end.y - start.y;
+    if (Math.abs(dy) < BURST_PX) continue;
+    const speed = -(dy / dt) * (1000 / itemHeight);
+    if (Math.abs(speed) > Math.abs(best)) best = speed;
+  }
+  return best;
 }
 
 /**
@@ -478,8 +506,9 @@ export function flingVelocity(
     }
   }
   const dt = end.t - start.t;
-  if (!(dt > 0)) return 0;
-  const slots = -((end.y - start.y) / dt) * (1000 / itemHeight);
+  const windowed = dt > 0 ? -((end.y - start.y) / dt) * (1000 / itemHeight) : 0;
+  const burst = burstVelocity(samples, endIndex, itemHeight);
+  const slots = Math.abs(burst) > Math.abs(windowed) ? burst : windowed;
   return Math.min(max, Math.max(-max, slots));
 }
 

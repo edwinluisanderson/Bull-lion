@@ -1235,6 +1235,7 @@ export function Reel({
   const velocity = kinetics.velocity;
   const engineRef = useRef<Engine | null>(null);
   const stopPointer = useRef<(() => void) | null>(null);
+  const touchIdRef = useRef<number | undefined>(undefined);
   const debugRef = useRef(debug);
   debugRef.current = debug;
   const [pointerType, setPointerType] = useState("none");
@@ -1408,14 +1409,21 @@ export function Reel({
               : "reel-viewport"
         }
         style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "none" }}
+        onTouchStart={(event) => {
+          if (stopPointer.current) return;
+          const touch = event.changedTouches.item(0);
+          if (touch) touchIdRef.current = touch.identifier;
+        }}
         onPointerDown={(event) => {
           unlockReelClick();
           unlockStretchPops();
           stopPointer.current?.();
+          const remembered = event.pointerType === "touch" ? touchIdRef.current : undefined;
           stopPointer.current = beginReelPointer({
             event,
             host: event.currentTarget,
             engine: engineRef.current,
+            touchId: remembered,
             add: (type, listener, options) =>
               window.addEventListener(type, listener as unknown as EventListener, options),
             remove: (type, listener) => window.removeEventListener(type, listener as unknown as EventListener),

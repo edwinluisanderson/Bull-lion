@@ -250,6 +250,52 @@ test("Chrome's pointerup does not end a touch flick, and a second finger cannot 
   try {
     const origin = position;
     beginReelPointer({
+      event: { type: "pointerdown", button: 0, pointerId: 11, pointerType: "touch", clientY: 400, timeStamp: 100, cancelable: true },
+      host,
+      engine: wrapped,
+      add,
+      remove,
+    });
+    fire("touchstart", {
+      type: "touchstart",
+      timeStamp: 110,
+      touches: touchList({ identifier: 1, clientY: 400 }, { identifier: 2, clientY: 430 }),
+      changedTouches: touchList({ identifier: 2, clientY: 430 }),
+    });
+    const beforeSteal = position;
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 140,
+      cancelable: true,
+      touches: touchList({ identifier: 2, clientY: 460 }),
+    });
+    assert.equal(position, beforeSteal, "finger 2 steered the reel before finger 1 moved");
+    fire("touchend", {
+      type: "touchend",
+      timeStamp: 160,
+      touches: touchList({ identifier: 1, clientY: 400 }),
+      changedTouches: touchList({ identifier: 2, clientY: 460 }),
+    });
+    assert.equal(lifts, 0, "finger 2 ended the drag before finger 1 moved");
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 190,
+      cancelable: true,
+      touches: touchList({ identifier: 1, clientY: 370 }, { identifier: 2, clientY: 460 }),
+    });
+    assert.ok(Math.abs(position - beforeSteal) > 0.2, "finger 1 could not drag after finger 2");
+    fire("touchend", {
+      type: "touchend",
+      timeStamp: 220,
+      touches: touchList(),
+      changedTouches: touchList({ identifier: 1, clientY: 360 }),
+    });
+    assert.equal(lifts, 1);
+    coast();
+    assert.ok(position - origin > 2, "finger 1's flick did not free-spin");
+    lifts = 0;
+
+    beginReelPointer({
       event: { type: "pointerdown", button: 0, pointerId: 4, pointerType: "touch", clientY: 400, timeStamp: 1_000, cancelable: true },
       host,
       engine: wrapped,
@@ -269,6 +315,27 @@ test("Chrome's pointerup does not end a touch flick, and a second finger cannot 
       touches: touchList({ identifier: 4, clientY: 364 }),
     });
     const dragged = position;
+    fire("touchstart", {
+      type: "touchstart",
+      timeStamp: 1_032,
+      touches: touchList({ identifier: 4, clientY: 364 }, { identifier: 9, clientY: 500 }),
+      changedTouches: touchList({ identifier: 9, clientY: 500 }),
+    });
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 1_036,
+      cancelable: true,
+      touches: touchList({ identifier: 4, clientY: 364 }, { identifier: 9, clientY: 530 }),
+    });
+    assert.equal(position, dragged, "finger 2's 30px move steered the reel");
+    fire("touchend", {
+      type: "touchend",
+      timeStamp: 1_037,
+      touches: touchList({ identifier: 4, clientY: 364 }),
+      changedTouches: touchList({ identifier: 9, clientY: 530 }),
+    });
+    assert.equal(lifts, 0, "lifting finger 2 ended finger 1");
+    assert.equal(position, dragged);
     fire("pointerup", { type: "pointerup", pointerId: 4, pointerType: "touch", clientY: 400, timeStamp: 1_030 });
     fire("pointerup", { type: "pointerup", pointerId: 4, pointerType: "touch", clientY: 12, timeStamp: 1_036 });
     assert.equal(lifts, 0, "pointerup ended the touch");

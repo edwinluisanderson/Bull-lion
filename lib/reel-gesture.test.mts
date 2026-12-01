@@ -832,6 +832,29 @@ test("a short flick coasts, a catch can be flicked again, and a slow step stays 
   assert.ok(flick(25, 40, 40) > 2, "25px/40ms locked");
   assert.ok(flick(40, 60, 0) > 2, "40px/60ms locked");
 
+  const wobbleFlick = (travel: number, ms: number, wobblePx: number, gap: number) => {
+    const reel = harness();
+    const origin = reel.read().position;
+    const start = 1_000;
+    reel.engine.pointerDown(y, start, 10, 258);
+    reel.engine.pointerMove(y - travel * 0.5, start + ms * 0.5);
+    reel.engine.pointerMove(y - travel, start + ms);
+    reel.engine.pointerUp(y - travel + wobblePx, start + ms + gap);
+    coastUntilRest();
+    const moved = reel.read().position - origin;
+    reel.engine.destroy();
+    return moved;
+  };
+  for (const travel of [15, 25, 40]) {
+    const ms = travel === 15 ? 20 : travel === 25 ? 40 : 60;
+    for (const wobblePx of [0.4, -0.6, 0.8]) {
+      for (const gap of [1, 12, 30]) {
+        const moved = wobbleFlick(travel, ms, wobblePx, gap);
+        assert.ok(moved > 2, `${travel}px/${ms}ms wobble ${wobblePx} gap ${gap} moved ${moved}`);
+      }
+    }
+  }
+
   const sameTime = harness();
   const sameOrigin = sameTime.read().position;
   sameTime.engine.pointerDown(y, 4_000, 10, 258);
@@ -865,7 +888,7 @@ test("a short flick coasts, a catch can be flicked again, and a slow step stays 
   caught.engine.pointerMove(y + 22, now + 30);
   caught.engine.pointerUp(y + 22, now + 90);
   coastUntilRest();
-  assert.ok(atCatch - caught.read().position > 1.5, `catch flick locked at ${caught.read().position}, caught ${atCatch}`);
+  assert.ok(atCatch - caught.read().position > 2, `catch flick locked at ${caught.read().position}, caught ${atCatch}`);
   caught.engine.destroy();
 
   const slow = harness();
