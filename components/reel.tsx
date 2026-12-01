@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   camPastNotch,
-  FINGER_FLICK_CAP,
+  FINGER_FREE_SPIN_S,
   fingerCoastStep,
   flingVelocity,
   REEL_MAX_FRAME_DT,
@@ -234,6 +234,7 @@ export function createReelEngine(options: {
   let alternated = 0;
   let landingWatch: LandingWatch = clearLandingWatch();
   let glideTarget: number | null = null;
+  let freeLeft = 0;
   let iceFrom = 0;
   let iceVelocity = 0;
   let iceHandoff = 0;
@@ -670,7 +671,9 @@ export function createReelEngine(options: {
           count,
           isEnabled: enabledExpanded,
           locked: glideTarget,
+          freeLeft,
         });
+        freeLeft = step.freeLeft;
         glideTarget = step.locked;
         velocity = step.velocity;
         if (step.done) {
@@ -719,7 +722,7 @@ export function createReelEngine(options: {
   }
 
   function velocityFrom(samples: { t: number; y: number }[]) {
-    return flingVelocity(samples, REEL_ITEM_HEIGHT, FINGER_FLICK_CAP);
+    return flingVelocity(samples, REEL_ITEM_HEIGHT, Number.POSITIVE_INFINITY);
   }
 
   function clearHold() {
@@ -1071,6 +1074,7 @@ export function createReelEngine(options: {
       }
       landingWatch = armLandingWatch();
       glideTarget = null;
+      freeLeft = FINGER_FREE_SPIN_S;
       velocity = speed;
       setAudioSpin(true);
       setPhase("coast");

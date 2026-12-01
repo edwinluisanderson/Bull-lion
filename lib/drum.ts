@@ -147,15 +147,17 @@ export function stopsPerSecond(fraction: number, hz: number): number {
 /** Flick brake, stops per second squared. Locked to the light preset. The lever uses this. */
 export const BRAKE_PRESETS = { light: 8 } as const;
 /**
- * Finger flicks only. 28 stops/s is the old top speed, under half a stop per
- * 60Hz frame so the faces cannot alias. The lever keeps {@link REEL_SPEED_CAP}.
+ * Old finger-flick ceiling. Finger flicks are no longer clamped to it.
+ * The lever keeps {@link REEL_SPEED_CAP}.
  */
 export const FINGER_FLICK_CAP = 28;
 /**
- * Exponential decay rate. Distance is speed / decay.
+ * Exponential decay rate. Distance during the brake is speed / decay.
  * 1.7 sits between the short 2.7 coast and the long 1.1 coast.
  */
 export const FINGER_FLICK_DECAY = 1.7;
+/** Constant speed at the start of a finger flick, before the brake. */
+export const FINGER_FREE_SPIN_S = 0.12;
 /** Last stretch of a finger coast. Constant brake, so it arrives and stops. */
 const FINGER_EASE_STOPS = 0.4;
 export const COAST_SETTLE_SPEED = 0.5;
@@ -249,10 +251,17 @@ export type GrayGlidePlan = {
   fallback: boolean;
 };
 
-/** Where an exponential finger flick would come to rest. Distance is speed / decay. */
-export function fingerFlickRest(position: number, velocity: number, decay = FINGER_FLICK_DECAY): number {
+/** Where a finger flick comes to rest: a short free spin, then the exponential brake. */
+export function fingerFlickRest(
+  position: number,
+  velocity: number,
+  decay = FINGER_FLICK_DECAY,
+  freeSpin = FINGER_FREE_SPIN_S,
+): number {
   if (velocity === 0 || !(decay > 0)) return position;
-  return position + Math.sign(velocity) * (Math.abs(velocity) / decay);
+  const speed = Math.abs(velocity);
+  const distance = speed * Math.max(0, freeSpin) + speed / decay;
+  return position + Math.sign(velocity) * distance;
 }
 
 /**
@@ -265,15 +274,16 @@ export function fingerFlickTarget(
   count: number,
   isEnabled: (index: number) => boolean,
   locked?: number | null,
+  freeSpin = FINGER_FREE_SPIN_S,
 ): number {
   if (locked != null) return locked;
   if (count <= 0) return Math.round(position);
   const direction = velocity < 0 ? -1 : 1;
-  const rest = fingerFlickRest(position, velocity);
+  const rest = fingerFlickRest(position, velocity, FINGER_FLICK_DECAY, freeSpin);
   let best: number | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
   const origin = direction > 0 ? Math.floor(position) : Math.ceil(position);
-  const reach = Math.ceil(Math.abs(velocity) / FINGER_FLICK_DECAY) + 3;
+  const reach = Math.ceil(Math.abs(velocity) * Math.max(0, freeSpin) + Math.abs(velocity) / FINGER_FLICK_DECAY) + 3;
   for (let step = 0; step <= reach; step += 1) {
     const index = origin + direction * step;
     if ((index - position) * direction < -1e-4) continue;
@@ -298,21 +308,44 @@ export function fingerCoastStep(input: {
   count: number;
   isEnabled: (index: number) => boolean;
   locked: number | null;
-}): { position: number; velocity: number; locked: number; done: boolean } {
+  /** Seconds of uncapped free spin still left. Zero goes straight to the brake. */
+  freeLeft?: number;
+}): { position: number; velocity: number; locked: number; done: boolean; freeLeft: number } {
   const sign = Math.sign(input.velocity) || 1;
-  const speed = Math.min(FINGER_FLICK_CAP, Math.abs(input.velocity));
-  const locked = fingerFlickTarget(input.position, sign * speed, input.count, input.isEnabled, input.locked);
+  const speed = Math.abs(input.velocity);
+  const freeLeft = Math.max(0, input.freeLeft ?? 0);
+  const locked = fingerFlickTarget(
+    input.position,
+    sign * speed,
+    input.count,
+    input.isEnabled,
+    input.locked,
+    input.locked == null ? freeLeft : 0,
+  );
   const dt = Math.min(Math.max(0, input.dt), REEL_MAX_FRAME_DT);
   const remaining = (locked - input.position) * sign;
-  const finish = () => ({ position: locked, velocity: 0, locked, done: true as const });
+  const finish = () => ({ position: locked, velocity: 0, locked, done: true as const, freeLeft: 0 });
   if (remaining <= 1e-4 || dt <= 0 || speed <= 0.02) return finish();
+  if (freeLeft > 0 && remaining > FINGER_EASE_STOPS) {
+    const spin = Math.min(dt, freeLeft);
+    const room = remaining - FINGER_EASE_STOPS;
+    const dist = Math.min(speed * spin, room);
+    const used = speed > 0 ? dist / speed : spin;
+    return {
+      position: input.position + sign * dist,
+      velocity: sign * speed,
+      locked,
+      done: false,
+      freeLeft: Math.max(0, freeLeft - used),
+    };
+  }
   if (speed <= 3 || remaining <= FINGER_EASE_STOPS) {
     const decel = (speed * speed) / (2 * remaining);
     const step = coastAdvance(input.position, sign * speed, dt, () => true, Math.max(1, input.count), decel);
     const traveled = (step.position - input.position) * sign;
     const nextRemaining = (locked - step.position) * sign;
     if (step.velocity === 0 || nextRemaining <= 1e-4 || traveled >= remaining - 1e-6) return finish();
-    return { position: step.position, velocity: step.velocity, locked, done: false };
+    return { position: step.position, velocity: step.velocity, locked, done: false, freeLeft: 0 };
   }
   const nextSpeed = speed * Math.exp(-FINGER_FLICK_DECAY * dt);
   let dist = (speed - nextSpeed) / FINGER_FLICK_DECAY;
@@ -323,9 +356,10 @@ export function fingerCoastStep(input: {
       velocity: sign * Math.max(0.2, Math.min(speed, nextSpeed)),
       locked,
       done: false,
+      freeLeft: 0,
     };
   }
-  return { position: input.position + sign * dist, velocity: sign * nextSpeed, locked, done: false };
+  return { position: input.position + sign * dist, velocity: sign * nextSpeed, locked, done: false, freeLeft: 0 };
 }
 
 /**

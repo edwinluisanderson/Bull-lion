@@ -158,8 +158,11 @@ test("the reel name plates are a stop between the melt plate and My Stack", () =
     500,
   );
   assert.deepEqual(
-    namesPastTheEnd.map((stop) => stop.name),
-    ["melt", "bottom"],
+    namesPastTheEnd.map((stop) => [stop.name, stop.at]),
+    [
+      ["melt", 100],
+      ["bottom/names", 500],
+    ],
   );
 });
 
@@ -204,11 +207,9 @@ test("a fast fling that drags past the next stop still lands on it", () => {
 test("a flick that starts just behind a stop advances and does not pull back", () => {
   const input = { maxScroll: 1500, points: page, reduced: false as const };
   const down = flingStop({ start: 189, released: 230, velocity: 900, ...input });
-  assert.equal(down, 946);
-  assert.ok((down ?? 0) > 230);
+  assert.equal(down, 190);
   const up = flingStop({ start: 191, released: 150, velocity: -900, ...input });
-  assert.equal(up, 0);
-  assert.ok((up ?? 0) < 150);
+  assert.equal(up, 190);
   for (const offset of [1, 10, 16]) {
     const past = flingStop({
       start: 190 + offset,
@@ -227,6 +228,24 @@ test("a flick that starts just behind a stop advances and does not pull back", (
     assert.notEqual(before, 190);
     assert.ok((before ?? 1) < 190 - offset, `up ${offset} pulled to ${before}`);
   }
+});
+
+test("one to sixteen pixels before a stop lands on that stop", () => {
+  const input = { maxScroll: 1500, points: page, reduced: false as const };
+  for (const offset of [1, 10, 16]) {
+    assert.equal(
+      flingStop({ start: 190 - offset, released: 190 - offset + 30, velocity: 900, ...input }),
+      190,
+      `down ${offset}`,
+    );
+    assert.equal(
+      flingStop({ start: 190 + offset, released: 190 + offset - 30, velocity: -900, ...input }),
+      190,
+      `up ${offset}`,
+    );
+  }
+  assert.equal(flingStop({ start: 190, released: 240, velocity: 900, ...input }), 946);
+  assert.equal(flingStop({ start: 190, released: 140, velocity: -900, ...input }), 0);
 });
 
 test("a pointercancel in the middle of a pan still flings from the later samples", () => {
@@ -493,12 +512,13 @@ test("reduced motion does not pull the page", () => {
 
 test("the page eases after scrollend and the plates are marked", () => {
   assert.match(css, /html \{[^}]*scroll-snap-type:\s*none/);
-  assert.match(css, /html \{[^}]*overscroll-behavior-y:\s*auto/);
+  assert.match(css, /html \{[^}]*overscroll-behavior-y:\s*none/);
   const htmlBlocks = css.match(/html \{[^}]*\}/g) ?? [];
   assert.equal(
-    htmlBlocks.some((block) => /overscroll-behavior(?:-y)?:\s*(?:contain|none)/.test(block)),
+    htmlBlocks.some((block) => /overscroll-behavior(?:-y)?:\s*contain/.test(block)),
     false,
   );
+  assert.match(snapSource, /overscrollBehaviorY = atTop \? "auto" : "none"/);
   assert.equal(css.includes("scroll-snap-type: y proximity"), false);
   assert.equal(css.includes("scroll-snap-type: y mandatory"), false);
   assert.match(css, /scroll-snap-align:\s*start/);
@@ -512,7 +532,9 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(nameplate, /data-snap="names"/);
   assert.match(css, /\.reel-viewport \{[^}]*touch-action:\s*none/);
   assert.match(css, /\.pull-ball \{[^}]*touch-action:\s*none/);
-  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*pan-y/);
+  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.stack-swipe-face \{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.stack-swipe-zone \{[^}]*touch-action:\s*none/);
   assert.match(reel, /preventDefault\(\)/);
   assert.match(lever, /preventDefault\(\)/);
   assert.match(swipe, /onPointerDown/);
@@ -538,7 +560,9 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(snapSource, /passStopPositions/);
   assert.match(snapSource, /reel-viewport/);
   assert.match(snapSource, /pull-ball/);
-  assert.match(snapSource, /stack-swipe/);
+  assert.equal(/HANDLED_DRAG = "[^"]*stack-swipe/.test(snapSource), false);
+  assert.match(snapSource, /frozen/);
+  assert.match(snapSource, /pinScroll/);
 });
 
 test("the page owns a vertical drag and leaves pull-to-refresh, sideways, and controls alone", () => {

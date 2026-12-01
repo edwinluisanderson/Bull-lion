@@ -13,6 +13,7 @@ import {
   cylinderPose,
   FINGER_FLICK_CAP,
   FINGER_FLICK_DECAY,
+  FINGER_FREE_SPIN_S,
   fingerCoastStep,
   fingerFlickRest,
   fingerFlickTarget,
@@ -199,32 +200,51 @@ test("zero deceleration keeps the speed and covers speed times time", () => {
   assert.ok(Math.abs(step.position - (2 - REEL_SPEED_CAP * 0.02)) < 1e-9);
 });
 
-test("a finger flick decays at 1.7 and still lands on the predicted face", () => {
+test("a finger flick decays at 1.7 after a free spin and still lands on the predicted face", () => {
   assert.equal(FINGER_FLICK_DECAY, 1.7);
+  assert.equal(FINGER_FREE_SPIN_S, 0.12);
+  const distance = (speed: number) => speed * FINGER_FREE_SPIN_S + speed / FINGER_FLICK_DECAY;
   const normal = fingerFlickRest(0, 10);
   const full = fingerFlickRest(0.2, FINGER_FLICK_CAP);
-  assert.ok(Math.abs(normal - 10 / 1.7) < 1e-9);
-  assert.ok(normal > 5 && normal < 7, `10 stops/s rolled ${normal}`);
-  assert.ok(full - 0.2 > 15 && full - 0.2 < 18, `cap rolled ${full - 0.2}`);
+  assert.ok(Math.abs(normal - distance(10)) < 1e-9);
+  assert.ok(full - 0.2 > 18 && full - 0.2 < 22, `old cap rolled ${full - 0.2}`);
 
-  const count = 40;
+  const count = 80;
   const enabled = () => true;
   let position = 0.2;
-  let velocity = FINGER_FLICK_CAP;
+  let velocity = 40;
   let locked: number | null = null;
-  const target = fingerFlickTarget(position, velocity, count, enabled, null);
-  assert.equal(target, Math.round(full));
+  let freeLeft = FINGER_FREE_SPIN_S;
+  const target = fingerFlickTarget(position, velocity, count, enabled, null, freeLeft);
+  assert.equal(target, Math.round(fingerFlickRest(position, velocity)));
+  assert.ok(target - position > FINGER_FLICK_CAP, "a fast flick was still capped at 28");
   let furthest = position;
-  for (let frame = 0; frame < 500 && velocity !== 0; frame += 1) {
-    const step = fingerCoastStep({ position, velocity, dt: 1 / 60, count, isEnabled: enabled, locked });
+  let spun = 0;
+  for (let frame = 0; frame < 800 && velocity !== 0; frame += 1) {
+    const before = velocity;
+    const step = fingerCoastStep({
+      position,
+      velocity,
+      dt: 1 / 60,
+      count,
+      isEnabled: enabled,
+      locked,
+      freeLeft,
+    });
+    if (freeLeft > 0) {
+      assert.equal(step.velocity, before, "the free spin slowed down");
+      spun += 1 / 60;
+    }
     assert.ok(step.position + 1e-6 >= position, "the coast reversed");
     assert.ok(step.position <= step.locked + 1e-6, "the coast passed the face");
     furthest = Math.max(furthest, step.position);
     position = step.position;
     velocity = step.velocity;
     locked = step.locked;
+    freeLeft = step.freeLeft;
     if (step.done) break;
   }
+  assert.ok(spun > 0.1 && spun < 0.14, `free spin lasted ${spun}s`);
   assert.equal(velocity, 0);
   assert.equal(position, target);
   assert.ok(furthest <= position + 1e-6);

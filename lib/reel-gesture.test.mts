@@ -294,7 +294,7 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   assert.ok(Math.abs(mixed.read().position - from) > 0.5);
   mixed.engine.pointerUp();
   settle(mixed.read);
-  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [18, 20, 25]);
+  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [20, 25, 50]);
   mixed.engine.destroy();
 });
 

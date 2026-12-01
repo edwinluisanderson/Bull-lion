@@ -51,7 +51,7 @@ function landCue(): void {
   pageLandClick();
 }
 
-const HANDLED_DRAG = ".reel-column, .reel-viewport, .pull-ball, .stack-swipe, .stack-swipe-face";
+const HANDLED_DRAG = ".reel-column, .reel-viewport, .pull-ball";
 
 /**
  * Owned fling. The finger already moved the page, so native momentum never
@@ -198,6 +198,15 @@ export function PageSnap() {
     let originY = 0;
     let lastY = 0;
     let owned: "undecided" | "own" | "native" = "native";
+    let frozen: { points: SnapMark[]; maxScroll: number } | null = null;
+
+    const pinScroll = (y: number) => {
+      held = y;
+      root.scrollTop = y;
+    };
+    const setOverscroll = (atTop: boolean) => {
+      document.documentElement.style.overscrollBehaviorY = atTop ? "auto" : "none";
+    };
 
     const stop = () => {
       gliding = false;
@@ -218,7 +227,10 @@ export function PageSnap() {
     const onTouchStart = (event: TouchEvent) => {
       const touch = event.changedTouches[0] ?? event.touches[0];
       if (!touch) return;
+      const pinned = held ?? root.scrollTop;
+      const wasPinned = held != null;
       stop();
+      if (wasPinned) pinScroll(pinned);
       fingers = event.touches.length;
       originX = touch.clientX;
       originY = touch.clientY;
@@ -228,9 +240,13 @@ export function PageSnap() {
         target instanceof Element && target.closest(HANDLED_DRAG) != null;
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       owned = interactive || reduced ? "native" : "undecided";
+      if (owned === "native") held = null;
+      const measured = snapPoints(root);
+      frozen = { points: measured.points, maxScroll: measured.maxScroll };
       gesture = owned === "native" ? null : beginPageGesture(performance.now(), root.scrollTop, touch.clientY);
       lastDrag = root.scrollTop;
       gestureStart = root.scrollTop;
+      setOverscroll(root.scrollTop <= 0);
     };
     const onTouchMove = (event: TouchEvent) => {
       const touch = event.touches[0];
@@ -238,6 +254,7 @@ export function PageSnap() {
       const travelX = touch.clientX - originX;
       const travelY = touch.clientY - originY;
       const pullRefresh = root.scrollTop <= 0 && travelY > 0;
+      setOverscroll(pullRefresh);
       if (!pullRefresh && Math.abs(travelY) > Math.abs(travelX) && event.cancelable) event.preventDefault();
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (owned === "undecided") {
@@ -260,7 +277,7 @@ export function PageSnap() {
       const limit = Math.max(0, root.scrollHeight - root.clientHeight);
       const next = Math.min(limit, Math.max(0, root.scrollTop - (touch.clientY - lastY)));
       lastY = touch.clientY;
-      root.scrollTop = next;
+      pinScroll(next);
       const now = performance.now();
       if (gesture) {
         gesture = notePageTouchMove(gesture, now, touch.clientY);
@@ -290,7 +307,7 @@ export function PageSnap() {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const velocity = pageGestureVelocity(current);
       const origin = root.scrollTop;
-      const measured = snapPoints(root);
+      const measured = frozen ?? snapPoints(root);
       const target = flingStop({
         start: gestureStart,
         released: origin,
@@ -299,7 +316,16 @@ export function PageSnap() {
         points: measured.points,
         reduced,
       });
-      if (target == null) return;
+      setOverscroll(false);
+      if (target == null) {
+        pinScroll(origin);
+        const parked = origin;
+        window.clearTimeout(holdTimer);
+        holdTimer = window.setTimeout(() => {
+          if (held === parked) held = null;
+        }, 180);
+        return;
+      }
       const speed = aimedSpeed(velocity, origin, target);
       gliding = true;
       cancelGlide();

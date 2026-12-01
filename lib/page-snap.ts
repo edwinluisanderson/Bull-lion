@@ -205,20 +205,25 @@ export function clusterStops(stops: readonly number[], gap = COINCIDENT_STOP_PX)
 }
 
 /**
- * A stop this close to the resting scroll is the one the page is already on.
- * Wider than a device pixel, so the URL bar and rounding cannot select it again.
+ * The page is resting on a stop this close, so that stop is not a target.
+ * Anything further ahead, even one pixel, is still the next stop.
  */
-export const REST_STOP_PX = 16;
+export const REST_STOP_PX = 2;
 
-/** The edge of a cluster still ahead of `y`. Null when the page is already on it, or it is behind. */
+/**
+ * The edge of a cluster still ahead of `y`.
+ * A stop ahead is never skipped. A stop the page is already on, or just past,
+ * is not a target, so a flick does not yank backward onto it.
+ */
 export function clusterTarget(cluster: StopCluster, y: number, dir: 1 | -1): number | null {
-  if (y >= cluster.from - REST_STOP_PX && y <= cluster.to + REST_STOP_PX) return null;
   if (dir > 0) {
-    if (cluster.to <= y + 0.5) return null;
-    return cluster.from > y + 0.5 ? cluster.from : cluster.to;
+    if (cluster.from > y + 0.5) return cluster.from;
+    if (cluster.to > y + 0.5) return cluster.to;
+    return null;
   }
-  if (cluster.from >= y - 0.5) return null;
-  return cluster.to < y - 0.5 ? cluster.to : cluster.from;
+  if (cluster.to < y - 0.5) return cluster.to;
+  if (cluster.from < y - 0.5) return cluster.from;
+  return null;
 }
 
 /**
@@ -608,7 +613,7 @@ export function collectStops(points: readonly SnapMark[], maxScroll: number, _mi
     stops.push({ at, name });
   };
   if (melt != null && Number.isFinite(melt)) push(clampScroll(melt, limit), "melt");
-  if (names != null && names <= limit + 0.5) push(clampScroll(names, limit), "names");
+  if (names != null && Number.isFinite(names)) push(clampScroll(names, limit), "names");
   const stackReachable = stack != null && stack <= limit + 0.5;
   if (stackReachable && stack != null) {
     const at = clampScroll(stack, limit);

@@ -82,7 +82,7 @@ test("a fresh tap on the Delete lever is not swallowed by the swipe click", () =
 
 test("the card slides on a vertical-scroll track and the clicks share the flap limiter", () => {
   assert.match(css, /\.stack-swipe \{[^}]*overflow:\s*visible/);
-  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*pan-y/);
+  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*none/);
   assert.match(css, /\.stack-plate:has\(\.stack-swipe\.is-raised\) \{[^}]*overflow:\s*visible/);
   assert.match(css, /\.stack-swipe\.is-raised \.stack-card \{[^}]*box-shadow:/);
   assert.match(css, /\.stack-swipe-face\.is-dragging \{[^}]*user-select:\s*none/);
