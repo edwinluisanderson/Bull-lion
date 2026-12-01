@@ -144,22 +144,8 @@ export function stopsPerSecond(fraction: number, hz: number): number {
   return fraction * hz;
 }
 
-/** Flick brake, stops per second squared. Locked to the light preset. The lever uses this. */
+/** Flick brake, stops per second squared. Locked to the light preset. */
 export const BRAKE_PRESETS = { light: 8 } as const;
-/**
- * Old finger-flick ceiling. Finger flicks are no longer clamped to it.
- * The lever keeps {@link REEL_SPEED_CAP}.
- */
-export const FINGER_FLICK_CAP = 28;
-/**
- * Exponential decay rate. Distance during the brake is speed / decay.
- * 1.7 sits between the short 2.7 coast and the long 1.1 coast.
- */
-export const FINGER_FLICK_DECAY = 1.7;
-/** Constant speed at the start of a finger flick, before the brake. */
-export const FINGER_FREE_SPIN_S = 0.12;
-/** Last stretch of a finger coast. Constant brake, so it arrives and stops. */
-const FINGER_EASE_STOPS = 0.4;
 export const COAST_SETTLE_SPEED = 0.5;
 
 export function brakeDecel(): number {
@@ -251,117 +237,6 @@ export type GrayGlidePlan = {
   fallback: boolean;
 };
 
-/** Where a finger flick comes to rest: a short free spin, then the exponential brake. */
-export function fingerFlickRest(
-  position: number,
-  velocity: number,
-  decay = FINGER_FLICK_DECAY,
-  freeSpin = FINGER_FREE_SPIN_S,
-): number {
-  if (velocity === 0 || !(decay > 0)) return position;
-  const speed = Math.abs(velocity);
-  const distance = speed * Math.max(0, freeSpin) + speed / decay;
-  return position + Math.sign(velocity) * distance;
-}
-
-/**
- * The enabled face a finger flick is heading for.
- * Chosen once, from the exponential rest, and never behind the wheel.
- */
-export function fingerFlickTarget(
-  position: number,
-  velocity: number,
-  count: number,
-  isEnabled: (index: number) => boolean,
-  locked?: number | null,
-  freeSpin = FINGER_FREE_SPIN_S,
-): number {
-  if (locked != null) return locked;
-  if (count <= 0) return Math.round(position);
-  const direction = velocity < 0 ? -1 : 1;
-  const rest = fingerFlickRest(position, velocity, FINGER_FLICK_DECAY, freeSpin);
-  let best: number | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-  const origin = direction > 0 ? Math.floor(position) : Math.ceil(position);
-  const reach = Math.ceil(Math.abs(velocity) * Math.max(0, freeSpin) + Math.abs(velocity) / FINGER_FLICK_DECAY) + 3;
-  for (let step = 0; step <= reach; step += 1) {
-    const index = origin + direction * step;
-    if ((index - position) * direction < -1e-4) continue;
-    if (!isEnabled(modStop(index, count))) continue;
-    const score = Math.abs(index - rest);
-    if (score < bestScore) {
-      bestScore = score;
-      best = index;
-    }
-  }
-  return best ?? Math.round(rest);
-}
-
-/**
- * One frame of a finger coast. Exponential until the last fraction of a stop,
- * then a constant brake that lands on the predicted face and does not pass it.
- */
-export function fingerCoastStep(input: {
-  position: number;
-  velocity: number;
-  dt: number;
-  count: number;
-  isEnabled: (index: number) => boolean;
-  locked: number | null;
-  /** Seconds of uncapped free spin still left. Zero goes straight to the brake. */
-  freeLeft?: number;
-}): { position: number; velocity: number; locked: number; done: boolean; freeLeft: number } {
-  const sign = Math.sign(input.velocity) || 1;
-  const speed = Math.abs(input.velocity);
-  const freeLeft = Math.max(0, input.freeLeft ?? 0);
-  const locked = fingerFlickTarget(
-    input.position,
-    sign * speed,
-    input.count,
-    input.isEnabled,
-    input.locked,
-    input.locked == null ? freeLeft : 0,
-  );
-  const dt = Math.min(Math.max(0, input.dt), REEL_MAX_FRAME_DT);
-  const remaining = (locked - input.position) * sign;
-  const finish = () => ({ position: locked, velocity: 0, locked, done: true as const, freeLeft: 0 });
-  if (remaining <= 1e-4 || dt <= 0 || speed <= 0.02) return finish();
-  if (freeLeft > 0 && remaining > FINGER_EASE_STOPS) {
-    const spin = Math.min(dt, freeLeft);
-    const room = remaining - FINGER_EASE_STOPS;
-    const dist = Math.min(speed * spin, room);
-    const used = speed > 0 ? dist / speed : spin;
-    return {
-      position: input.position + sign * dist,
-      velocity: sign * speed,
-      locked,
-      done: false,
-      freeLeft: Math.max(0, freeLeft - used),
-    };
-  }
-  if (speed <= 3 || remaining <= FINGER_EASE_STOPS) {
-    const decel = (speed * speed) / (2 * remaining);
-    const step = coastAdvance(input.position, sign * speed, dt, () => true, Math.max(1, input.count), decel);
-    const traveled = (step.position - input.position) * sign;
-    const nextRemaining = (locked - step.position) * sign;
-    if (step.velocity === 0 || nextRemaining <= 1e-4 || traveled >= remaining - 1e-6) return finish();
-    return { position: step.position, velocity: step.velocity, locked, done: false, freeLeft: 0 };
-  }
-  const nextSpeed = speed * Math.exp(-FINGER_FLICK_DECAY * dt);
-  let dist = (speed - nextSpeed) / FINGER_FLICK_DECAY;
-  const room = remaining - FINGER_EASE_STOPS;
-  if (dist >= room) {
-    return {
-      position: input.position + sign * room,
-      velocity: sign * Math.max(0.2, Math.min(speed, nextSpeed)),
-      locked,
-      done: false,
-      freeLeft: 0,
-    };
-  }
-  return { position: input.position + sign * dist, velocity: sign * nextSpeed, locked, done: false, freeLeft: 0 };
-}
-
 /**
  * Where constant deceleration from here comes to rest.
  * Speed never reverses, so the sign follows the current velocity.
@@ -433,83 +308,26 @@ export function stopsCrossed(previous: number, next: number): number[] {
   return stops;
 }
 
-/** Flick speed uses this much of the lift, as one distance over one time. */
-export const FLING_WINDOW_MS = 50;
-
-/** A trailing wobble or creep smaller than this is the finger leaving, not the flick. */
-const PAUSE_TAIL_PX = 2.5;
-
-/** A short stroke of at least this many pixels, inside this long, is the flick. */
-const BURST_PX = 12;
-const BURST_MS = 80;
-const BURST_MIN_DT = 8;
-
-/**
- * Last sample of the real stroke.
- * A 0.4–0.8px wobble, in either direction, stays inside {@link PAUSE_TAIL_PX}
- * of the final point, so it does not become the speed window. A slow drag
- * eases across more than that and keeps its release speed.
- */
-function movingEnd(samples: { t: number; y: number }[]): number {
-  const end = samples.length - 1;
-  if (end <= 0) return end;
-  const y = samples[end].y;
-  let cursor = end;
-  while (cursor > 0 && Math.abs(y - samples[cursor - 1].y) < PAUSE_TAIL_PX) cursor -= 1;
-  return cursor > 0 ? cursor : end;
-}
-
-/** Speed of a 12px+ stroke in the last {@link BURST_MS}, ignoring a slow tail. */
-function burstVelocity(
-  samples: { t: number; y: number }[],
-  endIndex: number,
-  itemHeight: number,
-): number {
-  const end = samples[endIndex];
-  if (!end) return 0;
-  let best = 0;
-  for (let index = endIndex - 1; index >= 0; index -= 1) {
-    const start = samples[index];
-    if (!start) continue;
-    const dt = end.t - start.t;
-    if (dt > BURST_MS) break;
-    if (dt < BURST_MIN_DT) continue;
-    const dy = end.y - start.y;
-    if (Math.abs(dy) < BURST_PX) continue;
-    const speed = -(dy / dt) * (1000 / itemHeight);
-    if (Math.abs(speed) > Math.abs(best)) best = speed;
-  }
-  return best;
-}
-
-/**
- * Speed of the recent pointer samples, in stops per second.
- * The window ends at the last sample that moved, so a paused lift does not
- * zero a short flick. A 1ms jitter spike is part of the distance, not the
- * whole speed. A flick shorter than the window still counts.
- */
+/** Time-weighted average of the last few pointer segments. Endpoints alone twitch. */
 export function flingVelocity(
   samples: { t: number; y: number }[],
   itemHeight: number,
   max = REEL_SPEED_CAP,
 ): number {
   if (samples.length < 2 || itemHeight <= 0) return 0;
-  const endIndex = movingEnd(samples);
-  if (endIndex < 1) return 0;
-  const end = samples[endIndex];
-  const span = end.t - samples[0].t;
-  let start = samples[0];
-  if (span > FLING_WINDOW_MS) {
-    for (let i = endIndex; i >= 0; i -= 1) {
-      start = samples[i];
-      if (end.t - samples[i].t >= FLING_WINDOW_MS) break;
-    }
+  const recent = samples.slice(-5);
+  let weighted = 0;
+  let time = 0;
+  for (let i = 1; i < recent.length; i += 1) {
+    const dt = recent[i].t - recent[i - 1].t;
+    if (dt < 4 || dt > 80) continue;
+    const slots = -((recent[i].y - recent[i - 1].y) / dt) * (1000 / itemHeight);
+    weighted += slots * dt;
+    time += dt;
   }
-  const dt = end.t - start.t;
-  const windowed = dt > 0 ? -((end.y - start.y) / dt) * (1000 / itemHeight) : 0;
-  const burst = burstVelocity(samples, endIndex, itemHeight);
-  const slots = Math.abs(burst) > Math.abs(windowed) ? burst : windowed;
-  return Math.min(max, Math.max(-max, slots));
+  if (time < 12) return 0;
+  const speed = weighted / time;
+  return Math.min(max, Math.max(-max, speed));
 }
 
 /** Nearest enabled integer stop. Ties keep the stop closer to `position`. */

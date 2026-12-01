@@ -100,8 +100,8 @@ test("pulls and flicks stay on the light brake", () => {
   assert.equal(reel.includes("pullFrame("), true);
   assert.equal(reel.includes("pullOrigin = position"), true);
   assert.equal(reel.includes("freeSpin ? 0 : pullSpin ? pullDecel(pullOrder) : brakeDecel()"), false);
-  assert.equal(reel.includes("fingerCoastStep("), true);
-  assert.equal(reel.includes("FINGER_FREE_SPIN_S"), true);
+  assert.equal(reel.includes("const decel = brakeDecel();"), true);
+  assert.equal(reel.includes("flywheelAdvance("), true);
 });
 
 /** Where a full-speed free spin plus the pull brake comes to rest. */
@@ -563,7 +563,7 @@ test("the Same toggle starts on every full load and is not stored", () => {
   assert.match(reel, /targetFace: pullTargetFace/);
   assert.match(reel, /randomLitFace\(core, options\.isEnabled, roll\(\)\)/);
   assert.equal(reel.includes("pointerUp"), true);
-  const finger = reel.slice(reel.indexOf("pointerUp("), reel.indexOf("step(direction)"));
+  const finger = reel.slice(reel.indexOf("pointerUp()"), reel.indexOf("step(direction)"));
   assert.equal(finger.includes("pullSame"), false);
   assert.equal(finger.includes("targetFace"), false);
   const atLever = reel.indexOf("lever(order)");

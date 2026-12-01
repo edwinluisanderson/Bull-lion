@@ -4,14 +4,17 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   camPastNotch,
-  FINGER_FREE_SPIN_S,
-  fingerCoastStep,
+  brakeDecel,
+  COAST_SETTLE_SPEED,
   flingVelocity,
+  flywheelAdvance,
   REEL_MAX_FRAME_DT,
   REEL_SPEED_CAPS,
   stopsCrossed,
   commitIndex,
   cylinderPose,
+  glideSettleNotch,
+  grayGlidePlan,
   nearestEnabledNotch,
   shouldApplyGuard,
   STOP_DEGREES,
@@ -21,6 +24,7 @@ import { noteReelSpinning, playReelClick, reelSnap, unlockReelClick } from "@/li
 import {
   armLandingWatch,
   clearLandingWatch,
+  commitReelStop,
   FLICK_COAST_SPEED,
   flickOwesLanding,
   playSettledLanding,
@@ -136,7 +140,7 @@ function insertGuest(
 type Engine = {
   pointerDown: (y: number, time: number, localY?: number, height?: number) => void;
   pointerMove: (y: number, time: number) => void;
-  pointerUp: (y?: number, time?: number) => void;
+  pointerUp: () => void;
   step: (direction: number) => void;
   jump: (index: number) => void;
   /** Put the reel on `index` with no animation and no velocity. A pull already at rest stays still. */
@@ -233,9 +237,6 @@ export function createReelEngine(options: {
   let alternated = 0;
   let landingWatch: LandingWatch = clearLandingWatch();
   let glideTarget: number | null = null;
-  let freeLeft = 0;
-  /** This finger coast still owes its landing buzz, whichever way it is stopped. */
-  let coastOwesBuzz = false;
   let iceFrom = 0;
   let iceVelocity = 0;
   let iceHandoff = 0;
@@ -406,7 +407,18 @@ export function createReelEngine(options: {
       index !== null &&
       Math.abs(position - camNotch) < 0.5 &&
       index === mod(Math.round(camNotch), count);
-    if (index === null || index === committed) return;
+    if (index === null || index === committed) {
+      if (landingNotch && landingWatch.owed && !landingWatch.played) {
+        const noted = commitReelStop(landingWatch, true);
+        landingWatch = noted.watch;
+        setAudioSpin(false);
+        pullSpin = false;
+        if (noted.playLanding) playSettledLanding();
+      }
+      return;
+    }
+    const noted = commitReelStop(landingWatch, landingNotch);
+    landingWatch = noted.watch;
     const detent = detentForStop({
       pullSpin,
       alternate: options.alternatePullStops(),
@@ -420,6 +432,7 @@ export function createReelEngine(options: {
       pullSpin = false;
       committed = index;
       publishCommitted(index);
+      if (noted.playLanding) playSettledLanding();
       return;
     }
     committed = index;
@@ -429,14 +442,6 @@ export function createReelEngine(options: {
   }
 
   function settleLanding() {
-    if (coastOwesBuzz) {
-      coastOwesBuzz = false;
-      landingWatch = { owed: false, played: true };
-      setAudioSpin(false);
-      pullSpin = false;
-      playSettledLanding();
-      return;
-    }
     const noted = settleReelLanding(landingWatch);
     landingWatch = noted.watch;
     if (!noted.playLanding) return;
@@ -661,32 +666,23 @@ export function createReelEngine(options: {
         pullSpin = true;
         setPos(frame.position);
       } else {
-        const step = fingerCoastStep({
+        const decel = brakeDecel();
+        const glide = grayGlidePlan({
           position,
           velocity,
-          dt,
+          decel,
           count,
           isEnabled: enabledExpanded,
           locked: glideTarget,
-          freeLeft,
         });
-        freeLeft = step.freeLeft;
-        glideTarget = step.locked;
+        glideTarget = glide.fallback ? null : glide.target;
+        const step = flywheelAdvance(position, velocity, dt, glide.fallback ? decel : glide.decel, options.speedCap);
         velocity = step.velocity;
-        if (step.done) {
-          velocity = 0;
-          const face = step.position;
-          glideTarget = null;
-          // A detent on this frame must not be the last buzz. Idle may send
-          // vibrate(0). The landing is one vibrate(20) after both of those.
-          camNotch = null;
-          setPos(face);
-          setAudioSpin(false);
-          setPhase("idle");
-          settleLanding();
+        setPos(step.position);
+        if (Math.abs(velocity) < COAST_SETTLE_SPEED) {
+          camToNotch(nearestEnabledSlot(position), 180);
           return;
         }
-        setPos(step.position);
       }
     }
 
@@ -719,7 +715,7 @@ export function createReelEngine(options: {
   }
 
   function velocityFrom(samples: { t: number; y: number }[]) {
-    return flingVelocity(samples, REEL_ITEM_HEIGHT, Number.POSITIVE_INFINITY);
+    return flingVelocity(samples, REEL_ITEM_HEIGHT, options.speedCap);
   }
 
   function clearHold() {
@@ -981,7 +977,6 @@ export function createReelEngine(options: {
       pullClock = false;
       pullSpin = false;
       landingWatch = clearLandingWatch();
-      coastOwesBuzz = false;
       camNotch = null;
       glideTarget = null;
       stop();
@@ -1008,8 +1003,6 @@ export function createReelEngine(options: {
     },
     pointerMove(y, time) {
       if (phase !== "drag" || !drag) return;
-      const previous = drag.samples[drag.samples.length - 1];
-      if (previous && !(time > previous.t)) return;
       if (gesture === "stretch") {
         moveStretch(y, time);
         return;
@@ -1036,7 +1029,7 @@ export function createReelEngine(options: {
         drag.samples.shift();
       }
     },
-    pointerUp(y?: number, time?: number) {
+    pointerUp() {
       clearHold();
       if (gesture === "stretch") {
         releaseStretch();
@@ -1052,13 +1045,6 @@ export function createReelEngine(options: {
       }
       handedOff = false;
       if (phase !== "drag" || !drag) return;
-      if (y !== undefined && time !== undefined) {
-        const last = drag.samples[drag.samples.length - 1];
-        if (!last || time > last.t) {
-          drag.samples.push({ t: time, y });
-          setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
-        }
-      }
       const samples = drag.samples;
       drag = null;
       hapticClick();
@@ -1073,9 +1059,7 @@ export function createReelEngine(options: {
         return;
       }
       landingWatch = armLandingWatch();
-      coastOwesBuzz = true;
       glideTarget = null;
-      freeLeft = FINGER_FREE_SPIN_S;
       velocity = speed;
       setAudioSpin(true);
       setPhase("coast");
@@ -1114,7 +1098,6 @@ export function createReelEngine(options: {
       options.setKinetics(target, 0);
       if (options.onIndex) options.onIndex(target);
       setPhase("idle");
-      settleLanding();
     },
     jump(index) {
       if (pullSpin) return;
@@ -1176,13 +1159,12 @@ export function createReelEngine(options: {
     },
     destroy() {
       pullSpin = false;
-      const buzzing = coastOwesBuzz;
-      stop();
+      landingWatch = clearLandingWatch();
+      setAudioSpin(false);
       clearHold();
+      stop();
       drag = null;
       setPhase("idle");
-      if (buzzing) settleLanding();
-      else landingWatch = clearLandingWatch();
     },
   };
 }
@@ -1234,8 +1216,6 @@ export function Reel({
   const position = kinetics.position;
   const velocity = kinetics.velocity;
   const engineRef = useRef<Engine | null>(null);
-  const stopPointer = useRef<(() => void) | null>(null);
-  const touchIdRef = useRef<number | undefined>(undefined);
   const debugRef = useRef(debug);
   debugRef.current = debug;
   const [pointerType, setPointerType] = useState("none");
@@ -1272,8 +1252,6 @@ export function Reel({
   useEffect(() => {
     countRef.current = items.length;
   }, [items.length]);
-
-  useEffect(() => () => stopPointer.current?.(), []);
 
   useEffect(() => {
     listenerRef.current.onIndex = onIndex;
@@ -1409,23 +1387,14 @@ export function Reel({
               : "reel-viewport"
         }
         style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "none" }}
-        onTouchStart={(event) => {
-          if (stopPointer.current) return;
-          const touch = event.changedTouches.item(0);
-          if (touch) touchIdRef.current = touch.identifier;
-        }}
         onPointerDown={(event) => {
           unlockReelClick();
           unlockStretchPops();
-          stopPointer.current?.();
-          const remembered = event.pointerType === "touch" ? touchIdRef.current : undefined;
-          stopPointer.current = beginReelPointer({
+          beginReelPointer({
             event,
             host: event.currentTarget,
             engine: engineRef.current,
-            touchId: remembered,
-            add: (type, listener, options) =>
-              window.addEventListener(type, listener as unknown as EventListener, options),
+            add: (type, listener) => window.addEventListener(type, listener as unknown as EventListener),
             remove: (type, listener) => window.removeEventListener(type, listener as unknown as EventListener),
             onType: (type) => {
               if (debugRef.current) setPointerType(type);
