@@ -1008,6 +1008,8 @@ export function createReelEngine(options: {
     },
     pointerMove(y, time) {
       if (phase !== "drag" || !drag) return;
+      const previous = drag.samples[drag.samples.length - 1];
+      if (previous && !(time > previous.t)) return;
       if (gesture === "stretch") {
         moveStretch(y, time);
         return;
@@ -1052,7 +1054,7 @@ export function createReelEngine(options: {
       if (phase !== "drag" || !drag) return;
       if (y !== undefined && time !== undefined) {
         const last = drag.samples[drag.samples.length - 1];
-        if (!last || last.t !== time || last.y !== y) {
+        if (!last || time > last.t) {
           drag.samples.push({ t: time, y });
           setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
         }

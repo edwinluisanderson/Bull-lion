@@ -271,6 +271,14 @@ test("a short flick keeps its speed when the lift pauses, and a slow release sta
     { t: 760, y: 313.6 },
   ];
   assert.ok(Math.abs(flingVelocity(crept, 86, 28)) < 0.4, "a slow one-step release was a flick");
+  const wobble = [
+    { t: 0, y: 400 },
+    { t: 30, y: 360 },
+    { t: 48, y: 359.4 },
+    { t: 80, y: 359.2 },
+  ];
+  const flung = -((360 - 400) / 30) * (1000 / 86);
+  assert.ok(Math.abs(flingVelocity(wobble, 86, 28) - Math.min(28, flung)) < 0.2, "a 0.8px wobble zeroed the flick");
 });
 
 test("a slow push with a 1ms spike stays slow, and a short high-refresh flick stays fast", () => {

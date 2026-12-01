@@ -159,6 +159,146 @@ test("pointer events still drag a reel after it lands, even if capture is lost w
   }
 });
 
+test("Chrome's pointerup does not end a touch flick, and a second finger cannot take it", () => {
+  const queued: FrameRequestCallback[] = [];
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    queued.push(callback);
+    return queued.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+  const coast = () => {
+    let now = 2_000;
+    for (let frame = 0; frame < 400 && queued.length > 0; frame += 1) {
+      const batch = queued.splice(0, queued.length);
+      now += 16;
+      for (const callback of batch) callback(now);
+    }
+  };
+  const listeners = new Map<string, Set<(event: ReelPointerEvent) => void>>();
+  const add = (type: string, listener: (event: ReelPointerEvent) => void) => {
+    const set = listeners.get(type) ?? new Set();
+    set.add(listener);
+    listeners.set(type, set);
+  };
+  const remove = (type: string, listener: (event: ReelPointerEvent) => void) => {
+    listeners.get(type)?.delete(listener);
+  };
+  const fire = (type: string, event: ReelPointerEvent) => {
+    for (const listener of [...(listeners.get(type) ?? [])]) listener(event);
+  };
+  const host = {
+    focus() {},
+    blur() {},
+    getBoundingClientRect: () => ({ top: 80, height: 258 }),
+  };
+  let position = 1;
+  let velocity = 0;
+  let lifts = 0;
+  const engine = createReelEngine({
+    initialIndex: position,
+    setKinetics(next, speed) {
+      position = next;
+      velocity = speed;
+    },
+    getCount: () => 12,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => null,
+    onPieces() {},
+    onStretchFrame() {},
+    onGuest() {},
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+    pullRandom: () => 0,
+  });
+  const wrapped = {
+    pointerDown(y: number, time: number, localY?: number, height?: number) {
+      engine.pointerDown(y, time, localY, height);
+    },
+    pointerMove(y: number, time: number) {
+      engine.pointerMove(y, time);
+    },
+    pointerUp(y?: number, time?: number) {
+      lifts += 1;
+      engine.pointerUp(y, time);
+    },
+  };
+  try {
+    const origin = position;
+    beginReelPointer({
+      event: { type: "pointerdown", button: 0, pointerId: 4, pointerType: "touch", clientY: 400, timeStamp: 1_000, cancelable: true },
+      host,
+      engine: wrapped,
+      add,
+      remove,
+    });
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 1_030,
+      cancelable: true,
+      preventDefault() {},
+      touches: [{ identifier: 4, clientY: 364 }],
+    });
+    const dragged = position;
+    fire("pointerup", { type: "pointerup", pointerId: 4, pointerType: "touch", clientY: 400, timeStamp: 1_030 });
+    fire("pointerup", { type: "pointerup", pointerId: 4, pointerType: "touch", clientY: 12, timeStamp: 1_036 });
+    assert.equal(lifts, 0, "pointerup ended the touch");
+    assert.equal(position, dragged, "a stale pointerup moved the reel");
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 1_038,
+      cancelable: true,
+      touches: [{ identifier: 9, clientY: 100 }],
+    });
+    assert.equal(position, dragged, "the other finger dragged the reel");
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 1_040,
+      cancelable: true,
+      touches: [
+        { identifier: 4, clientY: 360 },
+        { identifier: 9, clientY: 180 },
+      ],
+    });
+    const followed = position;
+    fire("touchend", { type: "touchend", timeStamp: 1_044, changedTouches: [{ identifier: 9, clientY: 180 }] });
+    assert.equal(lifts, 0, "the other finger ended the flick");
+    assert.ok(Math.abs(position - followed) < 0.05, "the other finger moved the reel");
+    fire("touchend", {
+      type: "touchend",
+      timeStamp: 1_070,
+      changedTouches: [{ identifier: 4, clientY: 360.6 }],
+    });
+    assert.equal(lifts, 1);
+    coast();
+    assert.ok(position - origin > 2, `touchend did not free-spin: ${position - origin}`);
+    assert.equal(velocity, 0);
+
+    lifts = 0;
+    const mouseAt = position;
+    beginReelPointer({
+      event: { type: "pointerdown", button: 0, pointerId: 5, pointerType: "mouse", clientY: 300, timeStamp: 3_000, cancelable: true },
+      host,
+      engine: wrapped,
+      add,
+      remove,
+    });
+    fire("pointermove", { type: "pointermove", pointerId: 5, pointerType: "mouse", clientY: 260, timeStamp: 3_030 });
+    fire("pointerup", { type: "pointerup", pointerId: 5, pointerType: "mouse", clientY: 260, timeStamp: 3_050 });
+    assert.equal(lifts, 1, "a mouse lift waited for a touch");
+    coast();
+    assert.ok(position - mouseAt > 2, "a mouse flick did not spin");
+  } finally {
+    engine.destroy();
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+  }
+});
+
 test("unmount drops the window listeners without inventing a lift", () => {
   const listeners = new Map<string, Set<(event: ReelPointerEvent) => void>>();
   const add = (type: string, listener: (event: ReelPointerEvent) => void) => {

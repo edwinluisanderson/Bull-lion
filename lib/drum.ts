@@ -436,11 +436,22 @@ export function stopsCrossed(previous: number, next: number): number[] {
 /** Flick speed uses this much of the lift, as one distance over one time. */
 export const FLING_WINDOW_MS = 50;
 
-/** Last sample that actually moved. A finger that has already stopped is not the flick. */
+/** A trailing wobble smaller than this is the finger leaving, not the flick. */
+const PAUSE_TAIL_PX = 1.5;
+
+/**
+ * Last sample of the real stroke.
+ * Samples that stay within {@link PAUSE_TAIL_PX} of the final point are the
+ * paused lift, including a 0.4–0.8px thumb wobble. A slow drag eases across
+ * more than that, so its release speed is unchanged.
+ */
 function movingEnd(samples: { t: number; y: number }[]): number {
-  let last = samples.length - 1;
-  while (last > 0 && samples[last].y === samples[last - 1].y) last -= 1;
-  return last;
+  const end = samples.length - 1;
+  if (end <= 0) return end;
+  const y = samples[end].y;
+  let cursor = end;
+  while (cursor > 0 && Math.abs(y - samples[cursor - 1].y) < PAUSE_TAIL_PX) cursor -= 1;
+  return cursor > 0 ? cursor : end;
 }
 
 /**

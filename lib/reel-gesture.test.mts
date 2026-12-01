@@ -832,6 +832,24 @@ test("a short flick coasts, a catch can be flicked again, and a slow step stays 
   assert.ok(flick(25, 40, 40) > 2, "25px/40ms locked");
   assert.ok(flick(40, 60, 0) > 2, "40px/60ms locked");
 
+  const sameTime = harness();
+  const sameOrigin = sameTime.read().position;
+  sameTime.engine.pointerDown(y, 4_000, 10, 258);
+  sameTime.engine.pointerMove(y - 36, 4_030);
+  sameTime.engine.pointerUp(y, 4_030);
+  coastUntilRest();
+  assert.ok(sameTime.read().position - sameOrigin > 2, "a dt=0 lift sample locked the flick");
+  sameTime.engine.destroy();
+
+  const wobble = harness();
+  const wobbleOrigin = wobble.read().position;
+  wobble.engine.pointerDown(y, 6_000, 10, 258);
+  wobble.engine.pointerMove(y - 36, 6_030);
+  wobble.engine.pointerUp(y - 35.4, 6_100);
+  coastUntilRest();
+  assert.ok(wobble.read().position - wobbleOrigin > 2, "a 0.6px wobble locked the flick");
+  wobble.engine.destroy();
+
   const caught = harness();
   caught.engine.pointerDown(y, 3_000, 10, 258);
   caught.engine.pointerUp(y - 160, 3_040);

@@ -1,14 +1,17 @@
 /** A pointer or touch event the reel gesture follows. Tests can send a plain object. */
+export type ReelTouchPoint = { clientY: number; identifier?: number };
+
 export type ReelPointerEvent = {
   type?: string;
   button?: number;
   pointerId?: number;
+  pointerType?: string;
   clientY?: number;
   timeStamp?: number;
   cancelable?: boolean;
   preventDefault?: () => void;
-  touches?: ReadonlyArray<{ clientY: number }>;
-  changedTouches?: ReadonlyArray<{ clientY: number }>;
+  touches?: ReadonlyArray<ReelTouchPoint>;
+  changedTouches?: ReadonlyArray<ReelTouchPoint>;
 };
 
 export type ReelPointerHost = {
@@ -31,7 +34,10 @@ export type ReelPointerEngine = {
  * Chrome sends `pointercancel` when the finger crosses the reel box. The
  * finger is still down, so that event and `lostpointercapture` do not end
  * the flick. `touchmove` on the window keeps feeding the reel, and
- * `pointerUp` runs only for `pointerup`, `touchend`, or `touchcancel`.
+ * A touch stays on the touch stream: Chrome's `pointerup` arrives first,
+ * often with the same timestamp or a stale `clientY`, so it does not end
+ * the flick. `pointerUp` runs for `touchend` / `touchcancel`, or for
+ * `pointerup` when the pointer is a mouse or a pen.
  * Returns a teardown for unmount. It drops the listeners and does not
  * invent a lift.
  */
@@ -54,7 +60,26 @@ export function beginReelPointer(input: {
   let closed = false;
   let captureArmed = false;
   let sawTouch = false;
+  let touchOwned = event.pointerType === "touch";
+  let touchId: number | undefined;
   let lastSample = { y: event.clientY, t: event.timeStamp ?? 0 };
+
+  const selectTouch = (list: ReadonlyArray<ReelTouchPoint> | undefined): ReelTouchPoint | undefined => {
+    if (!list || list.length === 0) return undefined;
+    const identified = list.filter((touch) => touch.identifier != null);
+    if (touchId != null && identified.length > 0) {
+      return identified.find((touch) => touch.identifier === touchId);
+    }
+    if (identified.length === 0) return list[0];
+    const chosen =
+      identified.length === 1
+        ? identified[0]
+        : identified.reduce((best, touch) =>
+            Math.abs(touch.clientY - lastSample.y) < Math.abs(best.clientY - lastSample.y) ? touch : best,
+          );
+    if (chosen?.identifier != null) touchId = chosen.identifier;
+    return chosen;
+  };
 
   const teardown = () => {
     input.remove("pointermove", onPointerMove);
@@ -87,19 +112,21 @@ export function beginReelPointer(input: {
   };
   const noteMove = (y: number, time: number, type: string) => {
     if (closed) return;
-    if (time === lastSample.t || (time - lastSample.t < 2 && Math.abs(y - lastSample.y) < 2)) return;
+    if (!(time > lastSample.t)) return;
+    if (time - lastSample.t < 2 && Math.abs(y - lastSample.y) < 2) return;
     lastSample = { y, t: time };
     input.onType?.(type);
     engine?.pointerMove(y, time);
   };
   const onPointerMove = (moveEvent: ReelPointerEvent) => {
-    if (moveEvent.pointerId !== pointerId || sawTouch) return;
+    if (moveEvent.pointerId !== pointerId || touchOwned || sawTouch) return;
     if (moveEvent.clientY == null) return;
     if (moveEvent.cancelable) moveEvent.preventDefault?.();
     noteMove(moveEvent.clientY, moveEvent.timeStamp ?? lastSample.t, "pointermove");
   };
   const onPointerUp = (upEvent: ReelPointerEvent) => {
     if (upEvent.pointerId !== pointerId) return;
+    if (touchOwned || sawTouch) return;
     finish("pointerup", upEvent.clientY ?? lastSample.y, upEvent.timeStamp ?? lastSample.t);
   };
   const onPointerCancel = (cancelEvent: ReelPointerEvent) => {
@@ -111,15 +138,24 @@ export function beginReelPointer(input: {
     input.onType?.("lostpointercapture");
   };
   const onTouchMove = (touchEvent: ReelPointerEvent) => {
-    const touch = touchEvent.touches?.[0];
+    const touch = selectTouch(touchEvent.touches);
     if (!touch) return;
     if (touchEvent.cancelable) touchEvent.preventDefault?.();
     sawTouch = true;
+    touchOwned = true;
     noteMove(touch.clientY, touchEvent.timeStamp ?? lastSample.t, "touchmove");
   };
   const onTouchEnd = (touchEvent: ReelPointerEvent) => {
-    const touch = touchEvent.changedTouches?.[0];
-    finish(touchEvent.type || "touchend", touch?.clientY ?? lastSample.y, touchEvent.timeStamp ?? lastSample.t);
+    const list = touchEvent.changedTouches;
+    if (list && list.length > 0) {
+      const touch = selectTouch(list);
+      if (!touch) return;
+      sawTouch = true;
+      touchOwned = true;
+      finish(touchEvent.type || "touchend", touch.clientY, touchEvent.timeStamp ?? lastSample.t);
+      return;
+    }
+    finish(touchEvent.type || "touchend", lastSample.y, touchEvent.timeStamp ?? lastSample.t);
   };
 
   input.add("pointermove", onPointerMove);
