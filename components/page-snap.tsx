@@ -253,6 +253,7 @@ export function PageSnap() {
       if (!touch || owned === "native") return;
       const travelX = touch.clientX - originX;
       const travelY = touch.clientY - originY;
+      if (gesture) gesture = notePageTouchMove(gesture, performance.now(), touch.clientY);
       const pullRefresh = root.scrollTop <= 0 && travelY > 0;
       setOverscroll(pullRefresh);
       if (!pullRefresh && Math.abs(travelY) > Math.abs(travelX) && event.cancelable) event.preventDefault();
@@ -279,10 +280,7 @@ export function PageSnap() {
       lastY = touch.clientY;
       pinScroll(next);
       const now = performance.now();
-      if (gesture) {
-        gesture = notePageTouchMove(gesture, now, touch.clientY);
-        gesture = notePageScroll(gesture, now, next);
-      }
+      if (gesture) gesture = notePageScroll(gesture, now, next);
       noteDrag(next);
     };
     const onScroll = () => {

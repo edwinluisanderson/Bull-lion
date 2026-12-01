@@ -234,6 +234,8 @@ export function createReelEngine(options: {
   let landingWatch: LandingWatch = clearLandingWatch();
   let glideTarget: number | null = null;
   let freeLeft = 0;
+  /** This finger coast still owes its landing buzz, whichever way it is stopped. */
+  let coastOwesBuzz = false;
   let iceFrom = 0;
   let iceVelocity = 0;
   let iceHandoff = 0;
@@ -427,6 +429,14 @@ export function createReelEngine(options: {
   }
 
   function settleLanding() {
+    if (coastOwesBuzz) {
+      coastOwesBuzz = false;
+      landingWatch = { owed: false, played: true };
+      setAudioSpin(false);
+      pullSpin = false;
+      playSettledLanding();
+      return;
+    }
     const noted = settleReelLanding(landingWatch);
     landingWatch = noted.watch;
     if (!noted.playLanding) return;
@@ -673,8 +683,7 @@ export function createReelEngine(options: {
           setPos(face);
           setAudioSpin(false);
           setPhase("idle");
-          landingWatch = { owed: false, played: true };
-          playSettledLanding();
+          settleLanding();
           return;
         }
         setPos(step.position);
@@ -972,6 +981,7 @@ export function createReelEngine(options: {
       pullClock = false;
       pullSpin = false;
       landingWatch = clearLandingWatch();
+      coastOwesBuzz = false;
       camNotch = null;
       glideTarget = null;
       stop();
@@ -1061,6 +1071,7 @@ export function createReelEngine(options: {
         return;
       }
       landingWatch = armLandingWatch();
+      coastOwesBuzz = true;
       glideTarget = null;
       freeLeft = FINGER_FREE_SPIN_S;
       velocity = speed;
@@ -1163,12 +1174,13 @@ export function createReelEngine(options: {
     },
     destroy() {
       pullSpin = false;
-      landingWatch = clearLandingWatch();
-      setAudioSpin(false);
-      clearHold();
+      const buzzing = coastOwesBuzz;
       stop();
+      clearHold();
       drag = null;
       setPhase("idle");
+      if (buzzing) settleLanding();
+      else landingWatch = clearLandingWatch();
     },
   };
 }

@@ -81,18 +81,27 @@ function smoothstep(unit: number): number {
   return u * u * (3 - 2 * u);
 }
 
+/** Last sample that actually moved. A stationary touchend is not part of the speed. */
+function movingEnd(samples: readonly { t: number; y: number }[]): number {
+  let last = samples.length - 1;
+  while (last > 0 && samples[last].y === samples[last - 1].y) last -= 1;
+  return last;
+}
+
 /** Speed from the last moments of a drag. `y` grows as the page moves down. Too short a sample is not a fling. */
 export function releaseVelocity(samples: readonly { t: number; y: number }[]): number {
   if (samples.length < 2) return 0;
-  const last = samples[samples.length - 1];
-  let first = samples[0];
-  for (let index = samples.length - 1; index >= 0; index -= 1) {
-    first = samples[index];
-    if (last.t - samples[index].t >= RELEASE_SAMPLE_MS) break;
+  const lastIndex = movingEnd(samples);
+  if (lastIndex === 0) return 0;
+  const end = samples[lastIndex];
+  let firstIndex = 0;
+  for (let index = lastIndex; index >= 0; index -= 1) {
+    firstIndex = index;
+    if (end.t - samples[index].t >= RELEASE_SAMPLE_MS) break;
   }
-  const dt = (last.t - first.t) / 1000;
-  if (dt < 0.016) return 0;
-  return (last.y - first.y) / dt;
+  const dt = (end.t - samples[firstIndex].t) / 1000;
+  if (!(dt >= 0.016)) return 0;
+  return (end.y - samples[firstIndex].y) / dt;
 }
 
 /**
@@ -118,11 +127,6 @@ function remember(samples: readonly { t: number; y: number }[], sample: { t: num
   const cutoff = sample.t - SAMPLE_KEEP_MS;
   while (next.length > 2 && next[0].t < cutoff) next.shift();
   return next;
-}
-
-function sampleSpan(samples: readonly { t: number; y: number }[]): number {
-  if (samples.length < 2) return 0;
-  return samples[samples.length - 1].t - samples[0].t;
 }
 
 function sampleTravel(samples: readonly { t: number; y: number }[]): number {
@@ -178,11 +182,9 @@ export function releaseOrigin(tracked: number, scrolled: number, velocity: numbe
  * stream was cancelled and only scroll positions remain, those are the fallback.
  */
 export function pageGestureVelocity(gesture: PageGesture): number {
-  if (sampleTravel(gesture.touchSamples) > 1 && sampleSpan(gesture.touchSamples) >= 16) {
-    return touchScrollVelocity(gesture.touchSamples);
-  }
-  if (sampleTravel(gesture.scrollSamples) <= 1) return 0;
-  return releaseVelocity(gesture.scrollSamples);
+  const finger = sampleTravel(gesture.touchSamples) > 1 ? touchScrollVelocity(gesture.touchSamples) : 0;
+  const scrolled = sampleTravel(gesture.scrollSamples) > 1 ? releaseVelocity(gesture.scrollSamples) : 0;
+  return Math.abs(finger) >= Math.abs(scrolled) ? finger : scrolled;
 }
 
 export type FlingPlan = {

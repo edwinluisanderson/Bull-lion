@@ -866,6 +866,60 @@ test("a moderate coast and a longer coast both end on the landing buzz", () => {
   flick(-80, 200);
 });
 
+test("a metal coast stopped by a value sync still ends on the landing buzz", () => {
+  installFrame();
+  resetHapticQueue();
+  const calls: Array<number | number[]> = [];
+  Object.defineProperty(Navigator.prototype, "vibrate", {
+    configurable: true,
+    writable: true,
+    value: (pattern: number | number[]) => {
+      calls.push(pattern);
+      return true;
+    },
+  });
+  let moving = false;
+  let position = 2;
+  const engine = createReelEngine({
+    initialIndex: position,
+    setKinetics(next) {
+      position = next;
+    },
+    getCount: () => 8,
+    onIndex() {},
+    onMotion(next) {
+      const previous = [moving];
+      moving = next;
+      settleReels(previous, [moving]);
+    },
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => null,
+    onPieces() {},
+    onStretchFrame() {},
+    onGuest() {},
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+  });
+  const y = 400;
+  engine.pointerDown(y, 8_000, 10, 258);
+  engine.pointerMove(y - 40, 8_040);
+  engine.pointerUp(y - 70, 8_080);
+  let now = 8_080;
+  for (let frame = 0; frame < 8 && queued.length > 0; frame += 1) {
+    const batch = queued.splice(0, queued.length);
+    now += 16;
+    for (const callback of batch) callback(now);
+  }
+  engine.settleGuard(Math.round(position));
+  coastUntilRest();
+  const nonzero = calls.filter((pattern) => pattern !== 0);
+  assert.equal(nonzero.at(-1), HAPTIC_REEL_LANDING_MS, `sync ended on ${nonzero.join(",")}`);
+  assert.equal(calls.slice(calls.lastIndexOf(HAPTIC_REEL_LANDING_MS) + 1).includes(0), false);
+  engine.destroy();
+  resetHapticQueue();
+});
+
 test("a finger-flick coast ends on the landing buzz", () => {
   installFrame();
   resetHapticQueue();

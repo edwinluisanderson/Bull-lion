@@ -293,7 +293,7 @@ test("multi-step touches keep a real flick and leave a slow drag put", () => {
     { at: maxScroll, always: true, name: "bottom" },
   ];
   const input = { maxScroll, points, reduced: false as const };
-  function gestureFor(start: number, travel: number, ms: number, steps: number) {
+  function gestureFor(start: number, travel: number, ms: number, steps: number, pauseMs = 0) {
     let gesture = beginPageGesture(0, start, 400);
     for (let step = 1; step <= steps; step += 1) {
       const t = (ms * step) / steps;
@@ -303,14 +303,18 @@ test("multi-step touches keep a real flick and leave a slow drag put", () => {
       gesture = notePageTouchMove(gesture, t, finger);
       gesture = notePageScroll(gesture, t, scroll);
     }
-    gesture = notePageTouchMove(gesture, ms, 400 - travel);
+    if (pauseMs > 0) {
+      gesture = notePageTouchMove(gesture, ms + pauseMs, 400 - travel);
+    }
     return gesture;
   }
   for (const ahead of [1, 5, 10, 16]) {
     const start = stack - ahead;
     for (const [travel, ms] of [[40, 50], [80, 70], [120, 80], [200, 110]] as const) {
-      const gesture = gestureFor(start, travel, ms, Math.max(2, Math.round(ms / 16)));
+      const gesture = gestureFor(start, travel, ms, Math.max(2, Math.round(ms / 16)), 30);
       const velocity = pageGestureVelocity(gesture);
+      const bare = gestureFor(start, travel, ms, Math.max(2, Math.round(ms / 16)), 0);
+      assert.ok(pageGestureVelocity(bare) >= FLING_MIN_PX_PER_SEC, `empty lift ${travel}/${ms}`);
       assert.ok(velocity >= FLING_MIN_PX_PER_SEC, `${travel}/${ms} from ${ahead}px read ${velocity}`);
       const released = Math.min(maxScroll, start + travel);
       assert.equal(
