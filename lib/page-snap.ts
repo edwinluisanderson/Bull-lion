@@ -606,6 +606,18 @@ export type OwnedGlide = {
   maxScroll: number;
 };
 
+/**
+ * Compositor offset while an owned glide holds `scrollTop` at `baseScrollTop`.
+ * The sheet travels the whole distance, fraction included. A positive offset
+ * moves it down, which is the same direction as a smaller scroll position.
+ * An empty string means the sheet is already on that position.
+ */
+export function softCloseTransform(baseScrollTop: number, pos: number): string {
+  const offset = baseScrollTop - pos;
+  if (!Number.isFinite(offset) || offset === 0) return "";
+  return `translate3d(0, ${offset}px, 0)`;
+}
+
 export function startOwnedGlide(
   y: number,
   velocity: number,

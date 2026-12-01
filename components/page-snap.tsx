@@ -21,6 +21,7 @@ import {
   pageOwnsTouch,
   passStopPositions,
   flingStop,
+  softCloseTransform,
   startOwnedGlide,
   stopsPassed,
   type DisabledStop,
@@ -59,8 +60,29 @@ function landCue(): void {
 const HANDLED_DRAG = ".reel-column, .reel-viewport, .pull-ball";
 
 /**
+ * The scrolling page content. Not the document scroller, and not a wrapper
+ * around portaled dialogs: a transform on `html` or `body` would become the
+ * containing block for `position: fixed` overlays.
+ */
+function pageGlideSheet(): HTMLElement | null {
+  const doc = document;
+  if (typeof doc.querySelector !== "function") return null;
+  const node = doc.querySelector(".workshop");
+  if (!(node instanceof HTMLElement)) return null;
+  if (node === doc.documentElement || node === doc.body) return null;
+  return node;
+}
+
+/**
  * Owned fling. The finger already moved the page, so native momentum never
  * starts. The first frame steps from `origin` by the clamped speed times dt.
+ *
+ * While `.workshop` is on the page, `scrollTop` stays put for the whole glide.
+ * Firefox Android rounds `scrollTop` to whole CSS pixels, and its APZ can
+ * tear for a frame if that write shares a frame with a fractional translate.
+ * The sheet's `translate3d` carries the sub-pixel travel instead. `commit`
+ * writes `scrollTop` and clears the transform in one turn on the way out.
+ * Without a sheet, the rounded `scrollTop` write is the motion.
  */
 function glide(
   root: Element,
@@ -70,18 +92,25 @@ function glide(
   maxScroll: number,
   hold: (y: number | null) => void,
   onDone: (at: number) => void,
+  onAbort: () => void,
+  commit: (y: number, sheet: HTMLElement | null) => void,
 ) {
+  const sheet = pageGlideSheet();
   let state = startOwnedGlide(origin, velocity, target, maxScroll);
   let frame = 0;
   let last = performance.now();
   let stopped = false;
   let placed = Number.NaN;
-  const place = (y: number) => {
-    if (documentHasOpenOverlay(document)) {
-      stopped = true;
+  let visual = origin;
+  const paint = (y: number) => {
+    visual = y;
+    hold(y);
+    if (sheet) {
+      const next = softCloseTransform(root.scrollTop, y);
+      // Skip a no-op write so a resting sheet does not grow a layer.
+      if (sheet.style.transform !== next) sheet.style.transform = next;
       return;
     }
-    hold(y);
     // Chrome stores an integer scrollTop. Write the next pixel only when it
     // changes, so a sub-pixel step does not round one way and get written back.
     const next = Math.round(y);
@@ -92,29 +121,38 @@ function glide(
   const finishOnce = () => {
     if (stopped) return;
     stopped = true;
+    cancelAnimationFrame(frame);
+    commit(state.y, sheet);
     onDone(state.y);
   };
-  place(origin);
   const step = (now: number) => {
     if (stopped) return;
+    // A dialog opened between frames. Commit the position already on screen
+    // before taking another step, or the land would jump.
+    if (documentHasOpenOverlay(document)) {
+      onAbort();
+      return;
+    }
     const dt = Math.max(0, (now - last) / 1000);
     last = now;
     const next = advanceOwnedGlide(state, dt, state.y);
     state = next.state;
-    place(state.y);
+    paint(state.y);
     if (stopped) return;
     if (state.done) {
-      place(state.y);
       if (next.landed) landCue();
       finishOnce();
       return;
     }
     frame = requestAnimationFrame(step);
   };
+  paint(origin);
   frame = requestAnimationFrame(step);
   return () => {
+    if (stopped) return;
     stopped = true;
     cancelAnimationFrame(frame);
+    commit(visual, sheet);
   };
 }
 
@@ -228,6 +266,22 @@ export function bindPageSnap(): () => void {
       });
     };
 
+    // True while scrollTop and the sheet transform are being swapped, so a
+    // scroll event from that write cannot land between the two assignments.
+    let committing = false;
+    let stopping = false;
+    const commitGlideFrame = (y: number, sheet: HTMLElement | null) => {
+      committing = true;
+      try {
+        // Clear the sheet first, then write scrollTop. A scroll listener runs
+        // on that write and must not see the new position still translated.
+        // Both assignments finish before the next paint, so the page does not jump.
+        if (sheet) sheet.style.transform = "";
+        root.scrollTop = y;
+      } finally {
+        committing = false;
+      }
+    };
     const pinScroll = (y: number) => {
       held = y;
       root.scrollTop = y;
@@ -237,11 +291,19 @@ export function bindPageSnap(): () => void {
     };
 
     const stop = () => {
-      gliding = false;
-      held = null;
-      window.clearTimeout(holdTimer);
-      cancelGlide();
-      cancelGlide = () => {};
+      if (stopping) return;
+      stopping = true;
+      try {
+        // Commit while `gliding` is still set, so the scroll event this write
+        // fires does not pin `held` against the position just released.
+        cancelGlide();
+        gliding = false;
+        held = null;
+        window.clearTimeout(holdTimer);
+        cancelGlide = () => {};
+      } finally {
+        stopping = false;
+      }
     };
     const claim = (target: EventTarget | null) =>
       overlayGesture({ target, overlayOpen: documentHasOpenOverlay(document) });
@@ -261,8 +323,9 @@ export function bindPageSnap(): () => void {
     };
 
     const freeze = () => {
-      gliding = false;
+      // Pause commits the glide first, then pins the position now in scrollTop.
       cancelGlide();
+      gliding = false;
       gesture = null;
       owned = "native";
       pinScroll(root.scrollTop);
@@ -362,6 +425,7 @@ export function bindPageSnap(): () => void {
       noteDrag(next);
     };
     const onScroll = () => {
+      if (committing) return;
       if (documentHasOpenOverlay(document)) {
         releaseOverlay();
         return;
@@ -370,9 +434,8 @@ export function bindPageSnap(): () => void {
         if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
       }
-      // The glide is already writing scrollTop. Pinning `held` here fights that
-      // write: Chrome's integer scrollTop is more than half a pixel off the
-      // fractional position, so this handler sets it again in the same frame.
+      // The glide owns this frame: either the sheet is translating, or a
+      // rounded scrollTop write just landed. Pinning `held` would fight it.
       if (gliding) return;
       if (held != null) {
         if (Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
@@ -442,7 +505,9 @@ export function bindPageSnap(): () => void {
         holdTimer = window.setTimeout(() => {
           if (held === parked) held = null;
         }, 180);
-      });
+      }, () => {
+        stop();
+      }, commitGlideFrame);
     };
     const onWheel = (event: WheelEvent) => {
       const claimed = claim(event.target);
@@ -498,6 +563,8 @@ export function bindPageSnap(): () => void {
     window.visualViewport?.addEventListener("resize", onSettled);
     return () => {
       stop();
+      const sheet = pageGlideSheet();
+      if (sheet && sheet.style.transform) sheet.style.transform = "";
       unsubscribePause();
       document.removeEventListener("scroll", onScroll);
       document.removeEventListener("scrollend", onSettled);
