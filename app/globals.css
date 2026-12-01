@@ -1189,7 +1189,7 @@ html[data-ball="cobalt"] .pull-ball {
 
 .melt-plate {
   display: grid;
-  grid-template-rows: auto auto auto auto;
+  grid-template-rows: auto auto auto;
   align-items: center;
   justify-items: center;
   width: 100%;
@@ -3096,8 +3096,11 @@ html[data-ball="cobalt"] .pull-ball {
   display: none;
 }
 
-.melt-price-tag {
-  margin: 12px 0;
+.melt-figure {
+  /* Same 16px the wheel glass uses, so the tag can center on that overlap. */
+  --nixie-glass-overlap: 16px;
+  position: relative;
+  width: 100%;
 }
 
 .melt-overflow {
@@ -3213,6 +3216,8 @@ html[data-ball="cobalt"] .pull-ball {
 .melt-plate .tagline {
   overflow: hidden;
   text-overflow: ellipsis;
+  /* The tag used to sit here. A short gap keeps the ounce line off the glass. */
+  margin-top: 8px;
 }
 
 .readout-stack {
@@ -3483,36 +3488,131 @@ html[data-ball="cobalt"] .pull-ball {
 /* Round gauge + engraved name plate (ported from PR #41 6ebbdd7), scratch */
 .gauge-unit { display: flex; flex-direction: column; align-items: center; }
 .gauge-unit .gauge-unit-face { display: block; width: 100%; height: auto; overflow: visible; }
-/* Reel plates are the model. 13px type in a 20px plate. Side padding is 5px
-   so the three plates keep a few pixels between them on a 320px phone at a
-   20px root. The extra 0.1em on the left cancels the trailing letter-spacing.
-   The text shift centers the cap ink, not the em box. */
+/* Antique silver S3 plates. 13px Cinzel 700 in a 20px tag. Tracking is 0.06em
+   so the plates stay inside the old 0.1em widths. The left padding is 7px
+   plus that tracking: the screw ends 7px in, and the extra em recenters the
+   ink. The right side is 6px because the trailing tracking already clears
+   the last stroke. Flat nickel, about 15% deeper and warmer than #f2f3f6,
+   with a horizontal brush and a 1px bevel. No brass curve. */
 .gauge-unit .gauge-nameplate,
 .melt-price-tag {
+  --step-x: 3.5px;
+  --step-y: 3px;
+  --tag-step: polygon(
+    var(--step-x) 0,
+    calc(100% - var(--step-x)) 0,
+    calc(100% - var(--step-x)) var(--step-y),
+    100% var(--step-y),
+    100% calc(100% - var(--step-y)),
+    calc(100% - var(--step-x)) calc(100% - var(--step-y)),
+    calc(100% - var(--step-x)) 100%,
+    var(--step-x) 100%,
+    var(--step-x) calc(100% - var(--step-y)),
+    0 calc(100% - var(--step-y)),
+    0 var(--step-y),
+    var(--step-x) var(--step-y)
+  );
+  /* #d8d2c6 against bright silver #f2f3f6. */
+  --tag-silver:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 250, 240, 0.16) 0 1px,
+      rgba(62, 50, 36, 0.055) 1px 2px
+    ),
+    #d8d2c6;
   position: relative; z-index: 1;
   display: inline-grid; box-sizing: border-box; width: max-content;
   height: 20px;
   align-items: center; justify-content: center;
-  padding: 0 5px 0 calc(5px + 0.1em);
-  border-radius: 3.5px;
-  background: linear-gradient(180deg, #f8e7b8 0%, #d7b56a 28%, #a3783c 62%, #5c3d18 100%);
-  box-shadow: inset 0 1px 0 #fff6d8, inset 0 -1px 0 #3a2410, 0 0 0 0.75px #2a1a08, 0 1.5px 2px rgba(0, 0, 0, 0.5);
+  padding: 0 6px 0 calc(7px + 0.06em);
+  background: none;
   color: #140c06;
   font-family: var(--font-display), Palatino, serif;
-  font-size: 13px; font-weight: 700; letter-spacing: 0.1em; line-height: 1;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.06em; line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
 }
 .gauge-unit .gauge-nameplate { margin-top: -10px; }
-.gauge-unit .gauge-nameplate::before, .gauge-unit .gauge-nameplate::after,
-.melt-price-tag::before, .melt-price-tag::after {
-  content: ""; position: absolute; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff4cc 0%, #c99d4c 45%, #5e3f15 100%);
-  box-shadow: 0 0 0 0.5px #3a2610;
+.name-tag-metal,
+.name-tag-etch,
+.name-tag-face {
+  position: absolute;
+  pointer-events: none;
+  clip-path: var(--tag-step);
 }
-.gauge-unit .gauge-nameplate::before, .melt-price-tag::before { left: 1px; }
-.gauge-unit .gauge-nameplate::after, .melt-price-tag::after { right: 1px; }
-.gauge-unit .gauge-nameplate > span, .melt-price-tag > span { grid-area: 1 / 1; }
+.name-tag-metal {
+  inset: 0;
+  z-index: 0;
+  background: var(--tag-silver);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 246, 0.72),
+    inset 0 -1px 0 rgba(54, 46, 36, 0.55),
+    inset 1px 0 0 rgba(255, 252, 246, 0.28),
+    inset -1px 0 0 rgba(54, 46, 36, 0.32);
+  filter: drop-shadow(0 0.5px 0.35px rgba(42, 28, 12, 0.4));
+}
+.name-tag-etch {
+  inset: 1px;
+  background: #2c2822;
+}
+.name-tag-face {
+  inset: 1px;
+  background: var(--tag-silver);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 246, 0.28),
+    inset 0 -1px 0 rgba(54, 46, 36, 0.22);
+}
+/* 4px domed screw. Outer edge is 3px in: 1px of metal, the 1px etched line, then a 1px gap. */
+.name-tag-screw {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 250, 240, 0.2) 0 1px,
+      rgba(50, 42, 30, 0.08) 1px 2px
+    ),
+    radial-gradient(circle at 32% 28%, #f6f1e6 0%, #d8d2c6 36%, #8f897e 74%, #5c564e 100%);
+  box-shadow: inset 0 0 0 0.4px rgba(42, 36, 28, 0.7);
+}
+.name-tag-screw.is-left { left: 3px; --slot: var(--slot-left); }
+.name-tag-screw.is-right { right: 3px; --slot: var(--slot-right); }
+.name-tag-screw i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0.8px;
+  margin-top: -0.4px;
+  background: linear-gradient(to bottom, #1c1814 0 60%, rgba(255, 248, 236, 0.55) 60% 100%);
+  transform: rotate(var(--slot));
+  transform-origin: center center;
+}
+.gauge-unit .gauge-nameplate > .gauge-nameplate-shade,
+.gauge-unit .gauge-nameplate > .gauge-nameplate-light,
+.gauge-unit .gauge-nameplate > .gauge-nameplate-cut,
+.melt-price-tag > .gauge-nameplate-shade,
+.melt-price-tag > .gauge-nameplate-light,
+.melt-price-tag > .gauge-nameplate-cut {
+  position: relative;
+  z-index: 2;
+  grid-area: 1 / 1;
+}
+/* After the shared plate rule, so this absolute spot wins over position: relative.
+   Center the 20px tag on the 16px glass overlap. */
+.melt-figure > .melt-price-tag {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: calc(var(--nixie-glass-overlap) / 2);
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
 .gauge-unit .gauge-nameplate-shade, .melt-price-tag .gauge-nameplate-shade { color: rgba(0, 0, 0, 0.28); transform: translateY(0.1px); }
 .gauge-unit .gauge-nameplate-light, .melt-price-tag .gauge-nameplate-light { display: none; }
 .gauge-unit .gauge-nameplate-cut, .melt-price-tag .gauge-nameplate-cut { color: #0a0705; text-shadow: none; transform: translateY(0.6px); }
@@ -3556,17 +3656,13 @@ html[data-compact="2"] { --pull-lower: 30px; }
 
 /* 3: ~75px gauges in a slim Nouveau strip. */
 html[data-compact="3"] .gauge-row:has(.gauge--round-b) { --gauge-b: 75px; --gauge-top-gap: 9px; --gauge-bottom-gap: 0px; }
-html[data-compact="3"] .gauge-unit .gauge-nameplate::before,
-html[data-compact="3"] .melt-price-tag::before { left: 1px; }
-html[data-compact="3"] .gauge-unit .gauge-nameplate::after,
-html[data-compact="3"] .melt-price-tag::after { right: 1px; }
 html[data-compact="3"] .between-plates { position: relative; z-index: 6; --wrap-top: 3px; --wrap-bottom: -2px; }
 html[data-compact="3"] .playfield { margin-top: -10px; }
 html[data-compact="3"] { --pull-lower: 44px; }
 
-/* Variant 3 readability (mockup): larger, tighter plate lettering. */
+/* Variant 3 keeps the same 20px silver plate. The compact rule is more specific, so it repeats the tracking. */
 html[data-compact="3"] .gauge-row .gauge-unit .gauge-nameplate,
-html[data-compact="3"] .melt-price-tag { height: 20px; font-size: 13px; letter-spacing: 0.1em; padding: 0 5px 0 calc(5px + 0.1em); }
+html[data-compact="3"] .melt-price-tag { height: 20px; font-size: 13px; letter-spacing: 0.06em; padding: 0 6px 0 calc(7px + 0.06em); }
 html[data-compact="3"] .gauge-row .gauge-unit .gauge-nameplate { margin-top: -10px; }
 /* ?plate=a|b|c (mockup): 3px of room under the plates so the backplate never crops; same overall height. */
 html[data-compact="3"][data-plate] .gauge-row:has(.gauge--round-b) { --gauge-bottom-gap: 3px; }

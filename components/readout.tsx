@@ -3,6 +3,7 @@
 import { useLayoutEffect, useState } from "react";
 
 import { RoundedLight } from "@/components/rounded-light";
+import { SilverNameTag } from "@/components/silver-name-tag";
 import { WheelReadout } from "@/components/wheel-readout";
 import { formatStamp, formatWholeDollars } from "@/lib/format";
 import { meltPlateRounded, meltWheelLabel } from "@/lib/melt-wheels";
@@ -56,19 +57,17 @@ export function Readout({
         <div className="melt-heading">
           <p className="plate-title" data-metal={metal.name}>{metal.name}</p>
         </div>
-        {plateRounded ? (
-          <p className="melt-overflow">
-            {plateMoney.text}
-            <RoundedLight exact={formatWholeDollars(total)} open={exactOpen} onToggle={() => setExactOpen((open) => !open)} />
-          </p>
-        ) : (
-          <WheelReadout value={meltWheelLabel(total)} />
-        )}
-        <p className="melt-price-tag">
-          <span className="gauge-nameplate-shade">Melt Price</span>
-          <span className="gauge-nameplate-light">Melt Price</span>
-          <span className="gauge-nameplate-cut">Melt Price</span>
-        </p>
+        <div className="melt-figure">
+          {plateRounded ? (
+            <p className="melt-overflow">
+              {plateMoney.text}
+              <RoundedLight exact={formatWholeDollars(total)} open={exactOpen} onToggle={() => setExactOpen((open) => !open)} />
+            </p>
+          ) : (
+            <WheelReadout value={meltWheelLabel(total)} />
+          )}
+          <SilverNameTag className="melt-price-tag" label="Melt Price" />
+        </div>
         <p className="tagline">{formatStackPhrase(weight, pieces)}</p>
         <p className="lamp" data-state={wire} data-testid="price-source">
           <i />
