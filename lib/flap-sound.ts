@@ -419,6 +419,15 @@ export function playFlapSound(now = typeof performance !== "undefined" ? perform
     if (!flapSoundAllowed(audible, visibility)) stopActiveFlapSources();
     return false;
   }
+  return startFlapTick();
+}
+
+/** One flap tick for the mixer preview. The board does not have to be on screen. */
+export function playFlapPreview(): void {
+  startFlapTick();
+}
+
+function startFlapTick(): boolean {
   try {
     const ctx = reelAudioContext();
     if (!ctx) return false;

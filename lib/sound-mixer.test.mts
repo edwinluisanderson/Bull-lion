@@ -5,6 +5,8 @@ import { afterEach, test } from "node:test";
 import {
   MIXER_CHANNELS,
   MIXER_CONTROLS,
+  MIXER_GAIN_MAX,
+  MIXER_PERCENT_MAX,
   MIXER_STORAGE_KEY,
   clampMixerGain,
   clampMixerPercent,
@@ -93,21 +95,29 @@ test("every control defaults to 100%, which is unity gain", () => {
   assert.equal(percentToGain(0), 0);
 });
 
-test("percents clamp to 0–100 and gains clamp to 0–1", () => {
+test("percents clamp to 0–200 and gains clamp to 0–2", () => {
+  assert.equal(MIXER_PERCENT_MAX, 200);
+  assert.equal(MIXER_GAIN_MAX, 2);
   assert.equal(clampMixerPercent(0), 0);
   assert.equal(clampMixerPercent(100), 100);
+  assert.equal(clampMixerPercent(200), 200);
   assert.equal(clampMixerPercent(37), 37);
   assert.equal(clampMixerPercent(-0.1), 0);
-  assert.equal(clampMixerPercent(140), 100);
+  assert.equal(clampMixerPercent(140), 140);
+  assert.equal(clampMixerPercent(240), 200);
   assert.equal(clampMixerPercent(Number.NaN), 100);
   assert.equal(clampMixerPercent(Number.POSITIVE_INFINITY), 100);
   assert.equal(clampMixerGain(0), 0);
   assert.equal(clampMixerGain(1), 1);
+  assert.equal(clampMixerGain(2), 2);
   assert.equal(clampMixerGain(0.25), 0.25);
   assert.equal(clampMixerGain(-0.2), 0);
-  assert.equal(clampMixerGain(1.5), 1);
+  assert.equal(clampMixerGain(1.5), 1.5);
+  assert.equal(clampMixerGain(2.5), 2);
   assert.equal(clampMixerGain(Number.NaN), 1);
-  assert.equal(percentToGain(140), 1);
+  assert.equal(percentToGain(200), 2);
+  assert.equal(percentToGain(140), 1.4);
+  assert.equal(percentToGain(240), 2);
   assert.equal(percentToGain(-20), 0);
 });
 
@@ -119,25 +129,27 @@ test("levels persist in localStorage and survive a reload", () => {
   setMixerPercent("reels", 0);
   setMixerPercent("flaps", -15);
   setMixerPercent("leverLock", 240);
+  setMixerPercent("master", 200);
   setMixerPercent("coins", 35);
   setMixerPercent("popsAlarm", 12);
 
   const stored = JSON.parse(storage.get(MIXER_STORAGE_KEY) as string) as Record<string, number>;
   assert.deepEqual(stored, {
-    master: 80,
+    master: 200,
     reels: 0,
     flaps: 0,
-    leverLock: 100,
+    leverLock: 200,
     coins: 35,
     popsAlarm: 12,
   });
 
   resetMixerForTests();
   const reloaded = readMixerPercents();
-  assert.equal(reloaded.master, 80);
+  assert.equal(reloaded.master, 200);
   assert.equal(reloaded.reels, 0);
   assert.equal(reloaded.flaps, 0);
-  assert.equal(reloaded.leverLock, 100);
+  assert.equal(reloaded.leverLock, 200);
+  assert.equal(percentToGain(reloaded.master), 2);
   assert.equal(reloaded.coins, 35);
   assert.equal(reloaded.popsAlarm, 12);
   assert.equal(percentToGain(reloaded.coins), 0.35);
@@ -161,16 +173,16 @@ test("missing or malformed storage stays at 100% and out-of-range fields clamp",
 
   installed.storage.set(
     MIXER_STORAGE_KEY,
-    JSON.stringify({ master: 150, reels: -4, flaps: "nope", leverLock: "40", coins: 35, extra: 1 }),
+    JSON.stringify({ master: 150, reels: -4, flaps: "nope", leverLock: "40", coins: 35, popsAlarm: 250, extra: 1 }),
   );
   resetMixerForTests();
   assert.deepEqual(readMixerPercents(), {
-    master: 100,
+    master: 150,
     reels: 0,
     flaps: 100,
     leverLock: 40,
     coins: 35,
-    popsAlarm: 100,
+    popsAlarm: 200,
   });
 
   installed.throwOnGet.current = true;
@@ -205,6 +217,8 @@ test("the five channel gains feed one master gain into the destination", () => {
   assert.equal(channels[1].gain.value, 1);
 
   setMixerPercent("reels", 10);
+  setMixerPercent("master", 200);
+  assert.equal(master.gain.value, 2);
   setMixerPercent("master", 0);
   setMixerPercent("popsAlarm", 25);
   assert.equal(channels[0].gain.value, 0.1);
@@ -283,13 +297,17 @@ test("the scrap plate stacks the six sliders under the button row", () => {
     const next = mixerUi.indexOf(`label: "${label}"`, at);
     assert.ok(next > at, label);
     at = next;
-    assert.match(mixerUi, new RegExp(`aria-label=\\{row\\.label\\}`));
+    assert.match(mixerUi, /aria-label=\{label\}/);
   }
   assert.match(mixerUi, /htmlFor=\{inputId\}/);
   assert.match(mixerUi, /type="range"/);
   assert.match(mixerUi, /\{percent\}%/);
   assert.match(mixerUi, /min=\{0\}/);
-  assert.match(mixerUi, /max=\{100\}/);
+  assert.match(mixerUi, /max=\{MIXER_PERCENT_MAX\}/);
+  assert.match(mixerUi, /onPointerUp/);
+  assert.match(mixerUi, /onPointerCancel/);
+  assert.match(mixerUi, /onBlur/);
+  assert.match(mixerUi, /mixerPreview\(\)\.cancel\(\)/);
   assert.match(snap, /HANDLED_DRAG = "[^"]*input\[type='range'\]/);
   assert.match(css, /\.sound-mixer input\[type="range"\] \{[^}]*width:\s*100%/);
   assert.match(css, /\.sound-mixer input\[type="range"\] \{[^}]*touch-action:\s*none/);

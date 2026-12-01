@@ -118,3 +118,24 @@ export function leverRelease(): void {
     /* Audio is optional. */
   }
 }
+
+/** Lever tick for the mixer preview. No buzz, so a drag does not vibrate the phone. */
+export function playLeverPreview(): void {
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    const source = ctx.createBufferSource();
+    source.buffer = noise(ctx, 0.014);
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = 3200;
+    band.Q.value = 2.5;
+    const gain = ctx.createGain();
+    gain.gain.value = LEVER_TICK_GAIN;
+    source.connect(band).connect(gain).connect(mixerBus(ctx, "leverLock"));
+    source.start();
+  } catch {
+    /* Audio is optional. */
+  }
+}

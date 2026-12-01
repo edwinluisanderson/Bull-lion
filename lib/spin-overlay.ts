@@ -16,6 +16,9 @@ import { mixerBus } from "@/lib/sound-mixer";
 export const COINS_FALL_URL = "/sounds/coins-fall.mp3";
 /** Loudest 50 ms of the clip sits about 7 dB under the lock click. */
 export const COINS_FALL_GAIN = 0.15;
+/** Short pour used while the coins slider is moving. Shorter than the preview gap. */
+export const COINS_PREVIEW_S = 0.42;
+export const COINS_PREVIEW_OFFSET_S = 0.8;
 export const COINS_FALL_HIGHPASS_HZ = 180;
 export const COINS_FALL_HIGHPASS_Q = 0.7;
 /** Old pour eases out instead of stacking on a fast second pull. */
@@ -28,6 +31,7 @@ let buffer: AudioBuffer | null = null;
 let loading: Promise<void> | null = null;
 let bytes: Promise<ArrayBuffer | null> | null = null;
 let voice: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+let previewVoice: AudioBufferSourceNode | null = null;
 
 /** There is no sound toggle in the cabinet. Clicks always play, and so do coins, unless a test turns this off. */
 export function spinSoundEnabled(): boolean {
@@ -151,10 +155,51 @@ export function playSpinOverlay(): void {
   }
 }
 
+/** A short coin burst for the mixer. The previous burst is cut so drags do not pile up. */
+export function playCoinsPreview(): void {
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    if (!buffer) {
+      void load(ctx);
+      return;
+    }
+    if (previewVoice) {
+      try {
+        previewVoice.stop();
+      } catch {
+        /* The previous burst already ended. */
+      }
+      previewVoice = null;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = COINS_FALL_HIGHPASS_HZ;
+    highpass.Q.value = COINS_FALL_HIGHPASS_Q;
+    const gain = ctx.createGain();
+    gain.gain.value = COINS_FALL_GAIN;
+    source.connect(highpass);
+    highpass.connect(gain);
+    gain.connect(mixerBus(ctx, "coins"));
+    const offset = Math.min(COINS_PREVIEW_OFFSET_S, Math.max(0, buffer.duration - COINS_PREVIEW_S));
+    source.start(ctx.currentTime, offset, COINS_PREVIEW_S);
+    previewVoice = source;
+    source.onended = () => {
+      if (previewVoice === source) previewVoice = null;
+    };
+  } catch {
+    /* Audio is optional. */
+  }
+}
+
 export function resetSpinOverlayForTests(): void {
   soundEnabled = true;
   buffer = null;
   loading = null;
   bytes = null;
   voice = null;
+  previewVoice = null;
 }

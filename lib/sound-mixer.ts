@@ -1,7 +1,8 @@
 /**
  * One master GainNode in front of the shared reel context's destination.
  * Each family keeps the gain it was tuned at, then multiplies by its channel
- * and the master. 100% is that tuned level. 0% is silent.
+ * and the master. 100% is that tuned level (unity). 200% is twice as loud.
+ * 0% is silent.
  * The six levels live in localStorage so a reload keeps the mix.
  */
 
@@ -14,6 +15,11 @@ export const MIXER_CONTROLS = ["master", ...MIXER_CHANNELS] as const;
 export type MixerControl = (typeof MIXER_CONTROLS)[number];
 
 export type MixerPercents = Record<MixerControl, number>;
+
+/** Slider top. 100 is the tuned mix, 200 is twice that gain. */
+export const MIXER_PERCENT_MAX = 200;
+/** Gain top. Matches {@link MIXER_PERCENT_MAX} percent. */
+export const MIXER_GAIN_MAX = 2;
 
 const DEFAULT_PERCENTS: MixerPercents = Object.freeze({
   master: 100,
@@ -38,19 +44,19 @@ export function defaultMixerPercents(): MixerPercents {
   return DEFAULT_PERCENTS;
 }
 
-/** Finite numbers clamp into 0–100. Anything else is not a level, so it stays at the default. */
+/** Finite numbers clamp into 0–200. Anything else is not a level, so it stays at the default. */
 export function clampMixerPercent(value: number): number {
   if (!Number.isFinite(value)) return 100;
   if (value < 0) return 0;
-  if (value > 100) return 100;
+  if (value > MIXER_PERCENT_MAX) return MIXER_PERCENT_MAX;
   return value;
 }
 
-/** Finite numbers clamp into 0–1. Anything else keeps the unity multiplier. */
+/** Finite numbers clamp into 0–2. Anything else keeps the unity multiplier. */
 export function clampMixerGain(value: number): number {
   if (!Number.isFinite(value)) return 1;
   if (value < 0) return 0;
-  if (value > 1) return 1;
+  if (value > MIXER_GAIN_MAX) return MIXER_GAIN_MAX;
   return value;
 }
 
