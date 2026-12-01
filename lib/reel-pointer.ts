@@ -1,6 +1,16 @@
 /** A pointer or touch event the reel gesture follows. Tests can send a plain object. */
 export type ReelTouchPoint = { clientY: number; identifier?: number };
 
+/**
+ * A browser `TouchList` or a plain array. `TouchList` is array-like: it has
+ * `length`, indexes, and `item()`, and it does not have array methods.
+ */
+export type ReelTouchList = {
+  readonly length: number;
+  readonly [index: number]: ReelTouchPoint | undefined;
+  item?(index: number): ReelTouchPoint | null;
+};
+
 export type ReelPointerEvent = {
   type?: string;
   button?: number;
@@ -10,9 +20,17 @@ export type ReelPointerEvent = {
   timeStamp?: number;
   cancelable?: boolean;
   preventDefault?: () => void;
-  touches?: ReadonlyArray<ReelTouchPoint>;
-  changedTouches?: ReadonlyArray<ReelTouchPoint>;
+  touches?: ReelTouchList;
+  changedTouches?: ReelTouchList;
 };
+
+function readTouch(list: ReelTouchList, index: number): ReelTouchPoint | undefined {
+  if (typeof list.item === "function") {
+    const touch = list.item(index);
+    return touch ?? undefined;
+  }
+  return list[index];
+}
 
 export type ReelPointerHost = {
   focus(options?: { preventScroll?: boolean }): void;
@@ -64,19 +82,28 @@ export function beginReelPointer(input: {
   let touchId: number | undefined;
   let lastSample = { y: event.clientY, t: event.timeStamp ?? 0 };
 
-  const selectTouch = (list: ReadonlyArray<ReelTouchPoint> | undefined): ReelTouchPoint | undefined => {
-    if (!list || list.length === 0) return undefined;
-    const identified = list.filter((touch) => touch.identifier != null);
-    if (touchId != null && identified.length > 0) {
-      return identified.find((touch) => touch.identifier === touchId);
+  const selectTouch = (list: ReelTouchList | undefined): ReelTouchPoint | undefined => {
+    if (!list || !(list.length > 0)) return undefined;
+    let identified = 0;
+    let matched: ReelTouchPoint | undefined;
+    let firstIdentified: ReelTouchPoint | undefined;
+    let nearest: ReelTouchPoint | undefined;
+    let nearestDist = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < list.length; index += 1) {
+      const touch = readTouch(list, index);
+      if (!touch || touch.identifier == null) continue;
+      identified += 1;
+      if (identified === 1) firstIdentified = touch;
+      if (touchId != null && touch.identifier === touchId) matched = touch;
+      const distance = Math.abs(touch.clientY - lastSample.y);
+      if (distance < nearestDist) {
+        nearest = touch;
+        nearestDist = distance;
+      }
     }
-    if (identified.length === 0) return list[0];
-    const chosen =
-      identified.length === 1
-        ? identified[0]
-        : identified.reduce((best, touch) =>
-            Math.abs(touch.clientY - lastSample.y) < Math.abs(best.clientY - lastSample.y) ? touch : best,
-          );
+    if (touchId != null && identified > 0) return matched;
+    if (identified === 0) return readTouch(list, 0);
+    const chosen = identified === 1 ? firstIdentified : nearest;
     if (chosen?.identifier != null) touchId = chosen.identifier;
     return chosen;
   };
@@ -86,6 +113,7 @@ export function beginReelPointer(input: {
     input.remove("pointerup", onPointerUp);
     input.remove("pointercancel", onPointerCancel);
     input.remove("lostpointercapture", onLost);
+    input.remove("touchstart", onTouchStart);
     input.remove("touchmove", onTouchMove);
     input.remove("touchend", onTouchEnd);
     input.remove("touchcancel", onTouchEnd);
@@ -137,6 +165,12 @@ export function beginReelPointer(input: {
     if (lostEvent.pointerId !== pointerId || !captureArmed) return;
     input.onType?.("lostpointercapture");
   };
+  const onTouchStart = (touchEvent: ReelPointerEvent) => {
+    const touch = selectTouch(touchEvent.changedTouches ?? touchEvent.touches);
+    if (!touch) return;
+    touchOwned = true;
+    sawTouch = true;
+  };
   const onTouchMove = (touchEvent: ReelPointerEvent) => {
     const touch = selectTouch(touchEvent.touches);
     if (!touch) return;
@@ -162,6 +196,7 @@ export function beginReelPointer(input: {
   input.add("pointerup", onPointerUp);
   input.add("pointercancel", onPointerCancel);
   input.add("lostpointercapture", onLost);
+  input.add("touchstart", onTouchStart);
   input.add("touchmove", onTouchMove, { passive: false });
   input.add("touchend", onTouchEnd);
   input.add("touchcancel", onTouchEnd);

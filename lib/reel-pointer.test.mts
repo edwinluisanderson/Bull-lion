@@ -188,6 +188,26 @@ test("Chrome's pointerup does not end a touch flick, and a second finger cannot 
   const fire = (type: string, event: ReelPointerEvent) => {
     for (const listener of [...(listeners.get(type) ?? [])]) listener(event);
   };
+  const touchList = (...points: { clientY: number; identifier?: number }[]) => {
+    const list: {
+      length: number;
+      item(index: number): { clientY: number; identifier?: number } | null;
+      [index: number]: { clientY: number; identifier?: number };
+    } = {
+      length: points.length,
+      item(index: number) {
+        return points[index] ?? null;
+      },
+    };
+    for (let index = 0; index < points.length; index += 1) {
+      const point = points[index];
+      if (point) list[index] = point;
+    }
+    assert.equal(typeof (list as { filter?: unknown }).filter, "undefined");
+    assert.equal(typeof (list as { find?: unknown }).find, "undefined");
+    assert.equal(typeof (list as { map?: unknown }).map, "undefined");
+    return list;
+  };
   const host = {
     focus() {},
     blur() {},
@@ -236,12 +256,17 @@ test("Chrome's pointerup does not end a touch flick, and a second finger cannot 
       add,
       remove,
     });
+    fire("touchstart", {
+      type: "touchstart",
+      timeStamp: 1_000,
+      changedTouches: touchList({ identifier: 4, clientY: 400 }),
+    });
     fire("touchmove", {
       type: "touchmove",
       timeStamp: 1_030,
       cancelable: true,
       preventDefault() {},
-      touches: [{ identifier: 4, clientY: 364 }],
+      touches: touchList({ identifier: 4, clientY: 364 }),
     });
     const dragged = position;
     fire("pointerup", { type: "pointerup", pointerId: 4, pointerType: "touch", clientY: 400, timeStamp: 1_030 });
@@ -252,26 +277,23 @@ test("Chrome's pointerup does not end a touch flick, and a second finger cannot 
       type: "touchmove",
       timeStamp: 1_038,
       cancelable: true,
-      touches: [{ identifier: 9, clientY: 100 }],
+      touches: touchList({ identifier: 9, clientY: 100 }),
     });
     assert.equal(position, dragged, "the other finger dragged the reel");
     fire("touchmove", {
       type: "touchmove",
       timeStamp: 1_040,
       cancelable: true,
-      touches: [
-        { identifier: 4, clientY: 360 },
-        { identifier: 9, clientY: 180 },
-      ],
+      touches: touchList({ identifier: 4, clientY: 360 }, { identifier: 9, clientY: 180 }),
     });
     const followed = position;
-    fire("touchend", { type: "touchend", timeStamp: 1_044, changedTouches: [{ identifier: 9, clientY: 180 }] });
+    fire("touchend", { type: "touchend", timeStamp: 1_044, changedTouches: touchList({ identifier: 9, clientY: 180 }) });
     assert.equal(lifts, 0, "the other finger ended the flick");
     assert.ok(Math.abs(position - followed) < 0.05, "the other finger moved the reel");
     fire("touchend", {
       type: "touchend",
       timeStamp: 1_070,
-      changedTouches: [{ identifier: 4, clientY: 360.6 }],
+      changedTouches: touchList({ identifier: 4, clientY: 360.6 }),
     });
     assert.equal(lifts, 1);
     coast();
@@ -292,6 +314,37 @@ test("Chrome's pointerup does not end a touch flick, and a second finger cannot 
     assert.equal(lifts, 1, "a mouse lift waited for a touch");
     coast();
     assert.ok(position - mouseAt > 2, "a mouse flick did not spin");
+
+    lifts = 0;
+    const cancelAt = position;
+    beginReelPointer({
+      event: { type: "pointerdown", button: 0, pointerId: 6, pointerType: "touch", clientY: 420, timeStamp: 5_000, cancelable: true },
+      host,
+      engine: wrapped,
+      add,
+      remove,
+    });
+    fire("touchstart", {
+      type: "touchstart",
+      timeStamp: 5_000,
+      changedTouches: touchList({ identifier: 6, clientY: 420 }),
+    });
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 5_028,
+      cancelable: true,
+      touches: touchList({ identifier: 6, clientY: 380 }),
+    });
+    fire("pointerup", { type: "pointerup", pointerId: 6, pointerType: "touch", clientY: 420, timeStamp: 5_028 });
+    assert.equal(lifts, 0, "pointerup ended the flick before touchcancel");
+    fire("touchcancel", {
+      type: "touchcancel",
+      timeStamp: 5_060,
+      changedTouches: touchList({ identifier: 6, clientY: 379.5 }),
+    });
+    assert.equal(lifts, 1, "touchcancel did not lift");
+    coast();
+    assert.ok(position - cancelAt > 2, "touchcancel did not free-spin");
   } finally {
     engine.destroy();
     globalThis.requestAnimationFrame = realFrame;
