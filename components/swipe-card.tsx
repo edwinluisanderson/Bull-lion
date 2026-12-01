@@ -296,13 +296,24 @@ export function SwipeCard({
 
   useLayoutEffect(() => {
     if (!alarmLive) return;
-    const root = document.documentElement;
     const startedAt = performance.now();
     breathStart.current = startedAt;
     breathAligned.current = false;
-    root.style.setProperty("--breath-ms", `${DELETE_BREATH_MS}ms`);
-    root.style.setProperty("--breath-delay", `${breathDelayMs(startedAt, performance.now())}ms`);
-    root.dataset.breathStart = String(startedAt);
+    const paintBreath = () => {
+      const delay = `${breathDelayMs(startedAt, performance.now())}ms`;
+      const ms = `${DELETE_BREATH_MS}ms`;
+      const card = cardRef.current;
+      if (card) {
+        card.style.setProperty("--breath-ms", ms);
+        card.style.setProperty("--breath-delay", delay);
+      }
+      const glow = document.querySelector(".delete-screen-glow");
+      if (glow instanceof HTMLElement) {
+        glow.style.setProperty("--breath-ms", ms);
+        glow.style.setProperty("--breath-delay", delay);
+      }
+    };
+    paintBreath();
     let alive = true;
     let timer = 0;
     const blast = () => {
@@ -325,9 +336,8 @@ export function SwipeCard({
       alive = false;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onHide);
-      root.style.removeProperty("--breath-ms");
-      root.style.removeProperty("--breath-delay");
-      delete root.dataset.breathStart;
+      cardRef.current?.style.removeProperty("--breath-ms");
+      cardRef.current?.style.removeProperty("--breath-delay");
       breathStart.current = null;
       breathAligned.current = false;
       stopDeleteAhooga();
@@ -342,7 +352,7 @@ export function SwipeCard({
       const cue = lockOutsideClose(true, drag.current.pointer !== -1);
       if (cue) playLockCue(cue);
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setClosing(true);
-      onClose();
+      window.setTimeout(onClose, 0);
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);

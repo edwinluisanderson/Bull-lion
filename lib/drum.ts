@@ -144,8 +144,17 @@ export function stopsPerSecond(fraction: number, hz: number): number {
   return fraction * hz;
 }
 
-/** Flick brake, stops per second squared. Locked to the light preset. */
+/** Flick brake, stops per second squared. Locked to the light preset. The lever uses this. */
 export const BRAKE_PRESETS = { light: 8 } as const;
+/**
+ * Finger flicks only. 28 stops/s is the old top speed, under half a stop per
+ * 60Hz frame so the faces cannot alias. The lever keeps {@link REEL_SPEED_CAP}.
+ */
+export const FINGER_FLICK_CAP = 28;
+/** Exponential decay rate. From the cap, speed falls for about 1.5s. */
+export const FINGER_FLICK_DECAY = 2.7;
+/** Last stretch of a finger coast. Constant brake, so it arrives and stops. */
+const FINGER_EASE_STOPS = 0.4;
 export const COAST_SETTLE_SPEED = 0.5;
 
 export function brakeDecel(): number {
@@ -236,6 +245,85 @@ export type GrayGlidePlan = {
    */
   fallback: boolean;
 };
+
+/** Where an exponential finger flick would come to rest. Distance is speed / decay. */
+export function fingerFlickRest(position: number, velocity: number, decay = FINGER_FLICK_DECAY): number {
+  if (velocity === 0 || !(decay > 0)) return position;
+  return position + Math.sign(velocity) * (Math.abs(velocity) / decay);
+}
+
+/**
+ * The enabled face a finger flick is heading for.
+ * Chosen once, from the exponential rest, and never behind the wheel.
+ */
+export function fingerFlickTarget(
+  position: number,
+  velocity: number,
+  count: number,
+  isEnabled: (index: number) => boolean,
+  locked?: number | null,
+): number {
+  if (locked != null) return locked;
+  if (count <= 0) return Math.round(position);
+  const direction = velocity < 0 ? -1 : 1;
+  const rest = fingerFlickRest(position, velocity);
+  let best: number | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+  const origin = direction > 0 ? Math.floor(position) : Math.ceil(position);
+  const reach = Math.ceil(Math.abs(velocity) / FINGER_FLICK_DECAY) + 3;
+  for (let step = 0; step <= reach; step += 1) {
+    const index = origin + direction * step;
+    if ((index - position) * direction < -1e-4) continue;
+    if (!isEnabled(modStop(index, count))) continue;
+    const score = Math.abs(index - rest);
+    if (score < bestScore) {
+      bestScore = score;
+      best = index;
+    }
+  }
+  return best ?? Math.round(rest);
+}
+
+/**
+ * One frame of a finger coast. Exponential until the last fraction of a stop,
+ * then a constant brake that lands on the predicted face and does not pass it.
+ */
+export function fingerCoastStep(input: {
+  position: number;
+  velocity: number;
+  dt: number;
+  count: number;
+  isEnabled: (index: number) => boolean;
+  locked: number | null;
+}): { position: number; velocity: number; locked: number; done: boolean } {
+  const sign = Math.sign(input.velocity) || 1;
+  const speed = Math.min(FINGER_FLICK_CAP, Math.abs(input.velocity));
+  const locked = fingerFlickTarget(input.position, sign * speed, input.count, input.isEnabled, input.locked);
+  const dt = Math.min(Math.max(0, input.dt), REEL_MAX_FRAME_DT);
+  const remaining = (locked - input.position) * sign;
+  const finish = () => ({ position: locked, velocity: 0, locked, done: true as const });
+  if (remaining <= 1e-4 || dt <= 0 || speed <= 0.02) return finish();
+  if (speed <= 3 || remaining <= FINGER_EASE_STOPS) {
+    const decel = (speed * speed) / (2 * remaining);
+    const step = coastAdvance(input.position, sign * speed, dt, () => true, Math.max(1, input.count), decel);
+    const traveled = (step.position - input.position) * sign;
+    const nextRemaining = (locked - step.position) * sign;
+    if (step.velocity === 0 || nextRemaining <= 1e-4 || traveled >= remaining - 1e-6) return finish();
+    return { position: step.position, velocity: step.velocity, locked, done: false };
+  }
+  const nextSpeed = speed * Math.exp(-FINGER_FLICK_DECAY * dt);
+  let dist = (speed - nextSpeed) / FINGER_FLICK_DECAY;
+  const room = remaining - FINGER_EASE_STOPS;
+  if (dist >= room) {
+    return {
+      position: input.position + sign * room,
+      velocity: sign * Math.max(0.2, Math.min(speed, nextSpeed)),
+      locked,
+      done: false,
+    };
+  }
+  return { position: input.position + sign * dist, velocity: sign * nextSpeed, locked, done: false };
+}
 
 /**
  * Where constant deceleration from here comes to rest.

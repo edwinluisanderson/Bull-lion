@@ -4,17 +4,14 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   camPastNotch,
-  brakeDecel,
-  COAST_SETTLE_SPEED,
+  FINGER_FLICK_CAP,
+  fingerCoastStep,
   flingVelocity,
-  flywheelAdvance,
   REEL_MAX_FRAME_DT,
   REEL_SPEED_CAPS,
   stopsCrossed,
   commitIndex,
   cylinderPose,
-  glideSettleNotch,
-  grayGlidePlan,
   nearestEnabledNotch,
   shouldApplyGuard,
   STOP_DEGREES,
@@ -666,23 +663,26 @@ export function createReelEngine(options: {
         pullSpin = true;
         setPos(frame.position);
       } else {
-        const decel = brakeDecel();
-        const glide = grayGlidePlan({
+        const step = fingerCoastStep({
           position,
           velocity,
-          decel,
+          dt,
           count,
           isEnabled: enabledExpanded,
           locked: glideTarget,
         });
-        glideTarget = glide.fallback ? null : glide.target;
-        const step = flywheelAdvance(position, velocity, dt, glide.fallback ? decel : glide.decel, options.speedCap);
+        glideTarget = step.locked;
         velocity = step.velocity;
-        setPos(step.position);
-        if (Math.abs(velocity) < COAST_SETTLE_SPEED) {
-          camToNotch(nearestEnabledSlot(position), 180);
+        if (step.done) {
+          velocity = 0;
+          glideTarget = null;
+          setPos(step.position);
+          setAudioSpin(false);
+          setPhase("idle");
+          settleLanding();
           return;
         }
+        setPos(step.position);
       }
     }
 
@@ -715,7 +715,7 @@ export function createReelEngine(options: {
   }
 
   function velocityFrom(samples: { t: number; y: number }[]) {
-    return flingVelocity(samples, REEL_ITEM_HEIGHT, options.speedCap);
+    return flingVelocity(samples, REEL_ITEM_HEIGHT, FINGER_FLICK_CAP);
   }
 
   function clearHold() {

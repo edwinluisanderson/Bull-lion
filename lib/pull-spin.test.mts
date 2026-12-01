@@ -100,8 +100,8 @@ test("pulls and flicks stay on the light brake", () => {
   assert.equal(reel.includes("pullFrame("), true);
   assert.equal(reel.includes("pullOrigin = position"), true);
   assert.equal(reel.includes("freeSpin ? 0 : pullSpin ? pullDecel(pullOrder) : brakeDecel()"), false);
-  assert.equal(reel.includes("const decel = brakeDecel();"), true);
-  assert.equal(reel.includes("flywheelAdvance("), true);
+  assert.equal(reel.includes("fingerCoastStep("), true);
+  assert.equal(reel.includes("FINGER_FLICK_CAP"), true);
 });
 
 /** Where a full-speed free spin plus the pull brake comes to rest. */

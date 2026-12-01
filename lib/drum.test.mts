@@ -11,6 +11,11 @@ import {
   coastAdvance,
   commitIndex,
   cylinderPose,
+  FINGER_FLICK_CAP,
+  FINGER_FLICK_DECAY,
+  fingerCoastStep,
+  fingerFlickRest,
+  fingerFlickTarget,
   flingVelocity,
   flywheelAdvance,
   glideSettleNotch,
@@ -192,6 +197,36 @@ test("zero deceleration keeps the speed and covers speed times time", () => {
   const step = coastAdvance(2, -REEL_SPEED_CAP, 0.02, () => true, 8, 0);
   assert.equal(step.velocity, -REEL_SPEED_CAP);
   assert.ok(Math.abs(step.position - (2 - REEL_SPEED_CAP * 0.02)) < 1e-9);
+});
+
+test("a max finger flick coasts for about a second and a half and stops on the predicted face", () => {
+  const count = 8;
+  const enabled = () => true;
+  let position = 0.2;
+  let velocity = FINGER_FLICK_CAP;
+  let locked: number | null = null;
+  const target = fingerFlickTarget(position, velocity, count, enabled, null);
+  const natural = fingerFlickRest(position, velocity);
+  assert.ok(Math.abs(natural - position - FINGER_FLICK_CAP / FINGER_FLICK_DECAY) < 1e-9);
+  assert.equal(target, Math.round(natural));
+  let elapsed = 0;
+  let furthest = position;
+  for (let frame = 0; frame < 200 && velocity !== 0; frame += 1) {
+    const step = fingerCoastStep({ position, velocity, dt: 1 / 60, count, isEnabled: enabled, locked });
+    assert.ok(step.position + 1e-6 >= position, "the coast reversed");
+    assert.ok(step.position <= step.locked + 1e-6, "the coast passed the face");
+    furthest = Math.max(furthest, step.position);
+    position = step.position;
+    velocity = step.velocity;
+    locked = step.locked;
+    elapsed += 1 / 60;
+    if (step.done) break;
+  }
+  assert.equal(velocity, 0);
+  assert.equal(position, locked);
+  assert.ok(Math.abs(position - target) < 1e-6);
+  assert.ok(elapsed > 1.2 && elapsed < 1.9, `coast took ${elapsed}s`);
+  assert.ok(furthest <= position + 1e-6);
 });
 
 test("the flick brake is locked to the light preset", () => {

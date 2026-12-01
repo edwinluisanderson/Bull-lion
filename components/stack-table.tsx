@@ -392,12 +392,20 @@ export function StackTable({
     return () => document.removeEventListener("scroll", release);
   }, [cover]);
 
-  function measureRow(lineId: string): { rowHeight: number; totalHeight: number } {
-    const node = document.querySelector(`[data-swipe-id="${CSS.escape(lineId)}"]`);
-    const rowHeight = node instanceof HTMLElement ? node.offsetHeight : 0;
+  const rowBox = useRef(new Map<string, { rowHeight: number; totalHeight: number }>());
+
+  useLayoutEffect(() => {
     const totalNode = boardRef.current?.querySelector(".split-total");
     const totalHeight = totalNode instanceof HTMLElement ? totalNode.offsetHeight : 0;
-    return { rowHeight, totalHeight };
+    for (const [id, node] of cardNodes.current) {
+      rowBox.current.set(id, { rowHeight: node.offsetHeight, totalHeight });
+    }
+  }, [lines, ready]);
+
+  function measureRow(lineId: string): { rowHeight: number; totalHeight: number } {
+    const cached = rowBox.current.get(lineId);
+    if (cached) return cached;
+    return { rowHeight: 72, totalHeight: 40 };
   }
 
   function armCover(lineId: string, rows: readonly StackLine[]) {
@@ -424,7 +432,7 @@ export function StackTable({
       setLines(next);
       return;
     }
-    armCover(lineId, rows);
+    window.setTimeout(() => armCover(lineId, rows), 0);
   }
 
   useEffect(() => {
