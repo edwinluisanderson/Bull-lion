@@ -814,6 +814,54 @@ test("a long-press after a Same pull stretches the faces that are already showin
   }
 });
 
+test("a short flick coasts, a catch can be flicked again, and a slow step stays put", () => {
+  installFrame();
+  const y = 400;
+  const flick = (travel: number, ms: number, pause: number) => {
+    const reel = harness();
+    const origin = reel.read().position;
+    reel.engine.pointerDown(y, 1_000, 10, 258);
+    reel.engine.pointerMove(y - travel, 1_000 + ms);
+    reel.engine.pointerUp(y - travel, 1_000 + ms + pause);
+    coastUntilRest();
+    const moved = reel.read().position - origin;
+    reel.engine.destroy();
+    return moved;
+  };
+  assert.ok(flick(15, 20, 80) > 2, "15px/20ms locked");
+  assert.ok(flick(25, 40, 40) > 2, "25px/40ms locked");
+  assert.ok(flick(40, 60, 0) > 2, "40px/60ms locked");
+
+  const caught = harness();
+  caught.engine.pointerDown(y, 3_000, 10, 258);
+  caught.engine.pointerUp(y - 160, 3_040);
+  let now = 3_040;
+  for (let frame = 0; frame < 6 && queued.length > 0; frame += 1) {
+    const batch = queued.splice(0, queued.length);
+    now += 16;
+    for (const callback of batch) callback(now);
+  }
+  const atCatch = caught.read().position;
+  assert.ok(Math.abs(caught.read().velocity) > 0.2, "the reel was not coasting when caught");
+  caught.engine.pointerDown(y, now, 10, 258);
+  caught.engine.pointerMove(y + 22, now + 30);
+  caught.engine.pointerUp(y + 22, now + 90);
+  coastUntilRest();
+  assert.ok(atCatch - caught.read().position > 1.5, `catch flick locked at ${caught.read().position}, caught ${atCatch}`);
+  caught.engine.destroy();
+
+  const slow = harness();
+  const from = slow.read().position;
+  slow.engine.pointerDown(y, 8_000, 10, 258);
+  slow.engine.pointerMove(y - 70, 8_200);
+  slow.engine.pointerMove(y - 82, 8_400);
+  slow.engine.pointerMove(y - 85, 8_680);
+  slow.engine.pointerUp(y - 86, 8_760);
+  coastUntilRest();
+  assert.ok(Math.abs(slow.read().position - (from + 1)) < 0.2, `slow step landed on ${slow.read().position}`);
+  slow.engine.destroy();
+});
+
 test("a quick flick with no pointermove uses the lift sample, and a 1ms spike does not", () => {
   installFrame();
   const y = 400;

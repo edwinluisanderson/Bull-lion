@@ -103,8 +103,46 @@ test("pointer events still drag a reel after it lands, even if capture is lost w
     assert.equal(types.includes("lostpointercapture"), false);
     fire("pointermove", { type: "pointermove", pointerId: 7, clientY: 400 + REEL_ITEM_HEIGHT * 2, timeStamp: 50_040, cancelable: true });
     assert.ok(Math.abs(read().position - face) > 0.5, "drag after landing did not move the reel");
+    const dragged = read().position;
     fire("pointercancel", { type: "pointercancel", pointerId: 7, clientY: 400 + REEL_ITEM_HEIGHT * 2, timeStamp: 50_080 });
-    const afterCancel = read().position;
+    assert.equal(types.includes("pointercancel"), true);
+    assert.equal(read().position, dragged, "pointercancel ended the flick");
+    let prevented = false;
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 50_100,
+      cancelable: true,
+      preventDefault() {
+        prevented = true;
+      },
+      touches: [{ clientY: 400 + REEL_ITEM_HEIGHT * 3 }],
+    });
+    assert.equal(prevented, true, "touchmove did not keep the page from panning");
+    assert.ok(Math.abs(read().position - dragged) > 0.4, "touchmove after pointercancel did not follow the finger");
+    fire("pointermove", {
+      type: "pointermove",
+      pointerId: 7,
+      clientY: 400 + REEL_ITEM_HEIGHT * 4,
+      timeStamp: 50_108,
+      cancelable: true,
+    });
+    const afterTouch = read().position;
+    fire("lostpointercapture", { type: "lostpointercapture", pointerId: 7, clientY: afterTouch, timeStamp: 50_110 });
+    assert.equal(read().position, afterTouch, "lostpointercapture ended the flick");
+    fire("touchend", {
+      type: "touchend",
+      timeStamp: 50_120,
+      changedTouches: [{ clientY: 400 + REEL_ITEM_HEIGHT * 3 }],
+    });
+    fire("pointerup", { type: "pointerup", pointerId: 7, clientY: 400, timeStamp: 50_121 });
+    const lifted = read().position;
+    fire("touchmove", {
+      type: "touchmove",
+      timeStamp: 50_140,
+      cancelable: true,
+      touches: [{ clientY: 200 }],
+    });
+    assert.equal(read().position, lifted, "a listener survived the lift");
     beginReelPointer({
       event: { type: "pointerdown", button: 0, pointerId: 8, clientY: 420, timeStamp: 51_000, cancelable: true, preventDefault() {} },
       host,
@@ -113,12 +151,54 @@ test("pointer events still drag a reel after it lands, even if capture is lost w
       remove,
     });
     fire("pointermove", { type: "pointermove", pointerId: 8, clientY: 420 + REEL_ITEM_HEIGHT * 2, timeStamp: 51_040, cancelable: true });
-    assert.ok(Math.abs(read().position - afterCancel) > 0.5, "a second drag after pointercancel did not move the reel");
+    assert.ok(Math.abs(read().position - lifted) > 0.5, "a second drag after the lift did not move the reel");
   } finally {
     globalThis.requestAnimationFrame = realFrame;
     globalThis.cancelAnimationFrame = realCancel;
     Object.defineProperty(performance, "now", { configurable: true, value: realNow });
   }
+});
+
+test("unmount drops the window listeners without inventing a lift", () => {
+  const listeners = new Map<string, Set<(event: ReelPointerEvent) => void>>();
+  const add = (type: string, listener: (event: ReelPointerEvent) => void) => {
+    const set = listeners.get(type) ?? new Set();
+    set.add(listener);
+    listeners.set(type, set);
+  };
+  const remove = (type: string, listener: (event: ReelPointerEvent) => void) => {
+    listeners.get(type)?.delete(listener);
+  };
+  const fire = (type: string, event: ReelPointerEvent) => {
+    for (const listener of [...(listeners.get(type) ?? [])]) listener(event);
+  };
+  const calls: string[] = [];
+  const engine = {
+    pointerDown() {
+      calls.push("down");
+    },
+    pointerMove() {
+      calls.push("move");
+    },
+    pointerUp() {
+      calls.push("up");
+    },
+  };
+  const cancel = beginReelPointer({
+    event: { type: "pointerdown", button: 0, pointerId: 3, clientY: 400, timeStamp: 10, cancelable: true },
+    host: {
+      focus() {},
+      blur() {},
+      getBoundingClientRect: () => ({ top: 0, height: 258 }),
+    },
+    engine,
+    add,
+    remove,
+  });
+  cancel();
+  fire("pointermove", { type: "pointermove", pointerId: 3, clientY: 360, timeStamp: 30 });
+  fire("touchend", { type: "touchend", timeStamp: 40, changedTouches: [{ clientY: 360 }] });
+  assert.deepEqual(calls, ["down"]);
 });
 
 test("the reel column keeps the finger instead of scrolling the page", () => {

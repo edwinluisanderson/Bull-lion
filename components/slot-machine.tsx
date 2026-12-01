@@ -37,6 +37,7 @@ import { installAppAudioUnlock, preloadAppSounds, prewarmAppAudio } from "@/lib/
 import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
 import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
+import { APP_VERSION } from "@/lib/version";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -242,6 +243,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   return (
     <div className="workshop">
+      <p className="app-version" aria-hidden="true">{APP_VERSION}</p>
       <main className="machine-wrap">
         <section className="cabinet" aria-label="Bullion slot machine">
           <span className="rivet" data-corner="tl" />

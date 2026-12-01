@@ -177,6 +177,24 @@ button,
   color: #1a100b;
 }
 
+.app-version {
+  position: absolute;
+  top: 0.28rem;
+  right: 0.55rem;
+  z-index: 2;
+  margin: 0;
+  max-width: 8rem;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-readout), ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: rgba(246, 236, 212, 0.42);
+}
+
 .workshop {
   --side: 0.85rem;
   /* Both nameplates. At a 16px root this is the old column formula

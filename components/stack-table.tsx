@@ -26,6 +26,7 @@ import {
 import { hapticClick } from "@/lib/haptics";
 import { playReelClick } from "@/lib/reel-click";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
+import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
 import { playBoardLiftPop } from "@/lib/stretch-pop";
 import { emptyPullAdd, finishPullCascade, notePullAdd, type PullAddResult } from "@/lib/pull-stack";
 import { DescriptionFlaps } from "@/components/description-flaps";
@@ -654,8 +655,15 @@ export function StackTable({
 
   function pinReorderScroll(): void {
     reorderPin.current?.();
+    pausePageScroll();
     const root = document.scrollingElement;
-    if (!root) return;
+    if (!root) {
+      reorderPin.current = () => {
+        reorderPin.current = null;
+        resumePageScroll();
+      };
+      return;
+    }
     const y = root.scrollTop;
     const html = document.documentElement;
     const prevHtml = html.style.overflow;
@@ -671,6 +679,7 @@ export function StackTable({
       html.style.overflow = prevHtml;
       if (root instanceof HTMLElement) root.style.overflow = prevRoot;
       reorderPin.current = null;
+      resumePageScroll();
     };
   }
 

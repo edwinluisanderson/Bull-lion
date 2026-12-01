@@ -23,6 +23,7 @@ import {
   type PageGesture,
   type SnapMark,
 } from "@/lib/page-snap";
+import { pageScrollPaused, subscribePageScroll } from "@/lib/page-scroll-lock";
 
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
 
@@ -224,7 +225,29 @@ export function PageSnap() {
       for (const _stop of passed) passCue();
     };
 
+    const freeze = () => {
+      gliding = false;
+      cancelGlide();
+      gesture = null;
+      owned = "native";
+      pinScroll(root.scrollTop);
+    };
+    const onPause = (next: boolean) => {
+      if (next) {
+        freeze();
+        return;
+      }
+      window.clearTimeout(holdTimer);
+      held = null;
+    };
+    const unsubscribePause = subscribePageScroll(onPause);
+    if (pageScrollPaused()) onPause(true);
+
     const onTouchStart = (event: TouchEvent) => {
+      if (pageScrollPaused()) {
+        freeze();
+        return;
+      }
       const touch = event.changedTouches[0] ?? event.touches[0];
       if (!touch) return;
       const pinned = held ?? root.scrollTop;
@@ -249,6 +272,11 @@ export function PageSnap() {
       setOverscroll(root.scrollTop <= 0);
     };
     const onTouchMove = (event: TouchEvent) => {
+      if (pageScrollPaused()) {
+        if (event.cancelable) event.preventDefault();
+        if (held != null) root.scrollTop = held;
+        return;
+      }
       const touch = event.touches[0];
       if (!touch || owned === "native") return;
       const travelX = touch.clientX - originX;
@@ -284,6 +312,10 @@ export function PageSnap() {
       noteDrag(next);
     };
     const onScroll = () => {
+      if (pageScrollPaused()) {
+        if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
+        return;
+      }
       if (held != null) {
         if (Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
@@ -294,6 +326,12 @@ export function PageSnap() {
       noteDrag(y);
     };
     const onLift = (event: TouchEvent) => {
+      if (pageScrollPaused()) {
+        gesture = null;
+        owned = "native";
+        if (event.cancelable) event.preventDefault();
+        return;
+      }
       if (!gestureLift(event.type)) return;
       fingers = event.touches.length;
       if (fingers > 0) return;
@@ -341,10 +379,18 @@ export function PageSnap() {
         }, 180);
       });
     };
-    const onWheel = () => {
+    const onWheel = (event: WheelEvent) => {
+      if (pageScrollPaused()) {
+        event.preventDefault();
+        return;
+      }
       stop();
     };
     const onKey = (event: KeyboardEvent) => {
+      if (pageScrollPaused() && SCROLL_KEYS.has(event.key)) {
+        event.preventDefault();
+        return;
+      }
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (SCROLL_KEYS.has(event.key)) stop();
@@ -354,10 +400,11 @@ export function PageSnap() {
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onLift, { passive: false });
     window.addEventListener("touchcancel", onLift, { passive: false });
-    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKey);
     return () => {
       stop();
+      unsubscribePause();
       document.removeEventListener("scroll", onScroll);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);

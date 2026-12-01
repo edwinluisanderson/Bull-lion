@@ -1232,6 +1232,7 @@ export function Reel({
   const position = kinetics.position;
   const velocity = kinetics.velocity;
   const engineRef = useRef<Engine | null>(null);
+  const stopPointer = useRef<(() => void) | null>(null);
   const debugRef = useRef(debug);
   debugRef.current = debug;
   const [pointerType, setPointerType] = useState("none");
@@ -1268,6 +1269,8 @@ export function Reel({
   useEffect(() => {
     countRef.current = items.length;
   }, [items.length]);
+
+  useEffect(() => () => stopPointer.current?.(), []);
 
   useEffect(() => {
     listenerRef.current.onIndex = onIndex;
@@ -1406,11 +1409,13 @@ export function Reel({
         onPointerDown={(event) => {
           unlockReelClick();
           unlockStretchPops();
-          beginReelPointer({
+          stopPointer.current?.();
+          stopPointer.current = beginReelPointer({
             event,
             host: event.currentTarget,
             engine: engineRef.current,
-            add: (type, listener) => window.addEventListener(type, listener as unknown as EventListener),
+            add: (type, listener, options) =>
+              window.addEventListener(type, listener as unknown as EventListener, options),
             remove: (type, listener) => window.removeEventListener(type, listener as unknown as EventListener),
             onType: (type) => {
               if (debugRef.current) setPointerType(type);

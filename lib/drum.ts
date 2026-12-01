@@ -436,12 +436,18 @@ export function stopsCrossed(previous: number, next: number): number[] {
 /** Flick speed uses this much of the lift, as one distance over one time. */
 export const FLING_WINDOW_MS = 50;
 
+/** Last sample that actually moved. A finger that has already stopped is not the flick. */
+function movingEnd(samples: { t: number; y: number }[]): number {
+  let last = samples.length - 1;
+  while (last > 0 && samples[last].y === samples[last - 1].y) last -= 1;
+  return last;
+}
+
 /**
  * Speed of the recent pointer samples, in stops per second.
- * One window: the distance from the sample about {@link FLING_WINDOW_MS} back
- * to the lift, divided by that time. A 1ms jitter spike is part of the
- * distance, not the whole speed. A flick shorter than the window still counts,
- * including the gaps on a high-refresh phone.
+ * The window ends at the last sample that moved, so a paused lift does not
+ * zero a short flick. A 1ms jitter spike is part of the distance, not the
+ * whole speed. A flick shorter than the window still counts.
  */
 export function flingVelocity(
   samples: { t: number; y: number }[],
@@ -449,11 +455,16 @@ export function flingVelocity(
   max = REEL_SPEED_CAP,
 ): number {
   if (samples.length < 2 || itemHeight <= 0) return 0;
-  const end = samples[samples.length - 1];
-  let start = samples[samples.length - 2];
-  for (let i = samples.length - 2; i >= 0; i -= 1) {
-    start = samples[i];
-    if (end.t - samples[i].t >= FLING_WINDOW_MS) break;
+  const endIndex = movingEnd(samples);
+  if (endIndex < 1) return 0;
+  const end = samples[endIndex];
+  const span = end.t - samples[0].t;
+  let start = samples[0];
+  if (span > FLING_WINDOW_MS) {
+    for (let i = endIndex; i >= 0; i -= 1) {
+      start = samples[i];
+      if (end.t - samples[i].t >= FLING_WINDOW_MS) break;
+    }
   }
   const dt = end.t - start.t;
   if (!(dt > 0)) return 0;

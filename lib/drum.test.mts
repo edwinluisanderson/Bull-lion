@@ -250,6 +250,29 @@ test("a finger flick decays at 1.7 after a free spin and still lands on the pred
   assert.ok(furthest <= position + 1e-6);
 });
 
+test("a short flick keeps its speed when the lift pauses, and a slow release stays slow", () => {
+  const paused = [
+    { t: 0, y: 400 },
+    { t: 20, y: 385 },
+    { t: 40, y: 385 },
+    { t: 100, y: 385 },
+  ];
+  const quick = -((385 - 400) / 20) * (1000 / 86);
+  assert.ok(Math.abs(flingVelocity(paused, 86, 28) - Math.min(28, quick)) < 0.2, "a paused lift zeroed the flick");
+  const stroked = [
+    { t: 0, y: 0 },
+    { t: 60, y: 40 },
+  ];
+  assert.ok(Math.abs(flingVelocity(stroked, 86, 28)) > 5, "a 40px/60ms stroke was not a flick");
+  const crept = [
+    { t: 0, y: 400 },
+    { t: 400, y: 320 },
+    { t: 680, y: 314 },
+    { t: 760, y: 313.6 },
+  ];
+  assert.ok(Math.abs(flingVelocity(crept, 86, 28)) < 0.4, "a slow one-step release was a flick");
+});
+
 test("a slow push with a 1ms spike stays slow, and a short high-refresh flick stays fast", () => {
   const pushed = [
     { t: 0, y: 0 },
