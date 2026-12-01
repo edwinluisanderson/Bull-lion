@@ -7,6 +7,7 @@ import {
   CUSHION_ZONE_PX,
   FLING_MIN_PX_PER_SEC,
   FLING_SPEED_CAP,
+  GLIDE_EASE,
   GLIDE_PX,
   GLIDE_SPEED,
   LAND_EPS_PX,
@@ -20,8 +21,11 @@ import {
   cushionSpeed,
   dragCues,
   flingCues,
+  REST_LEAVE_PX,
+  REST_STOP_PX,
   flingStop,
   gestureLift,
+  noteRestStop,
   magnetCaption,
   nearestStop,
   notePagePointerCancel,
@@ -396,9 +400,9 @@ test("touch samples over the last 90ms are the release velocity", () => {
   assert.ok(Math.abs(pageGestureVelocity(gesture) - 2000) < 1);
 });
 
-test("an owned glide keeps going when the scroller drifts and holds 56 in the cushion", () => {
+test("an owned glide keeps going when the scroller drifts and eases through the cushion", () => {
   let state = startOwnedGlide(0, 900, 400);
-  let sawGlide = false;
+  let sawApproach = false;
   for (let frame = 0; frame < 500 && !state.done; frame += 1) {
     const before = state.y;
     const remaining = Math.abs(state.target - before);
@@ -406,13 +410,14 @@ test("an owned glide keeps going when the scroller drifts and holds 56 in the cu
     const next = advanceOwnedGlide(state, 0.016, drifted);
     if (remaining <= CUSHION_ZONE_PX - CATCH_PX && remaining > SETTLE_PX + 2 && !next.landed) {
       const moved = Math.abs(next.state.y - before) / 0.016;
-      assert.ok(Math.abs(moved - GLIDE_SPEED) < 1.5, `glide speed ${moved}`);
-      sawGlide = true;
+      assert.ok(moved <= GLIDE_SPEED + 1.5, `approach sped up to ${moved}`);
+      assert.ok(moved >= GLIDE_EASE - 1.5, `approach crawled at ${moved}`);
+      sawApproach = true;
     }
     assert.notEqual(next.state.y, drifted);
     state = next.state;
   }
-  assert.equal(sawGlide, true);
+  assert.equal(sawApproach, true);
   assert.equal(state.done, true);
   assert.equal(state.y, 400);
 });
@@ -543,25 +548,31 @@ test("catch speed stays continuous when frame times are uneven", () => {
   assert.equal(state.y, 500);
 });
 
-test("the cushion keeps the fling speed at the catch, glides at 56, and stops at zero", () => {
+test("the cushion eases the fling down through the glide band and stops at zero", () => {
   assert.equal(CUSHION_ZONE_PX, 60);
   assert.equal(CATCH_PX, 20);
   assert.equal(SETTLE_PX, 10);
   assert.equal(GLIDE_PX, 30);
-  assert.equal(GLIDE_SPEED, 56);
+  assert.equal(GLIDE_SPEED, 130);
+  assert.equal(GLIDE_EASE, 120);
+  assert.ok(GLIDE_EASE >= 120 && GLIDE_SPEED <= 140 && GLIDE_EASE <= GLIDE_SPEED);
   const fling = 900;
   assert.equal(cushionSpeed(60, fling), fling);
   assert.equal(cushionSpeed(61, fling), fling);
   assert.ok(Math.abs(cushionSpeed(40.001, fling) - GLIDE_SPEED) < 1);
-  assert.equal(cushionSpeed(30, fling), GLIDE_SPEED);
-  assert.equal(cushionSpeed(10, fling), GLIDE_SPEED);
+  const at35 = cushionSpeed(35, fling);
+  const at20 = cushionSpeed(20, fling);
+  assert.ok(at35 < GLIDE_SPEED && at35 > at20, `approach ${at35} then ${at20}`);
+  assert.ok(at20 > GLIDE_EASE);
+  assert.ok(Math.abs(cushionSpeed(10, fling) - GLIDE_EASE) < 1);
   assert.equal(cushionSpeed(0, fling), 0);
-  assert.ok(cushionSpeed(5, fling) > 0 && cushionSpeed(5, fling) < GLIDE_SPEED);
+  assert.ok(cushionSpeed(5, fling) > 0 && cushionSpeed(5, fling) < GLIDE_EASE);
 
   const started = 50;
   assert.equal(cushionSpeed(started, fling, started), fling);
   assert.ok(Math.abs(cushionSpeed(40.001, fling, started) - GLIDE_SPEED) < 1);
-  assert.equal(cushionSpeed(20, 400), GLIDE_SPEED);
+  const carried = cushionSpeed(20, 400);
+  assert.ok(carried < GLIDE_SPEED && carried > GLIDE_EASE, `carried approach ${carried}`);
 });
 
 test("the sliding cap is about 600 at 30px and the glide speed in the last 10", () => {
@@ -644,6 +655,8 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(lever, /preventDefault\(\)/);
   assert.match(swipe, /onPointerDown/);
   assert.match(snapSource, /flingStop/);
+  assert.match(snapSource, /noteRestStop/);
+  assert.match(snapSource, /disabledStop/);
   assert.match(snapSource, /advanceOwnedGlide/);
   assert.match(snapSource, /scrollingElement/);
   assert.match(snapSource, /touchstart/);
@@ -668,6 +681,7 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.equal(/HANDLED_DRAG = "[^"]*stack-swipe/.test(snapSource), false);
   assert.match(snapSource, /frozen/);
   assert.match(snapSource, /pinScroll/);
+  assert.match(snapSource, /if \(gliding\) return/);
 });
 
 test("the page owns a vertical drag and leaves pull-to-refresh, sideways, and controls alone", () => {
@@ -747,4 +761,239 @@ test("a normal upward fling from mid page lands on melt once", () => {
   }
   assert.equal(cues, 1);
   assert.ok(Math.abs(state.y - 190) <= LAND_EPS_PX);
+});
+
+function hasStop(stop: { names: readonly string[] } | null, name: string): boolean {
+  return !!stop?.names.some((entry) => entry.split("/").includes(name));
+}
+
+function coast(from: number, velocity: number, target: number, maxScroll: number): number {
+  let state = startOwnedGlide(from, aimedSpeed(velocity, from, target), target, maxScroll);
+  for (let frame = 0; frame < 800 && !state.done; frame += 1) {
+    state = advanceOwnedGlide(state, 0.016, state.y).state;
+  }
+  assert.equal(state.done, true, `glide from ${from} to ${target} did not finish at ${state.y}`);
+  return state.y;
+}
+
+test("landing on a soft stop turns that stop off", () => {
+  assert.equal(REST_STOP_PX, 2);
+  const open = noteRestStop({ y: 400, maxScroll: 1500, points: page, disabledStop: null });
+  assert.equal(open, null);
+  const rested = noteRestStop({ y: 190, maxScroll: 1500, points: page, disabledStop: null });
+  assert.equal(hasStop(rested, "melt"), true);
+  const drifted = noteRestStop({ y: 192, maxScroll: 1500, points: page, disabledStop: rested });
+  assert.equal(hasStop(drifted, "melt"), true);
+
+  const plan = planFling({ scrollTop: 400, velocity: 900, maxScroll: 1500, points: page, reduced: false });
+  assert.equal(plan.target, 946);
+  const landed = coast(400, 900, plan.target ?? 946, 1500);
+  assert.ok(Math.abs(landed - 946) <= LAND_EPS_PX);
+  const disabledStop = noteRestStop({ y: landed, maxScroll: 1500, points: page, disabledStop: null });
+  assert.equal(hasStop(disabledStop, "stack"), true);
+  assert.equal(hasStop(disabledStop, "melt"), false);
+});
+
+test("the next flick ignores the resting stop in either direction, even with a pixel or two of drift", () => {
+  const disabledStop = noteRestStop({ y: 190, maxScroll: 1500, points: page, disabledStop: null });
+  const input = { maxScroll: 1500, points: page, reduced: false as const, disabledStop };
+  for (const drift of [-2, -1, 0, 1, 2]) {
+    const y = 190 + drift;
+    assert.notEqual(planFling({ ...input, scrollTop: y, velocity: 900 }).target, 190, `down ${drift}`);
+    assert.notEqual(planFling({ ...input, scrollTop: y, velocity: -900 }).target, 190, `up ${drift}`);
+    assert.equal(flingStop({ start: y, released: y + 40, velocity: 900, ...input }), 946, `fling down ${drift}`);
+    assert.equal(flingStop({ start: y, released: y - 40, velocity: -900, ...input }), 0, `fling up ${drift}`);
+  }
+  assert.equal(planFling({ ...input, scrollTop: 192, velocity: 900 }).target, 946);
+  assert.equal(planFling({ ...input, scrollTop: 188, velocity: -900 }).target, 0);
+  // A flick that has not settled there still owes that stop. The half-pixel skip does not cover chrome drift.
+  assert.equal(planFling({ ...input, scrollTop: 192, velocity: -900, disabledStop: null }).target, 190);
+  assert.equal(planFling({ ...input, scrollTop: 188, velocity: 900, disabledStop: null }).target, 190);
+
+  const shifted = page.map((point) => (point.name === "melt" ? { ...point, at: 192 } : point));
+  assert.equal(
+    planFling({ scrollTop: 192, velocity: -900, maxScroll: 1500, points: shifted, reduced: false, disabledStop }).target,
+    0,
+  );
+  assert.notEqual(
+    planFling({ scrollTop: 191, velocity: 900, maxScroll: 1500, points: shifted, reduced: false, disabledStop }).target,
+    192,
+  );
+});
+
+test("landing on a new stop turns the previous one back on", () => {
+  let disabledStop = noteRestStop({ y: 190, maxScroll: 1500, points: page, disabledStop: null });
+  assert.equal(
+    planFling({ scrollTop: 192, velocity: 900, maxScroll: 1500, points: page, reduced: false, disabledStop }).target,
+    946,
+  );
+  const landed = coast(192, 900, 946, 1500);
+  disabledStop = noteRestStop({ y: landed, maxScroll: 1500, points: page, disabledStop });
+  assert.equal(hasStop(disabledStop, "stack"), true);
+  assert.equal(hasStop(disabledStop, "melt"), false);
+  const input = { maxScroll: 1500, points: page, reduced: false as const, disabledStop };
+  assert.equal(planFling({ ...input, scrollTop: 948, velocity: -900 }).target, 190);
+  assert.equal(planFling({ ...input, scrollTop: 944, velocity: -900 }).target, 190);
+  assert.equal(planFling({ ...input, scrollTop: 944, velocity: 900 }).target, 1500);
+  assert.equal(flingStop({ start: 948, released: 900, velocity: -900, ...input }), 190);
+  assert.equal(flingStop({ start: 944, released: 1000, velocity: 900, ...input }), 1500);
+  assert.notEqual(planFling({ ...input, scrollTop: 948, velocity: -900 }).target, 946);
+});
+
+test("a slow drag within 80px of the resting stop leaves it off", () => {
+  assert.equal(REST_LEAVE_PX, 80);
+  const disabledStop = noteRestStop({ y: 190, maxScroll: 1500, points: page, disabledStop: null });
+  assert.ok(disabledStop);
+  const nudged = noteRestStop({ y: 192, maxScroll: 1500, points: page, disabledStop });
+  assert.equal(hasStop(nudged, "melt"), true);
+  assert.equal(planFling({ scrollTop: 192, velocity: -900, maxScroll: 1500, points: page, reduced: false, disabledStop: nudged }).target, 0);
+  const parked = noteRestStop({ y: 190 + REST_LEAVE_PX, maxScroll: 1500, points: page, disabledStop });
+  assert.equal(parked, disabledStop);
+  const shy = noteRestStop({ y: 193, maxScroll: 1500, points: page, disabledStop });
+  assert.equal(shy, disabledStop);
+  const input = { maxScroll: 1500, points: page, reduced: false as const, disabledStop: parked };
+  assert.equal(planFling({ ...input, scrollTop: 240, velocity: -900 }).target, 0);
+  assert.equal(planFling({ ...input, scrollTop: 240, velocity: 900 }).target, 946);
+  assert.equal(flingStop({ start: 240, released: 200, velocity: -900, ...input }), 0);
+  assert.notEqual(flingStop({ start: 240, released: 200, velocity: -900, ...input }), 190);
+});
+
+test("a slow drag more than 80px into open space turns the resting stop back on", () => {
+  const disabledStop = noteRestStop({ y: 190, maxScroll: 1500, points: page, disabledStop: null });
+  assert.equal(noteRestStop({ y: 190 + REST_LEAVE_PX + 1, maxScroll: 1500, points: page, disabledStop }), null);
+  assert.equal(noteRestStop({ y: 190 - (REST_LEAVE_PX + 1), maxScroll: 1500, points: page, disabledStop }), null);
+  assert.equal(noteRestStop({ y: 190 - REST_LEAVE_PX, maxScroll: 1500, points: page, disabledStop }), disabledStop);
+  const input = { maxScroll: 1500, points: page, reduced: false as const };
+  assert.equal(planFling({ ...input, scrollTop: 271, velocity: -900 }).target, 190);
+  assert.equal(flingStop({ start: 271, released: 240, velocity: -900, ...input }), 190);
+  assert.equal(flingStop({ start: 109, released: 140, velocity: 900, ...input }), 190);
+});
+
+test("a slow drag that lands on a different stop turns that one off", () => {
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 300, always: true, name: "melt" },
+    { at: 360, always: false, name: "names" },
+    { at: 900, always: false, name: "stack" },
+  ];
+  const maxScroll = 1000;
+  let disabledStop = noteRestStop({ y: 300, maxScroll, points, disabledStop: null });
+  assert.equal(hasStop(disabledStop, "melt"), true);
+  disabledStop = noteRestStop({ y: 360, maxScroll, points, disabledStop });
+  assert.equal(hasStop(disabledStop, "names"), true);
+  assert.equal(hasStop(disabledStop, "melt"), false);
+  const input = { maxScroll, points, reduced: false as const, disabledStop };
+  assert.equal(planFling({ ...input, scrollTop: 358, velocity: -900 }).target, 300);
+  assert.equal(planFling({ ...input, scrollTop: 362, velocity: 900 }).target, 900);
+  assert.equal(planFling({ ...input, scrollTop: 362, velocity: -900 }).target, 300);
+  disabledStop = noteRestStop({ y: 900, maxScroll, points, disabledStop });
+  assert.equal(hasStop(disabledStop, "stack"), true);
+  assert.equal(
+    planFling({ scrollTop: 200, velocity: 900, maxScroll, points, reduced: false, disabledStop }).target,
+    300,
+  );
+});
+
+test("a glide that coasts into open space follows the same 80px rule", () => {
+  let disabledStop = noteRestStop({ y: 190, maxScroll: 1500, points: page, disabledStop: null });
+  const away = planFling({
+    scrollTop: 192,
+    velocity: -900,
+    maxScroll: 1500,
+    points: page,
+    reduced: false,
+    disabledStop,
+  });
+  assert.equal(away.target, 0);
+  const top = coast(192, -900, away.target ?? 0, 1500);
+  assert.equal(top, 0);
+  assert.equal(noteRestStop({ y: top, maxScroll: 1500, points: page, disabledStop }), null);
+
+  const near = [
+    { at: 0, always: true, name: "top" },
+    { at: REST_LEAVE_PX, always: true, name: "melt" },
+    { at: 400, always: false, name: "stack" },
+  ];
+  disabledStop = noteRestStop({ y: REST_LEAVE_PX, maxScroll: 800, points: near, disabledStop: null });
+  const up = planFling({
+    scrollTop: REST_LEAVE_PX + 2,
+    velocity: -900,
+    maxScroll: 800,
+    points: near,
+    reduced: false,
+    disabledStop,
+  });
+  assert.equal(up.target, 0);
+  const held = coast(REST_LEAVE_PX + 2, -900, 0, 800);
+  assert.equal(held, 0);
+  const still = noteRestStop({ y: held, maxScroll: 800, points: near, disabledStop });
+  assert.equal(hasStop(still, "melt"), true);
+  assert.equal(
+    planFling({ scrollTop: 0, velocity: 900, maxScroll: 800, points: near, reduced: false, disabledStop: still }).target,
+    400,
+  );
+
+  const farther = [
+    { at: 0, always: true, name: "top" },
+    { at: REST_LEAVE_PX + 1, always: true, name: "melt" },
+    { at: 400, always: false, name: "stack" },
+  ];
+  const armed = noteRestStop({ y: REST_LEAVE_PX + 1, maxScroll: 800, points: farther, disabledStop: null });
+  assert.equal(noteRestStop({ y: 0, maxScroll: 800, points: farther, disabledStop: armed }), null);
+});
+
+test("a 120Hz frame through the approach moves a full pixel and the settle is short", () => {
+  const frame = 1 / 120;
+  let state = startOwnedGlide(0, 900, 400);
+  let sawApproach = false;
+  for (let step = 0; step < 800 && !state.done; step += 1) {
+    const before = state.y;
+    const remaining = Math.abs(state.target - before);
+    const next = advanceOwnedGlide(state, frame, before);
+    if (remaining <= CUSHION_ZONE_PX - CATCH_PX && remaining > SETTLE_PX + 1 && !next.landed) {
+      const moved = Math.abs(next.state.y - before);
+      assert.ok(moved >= 1 - 1e-6, `frame moved ${moved}px at ${remaining}px out`);
+      assert.ok(moved < 1.4, `frame jumped ${moved}px at ${remaining}px out`);
+      sawApproach = true;
+    }
+    state = next.state;
+  }
+  assert.equal(sawApproach, true);
+  assert.equal(state.y, 400);
+
+  let settling = startOwnedGlide(190 - SETTLE_PX, 400, 190, 800);
+  let elapsed = 0;
+  for (let step = 0; step < 80 && !settling.done; step += 1) {
+    settling = advanceOwnedGlide(settling, frame, settling.y).state;
+    elapsed += frame;
+  }
+  assert.equal(settling.done, true);
+  assert.equal(settling.y, 190);
+  assert.ok(elapsed < 0.25, `settle took ${elapsed}s`);
+});
+
+test("a flick into the page edge does not yank onto a resting stop that sits there", () => {
+  const points = [
+    { at: 0, always: true, name: "top" },
+    { at: 200, always: true, name: "melt" },
+    { at: 1000, always: false, name: "stack" },
+  ];
+  const disabledStop = noteRestStop({ y: 998, maxScroll: 1000, points, disabledStop: null });
+  assert.equal(hasStop(disabledStop, "stack"), true);
+  const input = { maxScroll: 1000, points, reduced: false as const, disabledStop };
+  assert.equal(planFling({ ...input, scrollTop: 998, velocity: 900 }).target, null);
+  assert.equal(flingStop({ start: 998, released: 1000, velocity: 900, ...input }), null);
+  assert.equal(planFling({ ...input, scrollTop: 998, velocity: -900 }).target, 200);
+});
+
+test("a stack that changes height stays the disabled stop", () => {
+  const disabledStop = noteRestStop({ y: 946, maxScroll: 1500, points: page, disabledStop: null });
+  assert.equal(hasStop(disabledStop, "stack"), true);
+  const grown = page.map((point) => (point.name === "stack" ? { ...point, at: 1200 } : point));
+  const kept = noteRestStop({ y: 948, maxScroll: 1600, points: grown, disabledStop });
+  assert.equal(kept, disabledStop);
+  const input = { maxScroll: 1600, points: grown, reduced: false as const, disabledStop: kept };
+  assert.equal(planFling({ ...input, scrollTop: 1300, velocity: -900 }).target, 190);
+  assert.notEqual(planFling({ ...input, scrollTop: 1100, velocity: 900 }).target, 1200);
+  assert.equal(planFling({ ...input, scrollTop: 1300, velocity: -900, disabledStop: null }).target, 1200);
 });

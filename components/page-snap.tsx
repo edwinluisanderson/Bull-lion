@@ -16,12 +16,14 @@ import {
   notePageTouchMove,
   pageGestureVelocity,
   documentHasOpenOverlay,
+  noteRestStop,
   overlayGesture,
   pageOwnsTouch,
   passStopPositions,
   flingStop,
   startOwnedGlide,
   stopsPassed,
+  type DisabledStop,
   type PageGesture,
   type SnapMark,
 } from "@/lib/page-snap";
@@ -73,13 +75,19 @@ function glide(
   let frame = 0;
   let last = performance.now();
   let stopped = false;
+  let placed = Number.NaN;
   const place = (y: number) => {
     if (documentHasOpenOverlay(document)) {
       stopped = true;
       return;
     }
     hold(y);
-    root.scrollTop = y;
+    // Chrome stores an integer scrollTop. Write the next pixel only when it
+    // changes, so a sub-pixel step does not round one way and get written back.
+    const next = Math.round(y);
+    if (next === placed) return;
+    placed = next;
+    root.scrollTop = next;
   };
   const finishOnce = () => {
     if (stopped) return;
@@ -207,6 +215,18 @@ export function bindPageSnap(): () => void {
     let lastY = 0;
     let owned: "undecided" | "own" | "native" = "native";
     let frozen: { points: SnapMark[]; maxScroll: number } | null = null;
+    // The stop under a finished rest is off until the page lands on another
+    // stop, or stops in open space more than a short drag away.
+    let disabledStop: DisabledStop | null = null;
+    const rememberRest = (y: number) => {
+      const measured = snapPoints(root);
+      disabledStop = noteRestStop({
+        y,
+        maxScroll: measured.maxScroll,
+        points: measured.points,
+        disabledStop,
+      });
+    };
 
     const pinScroll = (y: number) => {
       held = y;
@@ -257,6 +277,7 @@ export function bindPageSnap(): () => void {
     };
     const unsubscribePause = subscribePageScroll(onPause);
     if (pageScrollPaused()) onPause(true);
+    rememberRest(root.scrollTop);
 
     const onTouchStart = (event: TouchEvent) => {
       if (claim(event.target) !== "page") {
@@ -349,11 +370,15 @@ export function bindPageSnap(): () => void {
         if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
       }
+      // The glide is already writing scrollTop. Pinning `held` here fights that
+      // write: Chrome's integer scrollTop is more than half a pixel off the
+      // fractional position, so this handler sets it again in the same frame.
+      if (gliding) return;
       if (held != null) {
         if (Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
       }
-      if (!gesture || gliding) return;
+      if (!gesture) return;
       const y = root.scrollTop;
       gesture = notePageScroll(gesture, performance.now(), y);
       noteDrag(y);
@@ -390,10 +415,12 @@ export function bindPageSnap(): () => void {
         maxScroll: measured.maxScroll,
         points: measured.points,
         reduced,
+        disabledStop,
       });
       setOverscroll(false);
       if (target == null) {
         pinScroll(origin);
+        rememberRest(origin);
         const parked = origin;
         window.clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
@@ -406,9 +433,10 @@ export function bindPageSnap(): () => void {
       cancelGlide();
       cancelGlide = glide(root, speed, target, origin, measured.maxScroll, (y) => {
         held = y;
-      }, () => {
+      }, (at) => {
         gliding = false;
         cancelGlide = () => {};
+        rememberRest(at);
         const parked = held;
         window.clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
@@ -453,23 +481,34 @@ export function bindPageSnap(): () => void {
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (SCROLL_KEYS.has(event.key)) stop();
     };
+    const onSettled = () => {
+      if (gliding || gesture || pageScrollPaused()) return;
+      if (documentHasOpenOverlay(document)) return;
+      rememberRest(root.scrollTop);
+    };
     document.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("scrollend", onSettled);
     window.addEventListener("touchstart", onTouchStart, { passive: false });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onLift, { passive: false });
     window.addEventListener("touchcancel", onLift, { passive: false });
     window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onSettled);
+    window.visualViewport?.addEventListener("resize", onSettled);
     return () => {
       stop();
       unsubscribePause();
       document.removeEventListener("scroll", onScroll);
+      document.removeEventListener("scrollend", onSettled);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onLift);
       window.removeEventListener("touchcancel", onLift);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onSettled);
+      window.visualViewport?.removeEventListener("resize", onSettled);
     };
 }
 

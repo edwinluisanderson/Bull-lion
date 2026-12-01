@@ -11,7 +11,7 @@ export const FLING_MIN_PX_PER_SEC = 280;
 export const CUSHION_ZONE_PX = 60;
 /** First stretch of the cushion. Ease from the fling speed down to the glide. */
 export const CATCH_PX = 20;
-/** Last stretch. Ease from the glide speed down to zero on the stop. */
+/** Last stretch. Ease from the approach speed down to zero on the stop. */
 export const SETTLE_PX = 10;
 /** The page never travels faster than this, in either direction. */
 export const FLING_SPEED_CAP = 1500;
@@ -24,8 +24,14 @@ export const LAND_EPS_PX = 1;
 export const GLIDE_MAX_FRAME_SEC = 0.032;
 /** Middle of the cushion. The zone minus the catch and the settle. */
 export const GLIDE_PX = CUSHION_ZONE_PX - CATCH_PX - SETTLE_PX;
-/** Constant speed through the glide, in pixels per second. */
-export const GLIDE_SPEED = 56;
+/**
+ * Speed at the end of the catch, in px/s.
+ * A 120Hz frame is about 8ms, so this stays at or above one CSS pixel per frame.
+ * The approach eases from here down to {@link GLIDE_EASE}.
+ */
+export const GLIDE_SPEED = 130;
+/** Speed where the settle begins. The settle eases from here to zero. */
+export const GLIDE_EASE = 120;
 
 /**
  * Release speed uses the last moments of the finger, inside this window.
@@ -210,15 +216,22 @@ export function clusterStops(stops: readonly number[], gap = COINCIDENT_STOP_PX)
 }
 
 /**
- * The page is resting on a stop this close, so that stop is not a target.
- * Anything further ahead, even one pixel, is still the next stop.
+ * The page is still on a stop this close.
+ * Address-bar chrome can shift scrollTop by a pixel or two without leaving it.
  */
 export const REST_STOP_PX = 2;
 
 /**
+ * A slow drag that ends in open space must travel farther than this from the
+ * resting stop before that stop turns back on. A shorter nudge leaves it off.
+ */
+export const REST_LEAVE_PX = 80;
+
+/**
  * The edge of a cluster still ahead of `y`.
- * A stop ahead is never skipped. A stop the page is already on, or just past,
- * is not a target, so a flick does not yank backward onto it.
+ * A stop ahead is never skipped. A stop the page is already on, within half a
+ * pixel, is not a target. A pixel or two of chrome drift is wider than that,
+ * so a stop the page has settled on is turned off until the page leaves it.
  */
 export function clusterTarget(cluster: StopCluster, y: number, dir: 1 | -1): number | null {
   if (dir > 0) {
@@ -231,11 +244,86 @@ export function clusterTarget(cluster: StopCluster, y: number, dir: 1 | -1): num
   return null;
 }
 
+/** A soft stop the page has settled on. It stays out of the next flick. */
+export type DisabledStop = {
+  /** Names in the cluster, so a stack that changes height still matches. */
+  names: readonly string[];
+  from: number;
+  to: number;
+};
+
+type NamedCluster = StopCluster & { names: readonly string[] };
+
+function stopClusters(stops: readonly Stop[]): NamedCluster[] {
+  return clusterStops(stops.map((stop) => stop.at)).map((cluster) => ({
+    ...cluster,
+    names: stops
+      .filter((stop) => stop.at >= cluster.from - 0.5 && stop.at <= cluster.to + 0.5)
+      .map((stop) => stop.name),
+  }));
+}
+
+function stopTokens(names: readonly string[]): Set<string> {
+  const tokens = new Set<string>();
+  for (const name of names) {
+    for (const token of name.split("/")) {
+      if (token) tokens.add(token);
+    }
+  }
+  return tokens;
+}
+
+/** Same cluster by name, or by a span that chrome has shifted a pixel or two. */
+function sameStopCluster(cluster: NamedCluster, disabled: DisabledStop): boolean {
+  const live = stopTokens(cluster.names);
+  for (const token of stopTokens(disabled.names)) {
+    if (live.has(token)) return true;
+  }
+  return cluster.from <= disabled.to + REST_STOP_PX && disabled.from <= cluster.to + REST_STOP_PX;
+}
+
+function gapToCluster(y: number, cluster: { from: number; to: number }): number {
+  if (y < cluster.from) return cluster.from - y;
+  if (y > cluster.to) return y - cluster.to;
+  return 0;
+}
+
+/**
+ * A complete stop. Landing on a soft stop turns that cluster off.
+ * Open space within {@link REST_LEAVE_PX} of the disabled stop leaves it off.
+ * Open space farther than that, with no stop under the page, turns it back on.
+ * A different stop under the page replaces it, so the previous one is on again.
+ */
+export function noteRestStop(input: {
+  y: number;
+  maxScroll: number;
+  points: readonly SnapMark[];
+  disabledStop: DisabledStop | null;
+}): DisabledStop | null {
+  const limit = Math.max(0, input.maxScroll);
+  const y = clampScroll(input.y, limit);
+  const clusters = stopClusters(collectStops(input.points, limit));
+  let resting: NamedCluster | null = null;
+  let restingGap = Infinity;
+  for (const cluster of clusters) {
+    const gap = gapToCluster(y, cluster);
+    if (gap <= REST_STOP_PX && gap < restingGap) {
+      resting = cluster;
+      restingGap = gap;
+    }
+  }
+  if (resting) return { names: resting.names, from: resting.from, to: resting.to };
+  if (!input.disabledStop) return null;
+  if (gapToCluster(y, input.disabledStop) > REST_LEAVE_PX) return null;
+  return input.disabledStop;
+}
+
 /**
  * Next stop in the flick direction from where the gesture started.
  * A real flick that drags past that stop still lands on it.
  * A slow drag stays where the finger lifts, even if it crossed a stop.
- * A stop the page was already resting on is not a target.
+ * A stop the page has settled on is not a target, in either direction,
+ * even when scrollTop has drifted a pixel or two off it.
  */
 export function flingStop(input: {
   start: number;
@@ -244,6 +332,7 @@ export function flingStop(input: {
   maxScroll: number;
   points: readonly SnapMark[];
   reduced: boolean;
+  disabledStop?: DisabledStop | null;
 }): number | null {
   if (input.reduced || Math.abs(input.velocity) < FLING_MIN_PX_PER_SEC) return null;
   return planFling({
@@ -252,6 +341,7 @@ export function flingStop(input: {
     maxScroll: input.maxScroll,
     points: input.points,
     reduced: false,
+    disabledStop: input.disabledStop,
   }).target;
 }
 
@@ -262,6 +352,7 @@ export function flingStop(input: {
  * edge it is already heading toward.
  * The choice is made once, from the release velocity, and is not revised.
  * Reduced motion never starts a glide.
+ * `disabledStop`, when set, is invisible: the flick only sees the other stops.
  */
 export function planFling(input: {
   scrollTop: number;
@@ -269,19 +360,25 @@ export function planFling(input: {
   maxScroll: number;
   points: readonly SnapMark[];
   reduced: boolean;
+  disabledStop?: DisabledStop | null;
 }): FlingPlan {
   const stay = { target: null };
   if (input.reduced || Math.abs(input.velocity) < FLING_MIN_PX_PER_SEC) return stay;
   const limit = Math.max(0, input.maxScroll);
   const y = clampScroll(input.scrollTop, limit);
   const dir: 1 | -1 = input.velocity > 0 ? 1 : -1;
-  const ahead = clusterStops(collectStops(input.points, limit).map((stop) => stop.at))
+  const clusters = stopClusters(collectStops(input.points, limit));
+  const blocked = (cluster: NamedCluster) =>
+    input.disabledStop != null && sameStopCluster(cluster, input.disabledStop);
+  const ahead = clusters
+    .filter((cluster) => !blocked(cluster))
     .map((cluster) => clusterTarget(cluster, y, dir))
     .filter((at): at is number => at != null)
     .sort((a, b) => dir * (a - b));
   if (ahead.length > 0) return { target: ahead[0] };
   const edge = dir > 0 ? limit : 0;
   if (Math.abs(y - edge) <= 0.5) return stay;
+  if (clusters.some((cluster) => blocked(cluster) && gapToCluster(edge, cluster) <= REST_STOP_PX)) return stay;
   return { target: edge };
 }
 
@@ -319,15 +416,21 @@ export function aimedSpeed(velocity: number, scrollTop: number, target: number):
 
 /**
  * Speed toward the stop, in px/s, from the distance still left.
- * Outside the cushion this is the fling speed. At the catch entrance it is
- * that same speed. The catch eases it to {@link GLIDE_SPEED}. The glide holds
- * 56. The settle eases to zero. `catchFrom` is the remaining distance where
- * this catch began, so a fling that starts mid-catch is continuous there.
+ * Outside the cushion this is the fling speed. The catch eases that speed
+ * down to {@link GLIDE_SPEED}. The approach keeps easing from there down to
+ * {@link GLIDE_EASE}, so the page does not sit on a sub-pixel crawl.
+ * The settle eases from {@link GLIDE_EASE} to zero. `catchFrom` is the
+ * remaining distance where this ease began, so a release inside the cushion
+ * is continuous there.
  */
 export function cushionSpeed(remainingPx: number, flingSpeed: number, catchFrom = CUSHION_ZONE_PX): number {
   const remaining = Math.max(0, remainingPx);
   const entry = Math.max(0, flingSpeed);
   if (remaining > CUSHION_ZONE_PX) return entry;
+  if (remaining <= SETTLE_PX) {
+    const u = (SETTLE_PX - remaining) / SETTLE_PX;
+    return GLIDE_EASE * (1 - smoothstep(u));
+  }
   const catchEnd = CUSHION_ZONE_PX - CATCH_PX;
   if (remaining > catchEnd) {
     const from = Math.min(CUSHION_ZONE_PX, Math.max(remaining, catchFrom));
@@ -335,9 +438,11 @@ export function cushionSpeed(remainingPx: number, flingSpeed: number, catchFrom 
     const u = (from - remaining) / span;
     return entry + (GLIDE_SPEED - entry) * smoothstep(u);
   }
-  if (remaining > SETTLE_PX) return GLIDE_SPEED;
-  const u = (SETTLE_PX - remaining) / SETTLE_PX;
-  return GLIDE_SPEED * (1 - smoothstep(u));
+  const from = Math.min(catchEnd, Math.max(remaining, catchFrom));
+  const span = Math.max(0.001, from - SETTLE_PX);
+  const u = (from - remaining) / span;
+  const approach = catchFrom <= catchEnd ? entry : GLIDE_SPEED;
+  return approach + (GLIDE_EASE - approach) * smoothstep(u);
 }
 
 /** A stop counts as crossed when the rounded scroll positions pass it. */
@@ -535,7 +640,9 @@ function edgeHit(from: number, to: number, maxScroll: number): number | null {
 
 function settleEase(unit: number): number {
   const t = clamp01(unit);
-  return 1 - (1 - t) ** 3;
+  // Quadratic. A cubic tail over the last 10px stayed under half a pixel per
+  // frame on a 120Hz screen. This still starts at the approach speed and is done sooner.
+  return 1 - (1 - t) ** 2;
 }
 
 function sliceSpeed(state: OwnedGlide, remaining: number): number {
@@ -597,7 +704,7 @@ export function advanceOwnedGlide(
     if (settleFrom != null || remaining <= SETTLE_PX) {
       if (settleFrom == null) {
         settleFrom = y;
-        settleTotal = Math.max(0.05, (3 * remaining) / GLIDE_SPEED);
+        settleTotal = Math.max(0.05, (2 * remaining) / GLIDE_EASE);
         settleElapsed = 0;
       }
       const step = Math.min(left, slice);
