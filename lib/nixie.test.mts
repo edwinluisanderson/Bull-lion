@@ -169,7 +169,7 @@ test("the melt-plate nixie follows the same melt state as the main plate", () =>
   assert.equal(nixie.includes("nixie-window"), false);
   assert.equal(css.includes(".nixie-window"), false);
   assert.match(css, /\.nixie-glass \{[^}]*inset:\s*0/);
-  assert.match(css, /\.nixie-glass > \.rivet\[data-corner="tl"\] \{[^}]*top:\s*2px/);
+  assert.match(css, /\.nixie-glass > \.rivet\[data-corner="tl"\] \{[^}]*top:\s*0\.5px/);
   assert.equal(css.includes(".readout {"), false);
   assert.equal(css.includes("min-width: 900px"), false);
   assert.equal(css.includes("3.62"), false);

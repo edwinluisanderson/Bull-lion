@@ -73,7 +73,7 @@ test("each tag has two 4px slotted screws, 1px inside the etched line, with a fu
   for (const angle of angles) assert.ok(angle > -90 && angle < 90 && angle !== 0);
 });
 
-test("Melt Price is centered on the glass overlap and the gauge tags stay put", () => {
+test("Melt Price stays centered on the glass overlap while the gauge tags sit 5px lower", () => {
   assert.equal(meltTagTopPx(), -2);
   assert.equal(GLASS_OVERLAP_PX, 16);
   assert.equal(NAME_TAG_HEIGHT_PX - GLASS_OVERLAP_PX, 4);
@@ -85,7 +85,10 @@ test("Melt Price is centered on the glass overlap and the gauge tags stay put", 
   const figure = readout.slice(readout.indexOf('className="melt-figure"'), readout.indexOf('className="tagline"'));
   assert.ok(figure.indexOf("<WheelReadout") < figure.indexOf('className="melt-price-tag"'));
   assert.ok(figure.indexOf("melt-overflow") < figure.indexOf('className="melt-price-tag"'));
-  assert.match(css, /html\[data-compact="3"\] \.gauge-row \.gauge-unit \.gauge-nameplate \{[^}]*margin-top:\s*-10px/);
+  assert.match(css, /html\[data-compact="3"\] \.gauge-row \.gauge-unit \.gauge-nameplate \{[^}]*margin-top:\s*-5px/);
+  assert.match(css, /html\[data-compact="3"\] \.playfield \{[^}]*margin-top:\s*-15px/);
+  assert.match(css, /html\[data-compact="3"\]\[data-plate\] \.playfield \{[^}]*margin-top:\s*-18px/);
+  assert.match(css, /\.melt-figure > \.melt-price-tag \{[^}]*margin:\s*0;/);
 });
 
 test("0.06em tracking and the 7px/6px padding stay inside the old 0.1em plate", () => {

@@ -9,7 +9,9 @@ import { SteampunkLight } from "@/components/steampunk-light";
 import { WheelLamps } from "@/components/wheel-lamps";
 import { pulseWheelLamp } from "@/lib/wheel-lamp";
 import { StackTable } from "@/components/stack-table";
+import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
+import { ReelHardware } from "@/components/reel-hardware";
 import { AssayDialog, AssayInfoIcon } from "@/components/assay-dialog";
 import { SoundMixer } from "@/components/sound-mixer";
 import { Readout } from "@/components/readout";
@@ -244,6 +246,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
       <p className="app-version" aria-hidden="true">{APP_VERSION}</p>
       <main className="machine-wrap">
         <section className="cabinet" aria-label="Bullion slot machine">
+          <FastenerSkin />
           <span className="rivet" data-corner="tl" />
           <span className="rivet" data-corner="tr" />
           <span className="rivet" data-corner="bl" />
@@ -303,6 +306,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               <span className="rivet frame-rivet" data-corner="tr" />
               <span className="rivet frame-rivet" data-corner="bl" />
               <span className="rivet frame-rivet" data-corner="br" />
+              <ReelHardware />
               <div className="reel-stage">
                 <div
                   className="reel-grid"

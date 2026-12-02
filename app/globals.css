@@ -258,13 +258,26 @@ button,
     inset 0 -1px 1px rgba(0, 0, 0, 0.45);
 }
 
-.cabinet > .rivet[data-corner="tl"],
+/* 17px flat-top hex on a 20px washer, concentric on the 28px corner radius. */
+.cabinet > .rivet {
+  width: 25px;
+  height: 25px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  z-index: 8;
+}
+.cabinet > .rivet[data-corner="tl"] { top: 15.5px; left: 15.5px; }
+.cabinet > .rivet[data-corner="tr"] { top: 15.5px; right: 15.5px; }
+.cabinet > .rivet[data-corner="bl"] { bottom: 15.5px; left: 15.5px; }
+.cabinet > .rivet[data-corner="br"] { bottom: 15.5px; right: 15.5px; }
 .gear-panel > .rivet[data-corner="tl"] { top: 14px; left: 14px; }
-.cabinet > .rivet[data-corner="tr"],
 .gear-panel > .rivet[data-corner="tr"] { top: 14px; right: 14px; }
-.cabinet > .rivet[data-corner="bl"],
 .gear-panel > .rivet[data-corner="bl"] { bottom: 14px; left: 14px; }
-.cabinet > .rivet[data-corner="br"],
 .gear-panel > .rivet[data-corner="br"] { bottom: 14px; right: 14px; }
 
 .plate-title {
@@ -396,6 +409,17 @@ button,
 .frame-rivet[data-corner="tr"] { top: 6px; right: 6px; }
 .frame-rivet[data-corner="bl"] { bottom: 6px; left: 6px; }
 .frame-rivet[data-corner="br"] { bottom: 6px; right: 6px; }
+
+.frame-rivet-edge {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  pointer-events: none;
+}
 
 .reel-stage {
   position: relative;
@@ -617,7 +641,7 @@ button,
   position: absolute;
   z-index: 8;
   top: calc(0.15rem + 14px + var(--reel-name) - 48px + var(--pull-lower, 0px));
-  right: calc(-1 * var(--side));
+  right: calc(-1 * var(--side) + 4px);
   width: 48px;
   height: 48px;
 }
@@ -626,20 +650,9 @@ button,
   pointer-events: none;
 }
 
-/* Recessed guide below the hub that the arm drops into. */
-.pull-slot {
-  position: absolute;
-  top: calc(24px + var(--pull-gap));
-  left: 50%;
-  width: 5px;
-  transform: translateX(-50%);
-  border-radius: 3px;
-  background: linear-gradient(90deg, #050302, #1c120b 50%, #050302);
-  box-shadow: 0 0 0 1px rgba(196, 150, 62, 0.55), inset 0 2px 3px rgba(0, 0, 0, 0.9);
-}
-
 /* Slim brass escutcheon the hub is bolted to. */
 .pull-mount {
+  display: none;
   position: absolute;
   top: calc(24px + var(--pull-gap) - 28px);
   left: 50%;
@@ -671,6 +684,7 @@ button,
 /* Chrome drum seen side-on. The ribs scroll with the arm angle. */
 .pull-drum {
   position: absolute;
+  z-index: 2;
   top: calc(24px + var(--pull-gap) - 17px);
   left: 50%;
   width: 24px;
@@ -692,6 +706,8 @@ button,
 /* Polished chrome rod, 14px at the hub tapering to 9px at the ball. Pivots on the hub axis. */
 .pull-arm {
   position: absolute;
+  /* In front of the flange and the ribbed drum, still under the hub cap. */
+  z-index: 3;
   top: 24px;
   left: 50%;
   width: 14px;
@@ -710,6 +726,7 @@ button,
 /* Polished cap over the axis where the rod sockets in. */
 .pull-cap {
   position: absolute;
+  z-index: 4;
   top: calc(24px + var(--pull-gap) - 7px);
   left: 50%;
   width: 14px;
@@ -1387,17 +1404,18 @@ html[data-ball="cobalt"] .pull-ball {
 
 .split-stack-head > .rivet {
   position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f8e7b8, #8a6428 60%, #3a2710);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 1px rgba(0, 0, 0, 0.4);
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
 }
 
-.split-stack-head > .rivet[data-corner="tl"] { top: 6px; left: 6px; }
-.split-stack-head > .rivet[data-corner="tr"] { top: 6px; right: 6px; }
-.split-stack-head > .rivet[data-corner="bl"] { bottom: 6px; left: 6px; }
-.split-stack-head > .rivet[data-corner="br"] { bottom: 6px; right: 6px; }
+.split-stack-head > .rivet[data-corner="tl"] { top: 7px; left: 7px; }
+.split-stack-head > .rivet[data-corner="tr"] { top: 7px; right: 7px; }
+.split-stack-head > .rivet[data-corner="bl"] { bottom: 7px; left: 7px; }
+.split-stack-head > .rivet[data-corner="br"] { bottom: 7px; right: 7px; }
 
 .stack-download {
   position: absolute;
@@ -2887,10 +2905,22 @@ html[data-ball="cobalt"] .pull-ball {
     inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
-.nixie-glass > .rivet[data-corner="tl"] { top: 2px; left: 2px; }
-.nixie-glass > .rivet[data-corner="tr"] { top: 2px; right: 2px; }
-.nixie-glass > .rivet[data-corner="bl"] { bottom: 2px; left: 2px; }
-.nixie-glass > .rivet[data-corner="br"] { bottom: 2px; right: 2px; }
+.nixie-glass > .rivet {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  z-index: 6;
+}
+.nixie-glass > .rivet[data-corner="tl"] { top: 0.5px; left: 0.5px; }
+.nixie-glass > .rivet[data-corner="tr"] { top: 0.5px; right: 0.5px; }
+.nixie-glass > .rivet[data-corner="bl"] { bottom: 0.5px; left: 0.5px; }
+.nixie-glass > .rivet[data-corner="br"] { bottom: 0.5px; right: 0.5px; }
 
 .nixie-viewport {
   position: relative;
@@ -3074,10 +3104,18 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 6;
 }
 
-.nameplate > .rivet[data-corner="tl"] { top: 6px; left: 6px; }
-.nameplate > .rivet[data-corner="tr"] { top: 6px; right: 6px; }
-.nameplate > .rivet[data-corner="bl"] { bottom: 6px; left: 6px; }
-.nameplate > .rivet[data-corner="br"] { bottom: 6px; right: 6px; }
+.nameplate > .rivet {
+  width: 21px;
+  height: 21px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.nameplate > .rivet[data-corner="tl"] { top: 3.5px; left: 3.5px; }
+.nameplate > .rivet[data-corner="tr"] { top: 3.5px; right: 3.5px; }
+.nameplate > .rivet[data-corner="bl"] { bottom: 3.5px; left: 3.5px; }
+.nameplate > .rivet[data-corner="br"] { bottom: 3.5px; right: 3.5px; }
 
 .melt-heading {
   display: flex;
@@ -3657,23 +3695,45 @@ html[data-compact="2"] { --pull-lower: 30px; }
 /* 3: ~75px gauges in a slim Nouveau strip. */
 html[data-compact="3"] .gauge-row:has(.gauge--round-b) { --gauge-b: 75px; --gauge-top-gap: 9px; --gauge-bottom-gap: 0px; }
 html[data-compact="3"] .between-plates { position: relative; z-index: 6; --wrap-top: 3px; --wrap-bottom: -2px; }
-html[data-compact="3"] .playfield { margin-top: -10px; }
+html[data-compact="3"] .playfield { margin-top: -15px; }
 html[data-compact="3"] { --pull-lower: 44px; }
 
-/* Variant 3 keeps the same 20px silver plate. The compact rule is more specific, so it repeats the tracking. */
+/* Variant 3 keeps the same 20px silver plate. The compact rule is more specific, so it repeats the tracking.
+   Live plates sit 5px lower than the -10px fallback so more of each dial shows. The playfield
+   margin is 5px tighter so the reels and cabinet height stay put. Melt Price stays absolute. */
 html[data-compact="3"] .gauge-row .gauge-unit .gauge-nameplate,
 html[data-compact="3"] .melt-price-tag { height: 20px; font-size: 13px; letter-spacing: 0.06em; padding: 0 6px 0 calc(7px + 0.06em); }
-html[data-compact="3"] .gauge-row .gauge-unit .gauge-nameplate { margin-top: -10px; }
+html[data-compact="3"] .gauge-row .gauge-unit .gauge-nameplate { margin-top: -5px; }
 /* ?plate=a|b|c (mockup): 3px of room under the plates so the backplate never crops; same overall height. */
 html[data-compact="3"][data-plate] .gauge-row:has(.gauge--round-b) { --gauge-bottom-gap: 3px; }
-html[data-compact="3"][data-plate] .playfield { margin-top: -13px; }
+html[data-compact="3"][data-plate] .playfield { margin-top: -18px; }
 /* That pull sets the wheel plate's top lip through the name plates.
    Drop only the lip and give the top padding back, so the reels stay put. */
 html[data-compact="3"][data-plate] .window-frame {
   margin-top: 8px;
-  padding-top: 6px;
-  --plate-pad-top: 6px;
+  padding-top: 12px;
+  --plate-pad-top: 12px;
+  background: linear-gradient(180deg, #6f4f1b 0%, #82601f 3.5%, #a97f31 13%, #c4963e 28%, #7a5a22 62%, #e6cb82 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 214, 140, 0.18),
+    inset 0 9px 7px -5px rgba(40, 22, 4, 0.55),
+    inset 0 -3px 6px rgba(70, 40, 8, 0.4),
+    0 10px 18px rgba(0, 0, 0, 0.3);
 }
+/* 7px brass rivets. Corners sit on the 45° midpoint; the 11px box keeps the shadow. */
+html[data-compact="3"][data-plate] .frame-rivet {
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  z-index: 6;
+}
+html[data-compact="3"][data-plate] .frame-rivet[data-corner="tl"] { top: calc(10.64px - 5.5px); left: calc(10.64px - 5.5px); }
+html[data-compact="3"][data-plate] .frame-rivet[data-corner="tr"] { top: calc(10.64px - 5.5px); right: calc(10.64px - 5.5px); }
+html[data-compact="3"][data-plate] .frame-rivet[data-corner="bl"] { bottom: calc(11.1px - 5.5px); left: calc(11.1px - 5.5px); }
+html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc(11.1px - 5.5px); right: calc(11.1px - 5.5px); }
 
 /* Rolling digit wheels inside the melt-plate bezel. Right-locked drum, curve 3, blank faces, front-digit nixie. */
 .melt-wheels-bezel {

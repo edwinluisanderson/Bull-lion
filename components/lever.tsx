@@ -185,7 +185,6 @@ export function PullBall({
   return (
     <>
       <div className="pull-rig" aria-hidden="true" style={{ ["--pull-gap" as string]: `${gap}px` }}>
-        <span className="pull-slot" style={{ height: Math.max(0, throwPx - gap) }} />
         <span className="pull-mount">
           <i data-rivet="t" />
           <i data-rivet="b" />
