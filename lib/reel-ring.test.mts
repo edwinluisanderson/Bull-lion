@@ -102,10 +102,10 @@ test("silver fasteners keep the rev 7 boxes and the scrap plate is left alone", 
   assert.equal(FASTENER.cabinet.washerD, 20);
   assert.equal(glassBoxOffset(), 0.5);
   assert.equal(FASTENER.glass.gasketD - FASTENER.glass.headD, 3);
-  assert.equal(concentricOffset(FASTENER.nameplate.radius, FASTENER.nameplate.box), 5);
+  assert.equal(concentricOffset(FASTENER.nameplate.radius, FASTENER.nameplate.box), 3.5);
   assert.equal(concentricOffset(FASTENER.stack.radius, FASTENER.stack.box), 7);
-  assert.equal(FASTENER.nameplate.size, 12);
-  assert.equal(FASTENER.nameplate.washerD, 14.5);
+  assert.equal(FASTENER.nameplate.size, 14.5);
+  assert.equal(FASTENER.nameplate.washerD, 17.5);
   assert.equal(FASTENER.stack.size, 8);
   assert.equal(FASTENER.stack.washerD, 10.2);
 
@@ -115,14 +115,14 @@ test("silver fasteners keep the rev 7 boxes and the scrap plate is left alone", 
   assert.match(css, /\.gear-panel > \.rivet \{[^}]*z-index:\s*6/);
   assert.doesNotMatch(css, /\.gear-panel > \.rivet \{[^}]*width:\s*25px/);
   assert.match(css, /\.nixie-glass > \.rivet \{[^}]*width:\s*20px/);
-  assert.match(css, /\.nameplate > \.rivet \{[^}]*width:\s*18px/);
-  assert.match(css, /\.nameplate > \.rivet\[data-corner="tl"\] \{[^}]*top:\s*5px/);
+  assert.match(css, /\.nameplate > \.rivet \{[^}]*width:\s*21px/);
+  assert.match(css, /\.nameplate > \.rivet\[data-corner="tl"\] \{[^}]*top:\s*3\.5px/);
   assert.match(css, /\.split-stack-head > \.rivet \{[^}]*width:\s*14px/);
   assert.match(css, /\.split-stack-head > \.rivet\[data-corner="tl"\] \{[^}]*top:\s*7px/);
   assert.match(css, /\.name-tag-screw \{[^}]*width:\s*4px/);
 });
 
-test("the live frame lip, handle shift, and rod stacking match v6.5.1-r2", () => {
+test("the live frame lip, handle shift, and rod stacking match v6.5.1-r3", () => {
   assert.equal(RING.topPad, 12);
   assert.equal(RING.handleShift, 4);
   assert.match(frameGradientCss(), /#6f4f1b 0\.0%/);
@@ -139,9 +139,11 @@ test("the live frame lip, handle shift, and rod stacking match v6.5.1-r2", () =>
   assert.match(css, /html\[data-compact="3"\]\[data-plate\] \.window-frame \{[^}]*margin-top:\s*8px/);
   assert.match(css, /\.pull-rig,\s*\.pull-handle \{[^}]*right:\s*calc\(-1 \* var\(--side\) \+ 4px\)/);
   assert.match(css, /\.pull-mount \{[^}]*display:\s*none/);
-  assert.match(css, /\.pull-arm \{[^}]*z-index:\s*1/);
+  assert.match(css, /\.pull-arm \{[^}]*z-index:\s*2/);
   assert.match(css, /\.pull-drum \{[^}]*z-index:\s*4/);
   assert.match(css, /\.pull-cap \{[^}]*z-index:\s*5/);
+  assert.equal(css.includes(".pull-slot"), false);
+  assert.equal(lever.includes("pull-slot"), false);
   assert.match(machine, /<ReelHardware \/>/);
   assert.match(machine, /<FastenerSkin \/>/);
   assert.match(lever, /className="pull-mount"/);

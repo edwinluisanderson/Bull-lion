@@ -40,17 +40,17 @@ function place(rivet: RingRivet, frameH: number): Placed {
 function readModel(): { model: Model; rig: HTMLElement | null } | null {
   const frame = document.querySelector<HTMLElement>(".window-frame");
   const rig = document.querySelector<HTMLElement>(".pull-rig");
-  const slot = document.querySelector<HTMLElement>(".pull-slot");
-  if (!frame || !slot) return null;
+  if (!frame || !rig) return null;
   const fr = frame.getBoundingClientRect();
-  const slotBox = slot.getBoundingClientRect();
-  const rigBox = rig?.getBoundingClientRect();
+  const rigBox = rig.getBoundingClientRect();
   const W = fr.width;
   const H = fr.height;
   if (W < 40 || H < 40) return null;
   const layout = ringLayout({ W, H });
-  const hubX = slotBox.left + slotBox.width / 2 - fr.left;
-  const hubY = slotBox.top - fr.top;
+  const gap = parseFloat(getComputedStyle(rig).getPropertyValue("--pull-gap"));
+  // Same point the removed slot used: rig center, 24px (ball center) plus the arm gap.
+  const hubX = rigBox.left + rigBox.width / 2 - fr.left;
+  const hubY = rigBox.top + 24 + (Number.isFinite(gap) ? gap : 0) - fr.top;
   const y1 = layout.rivets.find((rivet) => rivet.id === "r2")?.y ?? hubY;
   const y2 = layout.rivets.find((rivet) => rivet.id === "r3")?.y ?? hubY;
   const mount = mountGeometry(W, hubX, hubY, y1, y2);
@@ -136,7 +136,7 @@ export function ReelHardware() {
           top: model.oy,
           overflow: "visible",
           pointerEvents: "none",
-          zIndex: 2,
+          zIndex: 1,
           filter: "drop-shadow(0.5px 1.5px 1.5px rgba(0,0,0,.5))",
         }}
       >
@@ -166,7 +166,7 @@ export function ReelHardware() {
             top: model.oy + rivet.y - rivet.box / 2,
             width: rivet.box,
             height: rivet.box,
-            zIndex: 3,
+            zIndex: 1,
             background: `url("${rivet.url}") center / ${rivet.box}px ${rivet.box}px no-repeat`,
           }}
         />

@@ -1,5 +1,5 @@
 /**
- * Reel-ring and pull-handle geometry for v6.5.1-r2.
+ * Reel-ring and pull-handle geometry for v6.5.1-r3.
  * Numbers follow the rev 7 fastener mockup, with two later overrides:
  * five 6px rivets on the top lip (22 total), and the chrome rod in front of r1.
  */
@@ -58,7 +58,7 @@ export const ROD_COVERS = ["r1", "r4"] as const;
 export const FASTENER = {
   cabinet: { washerD: 20, hexD: 17, radius: 28, box: 25 },
   glass: { gasketD: 15, headD: 12, inset: 3, box: 20, teeth: 12 },
-  nameplate: { size: 12, washerD: 14.5, box: 18, radius: 14 },
+  nameplate: { size: 14.5, washerD: 17.5, box: 21, radius: 14 },
   stack: { size: 8, washerD: 10.2, box: 14, radius: 14 },
   angles: {
     cabinet: { tl: 8, tr: -14, bl: 18, br: -7 },

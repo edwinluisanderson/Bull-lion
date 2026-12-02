@@ -7,8 +7,8 @@ import { APP_VERSION } from "@/lib/version";
 const dialog = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 
-test("the info dialog is the Operator's Manual and the tag is v6.5.1-r2", () => {
-  assert.equal(APP_VERSION, "v6.5.1-r2");
+test("the info dialog is the Operator's Manual and the tag is v6.5.1-r3", () => {
+  assert.equal(APP_VERSION, "v6.5.1-r3");
   assert.equal(dialog.includes("Assay notes"), false);
   assert.equal(machine.includes("Assay notes"), false);
   assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);

@@ -650,18 +650,6 @@ button,
   pointer-events: none;
 }
 
-/* Recessed guide below the hub that the arm drops into. */
-.pull-slot {
-  position: absolute;
-  top: calc(24px + var(--pull-gap));
-  left: 50%;
-  width: 5px;
-  transform: translateX(-50%);
-  border-radius: 3px;
-  background: linear-gradient(90deg, #050302, #1c120b 50%, #050302);
-  box-shadow: 0 0 0 1px rgba(196, 150, 62, 0.55), inset 0 2px 3px rgba(0, 0, 0, 0.9);
-}
-
 /* Slim brass escutcheon the hub is bolted to. */
 .pull-mount {
   display: none;
@@ -718,7 +706,8 @@ button,
 /* Polished chrome rod, 14px at the hub tapering to 9px at the ball. Pivots on the hub axis. */
 .pull-arm {
   position: absolute;
-  z-index: 1;
+  /* Above the swept flange and its rivets, still under the drum and cap. */
+  z-index: 2;
   top: 24px;
   left: 50%;
   width: 14px;
@@ -3116,17 +3105,17 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .nameplate > .rivet {
-  width: 18px;
-  height: 18px;
+  width: 21px;
+  height: 21px;
   border-radius: 0;
   background: none;
   box-shadow: none;
   overflow: visible;
 }
-.nameplate > .rivet[data-corner="tl"] { top: 5px; left: 5px; }
-.nameplate > .rivet[data-corner="tr"] { top: 5px; right: 5px; }
-.nameplate > .rivet[data-corner="bl"] { bottom: 5px; left: 5px; }
-.nameplate > .rivet[data-corner="br"] { bottom: 5px; right: 5px; }
+.nameplate > .rivet[data-corner="tl"] { top: 3.5px; left: 3.5px; }
+.nameplate > .rivet[data-corner="tr"] { top: 3.5px; right: 3.5px; }
+.nameplate > .rivet[data-corner="bl"] { bottom: 3.5px; left: 3.5px; }
+.nameplate > .rivet[data-corner="br"] { bottom: 3.5px; right: 3.5px; }
 
 .melt-heading {
   display: flex;
