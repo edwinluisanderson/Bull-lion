@@ -122,7 +122,7 @@ test("silver fasteners keep the rev 7 boxes and the scrap plate is left alone", 
   assert.match(css, /\.name-tag-screw \{[^}]*width:\s*4px/);
 });
 
-test("the live frame lip, handle shift, and rod stacking match v6.5.1-r3", () => {
+test("the live frame lip, handle shift, and rod stacking match v6.5.1-r4", () => {
   assert.equal(RING.topPad, 12);
   assert.equal(RING.handleShift, 4);
   assert.match(frameGradientCss(), /#6f4f1b 0\.0%/);
@@ -139,9 +139,9 @@ test("the live frame lip, handle shift, and rod stacking match v6.5.1-r3", () =>
   assert.match(css, /html\[data-compact="3"\]\[data-plate\] \.window-frame \{[^}]*margin-top:\s*8px/);
   assert.match(css, /\.pull-rig,\s*\.pull-handle \{[^}]*right:\s*calc\(-1 \* var\(--side\) \+ 4px\)/);
   assert.match(css, /\.pull-mount \{[^}]*display:\s*none/);
-  assert.match(css, /\.pull-arm \{[^}]*z-index:\s*2/);
-  assert.match(css, /\.pull-drum \{[^}]*z-index:\s*4/);
-  assert.match(css, /\.pull-cap \{[^}]*z-index:\s*5/);
+  assert.match(css, /\.pull-drum \{[^}]*z-index:\s*2/);
+  assert.match(css, /\.pull-arm \{[^}]*z-index:\s*3/);
+  assert.match(css, /\.pull-cap \{[^}]*z-index:\s*4/);
   assert.equal(css.includes(".pull-slot"), false);
   assert.equal(lever.includes("pull-slot"), false);
   assert.match(machine, /<ReelHardware \/>/);

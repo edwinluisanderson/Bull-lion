@@ -684,7 +684,7 @@ button,
 /* Chrome drum seen side-on. The ribs scroll with the arm angle. */
 .pull-drum {
   position: absolute;
-  z-index: 4;
+  z-index: 2;
   top: calc(24px + var(--pull-gap) - 17px);
   left: 50%;
   width: 24px;
@@ -706,8 +706,8 @@ button,
 /* Polished chrome rod, 14px at the hub tapering to 9px at the ball. Pivots on the hub axis. */
 .pull-arm {
   position: absolute;
-  /* Above the swept flange and its rivets, still under the drum and cap. */
-  z-index: 2;
+  /* In front of the flange and the ribbed drum, still under the hub cap. */
+  z-index: 3;
   top: 24px;
   left: 50%;
   width: 14px;
@@ -726,7 +726,7 @@ button,
 /* Polished cap over the axis where the rod sockets in. */
 .pull-cap {
   position: absolute;
-  z-index: 5;
+  z-index: 4;
   top: calc(24px + var(--pull-gap) - 7px);
   left: 50%;
   width: 14px;

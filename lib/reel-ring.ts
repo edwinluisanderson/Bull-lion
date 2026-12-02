@@ -1,5 +1,5 @@
 /**
- * Reel-ring and pull-handle geometry for v6.5.1-r3.
+ * Reel-ring and pull-handle geometry for v6.5.1-r4.
  * Numbers follow the rev 7 fastener mockup, with two later overrides:
  * five 6px rivets on the top lip (22 total), and the chrome rod in front of r1.
  */
