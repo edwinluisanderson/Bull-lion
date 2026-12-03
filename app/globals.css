@@ -921,8 +921,10 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .symbol-mark {
-  width: 100%;
+  display: block;
+  width: max-content;
   max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   padding: 0 4px;
   font-family: var(--font-reel), "Arial Narrow", sans-serif;
@@ -935,8 +937,10 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .symbol-detail {
-  width: 100%;
+  display: block;
+  width: max-content;
   max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
   padding: 0 4px;
   color: #e4d0ae;
@@ -4010,10 +4014,10 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 @container symbol (min-width: 0px) {
   /* 1/10 oz and PALLADIUM keep the hybrid size until the plate is too narrow. */
   .symbol-mark {
-    font-size: min(1.78rem, calc((100cqi - 8px) / 2.573));
+    font-size: min(1.78rem, calc((100cqi - 14px) / 2.573));
   }
   .symbol-detail {
-    font-size: min(0.78rem, calc((100cqi - 8px) / 6.45));
+    font-size: min(0.78rem, calc((100cqi - 14px) / 6.45));
   }
 }
 

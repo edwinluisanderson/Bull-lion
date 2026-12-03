@@ -24,8 +24,8 @@ const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), 
 const swipe = readFileSync(new URL("../components/swipe-card.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("Wave 1B is the v6.8-r1 preview", () => {
-  assert.equal(APP_VERSION, "v6.8-r1");
+test("Wave 1B is the v6.8-r2 preview", () => {
+  assert.equal(APP_VERSION, "v6.8-r2");
 });
 
 test("the stack reel has eleven stops and the gauge ticks match", () => {
@@ -44,8 +44,10 @@ test("reel text is the hybrid size and narrow plates still clear PALLADIUM", () 
   assert.match(css, /\.symbol-detail \{[^}]*font-size:\s*0\.78rem/);
   assert.match(css, /\.symbol-detail \{[^}]*letter-spacing:\s*0\.04em/);
   assert.match(css, /\.symbol-mark \{[^}]*white-space:\s*nowrap/);
-  assert.match(css, /font-size:\s*min\(1\.78rem, calc\(\(100cqi - 8px\) \/ 2\.573\)\)/);
-  assert.match(css, /font-size:\s*min\(0\.78rem, calc\(\(100cqi - 8px\) \/ 6\.45\)\)/);
+  assert.match(css, /font-size:\s*min\(1\.78rem, calc\(\(100cqi - 14px\) \/ 2\.573\)\)/);
+  assert.match(css, /font-size:\s*min\(0\.78rem, calc\(\(100cqi - 14px\) \/ 6\.45\)\)/);
+  assert.match(css, /\.symbol-mark \{[^}]*width:\s*max-content/);
+  assert.match(css, /\.symbol-detail \{[^}]*width:\s*max-content/);
 
   const wide = symbolFacePx(SYMBOL_PLATE_PX.wide);
   const narrow = symbolFacePx(SYMBOL_PLATE_PX.narrow);

@@ -202,6 +202,8 @@ export function createReelEngine(options: {
   let drag: {
     originY: number;
     originPos: number;
+    /** Selected stop when the finger went down, before this drag publishes a new one. */
+    originIndex: number;
     originTime: number;
     samples: { t: number; y: number }[];
   } | null = null;
@@ -1003,6 +1005,9 @@ export function createReelEngine(options: {
 
   return {
     pointerDown(y, time, localY = 0, height = 0) {
+      // A second finger lands as another pointerdown before the pinch starts.
+      // Starting over here would record the stop already crossed as the origin.
+      if (phase === "drag" && drag) return;
       if (pullBlocksFinger(time)) return;
       releasePullLatch();
       pullClock = false;
@@ -1019,6 +1024,7 @@ export function createReelEngine(options: {
       drag = {
         originY: y,
         originPos: position,
+        originIndex: committed,
         originTime: time,
         samples: [{ t: time, y }],
       };
@@ -1062,7 +1068,7 @@ export function createReelEngine(options: {
     },
     pointerCancel() {
       clearHold();
-      const origin = drag?.originPos;
+      const originIndex = drag?.originIndex;
       drag = null;
       handedOff = false;
       gesture = "drag";
@@ -1078,9 +1084,17 @@ export function createReelEngine(options: {
       }
       velocity = 0;
       const count = reelCount();
-      const back = origin != null ? origin : count > 0 ? mod(Math.round(position), count) : position;
+      const core = options.getCount();
+      const back = originIndex != null && count > 0
+        ? mod(Math.round(originIndex), count)
+        : count > 0
+          ? mod(Math.round(position), count)
+          : position;
+      const drifted = originIndex == null || committed !== originIndex;
       position = back;
+      committed = back;
       options.setKinetics(back, 0);
+      if (drifted && core > 0) options.onIndex(mod(back, core));
       setPhase("idle");
     },
     pointerUp() {
