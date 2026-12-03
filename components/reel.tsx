@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   camPastNotch,
@@ -39,6 +39,7 @@ import { setWheelLampSpeed } from "@/lib/wheel-lamp";
 import { playStretchPop, unlockStretchPops } from "@/lib/stretch-pop";
 import { stretchPopCount } from "@/lib/stretch-pops";
 import { DRUM_WINDOW, REST_DRUM } from "@/lib/drum-housing";
+import { noteNameDrumMotion, publishNameDrum } from "@/lib/name-drum";
 import { REEL_ITEM_HEIGHT } from "@/lib/metals";
 import {
   STRETCH_HOLD_MS,
@@ -1186,6 +1187,7 @@ export function Reel({
   centerPieces = null,
   alternatePullStops = false,
   pullSame = false,
+  driveNameDrum = false,
   lampIndex,
   debug = false,
 }: {
@@ -1207,6 +1209,8 @@ export function Reel({
   alternatePullStops?: boolean;
   /** Lever pull returns to the face showing when the lever was pulled. */
   pullSame?: boolean;
+  /** This is the METAL reel: its scroll turns the name drum. */
+  driveNameDrum?: boolean;
   /** Which wheel lamp follows this reel's speed. */
   lampIndex?: number;
   /** ?debug=1 readout. Hidden otherwise. */
@@ -1335,6 +1339,11 @@ export function Reel({
       : position;
   const count = viewItems.length;
   const shown = viewPosition - bendDegrees / STOP_DEGREES;
+  useLayoutEffect(() => {
+    if (!driveNameDrum) return;
+    publishNameDrum(shown, velocity);
+    noteNameDrumMotion(shown);
+  }, [driveNameDrum, shown, velocity]);
   const base = Math.floor(shown);
   const fraction = shown - base;
   const active = mod(Math.round(viewPosition), count);
