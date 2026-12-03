@@ -35,6 +35,7 @@ import { detentForStop } from "@/lib/spin-gate";
 import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { createReelMotion } from "@/lib/reel-motion";
+import { meltCruise } from "@/lib/melt-wheels";
 import { setWheelLampSpeed } from "@/lib/wheel-lamp";
 import { playStretchPop, unlockStretchPops } from "@/lib/stretch-pop";
 import { stretchPopCount } from "@/lib/stretch-pops";
@@ -167,6 +168,8 @@ export function createReelEngine(options: {
   onMotion: (moving: boolean) => void;
   /** Motion from a finger, fling, or pull. A guard jump does not count. */
   onGestureMotion?: (moving: boolean) => void;
+  /** True while a fast flick or lever pull owns the reel. A drag never does. */
+  onCruise?: (cruising: boolean) => void;
   isReduced: () => boolean;
   isEnabled: (index: number) => boolean;
   getStretch: () => StretchConfig | null;
@@ -237,6 +240,8 @@ export function createReelEngine(options: {
   };
   let alternated = 0;
   let landingWatch: LandingWatch = clearLandingWatch();
+  let cruiseArmed = false;
+  let cruiseOn = false;
   let glideTarget: number | null = null;
   let iceFrom = 0;
   let iceVelocity = 0;
@@ -274,12 +279,27 @@ export function createReelEngine(options: {
     options.onGestureMotion?.(moving);
   }
 
+  function emitCruise(next: boolean) {
+    if (cruiseOn === next) return;
+    cruiseOn = next;
+    options.onCruise?.(next);
+  }
+
+  function syncCruise() {
+    emitCruise(meltCruise({ phase, armed: cruiseArmed }));
+  }
+
   function setPhase(next: Phase) {
     if (next === "idle") jumping = false;
+    if (next === "idle" || next === "drag") cruiseArmed = false;
     emitGesture(next !== "idle" && !jumping);
     const changed = motion.set(phase, next);
-    if (!changed) return;
+    if (!changed) {
+      syncCruise();
+      return;
+    }
     phase = next;
+    syncCruise();
     if (next === "idle") {
       setAudioSpin(false);
       pullSpin = false;
@@ -1063,6 +1083,7 @@ export function createReelEngine(options: {
       glideTarget = null;
       velocity = speed;
       setAudioSpin(true);
+      cruiseArmed = true;
       setPhase("coast");
       schedule();
     },
@@ -1151,6 +1172,7 @@ export function createReelEngine(options: {
       pullOrder = order;
       pullOrigin = position;
       velocity = -pullSpeed;
+      cruiseArmed = true;
       setPhase("coast");
       schedule();
     },
@@ -1182,6 +1204,7 @@ export function Reel({
   onIndex,
   onMotion,
   onGestureMotion,
+  onCruise,
   onPieces,
   stretch = null,
   centerPieces = null,
@@ -1202,6 +1225,8 @@ export function Reel({
   onIndex: (index: number) => void;
   onMotion: (moving: boolean) => void;
   onGestureMotion?: (moving: boolean) => void;
+  /** Fast flick or lever pull. A slow drag stays false. */
+  onCruise?: (cruising: boolean) => void;
   onPieces?: (pieces: number) => void;
   stretch?: StretchConfig | null;
   centerPieces?: number | null;
@@ -1235,6 +1260,7 @@ export function Reel({
     onIndex,
     onMotion,
     onGestureMotion,
+    onCruise,
     onPieces,
     onStretchFrame: (_frame: StretchFrame | null) => {},
     onGuest: (_guest: GuestCount | null) => {},
@@ -1261,8 +1287,9 @@ export function Reel({
     listenerRef.current.onIndex = onIndex;
     listenerRef.current.onMotion = onMotion;
     listenerRef.current.onGestureMotion = onGestureMotion;
+    listenerRef.current.onCruise = onCruise;
     listenerRef.current.onPieces = onPieces;
-  }, [onIndex, onMotion, onGestureMotion, onPieces]);
+  }, [onIndex, onMotion, onGestureMotion, onCruise, onPieces]);
 
   useEffect(() => {
     const engine = createReelEngine({
@@ -1276,6 +1303,7 @@ export function Reel({
       onIndex: (index) => listenerRef.current.onIndex(index),
       onMotion: (moving) => listenerRef.current.onMotion(moving),
       onGestureMotion: (moving) => listenerRef.current.onGestureMotion?.(moving),
+      onCruise: (cruising) => listenerRef.current.onCruise?.(cruising),
       isReduced: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       isEnabled: (index) => {
         const list = itemsRef.current;

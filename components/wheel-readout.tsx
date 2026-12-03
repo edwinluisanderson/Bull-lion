@@ -4,13 +4,15 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import {
   ODOMETER_STRIP,
-  OVERSHOOT_EM,
   WHEEL_COUNT,
   WHEEL_STEP_DEG,
-  layoutWheels,
+  advanceFreeSpin,
+  advanceMeltWheels,
+  createMeltWheelRun,
+  dominoLock,
   odometerCell,
-  wheelDurationMs,
-  wheelStaggerMs,
+  wrapFreeSpin,
+  type MeltWheelPhase,
 } from "@/lib/melt-wheels";
 
 const RADIUS_EM = 0.935;
@@ -34,7 +36,7 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
 const EASE_IN = bezier(0.32, 0.02, 0.24, 1);
 const EASE_SETTLE = bezier(0.4, 0, 0.3, 1);
 
-function CurvedWheel({ char, slot }: { char: string; slot: number }) {
+function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spinning: boolean }) {
   const cell = odometerCell(char);
   const faces = useRef<(HTMLSpanElement | null)[]>([]);
   const ridges = useRef<(HTMLSpanElement | null)[]>([]);
@@ -43,7 +45,10 @@ function CurvedWheel({ char, slot }: { char: string; slot: number }) {
   const nxGlow = useRef<HTMLSpanElement>(null);
   const nxFil = useRef<HTMLSpanElement>(null);
   const at = useRef(cell);
+  const cellRef = useRef(cell);
+  cellRef.current = cell;
   const raf = useRef(0);
+  const spun = useRef(false);
 
   const place = (el: HTMLSpanElement | null, angle: number) => {
     if (!el) return;
@@ -75,33 +80,53 @@ function CurvedWheel({ char, slot }: { char: string; slot: number }) {
   };
 
   useLayoutEffect(() => {
-    const from = at.current;
-    cancelAnimationFrame(raf.current);
-    const distance = Math.abs(cell - from);
+    if (!spinning) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || distance < 0.001) {
+    if (reduce) {
+      apply(cellRef.current);
+      return;
+    }
+    spun.current = true;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      apply(advanceFreeSpin(at.current, slot, dt));
+      raf.current = requestAnimationFrame(tick);
+    };
+    raf.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf.current);
+  }, [spinning, slot]);
+
+  useLayoutEffect(() => {
+    if (spinning) return;
+    const from = at.current;
+    const was = spun.current;
+    spun.current = false;
+    cancelAnimationFrame(raf.current);
+    const lock = dominoLock(from, cell, slot, was);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || Math.abs(lock.dest - lock.start) < 0.001) {
       apply(cell);
       return;
     }
-    const direction = cell > from ? 1 : -1;
-    const duration = wheelDurationMs(distance);
-    const delay = wheelStaggerMs(slot);
+    const duration = lock.durationMs;
+    const delay = lock.delayMs;
     const blankDelay = char === "" ? `${Math.round(delay + duration * 0.8)}ms` : "0ms";
     if (cyl.current) cyl.current.style.transitionDelay = blankDelay;
     if (wheel.current) wheel.current.style.setProperty("--blank-delay", blankDelay);
     const start = performance.now() + delay;
     const tick = () => {
       const progress = Math.min(1, Math.max(0, (performance.now() - start) / duration));
-      const over = cell + direction * OVERSHOOT_EM;
-      const position = progress < 0.78
-        ? from + (over - from) * EASE_IN(progress / 0.78)
-        : over + (cell - over) * EASE_SETTLE((progress - 0.78) / 0.22);
-      apply(position);
+      const raw = progress < 0.78
+        ? lock.start + (lock.overshoot - lock.start) * EASE_IN(progress / 0.78)
+        : lock.overshoot + (lock.dest - lock.overshoot) * EASE_SETTLE((progress - 0.78) / 0.22);
+      apply(progress >= 1 ? cell : lock.forward ? wrapFreeSpin(raw) : raw);
       if (progress < 1) raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf.current);
-  }, [cell, slot, char]);
+  }, [cell, slot, char, spinning]);
 
   return (
     <span
@@ -109,6 +134,7 @@ function CurvedWheel({ char, slot }: { char: string; slot: number }) {
       className="melt-wheel"
       data-blank={char === "" ? "true" : "false"}
       data-char={char}
+      data-spinning={spinning ? "true" : "false"}
       style={{ perspective: `${PERSPECTIVE_EM}em` }}
     >
       <span ref={nxGlow} className="melt-nx melt-nx-glow" aria-hidden="true" />
@@ -128,10 +154,19 @@ function CurvedWheel({ char, slot }: { char: string; slot: number }) {
   );
 }
 
-export function WheelReadout({ value }: { value: string }) {
-  const [shown, setShown] = useState(value);
-  useLayoutEffect(() => setShown(value), [value]);
-  const chars = layoutWheels(shown, WHEEL_COUNT);
+export function WheelReadout({ value, motion = "idle" }: { value: string; motion?: MeltWheelPhase }) {
+  const run = useRef(createMeltWheelRun(value));
+  const [view, setView] = useState(run.current);
+  useLayoutEffect(() => {
+    const next = advanceMeltWheels(run.current, motion, value);
+    const same =
+      next.phase === run.current.phase &&
+      next.glyphs.every((glyph, index) => glyph === run.current.glyphs[index]) &&
+      next.spinning.every((flag, index) => flag === run.current.spinning[index]);
+    run.current = next;
+    if (!same) setView(next);
+  }, [motion, value]);
+  const chars = view.glyphs.length === WHEEL_COUNT ? view.glyphs : createMeltWheelRun(value).glyphs;
   return (
     <div className="gear-panel-nixie-live">
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
@@ -140,10 +175,10 @@ export function WheelReadout({ value }: { value: string }) {
           <feGaussianBlur stdDeviation="0.22" />
         </filter>
       </svg>
-      <div className="nixie-bezel melt-wheels-bezel" aria-label={shown}>
-        <div className="melt-wheels" data-value={shown} data-testid="melt-wheels">
+      <div className="nixie-bezel melt-wheels-bezel" aria-label={value}>
+        <div className="melt-wheels" data-value={chars.join("")} data-motion={view.phase} data-testid="melt-wheels">
           {chars.map((char, index) => (
-            <CurvedWheel key={index} char={char} slot={index} />
+            <CurvedWheel key={index} char={char} slot={index} spinning={view.spinning[index] ?? false} />
           ))}
         </div>
       </div>

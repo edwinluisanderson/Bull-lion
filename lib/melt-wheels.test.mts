@@ -1,56 +1,176 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { createReelEngine } from "@/components/reel";
+import { REEL_SPEED_CAP } from "@/lib/drum";
+import { formatWholeDollars } from "@/lib/format";
 import {
+  CABINET_RING_PX,
+  DIGIT_SPIN_START,
+  FREE_SPIN_GEAR,
+  FREE_SPIN_ONES_FACES_PER_S,
+  MELT_BEZEL_PAD_X_PX,
+  MELT_PLATE_PAD_TRIM_PX,
+  MELT_STACK_TRIM_PX,
+  MELT_WHEEL_CH,
+  MELT_WHEEL_FONT_REM,
+  MELT_WHEEL_HEIGHT_EM,
+  MELT_WHEEL_BILLION_CUTOFF,
   MELT_WHEEL_MAX,
+  MELT_WHEEL_SIDE_EM,
   ODOMETER_STRIP,
   OVERSHOOT_EM,
   STAGGER_MS,
   WHEEL_COUNT,
   WHEEL_STEP_DEG,
+  advanceFreeSpin,
+  advanceMeltWheels,
   clampMeltDollars,
+  createMeltWheelRun,
+  dominoLock,
+  dominoShown,
+  fittedMeltFontPx,
+  freeSpinFacesPerSec,
+  isMeltDigit,
   layoutWheels,
+  legacyMeltFontPx,
+  meltBezelContentPx,
+  meltCruise,
+  meltPlatePadPx,
   meltPlateRounded,
+  meltRowPx,
+  meltStackMarginPx,
+  meltWheelEm,
+  meltWheelFace,
   meltWheelLabel,
+  meltWheelMotion,
   odometerCell,
   odometerNeighbours,
   wheelDurationMs,
+  wheelRivetGapPx,
   wheelStaggerMs,
+  wrapFreeSpin,
 } from "@/lib/melt-wheels";
 
-test("a right-locked row pads blanks on the left and keeps the ones wheel last", () => {
-  assert.equal(WHEEL_COUNT, 10);
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
+const wheels = readFileSync(new URL("../components/wheel-readout.tsx", import.meta.url), "utf8");
+
+test("a right-locked row of eleven wheels pads blanks on the left and keeps the ones wheel last", () => {
+  assert.equal(WHEEL_COUNT, 11);
+  assert.equal(MELT_WHEEL_MAX, 99_999_999);
   const small = layoutWheels("$189");
-  assert.deepEqual(small, ["", "", "", "", "", "", "$", "1", "8", "9"]);
+  assert.deepEqual(small, ["", "", "", "", "", "", "", "$", "1", "8", "9"]);
   assert.equal(small.at(-1), "9");
 
   const grouped = layoutWheels("$1,234");
-  assert.deepEqual(grouped, ["", "", "", "", "$", "1", ",", "2", "3", "4"]);
+  assert.deepEqual(grouped, ["", "", "", "", "", "$", "1", ",", "2", "3", "4"]);
   assert.equal(grouped.filter((char) => char === "$").length, 1);
   assert.equal(grouped.filter((char) => char === ",").length, 1);
 
-  const full = layoutWheels("$9,999,999");
-  assert.equal(full.length, 10);
-  assert.deepEqual(full, ["$", "9", ",", "9", "9", "9", ",", "9", "9", "9"]);
+  const millions = layoutWheels("$9,999,999");
+  assert.equal(millions.length, 11);
+  assert.deepEqual(millions, ["", "$", "9", ",", "9", "9", "9", ",", "9", "9", "9"]);
+
+  const full = layoutWheels("$99,999,999");
+  assert.equal(full.length, 11);
+  assert.deepEqual(full, ["$", "9", "9", ",", "9", "9", "9", ",", "9", "9", "9"]);
   assert.equal(full.filter((char) => char === "").length, 0);
 
   const again = layoutWheels("$2");
-  assert.deepEqual(again, ["", "", "", "", "", "", "", "", "$", "2"]);
+  assert.deepEqual(again, ["", "", "", "", "", "", "", "", "", "$", "2"]);
   assert.equal(again.at(-1), "2");
   assert.equal(layoutWheels("$189").at(-1), "9");
 });
 
-test("dollars past $9,999,999 abbreviate instead of filling the wheels with nines", () => {
-  assert.equal(clampMeltDollars(9_999_999), MELT_WHEEL_MAX);
-  assert.equal(clampMeltDollars(9_999_999.4), MELT_WHEEL_MAX);
-  assert.equal(clampMeltDollars(12_345_678), MELT_WHEEL_MAX);
+test("eleven wheels show up to $99,999,999 and abbreviate past that on the drums", () => {
+  assert.equal(clampMeltDollars(99_999_999), MELT_WHEEL_MAX);
+  assert.equal(clampMeltDollars(99_999_999.4), MELT_WHEEL_MAX);
+  assert.equal(clampMeltDollars(100_000_000), MELT_WHEEL_MAX);
+  assert.equal(clampMeltDollars(12_345_678), 12_345_678);
   assert.equal(clampMeltDollars(-40), 0);
-  assert.equal(meltPlateRounded(12_345_678), true);
-  assert.equal(meltPlateRounded(18698), false);
-  assert.equal(meltWheelLabel(12_345_678), "$12.3M");
+
+  assert.equal(meltPlateRounded(12_345_678), false);
+  assert.equal(meltPlateRounded(99_999_999), false);
+  assert.equal(meltPlateRounded(100_000_000), true);
+  assert.equal(meltWheelLabel(12_345_678), "$12,345,678");
+  assert.equal(meltWheelLabel(99_999_999), "$99,999,999");
   assert.equal(meltWheelLabel(18698), "$18,698");
+  assert.equal(layoutWheels(meltWheelLabel(MELT_WHEEL_MAX)).join(""), "$99,999,999");
   assert.deepEqual(layoutWheels(meltWheelLabel(Number.NaN)), Array(WHEEL_COUNT).fill(""));
-  assert.equal(layoutWheels(meltWheelLabel(MELT_WHEEL_MAX)).join(""), "$9,999,999");
+
+  const millions = meltWheelFace(100_000_000);
+  assert.equal(millions.text, "$100.0M");
+  assert.equal(millions.bulb, true);
+  assert.equal(millions.rounded, true);
+  assert.equal(millions.exact, "$100,000,000");
+  assert.equal(millions.wheels.length, WHEEL_COUNT);
+  assert.equal(millions.wheels.join(""), "$100.0M");
+  assert.equal(millions.wheels.at(-1), "M");
+
+  const billions = meltWheelFace(2_500_000_000);
+  assert.equal(billions.text, "$2.5B");
+  assert.equal(billions.bulb, true);
+  assert.equal(billions.exact, formatWholeDollars(2_500_000_000));
+  assert.ok(billions.wheels.includes("B"));
+  assert.ok(billions.wheels.includes("."));
+
+  const thousands = layoutWheels("$100.0K");
+  assert.equal(thousands.length, WHEEL_COUNT);
+  assert.equal(thousands.at(-1), "K");
+  assert.equal(odometerCell("K"), ODOMETER_STRIP.indexOf("K"));
+  assert.equal(odometerCell("M"), ODOMETER_STRIP.indexOf("M"));
+  assert.equal(odometerCell("B"), ODOMETER_STRIP.indexOf("B"));
+  assert.equal(odometerCell("."), ODOMETER_STRIP.indexOf("."));
+
+  const over = meltWheelFace(1e21);
+  assert.equal(over.text, "OVER");
+  assert.equal(over.bulb, true);
+  assert.equal(over.rounded, true);
+  assert.equal(over.exact, formatWholeDollars(1e21));
+  assert.deepEqual(over.wheels.filter((char) => char !== ""), ["O", "V", "E", "R"]);
+  for (const glyph of ["O", "V", "E", "R"]) assert.equal(ODOMETER_STRIP[odometerCell(glyph)], glyph);
+});
+
+test("a trillion has no drum face, so $999.95B and above read OVER", () => {
+  assert.equal(MELT_WHEEL_BILLION_CUTOFF, 999_950_000_000);
+  assert.equal(meltWheelLabel(999_949_999_999), "$999.9B");
+  assert.equal(meltWheelFace(999_949_999_999).bulb, true);
+  for (const value of [999_950_000_000, 999_999_999_999, 1e15]) {
+    const face = meltWheelFace(value);
+    assert.equal(face.text, "OVER", String(value));
+    assert.equal(face.bulb, true);
+    assert.equal(face.rounded, true);
+    assert.equal(face.exact, formatWholeDollars(value));
+    assert.deepEqual(face.wheels.filter((char) => char !== ""), ["O", "V", "E", "R"]);
+    assert.equal(face.wheels.join("").includes("T"), false);
+  }
+});
+
+test("the pilot lamp stays mounted on the window seam and either tap opens the exact amount", () => {
+  assert.equal(readout.includes("melt-overflow"), false);
+  assert.match(readout, /<WheelReadout value=\{face\.text\} motion=\{motion\} \/>/);
+  assert.match(readout, /<RoundedLight exact=\{face\.exact\} open=\{exactOpen\} lit=\{face\.bulb\} onToggle=\{toggleExact\} \/>/);
+  assert.match(readout, /className="melt-exact-hit"/);
+  assert.match(readout, /if \(!face\.bulb\) return/);
+  assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*position:\s*static/);
+  assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*width:\s*0/);
+  assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*height:\s*0/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*left:\s*calc\(var\(--nixie-glass-overlap\) \/ 2\)/);
+  assert.match(css, /\.melt-figure \.rounded-lamp::before \{[^}]*top:\s*50%/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*top:\s*50%/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*width:\s*10px/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*transform:\s*translate\(-50%, -50%\)/);
+  assert.match(css, /\.melt-figure \.rounded-lamp::before \{[^}]*width:\s*5\.5px/);
+  assert.match(css, /\.melt-figure \.rounded-lamp\[data-lit="false"\]::before \{[^}]*rgba\(28, 22, 16, 0\.95\)/);
+  assert.match(css, /\.melt-figure \.rounded-lamp\[data-lit="true"\]::before \{[^}]*#ffc24a/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*top:\s*calc\(var\(--nixie-glass-overlap\) \+ 4\.8rem \+ 4px\)/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*left:\s*28px/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*pointer-events:\s*none/);
+  assert.match(css, /\.melt-exact-hit \{[^}]*height:\s*calc\(4\.8rem - 12px\)/);
+  assert.match(css, /\.rounded-lamp \{[^}]*border-radius:\s*50%/);
+  assert.match(wheels, /data-testid="melt-wheels"/);
 });
 
 test("odometer neighbours put 9 above 0 and 0 below 9", () => {
@@ -77,4 +197,213 @@ test("wheels stagger from the right and a longer trip lasts longer", () => {
   }
   assert.ok(wheelDurationMs(8) > wheelDurationMs(1));
   assert.equal(wheelDurationMs(0), 460);
+});
+
+test("the eleventh drum fits at 320 and 412 without shrinking the glyphs or meeting the rivets", () => {
+  assert.equal(MELT_WHEEL_FONT_REM, 1.62);
+  assert.equal(MELT_WHEEL_CH, 0.6);
+  assert.equal(MELT_WHEEL_SIDE_EM, 0.14);
+  assert.equal(MELT_WHEEL_HEIGHT_EM, 2.1);
+  assert.equal(meltWheelEm(), 0.88);
+  assert.equal(MELT_PLATE_PAD_TRIM_PX, 5);
+  assert.equal(MELT_STACK_TRIM_PX, 2);
+  assert.equal(MELT_BEZEL_PAD_X_PX, 5);
+  assert.match(css, /\.melt-wheel \{[^}]*width:\s*1ch/);
+  assert.match(css, /\.melt-wheel \{[^}]*height:\s*2\.1em/);
+  assert.match(css, /\.melt-wheel \{[^}]*padding:\s*0 0\.14em/);
+  assert.match(css, /\.melt-wheels \{[^}]*font-size:\s*1\.62rem/);
+  assert.match(css, /font-size:\s*min\(1\.62rem, calc\(\(100cqi - 10px\) \/ 9\.68\)\)/);
+  assert.match(css, /\.nameplate\.melt-plate \{[^}]*padding-left:\s*calc\(0\.6rem - 5px\)/);
+  assert.match(css, /\.nameplate\.melt-plate \{[^}]*padding-right:\s*calc\(0\.6rem - 5px\)/);
+  assert.match(css, /\.melt-stack \{[^}]*margin:\s*0\.35rem calc\(0\.9rem - 2px\) 0/);
+  assert.match(css, /\.melt-wheels-bezel \{[^}]*padding-left:\s*5px/);
+  assert.match(css, /\.melt-wheels-bezel \{[^}]*padding-right:\s*5px/);
+
+  for (const viewport of [320, 360, 390, 412]) {
+    for (const root of [16, 18, 20, 24]) {
+      const font = fittedMeltFontPx(viewport, root);
+      const legacy = legacyMeltFontPx(viewport, root);
+      const content = meltBezelContentPx(viewport, root);
+      assert.ok(font + 1e-6 >= legacy, `${viewport}px at ${root}px root shrank ${font} < ${legacy}`);
+      assert.ok(meltRowPx(font) <= content + 0.05, `${viewport}/${root} row ${meltRowPx(font)} exceeds ${content}`);
+      assert.ok(wheelRivetGapPx(viewport, root) > 2, `${viewport}/${root} rivet gap ${wheelRivetGapPx(viewport, root)}`);
+      assert.ok(meltStackMarginPx(root) >= CABINET_RING_PX + 1, `${root}px stack margin meets the cabinet ring`);
+      assert.ok(meltPlatePadPx(root) > 0);
+    }
+  }
+});
+
+test("a fast flick or lever pull frees the drums and a slow drag keeps the live price", () => {
+  assert.equal(meltWheelMotion([{ moving: false, cruising: false }]), "idle");
+  assert.equal(meltWheelMotion([{ moving: true, cruising: false }]), "track");
+  assert.equal(meltWheelMotion([{ moving: true, cruising: true }]), "free");
+  assert.equal(
+    meltWheelMotion([
+      { moving: true, cruising: false },
+      { moving: true, cruising: true },
+    ]),
+    "free",
+  );
+  assert.equal(meltCruise({ phase: "drag", armed: true }), false);
+  assert.equal(meltCruise({ phase: "idle", armed: true }), false);
+  assert.equal(meltCruise({ phase: "coast", armed: false }), false);
+  assert.equal(meltCruise({ phase: "coast", armed: true }), true);
+  assert.equal(meltCruise({ phase: "script", armed: true }), true);
+  assert.equal(meltCruise({ phase: "snap", armed: true }), true);
+
+  let run = createMeltWheelRun("$189");
+  run = advanceMeltWheels(run, "track", "$190");
+  assert.deepEqual(run.glyphs, layoutWheels("$190"));
+  assert.ok(run.spinning.every((flag) => !flag));
+
+  run = advanceMeltWheels(run, "track", "$2,500");
+  assert.deepEqual(run.glyphs, layoutWheels("$2,500"));
+
+  const before = run.glyphs.slice();
+  run = advanceMeltWheels(run, "free", "$9,999");
+  assert.deepEqual(run.glyphs, before);
+  assert.equal(run.spinning.at(-1), true);
+  assert.equal(isMeltDigit(before.at(-1) ?? ""), true);
+  assert.ok(run.spinning.every((flag, index) => flag === isMeltDigit(before[index] ?? "")));
+  assert.equal(run.spinning[0], false);
+
+  const frozen = run;
+  run = advanceMeltWheels(run, "free", "$99,999,999");
+  assert.equal(run, frozen);
+
+  run = advanceMeltWheels(run, "idle", "$12,345,678");
+  assert.deepEqual(run.glyphs, layoutWheels("$12,345,678"));
+  assert.ok(run.spinning.every((flag) => !flag));
+  assert.equal(run.glyphs.filter((glyph) => glyph !== "").length, "$12,345,678".length);
+
+  const wide = run.glyphs.slice();
+  run = advanceMeltWheels(run, "free", "$1");
+  run = advanceMeltWheels(run, "idle", "$2");
+  assert.deepEqual(run.glyphs, layoutWheels("$2"));
+  assert.ok(run.glyphs.filter((glyph) => glyph === "").length > wide.filter((glyph) => glyph === "").length);
+});
+
+test("free-spin gears down toward the left and the domino lock overshoots onto the price", () => {
+  assert.equal(FREE_SPIN_ONES_FACES_PER_S, 12);
+  assert.equal(FREE_SPIN_GEAR, 0.86);
+  const speeds = Array.from({ length: WHEEL_COUNT }, (_, slot) => freeSpinFacesPerSec(slot));
+  assert.equal(speeds.at(-1), FREE_SPIN_ONES_FACES_PER_S);
+  for (let slot = 0; slot < WHEEL_COUNT - 1; slot += 1) {
+    assert.ok(speeds[slot]! < speeds[slot + 1]!, `${slot} is not slower than the drum on its right`);
+    assert.ok(Math.abs(speeds[slot]! / speeds[slot + 1]! - FREE_SPIN_GEAR) < 1e-9);
+  }
+
+  const right = advanceFreeSpin(DIGIT_SPIN_START, WHEEL_COUNT - 1, 0.05);
+  const left = advanceFreeSpin(DIGIT_SPIN_START, WHEEL_COUNT - 2, 0.05);
+  assert.ok(right > left);
+  assert.ok(right > DIGIT_SPIN_START);
+  assert.ok(left > DIGIT_SPIN_START);
+  const wrapped = advanceFreeSpin(15.9, WHEEL_COUNT - 1, 0.2);
+  assert.ok(wrapped >= DIGIT_SPIN_START && wrapped < DIGIT_SPIN_START + 10);
+  assert.equal(wrapFreeSpin(DIGIT_SPIN_START + 10), DIGIT_SPIN_START);
+
+  const ones = dominoLock(14.2, odometerCell("2"), WHEEL_COUNT - 1, true);
+  assert.equal(ones.delayMs, 0);
+  assert.equal(ones.forward, true);
+  assert.ok(ones.overshoot > ones.dest);
+  const peaked = dominoShown(0.78, ones, (t) => t, (t) => t);
+  const landed = dominoShown(1, ones, (t) => t, (t) => t);
+  assert.ok(peaked > landed);
+  assert.equal(Math.round(landed), odometerCell("2"));
+
+  const tens = dominoLock(14.2, odometerCell("2"), WHEEL_COUNT - 2, true);
+  assert.equal(tens.delayMs, STAGGER_MS);
+  assert.ok(dominoLock(6, 8, 0, true).delayMs > dominoLock(6, 8, 1, true).delayMs);
+
+  const blank = dominoLock(12, odometerCell(""), 2, true);
+  assert.equal(blank.forward, false);
+  assert.equal(blank.dest, odometerCell(""));
+  assert.ok(blank.overshoot < blank.dest);
+  assert.ok(dominoShown(0.78, blank, (t) => t, (t) => t) < blank.dest);
+  assert.equal(dominoShown(1, blank, (t) => t, (t) => t), odometerCell(""));
+
+  const wake = dominoLock(odometerCell(""), odometerCell("4"), 4, false);
+  assert.equal(wake.forward, false);
+  assert.ok(wake.dest > wake.start);
+  assert.ok(wake.overshoot > wake.dest);
+  assert.equal(dominoShown(1, wake, (t) => t, (t) => t), odometerCell("4"));
+
+  assert.match(wheels, /advanceFreeSpin\(at\.current, slot, dt\)/);
+  assert.match(wheels, /dominoLock\(from, cell, slot, was\)/);
+  assert.match(wheels, /lock\.forward \? wrapFreeSpin\(raw\) : raw/);
+});
+
+test("a fast reel flick and a lever pull arm the melt cruise, and a slow drag does not", () => {
+  const queued: FrameRequestCallback[] = [];
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    queued.push(callback);
+    return queued.length;
+  };
+  globalThis.cancelAnimationFrame = () => {
+    queued.length = 0;
+  };
+  try {
+    const seen: boolean[] = [];
+    const engine = createReelEngine({
+      initialIndex: 0,
+      setKinetics() {},
+      getCount: () => 8,
+      onIndex() {},
+      onMotion() {},
+      onCruise(cruising) {
+        seen.push(cruising);
+      },
+      isReduced: () => false,
+      isEnabled: () => true,
+      getStretch: () => null,
+      onPieces() {},
+      onStretchFrame() {},
+      onGuest() {},
+      alternatePullStops: () => false,
+      speedCap: REEL_SPEED_CAP,
+    });
+
+    engine.pointerDown(100, 1_000);
+    engine.pointerMove(99, 1_040);
+    engine.pointerUp();
+    assert.equal(seen.includes(true), false);
+
+    engine.pointerDown(100, 2_000);
+    engine.pointerMove(60, 2_030);
+    engine.pointerUp();
+    assert.equal(seen.at(-1), true);
+
+    engine.destroy();
+    assert.equal(seen.at(-1), false);
+
+    const pull: boolean[] = [];
+    const lever = createReelEngine({
+      initialIndex: 1,
+      setKinetics() {},
+      getCount: () => 8,
+      onIndex() {},
+      onMotion() {},
+      onCruise(cruising) {
+        pull.push(cruising);
+      },
+      isReduced: () => false,
+      isEnabled: () => true,
+      getStretch: () => null,
+      onPieces() {},
+      onStretchFrame() {},
+      onGuest() {},
+      alternatePullStops: () => false,
+      speedCap: REEL_SPEED_CAP,
+      pullRandom: () => 0,
+    });
+    lever.lever(0);
+    assert.equal(pull.at(-1), true);
+    lever.destroy();
+    assert.equal(pull.at(-1), false);
+  } finally {
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+  }
 });
