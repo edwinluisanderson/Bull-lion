@@ -144,66 +144,12 @@ export function stopsPerSecond(fraction: number, hz: number): number {
   return fraction * hz;
 }
 
-/**
- * Flick brake, stops per second squared. Locked to the light preset.
- * Firm enough that a flick sheds speed like a pawl, still long enough to coast.
- */
-export const BRAKE_PRESETS = { light: 11 } as const;
-/** Below this the coast is finished. A pull's clock still uses this, not the lock. */
+/** Flick brake, stops per second squared. Locked to the light preset. */
+export const BRAKE_PRESETS = { light: 8 } as const;
 export const COAST_SETTLE_SPEED = 0.5;
-/**
- * A flick locks once it is this close and no longer fast.
- * Waiting for {@link COAST_SETTLE_SPEED} lets the last fraction crawl.
- */
-export const FLICK_LOCK_DISTANCE = 0.42;
-export const FLICK_LOCK_SPEED = 4.8;
-/** Inside this, the face is already home. The cam does not ease. */
-export const FLICK_LOCK_FRACTION = 0.06;
 
 export function brakeDecel(): number {
   return BRAKE_PRESETS.light;
-}
-
-/**
- * The brake firms up across the last stop.
- * Full speed keeps the base rate. The last fraction is handed to the lock.
- */
-export function flickApproachDecel(distanceStops: number, base = brakeDecel()): number {
-  const distance = Math.abs(distanceStops);
-  if (!(distance < 1) || !(base > 0)) return base;
-  const firm = 1 + (1 - distance) * 0.8;
-  return base * firm;
-}
-
-/**
- * True when the coast should stop easing and snap onto `notch`.
- * A fast wheel that still has a stop to cross is left alone.
- */
-export function shouldLockSettle(position: number, velocity: number, notch: number): boolean {
-  const distance = Math.abs(notch - position);
-  if (distance <= FLICK_LOCK_FRACTION) return true;
-  if (Math.abs(velocity) < COAST_SETTLE_SPEED) return true;
-  if (velocity === 0) return true;
-  const toward = (notch - position) * Math.sign(velocity) >= -0.02;
-  return toward && distance <= FLICK_LOCK_DISTANCE && Math.abs(velocity) <= FLICK_LOCK_SPEED;
-}
-
-/**
- * How long the lock takes. Zero is an immediate seat.
- * A third of a stop is about 70ms, and nothing eases longer than 100ms,
- * so the face arrives and stops instead of crawling the last fraction.
- */
-export function flickSettleMs(distanceStops: number): number {
-  const distance = Math.abs(distanceStops);
-  if (distance <= FLICK_LOCK_FRACTION) return 0;
-  return Math.round(Math.min(100, Math.max(56, distance * 180)));
-}
-
-/** The lock moves at an even pace and stops on the notch. No cubic tail. */
-export function lockEase(progress: number): number {
-  if (progress <= 0) return 0;
-  if (progress >= 1) return 1;
-  return progress;
 }
 
 /** The integer stop whose half-stop basin contains `position`. */

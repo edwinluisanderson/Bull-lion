@@ -4,11 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   camPastNotch,
+  brakeDecel,
   COAST_SETTLE_SPEED,
-  flickApproachDecel,
-  flickSettleMs,
-  lockEase,
-  shouldLockSettle,
   flingVelocity,
   flywheelAdvance,
   REEL_MAX_FRAME_DT,
@@ -694,8 +691,7 @@ export function createReelEngine(options: {
         pullSpin = true;
         setPos(frame.position);
       } else {
-        const aimed = glideTarget ?? nearestEnabledSlot(position);
-        const decel = flickApproachDecel(Math.abs(aimed - position));
+        const decel = brakeDecel();
         const glide = grayGlidePlan({
           position,
           velocity,
@@ -708,9 +704,8 @@ export function createReelEngine(options: {
         const step = flywheelAdvance(position, velocity, dt, glide.fallback ? decel : glide.decel, options.speedCap);
         velocity = step.velocity;
         setPos(step.position);
-        const notch = glide.target ?? nearestEnabledSlot(position);
-        if (shouldLockSettle(position, velocity, notch) || Math.abs(velocity) < COAST_SETTLE_SPEED) {
-          camToNotch(notch, flickSettleMs(notch - position));
+        if (Math.abs(velocity) < COAST_SETTLE_SPEED) {
+          camToNotch(nearestEnabledSlot(position), 180);
           return;
         }
       }
@@ -719,15 +714,12 @@ export function createReelEngine(options: {
     if (phase === "snap" || phase === "script") {
       const progress = Math.min(1, (now - animStart) / animDur);
       const power = phase === "script" ? 4 : 3;
-      const locking = phase === "script" && animDur <= 120;
       const next =
         progress >= 1
           ? animTo
           : phase === "snap"
             ? stretchSnap(animFrom, animTo, progress)
-            : locking
-              ? animFrom + (animTo - animFrom) * lockEase(progress)
-              : animFrom + (animTo - animFrom) * (1 - (1 - progress) ** power);
+            : animFrom + (animTo - animFrom) * (1 - (1 - progress) ** power);
       const frameDt = dt > 0 ? dt : REEL_MAX_FRAME_DT;
       const stepSpeed = (next - position) / frameDt;
       const cap = options.speedCap;
@@ -1123,7 +1115,7 @@ export function createReelEngine(options: {
         if (flickOwesLanding({ speed, position, notch, committed, count })) {
           landingWatch = armLandingWatch();
         }
-        camToNotch(notch, flickSettleMs(notch - position));
+        camToNotch(notch, 180);
         return;
       }
       landingWatch = armLandingWatch();

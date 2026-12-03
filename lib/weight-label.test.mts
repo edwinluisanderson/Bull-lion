@@ -113,7 +113,7 @@ test("copper grays piece counts that round under a dollar for the selected weigh
   );
   assert.deepEqual(
     COUNTS.filter((pieces) => weightShowsDollars(copper, oneOunce, pieces)),
-    [2, 5, 10, 20, 25, 40, 50, 60, 80, 100],
+    [2, 5, 10, 20, 30, 40, 50, 60, 80, 100],
   );
   assert.deepEqual(
     COUNTS.filter((pieces) => !weightShowsDollars(copper, oneKilo, pieces)),
@@ -122,7 +122,7 @@ test("copper grays piece counts that round under a dollar for the selected weigh
   assert.equal(nearestAffordableCountIndex(COUNTS, 0, oneGram, copper), COUNTS.indexOf(40));
   assert.equal(nearestAffordableCountIndex(COUNTS, COUNTS.indexOf(100), oneGram, copper), COUNTS.indexOf(100));
   assert.equal(nearestAffordableCountIndex(COUNTS, 0, oneOunce, copper), COUNTS.indexOf(2));
-  assert.equal(nearestAffordableCountIndex(COUNTS, COUNTS.indexOf(25), oneOunce, copper), COUNTS.indexOf(25));
+  assert.equal(nearestAffordableCountIndex(COUNTS, COUNTS.indexOf(30), oneOunce, copper), COUNTS.indexOf(30));
 });
 
 test("when no piece count reaches a dollar the highest count is the fallback", () => {

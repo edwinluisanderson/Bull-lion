@@ -30,7 +30,7 @@ export const RING = {
   /** Sprite box is the head plus room for the drop shadow. */
   shadowPad: 4,
   handleShift: 4,
-  ear: { out: 10, half: 44, bulge: 20, fillet: 8 },
+  ear: { out: 10, half: 42, bulge: 32, k1: 7, k2: 6 },
   mount: { boss: 10, bossHalf: 13, cap: 6.5, sweep: 11 },
 } as const;
 
@@ -211,37 +211,33 @@ export function mountPlatePath(g: MountGeom): string {
 }
 
 /**
- * Dog-ear blended into the riveted ring as one stamped plate.
- * The fill laps onto the ring so there is no seam. Each end is a concave
- * fillet off the vertical ring edge, then a convex curve into the ear.
- * The stroked edge is only that outer silhouette. It does not close across the ring.
+ * Option A. The dog-ear is a seamless extension of the vertical brass rail
+ * under the raised mount bracket, reaching the same rightmost x as before.
  */
-export function earGeometry(frameW: number, ymid: number) {
-  const { out, half, bulge, fillet } = RING.ear;
-  const y0 = ymid - half;
-  const y1 = ymid + half;
-  const lap = 8;
+export function earBlendPath(
+  frameW: number,
+  ymid: number,
+  o: { half: number; out: number; bulge: number; k1: number; k2: number },
+) {
+  const { half, out, bulge, k1, k2 } = o;
+  const ys = ymid - half, ye = ymid - bulge, yb = ymid + bulge, ye2 = ymid + half;
+  const rail = frameW - 1;
   const outer = frameW + out;
-  const topFillet = [
-    `M ${frameW} ${y0 + fillet}`,
-    `C ${frameW} ${y0 + fillet * 0.2} ${frameW + out * 0.35} ${y0} ${frameW + out * 0.72} ${y0 + fillet * 1.6}`,
-    `C ${outer} ${y0 + fillet * 2.8} ${outer} ${ymid - bulge - fillet * 0.3} ${outer} ${ymid - bulge}`,
-  ];
-  const bottomFillet = [
-    `L ${outer} ${ymid + bulge}`,
-    `C ${outer} ${ymid + bulge + fillet * 0.3} ${outer} ${y1 - fillet * 2.8} ${frameW + out * 0.72} ${y1 - fillet * 1.6}`,
-    `C ${frameW + out * 0.35} ${y1} ${frameW} ${y1 - fillet * 0.2} ${frameW} ${y1 - fillet}`,
-  ];
-  const body = [
-    `M ${frameW - lap} ${y0 + fillet}`,
-    `L ${frameW} ${y0 + fillet}`,
-    ...topFillet.slice(1),
-    ...bottomFillet,
-    `L ${frameW - lap} ${y1 - fillet}`,
-    "Z",
-  ].join(" ");
-  const edge = [...topFillet, ...bottomFillet].join(" ");
-  return { y0, y1, out, body, edge, height: half * 2, straight: bulge * 2, fillet, lap };
+  const body =
+    `M ${rail} ${ys} ` +
+    `C ${rail} ${ys + k1} ${outer} ${ye - k2} ${outer} ${ye} ` +
+    `L ${outer} ${yb} ` +
+    `C ${outer} ${yb + k2} ${rail} ${ye2 - k1} ${rail} ${ye2} Z`;
+  const edge =
+    `M ${frameW} ${ys} ` +
+    `C ${frameW} ${ys + k1} ${outer} ${ye - k2} ${outer} ${ye} ` +
+    `L ${outer} ${yb} ` +
+    `C ${outer} ${yb + k2} ${frameW} ${ye2 - k1} ${frameW} ${ye2}`;
+  return { body, edge, ys, ye2, out, rail, outer };
+}
+
+export function earGeometry(frameW: number, ymid: number) {
+  return earBlendPath(frameW, ymid, RING.ear);
 }
 
 export function brassStopsXml(height: number): string {

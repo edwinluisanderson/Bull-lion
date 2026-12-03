@@ -16,12 +16,6 @@ import {
   glideSettleNotch,
   grayGlidePlan,
   COAST_SETTLE_SPEED,
-  FLICK_LOCK_DISTANCE,
-  FLICK_LOCK_SPEED,
-  flickApproachDecel,
-  flickSettleMs,
-  lockEase,
-  shouldLockSettle,
   paylineSpacing,
   REEL_CAP_FRACTION,
   REEL_CHECK_HZ,
@@ -202,23 +196,7 @@ test("zero deceleration keeps the speed and covers speed times time", () => {
 
 test("the flick brake is locked to the light preset", () => {
   assert.equal(brakeDecel(), BRAKE_PRESETS.light);
-  assert.equal(brakeDecel(), 11);
-});
-
-test("a flick firms up in the last stop and locks instead of crawling", () => {
-  assert.equal(flickApproachDecel(2), 11);
-  assert.ok(flickApproachDecel(0.2) > flickApproachDecel(0.8));
-  assert.ok(flickApproachDecel(0.2) < 11 * 2);
-  assert.equal(shouldLockSettle(4.5, 12, 5), false);
-  assert.equal(shouldLockSettle(4.7, 3, 5), true);
-  assert.equal(shouldLockSettle(4.2, -4, 5), false);
-  assert.ok(Math.abs(4.7 - 5) <= FLICK_LOCK_DISTANCE);
-  assert.ok(3 <= FLICK_LOCK_SPEED);
-  assert.equal(flickSettleMs(0.02), 0);
-  assert.ok(flickSettleMs(0.3) >= 56 && flickSettleMs(0.3) <= 100);
-  assert.equal(lockEase(0), 0);
-  assert.equal(lockEase(1), 1);
-  assert.equal(lockEase(0.4), 0.4);
+  assert.equal(brakeDecel(), 8);
 });
 
 test("a gray landing retargets the brake onto the nearest lit face ahead", () => {

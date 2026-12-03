@@ -150,7 +150,7 @@ test("a locked in-between stays through the neighboring rows and then leaves the
   assert.equal(guestStillVisible(TEN - 2, COUNTS, guest), true);
   assert.equal(guestStillVisible(TEN - 3, COUNTS, guest), false);
   assert.equal(guestStillVisible(TEN + 2, COUNTS, guest), false);
-  assert.deepEqual(visibleTriple(TEN + 1, countRows(COUNTS, null)), [10, 20, 25]);
+  assert.deepEqual(visibleTriple(TEN + 1, countRows(COUNTS, null)), [10, 20, 30]);
 });
 
 test("a released in-between stays on the cylinder and scrolls off the screen", () => {
@@ -470,7 +470,7 @@ test("releasing an upward stretch keeps the in-between that is still beside cent
   });
   assert.ok(placed);
   assert.deepEqual(placed.guest.run, [21, 22]);
-  assert.deepEqual(guestWindow(COUNTS, placed.position, placed.guest), [21, 22, 25]);
+  assert.deepEqual(guestWindow(COUNTS, placed.position, placed.guest), [21, 22, 30]);
 });
 
 test("releasing 50 stretched to 49 keeps 40 above it", () => {
@@ -560,7 +560,7 @@ test("one step from 20 to 21 does not invent 22 beside it", () => {
     assert.equal(placed.guest.run?.includes(22), false);
     const window = guestWindow(COUNTS, placed.center, placed.guest);
     assert.equal(window.includes(22), false);
-    assert.deepEqual(window, [20, 21, 25]);
+    assert.deepEqual(window, [20, 21, 30]);
   }
 });
 
@@ -782,7 +782,7 @@ test("consecutive faces roll off-screen instead of jumping to the main stops", (
     upward.push(guestWindow(COUNTS, Math.round(cursor), guest));
   }
   assert.deepEqual(upward[0], [18, 19, 20]);
-  assert.deepEqual(upward[1], [19, 20, 25]);
+  assert.deepEqual(upward[1], [19, 20, 30]);
   assert.ok(upward[2].includes(20));
 });
 
