@@ -3152,23 +3152,65 @@ html[data-ball="cobalt"] .pull-ball {
   pointer-events: none;
 }
 
-/* Middle of the seam where the black window meets the brass, between the left rivets. */
+/* Same center line as the 20px glass rivets (0.5px inset + 10px). The 10px
+   socket ends at 15.5px, short of the black window at 16px. */
 .melt-figure .rounded-lamp {
   position: absolute;
   z-index: 5;
-  left: var(--nixie-glass-overlap);
-  top: calc(var(--nixie-glass-overlap) + 2.4rem);
+  left: 10.5px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
   transform: translate(-50%, -50%);
   pointer-events: auto;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 236, 196, 0.72) 0 18%, rgba(196, 146, 58, 0.2) 34%, transparent 42%),
+    radial-gradient(circle at 50% 58%, #120c08 0 34%, #2a1c10 46%, #6a4a1c 62%, #f0d48a 76%, #8a5a16 88%, #2c1a0c 100%);
+  box-shadow:
+    inset 0 0.8px 0.6px rgba(255, 244, 214, 0.72),
+    inset 0 -1.5px 1.8px rgba(18, 10, 4, 0.92),
+    inset 0 0 0 0.55px rgba(36, 20, 8, 0.8);
+}
+
+.melt-figure .rounded-lamp::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 .melt-figure .rounded-lamp[data-lit="false"] {
-  background: radial-gradient(circle at 35% 32%, rgba(214, 204, 184, 0.42), rgba(72, 64, 54, 0.62) 46%, rgba(22, 16, 12, 0.92) 80%);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 244, 220, 0.3),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.7),
-    0 0 0 1px rgba(42, 30, 16, 0.55);
   cursor: default;
+}
+
+.melt-figure .rounded-lamp[data-lit="false"]::before {
+  background: radial-gradient(circle at 34% 30%, rgba(226, 216, 196, 0.62), rgba(92, 82, 70, 0.78) 46%, rgba(28, 22, 16, 0.95) 78%);
+  box-shadow:
+    inset 0 0.7px 0.7px rgba(255, 250, 236, 0.38),
+    inset 0 -1px 1.2px rgba(0, 0, 0, 0.72),
+    0 0 0 0.45px rgba(0, 0, 0, 0.62);
+}
+
+.melt-figure .rounded-lamp[data-lit="true"] {
+  box-shadow:
+    inset 0 0 2.4px rgba(255, 186, 64, 0.72),
+    inset 0 0.8px 0.6px rgba(255, 244, 214, 0.8),
+    inset 0 -1.5px 1.8px rgba(18, 10, 4, 0.92),
+    inset 0 0 0 0.55px rgba(36, 20, 8, 0.8);
+}
+
+.melt-figure .rounded-lamp[data-lit="true"]::before {
+  background: radial-gradient(circle at 34% 28%, #fff6d2, #ffc24a 40%, #e09018 68%, #7a3e08);
+  box-shadow:
+    inset 0 0.8px 0.7px rgba(255, 255, 236, 0.85),
+    inset 0 -0.6px 0.8px rgba(90, 40, 0, 0.45),
+    0 0 2px 0.4px rgba(255, 176, 48, 0.85);
 }
 
 .melt-figure .rounded-exact {
