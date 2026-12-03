@@ -157,7 +157,8 @@ test("the pilot lamp stays mounted on the window seam and either tap opens the e
   assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*position:\s*static/);
   assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*width:\s*0/);
   assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*height:\s*0/);
-  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*left:\s*10\.5px/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*left:\s*calc\(var\(--nixie-glass-overlap\) \/ 2\)/);
+  assert.match(css, /\.melt-figure \.rounded-lamp::before \{[^}]*top:\s*50%/);
   assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*top:\s*50%/);
   assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*width:\s*10px/);
   assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*transform:\s*translate\(-50%, -50%\)/);

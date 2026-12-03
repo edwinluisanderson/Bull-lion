@@ -3152,12 +3152,11 @@ html[data-ball="cobalt"] .pull-ball {
   pointer-events: none;
 }
 
-/* Same center line as the 20px glass rivets (0.5px inset + 10px). The 10px
-   socket ends at 15.5px, short of the black window at 16px. */
+/* Dead center of the 16px brass strip: the 10px socket runs 3px to 13px. */
 .melt-figure .rounded-lamp {
   position: absolute;
   z-index: 5;
-  left: 10.5px;
+  left: calc(var(--nixie-glass-overlap) / 2);
   top: 50%;
   width: 10px;
   height: 10px;
@@ -3177,7 +3176,7 @@ html[data-ball="cobalt"] .pull-ball {
   content: "";
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 50%;
   width: 5.5px;
   height: 5.5px;
   border-radius: 50%;
