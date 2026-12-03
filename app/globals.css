@@ -1194,7 +1194,7 @@ html[data-ball="cobalt"] .pull-ball {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  margin: 0.35rem 0.9rem 0;
+  margin: 0.35rem calc(0.9rem - 2px) 0;
 }
 
 .marquee {
@@ -3142,6 +3142,12 @@ html[data-ball="cobalt"] .pull-ball {
   width: 100%;
 }
 
+.melt-figure > .rounded-light {
+  right: 24px;
+  bottom: 22px;
+  pointer-events: auto;
+}
+
 .melt-overflow {
   position: relative;
   display: flex;
@@ -3177,6 +3183,8 @@ html[data-ball="cobalt"] .pull-ball {
 
 .nameplate.melt-plate {
   padding-top: 8px;
+  padding-left: calc(0.6rem - 5px);
+  padding-right: calc(0.6rem - 5px);
 }
 
 .nameplate {
@@ -3741,6 +3749,8 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-left: 5px;
+  padding-right: 5px;
   background:
     radial-gradient(ellipse 58% 46% at 50% 52%, rgba(255, 170, 70, 0.075), transparent 72%),
     #000;
@@ -3882,12 +3892,12 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   filter: url(#melt-fil-core);
 }
 
-/* Below the 390px machine, keep the price, the long metal name, the reel
-   label, and the brass arch between the gauges inside the row. At 390 and
-   412 the min() stays on the existing sizes. */
+/* Eleven drums at the same 1.62rem glyph. The row scales down only when the
+   bezel is narrower than that design size, and the 10px is the hairline
+   between the drums. */
 @container melt (min-width: 0px) {
   .melt-wheels {
-    font-size: min(1.62rem, calc(100cqi / 9.2));
+    font-size: min(1.62rem, calc((100cqi - 10px) / 9.68));
   }
 }
 

@@ -84,7 +84,8 @@ test("Melt Price stays centered on the glass overlap while the gauge tags sit 5p
   assert.match(readout, /className="melt-figure"/);
   const figure = readout.slice(readout.indexOf('className="melt-figure"'), readout.indexOf('className="tagline"'));
   assert.ok(figure.indexOf("<WheelReadout") < figure.indexOf('className="melt-price-tag"'));
-  assert.ok(figure.indexOf("melt-overflow") < figure.indexOf('className="melt-price-tag"'));
+  assert.equal(figure.includes("melt-overflow"), false);
+  assert.match(figure, /RoundedLight/);
   assert.match(css, /html\[data-compact="3"\] \.gauge-row \.gauge-unit \.gauge-nameplate \{[^}]*margin-top:\s*-5px/);
   assert.match(css, /html\[data-compact="3"\] \.playfield \{[^}]*margin-top:\s*-15px/);
   assert.match(css, /html\[data-compact="3"\]\[data-plate\] \.playfield \{[^}]*margin-top:\s*-18px/);

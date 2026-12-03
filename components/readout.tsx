@@ -1,14 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import { NameDrum } from "@/components/name-drum";
 import { RoundedLight } from "@/components/rounded-light";
 import { SilverNameTag } from "@/components/silver-name-tag";
 import { WheelReadout } from "@/components/wheel-readout";
-import { formatStamp, formatWholeDollars } from "@/lib/format";
-import { meltPlateRounded, meltWheelLabel } from "@/lib/melt-wheels";
-import { presentMoney } from "@/lib/melt-abbrev";
+import { formatStamp } from "@/lib/format";
+import { meltWheelFace, type MeltWheelPhase } from "@/lib/melt-wheels";
 import { LIVE_WIRE_TICK_MS, liveWireState } from "@/lib/live-wire";
 import type { WeightSpec } from "@/lib/metals";
 import type { MetalQuote, PriceBook } from "@/lib/price-book";
@@ -21,6 +20,7 @@ export function Readout({
   weight,
   pieces,
   spinning: _spinning,
+  motion = "idle",
   source,
   fetchedAt,
 }: {
@@ -30,13 +30,17 @@ export function Readout({
   weight: WeightSpec;
   pieces: number;
   spinning: boolean;
+  /** Fast flick or lever pull frees the drums. A drag keeps them on the live price. */
+  motion?: MeltWheelPhase;
   source: PriceBook["source"];
   fetchedAt: string;
 }) {
   const total = meltValue(metal.usdPerTroyOz, weight.grams, pieces);
-  const plateRounded = meltPlateRounded(total);
-  const plateMoney = presentMoney(total, "$9,999,999".length);
+  const face = meltWheelFace(total);
   const [exactOpen, setExactOpen] = useState(false);
+  useEffect(() => {
+    setExactOpen(false);
+  }, [face.exact]);
   const [now, setNow] = useState<number | null>(null);
   useLayoutEffect(() => {
     const tick = () => setNow(Date.now());
@@ -62,14 +66,10 @@ export function Readout({
           <NameDrum names={metalNames} />
         </div>
         <div className="melt-figure">
-          {plateRounded ? (
-            <p className="melt-overflow">
-              {plateMoney.text}
-              <RoundedLight exact={formatWholeDollars(total)} open={exactOpen} onToggle={() => setExactOpen((open) => !open)} />
-            </p>
-          ) : (
-            <WheelReadout value={meltWheelLabel(total)} />
-          )}
+          <WheelReadout value={face.text} motion={motion} />
+          {face.bulb ? (
+            <RoundedLight exact={face.exact} open={exactOpen} onToggle={() => setExactOpen((open) => !open)} />
+          ) : null}
           <SilverNameTag className="melt-price-tag" label="Melt Price" />
         </div>
         <p className="tagline">{formatStackPhrase(weight, pieces)}</p>

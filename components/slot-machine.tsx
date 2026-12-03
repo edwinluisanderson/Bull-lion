@@ -41,6 +41,7 @@ import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
 import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION } from "@/lib/version";
+import { meltWheelMotion } from "@/lib/melt-wheels";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -69,6 +70,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [pullSerial, setPullSerial] = useState(0);
   const [bendDegrees, setBendDegrees] = useState(0);
   const [motion, setMotion] = useState([false, false, false]);
+  const [cruise, setCruise] = useState([false, false, false]);
   const motionRef = useRef(motion);
   const [handled, setHandled] = useState([false, false, false]);
   const handledRef = useRef(handled);
@@ -89,6 +91,11 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
       : { id: `stretch-${customGrams}`, face: customFace.mark, detail: customFace.detail, grams: customGrams };
   const pieces = customPieces ?? COUNTS[countIndex] ?? COUNTS[0];
   const spinning = motion.some(Boolean);
+  const meltMotion = meltWheelMotion([
+    { moving: motion[0] ?? false, cruising: cruise[0] ?? false },
+    { moving: motion[1] ?? false, cruising: cruise[1] ?? false },
+    { moving: motion[2] ?? false, cruising: cruise[2] ?? false },
+  ]);
   const dividers = dividerLevels(motion);
   const outers = outerDividerLevels(handled);
 
@@ -147,6 +154,18 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const onMetalMotion = useCallback((moving: boolean) => setReelMotion(0, moving), [setReelMotion]);
   const onWeightMotion = useCallback((moving: boolean) => setReelMotion(1, moving), [setReelMotion]);
   const onCountMotion = useCallback((moving: boolean) => setReelMotion(2, moving), [setReelMotion]);
+
+  const setReelCruise = useCallback((reel: number, cruising: boolean) => {
+    setCruise((current) => {
+      if (current[reel] === cruising) return current;
+      const next = [...current];
+      next[reel] = cruising;
+      return next;
+    });
+  }, []);
+  const onMetalCruise = useCallback((cruising: boolean) => setReelCruise(0, cruising), [setReelCruise]);
+  const onWeightCruise = useCallback((cruising: boolean) => setReelCruise(1, cruising), [setReelCruise]);
+  const onCountCruise = useCallback((cruising: boolean) => setReelCruise(2, cruising), [setReelCruise]);
 
   const setReelHandled = useCallback((reel: number, moving: boolean) => {
     const current = handledRef.current;
@@ -270,6 +289,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               weight={weight}
               pieces={pieces}
               spinning={spinning}
+              motion={meltMotion}
               source={book.source}
               fetchedAt={book.fetchedAt}
             />
@@ -335,6 +355,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   }}
                   onMotion={onMetalMotion}
                   onGestureMotion={onMetalHandled}
+                  onCruise={onMetalCruise}
                   pullSame={TEMP_PULL_SAME && pullSame}
                 />
                 <Reel
@@ -370,6 +391,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   }}
                   onMotion={onWeightMotion}
                   onGestureMotion={onWeightHandled}
+                  onCruise={onWeightCruise}
                   alternatePullStops
                   pullSame={TEMP_PULL_SAME && pullSame}
                 />
@@ -412,6 +434,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   }}
                   onMotion={onCountMotion}
                   onGestureMotion={onCountHandled}
+                  onCruise={onCountCruise}
                   pullSame={TEMP_PULL_SAME && pullSame}
                 />
                 </div>
