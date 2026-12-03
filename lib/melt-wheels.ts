@@ -5,6 +5,11 @@ import { presentMoney } from "@/lib/melt-abbrev";
 export const WHEEL_COUNT = 11;
 /** Whole dollars. $99,999,999 fills every wheel; anything past that abbreviates on the wheels. */
 export const MELT_WHEEL_MAX = 99_999_999;
+/**
+ * $999.95B. The next mark is T, and these drums have no T face,
+ * so the row reads OVER from here on.
+ */
+export const MELT_WHEEL_BILLION_CUTOFF = 999_950_000_000;
 /** Rightmost wheel leads. Each wheel to its left waits another 55ms. */
 export const STAGGER_MS = 55;
 /** Settle past the face, in em, then come back. */
@@ -144,17 +149,21 @@ export function meltWheelFace(value: number): MeltWheelFace {
   if (dollars <= MELT_WHEEL_MAX) {
     return { text: exact, wheels: layoutWheels(exact), rounded: false, exact, bulb: false };
   }
+  if (dollars >= MELT_WHEEL_BILLION_CUTOFF) {
+    return { text: "OVER", wheels: layoutWheels("OVER"), rounded: true, exact, bulb: true };
+  }
   const fit = presentMoney(dollars, WHEEL_COUNT);
+  const text = fit.text.includes("T") ? "OVER" : fit.text;
   return {
-    text: fit.text,
-    wheels: layoutWheels(fit.text),
+    text,
+    wheels: layoutWheels(text),
     rounded: true,
     exact: fit.exact,
     bulb: true,
   };
 }
 
-/** The string the wheels show. Past eleven places, K / M / B, or OVER when nothing else fits. */
+/** The string the wheels show. Past eleven places, K / M / B, then OVER from $999.95B. */
 export function meltWheelLabel(value: number): string {
   return meltWheelFace(value).text;
 }

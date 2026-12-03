@@ -38,6 +38,10 @@ export function Readout({
   const total = meltValue(metal.usdPerTroyOz, weight.grams, pieces);
   const face = meltWheelFace(total);
   const [exactOpen, setExactOpen] = useState(false);
+  const toggleExact = () => {
+    if (!face.bulb) return;
+    setExactOpen((open) => !open);
+  };
   useEffect(() => {
     setExactOpen(false);
   }, [face.exact]);
@@ -67,8 +71,9 @@ export function Readout({
         </div>
         <div className="melt-figure">
           <WheelReadout value={face.text} motion={motion} />
+          <RoundedLight exact={face.exact} open={exactOpen} lit={face.bulb} onToggle={toggleExact} />
           {face.bulb ? (
-            <RoundedLight exact={face.exact} open={exactOpen} onToggle={() => setExactOpen((open) => !open)} />
+            <button type="button" className="melt-exact-hit" aria-label={`Exact amount ${face.exact}`} aria-expanded={exactOpen} onClick={toggleExact} />
           ) : null}
           <SilverNameTag className="melt-price-tag" label="Melt Price" />
         </div>

@@ -16,6 +16,7 @@ import {
   MELT_WHEEL_CH,
   MELT_WHEEL_FONT_REM,
   MELT_WHEEL_HEIGHT_EM,
+  MELT_WHEEL_BILLION_CUTOFF,
   MELT_WHEEL_MAX,
   MELT_WHEEL_SIDE_EM,
   ODOMETER_STRIP,
@@ -132,13 +133,38 @@ test("eleven wheels show up to $99,999,999 and abbreviate past that on the drums
   for (const glyph of ["O", "V", "E", "R"]) assert.equal(ODOMETER_STRIP[odometerCell(glyph)], glyph);
 });
 
-test("the amber bulb sits on the wheels and a tap is the exact amount", () => {
+test("a trillion has no drum face, so $999.95B and above read OVER", () => {
+  assert.equal(MELT_WHEEL_BILLION_CUTOFF, 999_950_000_000);
+  assert.equal(meltWheelLabel(999_949_999_999), "$999.9B");
+  assert.equal(meltWheelFace(999_949_999_999).bulb, true);
+  for (const value of [999_950_000_000, 999_999_999_999, 1e15]) {
+    const face = meltWheelFace(value);
+    assert.equal(face.text, "OVER", String(value));
+    assert.equal(face.bulb, true);
+    assert.equal(face.rounded, true);
+    assert.equal(face.exact, formatWholeDollars(value));
+    assert.deepEqual(face.wheels.filter((char) => char !== ""), ["O", "V", "E", "R"]);
+    assert.equal(face.wheels.join("").includes("T"), false);
+  }
+});
+
+test("the pilot lamp stays mounted on the window seam and either tap opens the exact amount", () => {
   assert.equal(readout.includes("melt-overflow"), false);
   assert.match(readout, /<WheelReadout value=\{face\.text\} motion=\{motion\} \/>/);
-  assert.match(readout, /face\.bulb \?/);
-  assert.match(readout, /<RoundedLight exact=\{face\.exact\}/);
-  assert.match(readout, /setExactOpen\(\(open\) => !open\)/);
-  assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*pointer-events:\s*auto/);
+  assert.match(readout, /<RoundedLight exact=\{face\.exact\} open=\{exactOpen\} lit=\{face\.bulb\} onToggle=\{toggleExact\} \/>/);
+  assert.match(readout, /className="melt-exact-hit"/);
+  assert.match(readout, /if \(!face\.bulb\) return/);
+  assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*position:\s*static/);
+  assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*width:\s*0/);
+  assert.match(css, /\.melt-figure > \.rounded-light \{[^}]*height:\s*0/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*left:\s*var\(--nixie-glass-overlap\)/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*top:\s*calc\(var\(--nixie-glass-overlap\) \+ 2\.4rem\)/);
+  assert.match(css, /\.melt-figure \.rounded-lamp \{[^}]*transform:\s*translate\(-50%, -50%\)/);
+  assert.match(css, /\.melt-figure \.rounded-lamp\[data-lit="false"\] \{[^}]*rgba\(22, 16, 12, 0\.92\)/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*top:\s*calc\(var\(--nixie-glass-overlap\) \+ 4\.8rem \+ 4px\)/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*left:\s*28px/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*pointer-events:\s*none/);
+  assert.match(css, /\.melt-exact-hit \{[^}]*height:\s*calc\(4\.8rem - 12px\)/);
   assert.match(css, /\.rounded-lamp \{[^}]*border-radius:\s*50%/);
   assert.match(wheels, /data-testid="melt-wheels"/);
 });

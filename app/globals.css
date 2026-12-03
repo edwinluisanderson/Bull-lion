@@ -3142,10 +3142,59 @@ html[data-ball="cobalt"] .pull-ball {
   width: 100%;
 }
 
+/* The wrapper stays out of the layout so the pill cannot shove the lamp. */
 .melt-figure > .rounded-light {
-  right: 24px;
-  bottom: 22px;
+  position: static;
+  display: block;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Middle of the seam where the black window meets the brass, between the left rivets. */
+.melt-figure .rounded-lamp {
+  position: absolute;
+  z-index: 5;
+  left: var(--nixie-glass-overlap);
+  top: calc(var(--nixie-glass-overlap) + 2.4rem);
+  transform: translate(-50%, -50%);
   pointer-events: auto;
+}
+
+.melt-figure .rounded-lamp[data-lit="false"] {
+  background: radial-gradient(circle at 35% 32%, rgba(214, 204, 184, 0.42), rgba(72, 64, 54, 0.62) 46%, rgba(22, 16, 12, 0.92) 80%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 244, 220, 0.3),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(42, 30, 16, 0.55);
+  cursor: default;
+}
+
+.melt-figure .rounded-exact {
+  position: absolute;
+  z-index: 5;
+  right: 28px;
+  left: 28px;
+  top: calc(var(--nixie-glass-overlap) + 4.8rem + 4px);
+  transform: none;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.melt-exact-hit {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--nixie-glass-overlap) + 6px);
+  right: calc(var(--nixie-glass-overlap) + 6px);
+  left: calc(var(--nixie-glass-overlap) + 6px);
+  height: calc(4.8rem - 12px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .melt-overflow {
