@@ -171,7 +171,7 @@ test("the board grows a pan-y zone, lifts on its own, and the lock has no buzz",
   assert.match(card, /holdPhase/);
   assert.match(card, /clampSwipe\(state\.origin \+ dx, revealRef\.current\)/);
   assert.match(card, /settleSwipe\(state\.offset, revealRef\.current\)/);
-  assert.match(css, /\.stack-swipe-zone \{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.stack-swipe-zone \{[^}]*touch-action:\s*pinch-zoom/);
   assert.match(css, /\.stack-swipe\.is-lifted \.stack-swipe-window \{[^}]*scale\(1\.04\)/);
   assert.match(css, /\.stack-swipe\.is-lifted\.is-settling \.stack-swipe-window \{[^}]*180ms/);
   assert.match(css, /\.split-stack\.is-reordering \.stack-swipe:not\(\.is-lifted\) \.stack-swipe-window \{[^}]*180ms/);

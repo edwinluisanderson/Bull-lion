@@ -97,10 +97,20 @@ export function hapticPageTick(): boolean {
 /**
  * Page landing. Always the 15ms stop pulse, including inside the tick gap,
  * so a pass tick a moment earlier cannot swallow the landing.
+ * Page soft stops do not use this. They use {@link hapticSoftStop}.
  */
 export function hapticPageLand(): void {
   lastAt = nowMs();
   play(HAPTIC_STOP_MS);
+}
+
+/**
+ * A page soft stop. The same 6ms minimum whether the page is flung onto it
+ * or dragged across it. Forced, so the landing is not dropped after a tick.
+ */
+export function hapticSoftStop(): void {
+  lastAt = nowMs();
+  play(HAPTIC_PAGE_TICK_MS);
 }
 
 /**

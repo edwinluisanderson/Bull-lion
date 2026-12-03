@@ -1,3 +1,5 @@
+import { onPinchRelease } from "@/lib/pinch-zoom";
+
 /** A pointer event the reel gesture follows. Tests can send a plain object. */
 export type ReelPointerEvent = {
   type?: string;
@@ -22,6 +24,8 @@ export type ReelPointerEngine = {
   pointerDown(y: number, time: number, localY?: number, height?: number): void;
   pointerMove(y: number, time: number): void;
   pointerUp(): void;
+  /** Second finger. Put the reel back. Do not fling. */
+  pointerCancel?(): void;
 };
 
 /**
@@ -48,9 +52,11 @@ export function beginReelPointer(input: {
   const pointerId = event.pointerId;
   let closed = false;
   let captureArmed = false;
-  const endGesture = (type: string) => {
+  let stopPinch = () => {};
+  const endGesture = (type: string, pinch = false) => {
     if (closed) return;
     closed = true;
+    stopPinch();
     input.onType?.(type);
     input.remove("pointermove", onMove);
     input.remove("pointerup", onUp);
@@ -63,7 +69,8 @@ export function beginReelPointer(input: {
         /* The pointer is already gone. */
       }
     }
-    engine?.pointerUp();
+    if (pinch) engine?.pointerCancel?.();
+    else engine?.pointerUp();
     host.blur();
   };
   const onMove = (moveEvent: ReelPointerEvent) => {
@@ -85,6 +92,7 @@ export function beginReelPointer(input: {
   input.add("pointerup", onUp);
   input.add("pointercancel", onUp);
   input.add("lostpointercapture", onLost);
+  stopPinch = onPinchRelease(() => endGesture("pinch", true));
   engine?.pointerDown(event.clientY, event.timeStamp, event.clientY - bounds.top, bounds.height);
   try {
     host.setPointerCapture?.(pointerId);

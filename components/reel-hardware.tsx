@@ -154,7 +154,6 @@ export function ReelHardware() {
         </defs>
         <path d={model.path} fill="url(#plateBrass)" />
         <path d={model.path} fill="url(#plateEdge)" />
-        <path d={model.path} fill="none" stroke="rgba(40,22,5,.7)" strokeWidth="0.6" />
       </svg>
       {model.mounts.map((rivet) => (
         <span

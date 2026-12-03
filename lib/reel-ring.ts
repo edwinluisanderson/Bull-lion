@@ -210,26 +210,38 @@ export function mountPlatePath(g: MountGeom): string {
   ].join(" ");
 }
 
+/**
+ * Dog-ear blended into the riveted ring as one stamped plate.
+ * The fill laps onto the ring so there is no seam. Each end is a concave
+ * fillet off the vertical ring edge, then a convex curve into the ear.
+ * The stroked edge is only that outer silhouette. It does not close across the ring.
+ */
 export function earGeometry(frameW: number, ymid: number) {
   const { out, half, bulge, fillet } = RING.ear;
   const y0 = ymid - half;
   const y1 = ymid + half;
+  const lap = 8;
+  const outer = frameW + out;
+  const topFillet = [
+    `M ${frameW} ${y0 + fillet}`,
+    `C ${frameW} ${y0 + fillet * 0.2} ${frameW + out * 0.35} ${y0} ${frameW + out * 0.72} ${y0 + fillet * 1.6}`,
+    `C ${outer} ${y0 + fillet * 2.8} ${outer} ${ymid - bulge - fillet * 0.3} ${outer} ${ymid - bulge}`,
+  ];
+  const bottomFillet = [
+    `L ${outer} ${ymid + bulge}`,
+    `C ${outer} ${ymid + bulge + fillet * 0.3} ${outer} ${y1 - fillet * 2.8} ${frameW + out * 0.72} ${y1 - fillet * 1.6}`,
+    `C ${frameW + out * 0.35} ${y1} ${frameW} ${y1 - fillet * 0.2} ${frameW} ${y1 - fillet}`,
+  ];
   const body = [
-    `M ${frameW - 4} ${y0}`,
-    `L ${frameW} ${y0}`,
-    `C ${frameW + out * 0.7} ${y0} ${frameW + out} ${ymid - bulge - fillet} ${frameW + out} ${ymid - bulge}`,
-    `L ${frameW + out} ${ymid + bulge}`,
-    `C ${frameW + out} ${ymid + bulge + fillet} ${frameW + out * 0.7} ${y1} ${frameW} ${y1}`,
-    `L ${frameW - 4} ${y1}`,
+    `M ${frameW - lap} ${y0 + fillet}`,
+    `L ${frameW} ${y0 + fillet}`,
+    ...topFillet.slice(1),
+    ...bottomFillet,
+    `L ${frameW - lap} ${y1 - fillet}`,
     "Z",
   ].join(" ");
-  const edge = [
-    `M ${frameW} ${y0}`,
-    `C ${frameW + out * 0.7} ${y0} ${frameW + out} ${ymid - bulge - fillet} ${frameW + out} ${ymid - bulge}`,
-    `L ${frameW + out} ${ymid + bulge}`,
-    `C ${frameW + out} ${ymid + bulge + fillet} ${frameW + out * 0.7} ${y1} ${frameW} ${y1}`,
-  ].join(" ");
-  return { y0, y1, out, body, edge, height: half * 2, straight: bulge * 2, fillet };
+  const edge = [...topFillet, ...bottomFillet].join(" ");
+  return { y0, y1, out, body, edge, height: half * 2, straight: bulge * 2, fillet, lap };
 }
 
 export function brassStopsXml(height: number): string {

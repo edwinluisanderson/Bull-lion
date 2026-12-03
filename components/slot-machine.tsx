@@ -316,7 +316,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 rampPos="mid"
                 rampTone="green"
                 needle={6}
-                fraction={countIndex / Math.max(1, COUNTS.length - 1)}
+                stops={COUNTS.length}
+                index={countIndex}
               />
             </div>
           </div>

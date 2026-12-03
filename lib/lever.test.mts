@@ -15,8 +15,11 @@ import {
 import {
   PULL_SPHERE_RADIUS,
   PULL_VIEW_CENTER,
+  PULL_OPTICAL_NUDGE,
   PULL_WORD_PATH,
+  PULL_WORD_SCALE,
   PULL_WORD_WEIGHT,
+  PULL_WORD_WIDTH,
   projectPullPoint,
   pullLongitudeScale,
 } from "@/lib/pull-word";
@@ -136,6 +139,12 @@ test("the pull word is bold, centered, and projected on the sphere", () => {
     maxX = Math.max(maxX, nums[i] ?? 0);
   }
   assert.ok(Math.abs((minX + maxX) / 2 - PULL_VIEW_CENTER) < 1.5);
+  assert.ok(maxX - minX > 80 && maxX - minX < 84);
+  assert.equal(PULL_WORD_SCALE, 1);
+  assert.ok(Math.abs(PULL_WORD_WIDTH - (maxX - minX)) < 0.05);
+  assert.ok(PULL_OPTICAL_NUDGE >= 1 && PULL_OPTICAL_NUDGE <= 1.5);
   assert.match(lever, /PULL_WORD_PATH/);
+  assert.match(lever, /PULL_WORD_SCALE/);
+  assert.match(lever, /PULL_OPTICAL_NUDGE/);
   assert.match(lever, /fillRule="nonzero"/);
 });

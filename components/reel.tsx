@@ -4,8 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   camPastNotch,
-  brakeDecel,
   COAST_SETTLE_SPEED,
+  flickApproachDecel,
+  flickSettleMs,
+  lockEase,
+  shouldLockSettle,
   flingVelocity,
   flywheelAdvance,
   REEL_MAX_FRAME_DT,
@@ -143,6 +146,8 @@ type Engine = {
   pointerDown: (y: number, time: number, localY?: number, height?: number) => void;
   pointerMove: (y: number, time: number) => void;
   pointerUp: () => void;
+  /** A second finger took the screen. Restore the face. Do not fling or click. */
+  pointerCancel: () => void;
   step: (direction: number) => void;
   jump: (index: number) => void;
   /** Put the reel on `index` with no animation and no velocity. A pull already at rest stays still. */
@@ -687,7 +692,8 @@ export function createReelEngine(options: {
         pullSpin = true;
         setPos(frame.position);
       } else {
-        const decel = brakeDecel();
+        const aimed = glideTarget ?? nearestEnabledSlot(position);
+        const decel = flickApproachDecel(Math.abs(aimed - position));
         const glide = grayGlidePlan({
           position,
           velocity,
@@ -700,8 +706,9 @@ export function createReelEngine(options: {
         const step = flywheelAdvance(position, velocity, dt, glide.fallback ? decel : glide.decel, options.speedCap);
         velocity = step.velocity;
         setPos(step.position);
-        if (Math.abs(velocity) < COAST_SETTLE_SPEED) {
-          camToNotch(nearestEnabledSlot(position), 180);
+        const notch = glide.target ?? nearestEnabledSlot(position);
+        if (shouldLockSettle(position, velocity, notch) || Math.abs(velocity) < COAST_SETTLE_SPEED) {
+          camToNotch(notch, flickSettleMs(notch - position));
           return;
         }
       }
@@ -710,12 +717,15 @@ export function createReelEngine(options: {
     if (phase === "snap" || phase === "script") {
       const progress = Math.min(1, (now - animStart) / animDur);
       const power = phase === "script" ? 4 : 3;
+      const locking = phase === "script" && animDur <= 120;
       const next =
         progress >= 1
           ? animTo
           : phase === "snap"
             ? stretchSnap(animFrom, animTo, progress)
-            : animFrom + (animTo - animFrom) * (1 - (1 - progress) ** power);
+            : locking
+              ? animFrom + (animTo - animFrom) * lockEase(progress)
+              : animFrom + (animTo - animFrom) * (1 - (1 - progress) ** power);
       const frameDt = dt > 0 ? dt : REEL_MAX_FRAME_DT;
       const stepSpeed = (next - position) / frameDt;
       const cap = options.speedCap;
@@ -1050,6 +1060,29 @@ export function createReelEngine(options: {
         drag.samples.shift();
       }
     },
+    pointerCancel() {
+      clearHold();
+      const origin = drag?.originPos;
+      drag = null;
+      handedOff = false;
+      gesture = "drag";
+      slideDirection = null;
+      stretchTravel = 0;
+      stretchOrigin = null;
+      camNotch = null;
+      glideTarget = null;
+      publishStretch(null);
+      if (guest) {
+        guest = null;
+        options.onGuest(null);
+      }
+      velocity = 0;
+      const count = reelCount();
+      const back = origin != null ? origin : count > 0 ? mod(Math.round(position), count) : position;
+      position = back;
+      options.setKinetics(back, 0);
+      setPhase("idle");
+    },
     pointerUp() {
       clearHold();
       if (gesture === "stretch") {
@@ -1076,7 +1109,7 @@ export function createReelEngine(options: {
         if (flickOwesLanding({ speed, position, notch, committed, count })) {
           landingWatch = armLandingWatch();
         }
-        camToNotch(notch, 180);
+        camToNotch(notch, flickSettleMs(notch - position));
         return;
       }
       landingWatch = armLandingWatch();
@@ -1423,7 +1456,7 @@ export function Reel({
               ? "reel-viewport is-rolling"
               : "reel-viewport"
         }
-        style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "none" }}
+        style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "pinch-zoom" }}
         onPointerDown={(event) => {
           unlockReelClick();
           unlockStretchPops();

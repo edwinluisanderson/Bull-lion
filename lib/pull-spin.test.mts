@@ -85,7 +85,7 @@ test("launch jitter scales down from the cap and still stops on time", () => {
 });
 
 test("pulls and flicks stay on the light brake", () => {
-  assert.equal(brakeDecel(), 8);
+  assert.equal(brakeDecel(), 11);
   assert.equal(PULL_FREE_SPIN_S, 1.5);
   assert.deepEqual(
     [0, 1, 2].map((order) => pullDecel(order)),
@@ -100,7 +100,7 @@ test("pulls and flicks stay on the light brake", () => {
   assert.equal(reel.includes("pullFrame("), true);
   assert.equal(reel.includes("pullOrigin = position"), true);
   assert.equal(reel.includes("freeSpin ? 0 : pullSpin ? pullDecel(pullOrder) : brakeDecel()"), false);
-  assert.equal(reel.includes("const decel = brakeDecel();"), true);
+  assert.match(reel, /flickApproachDecel\(/);
   assert.equal(reel.includes("flywheelAdvance("), true);
 });
 

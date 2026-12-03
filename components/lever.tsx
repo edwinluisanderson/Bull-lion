@@ -12,7 +12,8 @@ import {
   ratchetTooth,
 } from "@/lib/lever-motion";
 import { leverRelease, leverTick } from "@/lib/lever-sound";
-import { PULL_WORD_PATH } from "@/lib/pull-word";
+import { onPinchRelease } from "@/lib/pinch-zoom";
+import { PULL_OPTICAL_NUDGE, PULL_WORD_PATH, PULL_WORD_SCALE } from "@/lib/pull-word";
 import { unlockReelClick, reelSnap } from "@/lib/reel-click";
 import { armSpinOverlay } from "@/lib/spin-overlay";
 
@@ -222,6 +223,31 @@ export function PullBall({
             dragged.current = false;
             setMotion("drag");
             const pointerId = event.pointerId;
+            const ball = event.currentTarget;
+            try {
+              ball.setPointerCapture(pointerId);
+            } catch {
+              /* Capture is optional. The window listeners still follow the finger. */
+            }
+            let stopPinch = () => {};
+            let closed = false;
+            const endPull = (pinch: boolean) => {
+              if (closed) return;
+              closed = true;
+              stopPinch();
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              window.removeEventListener("pointercancel", onUp);
+              try {
+                ball.releasePointerCapture(pointerId);
+              } catch {
+                /* The pointer is already gone. */
+              }
+              originY.current = null;
+              if (pinch) dragged.current = false;
+              if (travelRef.current > 0) glideHome(committed.current);
+              else setMotion("rest");
+            };
             const onMove = (move: PointerEvent) => {
               if (move.pointerId !== pointerId || originY.current === null) return;
               if (move.cancelable) move.preventDefault();
@@ -231,13 +257,9 @@ export function PullBall({
             };
             const onUp = (up: PointerEvent) => {
               if (up.pointerId !== pointerId) return;
-              window.removeEventListener("pointermove", onMove);
-              window.removeEventListener("pointerup", onUp);
-              window.removeEventListener("pointercancel", onUp);
-              originY.current = null;
-              if (travelRef.current > 0) glideHome(committed.current);
-              else setMotion("rest");
+              endPull(false);
             };
+            stopPinch = onPinchRelease(() => endPull(true));
             window.addEventListener("pointermove", onMove);
             window.addEventListener("pointerup", onUp);
             window.addEventListener("pointercancel", onUp);
@@ -265,7 +287,7 @@ export function PullBall({
                 opacity={roll.opacity.toFixed(3)}
                 transform={`translate(0 ${roll.shift.toFixed(2)}) translate(50 50) scale(1 ${roll.scaleY.toFixed(4)}) translate(-50 -50)`}
               >
-                <g transform="translate(50 51) scale(0.8) translate(-50 -50)">
+                <g transform={`translate(${50 + PULL_OPTICAL_NUDGE} 51) scale(${PULL_WORD_SCALE}) translate(-50 -50)`}>
                   <path d={PULL_WORD_PATH} fill="none" style={{ stroke: "var(--pull-legend-edge, #021a1c)" }} strokeWidth="6" strokeLinejoin="round" opacity="0.9" />
                   <path d={PULL_WORD_PATH} fill="url(#pull-legend-ink)" fillRule="nonzero" />
                 </g>

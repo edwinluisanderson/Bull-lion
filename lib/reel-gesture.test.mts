@@ -472,7 +472,7 @@ test("a metal drag release keeps the far outer light dim while the count reel ju
   countEngine.destroy();
 });
 
-test("a one-step stretch from 50 to 49 keeps 25 and then sits still", () => {
+test("a one-step stretch from 50 to 49 keeps 40 and then sits still", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
   const { engine, read } = harness(COUNTS.indexOf(50));
@@ -486,11 +486,11 @@ test("a one-step stretch from 50 to 49 keeps 25 and then sits still", () => {
   engine.pointerUp();
   settle(read);
   const rested = read();
-  assert.deepEqual(visibleFaces(rested.position, rested.guest), [25, 49, 50]);
+  assert.deepEqual(visibleFaces(rested.position, rested.guest), [40, 49, 50]);
   const parked = rested.position;
   settle(read);
   assert.equal(read().position, parked);
-  assert.deepEqual(visibleFaces(read().position, read().guest), [25, 49, 50]);
+  assert.deepEqual(visibleFaces(read().position, read().guest), [40, 49, 50]);
   engine.destroy();
 });
 

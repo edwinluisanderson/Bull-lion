@@ -54,7 +54,7 @@ test("half-circle needles stay between the arc ends", () => {
 
   const gauge = readFileSync(new URL("../components/gauge.tsx", import.meta.url), "utf8");
   assert.match(gauge, /WEIGHT_DIAL_SWEEP_DEG/);
-  assert.match(gauge, /const n = counted \? stops : 8/);
+  assert.match(gauge, /const n = counted \? stops : COUNTS\.length/);
   assert.doesNotMatch(gauge, /M16 78 A44 44/);
   assert.doesNotMatch(gauge, /halfCircleNeedleAngle/);
   assert.doesNotMatch(gauge, /-120 \+ tick \* 30/);

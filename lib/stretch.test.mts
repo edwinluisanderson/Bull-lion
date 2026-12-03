@@ -473,7 +473,7 @@ test("releasing an upward stretch keeps the in-between that is still beside cent
   assert.deepEqual(guestWindow(COUNTS, placed.position, placed.guest), [21, 22, 25]);
 });
 
-test("releasing 50 stretched to 49 keeps 25 above it", () => {
+test("releasing 50 stretched to 49 keeps 40 above it", () => {
   const origin = originFor(COUNTS, 50);
   const sequence = sequenceFrom(origin, "down");
   for (const travel of [HEIGHT, HEIGHT * 1.2, HEIGHT * 1.5]) {
@@ -498,12 +498,12 @@ test("releasing 50 stretched to 49 keeps 25 above it", () => {
     });
     assert.ok(placed);
     const window = guestWindow(COUNTS, placed.center, placed.guest);
-    assert.deepEqual(window, [25, 49, 50]);
+    assert.deepEqual(window, [40, 49, 50]);
     assert.equal(window.includes(48), false);
   }
 });
 
-test("releasing 50 stretched up to 51 keeps 100 below it", () => {
+test("releasing 50 stretched up to 51 keeps 60 below it", () => {
   const origin = originFor(COUNTS, 50);
   const sequence = sequenceFrom(origin, "up");
   for (const travel of [HEIGHT, HEIGHT * 1.2, HEIGHT * 1.45]) {
@@ -528,7 +528,7 @@ test("releasing 50 stretched up to 51 keeps 100 below it", () => {
     });
     assert.ok(placed);
     const window = guestWindow(COUNTS, placed.center, placed.guest);
-    assert.deepEqual(window, [50, 51, 100]);
+    assert.deepEqual(window, [50, 51, 60]);
     assert.equal(window.includes(52), false);
   }
 });
@@ -821,14 +821,15 @@ test("crossing 100 does not swap a face in the middle of the window", () => {
 });
 
 test("a wrap index folds onto the main face and an exact notch has no offset", () => {
-  assert.equal(canonicalNotch(10, COUNTS.length), COUNTS.indexOf(5));
-  assert.equal(canonicalNotch(9, COUNTS.length), COUNTS.indexOf(2));
-  assert.equal(canonicalNotch(8, COUNTS.length), COUNTS.indexOf(1));
-  assert.equal(canonicalNotch(-1, COUNTS.length), COUNTS.indexOf(100));
-  assert.equal(canonicalNotch(-3, COUNTS.length), COUNTS.indexOf(25));
-  assert.equal(canonicalNotch(10, COUNTS.length), 2);
+  assert.equal(canonicalNotch(COUNTS.length + 2, COUNTS.length), 2);
+  assert.equal(COUNTS[canonicalNotch(COUNTS.length + 2, COUNTS.length)], COUNTS[2]);
+  assert.equal(canonicalNotch(-1, COUNTS.length), COUNTS.length - 1);
+  assert.equal(COUNTS[canonicalNotch(-1, COUNTS.length)], 100);
+  assert.equal(canonicalNotch(-3, COUNTS.length), COUNTS.indexOf(60));
+  assert.equal(canonicalNotch(10, COUNTS.length), 10);
+  assert.equal(COUNTS[canonicalNotch(10, COUNTS.length)], 100);
   assert.notEqual(canonicalNotch(10, COUNTS.length), COUNTS.indexOf(20));
-  assert.ok(Math.abs(centerFaceOffset(canonicalNotch(10, COUNTS.length))) < 1e-9);
+  assert.ok(Math.abs(centerFaceOffset(canonicalNotch(COUNTS.length + 2, COUNTS.length))) < 1e-9);
   assert.ok(Math.abs(centerFaceOffset(8)) < 1e-9);
   assert.ok(Math.abs(centerFaceOffset(8.006)) > 0.3);
   assert.equal(alignDevicePixel(86, 1), 86);
@@ -869,7 +870,7 @@ test("dropping a guest run maps both directions onto the same faces", () => {
     { insertAfter: COUNTS.indexOf(10), run: [18, 19] },
     { insertAfter: COUNTS.indexOf(20), run: [21, 22, 23, 24] },
     { insertAfter: COUNTS.indexOf(50), run: [49] },
-    { insertAfter: COUNTS.indexOf(100), run: [75, 80, 90] },
+    { insertAfter: COUNTS.indexOf(100), run: [75, 85, 90] },
   ];
   for (const placement of placements) {
     const guest = {

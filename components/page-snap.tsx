@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 
-import { hapticPageLand, hapticPageTick } from "@/lib/haptics";
+import { hapticPageTick, hapticSoftStop } from "@/lib/haptics";
+import { releaseForPinch, secondFinger } from "@/lib/pinch-zoom";
 import { pageLandClick, pagePassClick } from "@/lib/lever-sound";
 import {
   ALWAYS_SNAP_NAMES,
@@ -50,9 +51,12 @@ function passCue(): void {
   pagePassClick();
 }
 
-/** Once, when the settle finishes. The click is not gated on the haptic gap. */
+/**
+ * Once, when the settle finishes. The buzz is the same 6ms minimum as a drag
+ * across the stop. The click is not gated on the haptic gap.
+ */
 function landCue(): void {
-  hapticPageLand();
+  hapticSoftStop();
   pageLandClick();
 }
 
@@ -232,8 +236,17 @@ export function bindPageSnap(): () => void {
       held = y;
       root.scrollTop = y;
     };
-    const setOverscroll = (atTop: boolean) => {
+    const setOverscroll = () => {
+      const atTop = root.scrollTop === 0;
       document.documentElement.style.overscrollBehaviorY = atTop ? "auto" : "none";
+    };
+    const releasePinch = (event: TouchEvent) => {
+      if (!secondFinger(event.touches.length)) return;
+      releaseForPinch();
+      gesture = null;
+      owned = "native";
+      held = null;
+      frozen = null;
     };
 
     const stop = () => {
@@ -280,6 +293,10 @@ export function bindPageSnap(): () => void {
     rememberRest(root.scrollTop);
 
     const onTouchStart = (event: TouchEvent) => {
+      if (secondFinger(event.touches.length)) {
+        releasePinch(event);
+        return;
+      }
       if (claim(event.target) !== "page") {
         releaseOverlay();
         return;
@@ -309,9 +326,13 @@ export function bindPageSnap(): () => void {
       gesture = owned === "native" ? null : beginPageGesture(performance.now(), root.scrollTop, touch.clientY);
       lastDrag = root.scrollTop;
       gestureStart = root.scrollTop;
-      setOverscroll(root.scrollTop <= 0);
+      setOverscroll();
     };
     const onTouchMove = (event: TouchEvent) => {
+      if (secondFinger(event.touches.length)) {
+        releasePinch(event);
+        return;
+      }
       const claimed = claim(event.target);
       if (claimed === "native") {
         releaseOverlay();
@@ -332,8 +353,8 @@ export function bindPageSnap(): () => void {
       const travelX = touch.clientX - originX;
       const travelY = touch.clientY - originY;
       if (gesture) gesture = notePageTouchMove(gesture, performance.now(), touch.clientY);
-      const pullRefresh = root.scrollTop <= 0 && travelY > 0;
-      setOverscroll(pullRefresh);
+      const pullRefresh = root.scrollTop === 0 && travelY > 0;
+      setOverscroll();
       if (!pullRefresh && Math.abs(travelY) > Math.abs(travelX) && event.cancelable) event.preventDefault();
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (owned === "undecided") {
@@ -366,6 +387,7 @@ export function bindPageSnap(): () => void {
         releaseOverlay();
         return;
       }
+      setOverscroll();
       if (pageScrollPaused()) {
         if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
@@ -417,7 +439,7 @@ export function bindPageSnap(): () => void {
         reduced,
         disabledStop,
       });
-      setOverscroll(false);
+      setOverscroll();
       if (target == null) {
         pinScroll(origin);
         rememberRest(origin);
@@ -488,6 +510,8 @@ export function bindPageSnap(): () => void {
     };
     document.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("scrollend", onSettled);
+    window.addEventListener("touchstart", releasePinch, { capture: true, passive: true });
+    window.addEventListener("touchmove", releasePinch, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: false });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onLift, { passive: false });
@@ -501,6 +525,8 @@ export function bindPageSnap(): () => void {
       unsubscribePause();
       document.removeEventListener("scroll", onScroll);
       document.removeEventListener("scrollend", onSettled);
+      window.removeEventListener("touchstart", releasePinch, true);
+      window.removeEventListener("touchmove", releasePinch, true);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onLift);

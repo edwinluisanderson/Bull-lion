@@ -339,5 +339,5 @@ test("the scrap plate stacks the eight sliders under the button row", () => {
   assert.match(mixerUi, /mixerPreview\(\)\.cancel\(\)/);
   assert.match(snap, /HANDLED_DRAG = "[^"]*input\[type='range'\]/);
   assert.match(css, /\.sound-mixer input\[type="range"\] \{[^}]*width:\s*100%/);
-  assert.match(css, /\.sound-mixer input\[type="range"\] \{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.sound-mixer input\[type="range"\] \{[^}]*touch-action:\s*pinch-zoom/);
 });

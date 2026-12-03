@@ -123,8 +123,8 @@ test("pointer events still drag a reel after it lands, even if capture is lost w
 
 test("the reel column keeps the finger instead of scrolling the page", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.reel-column \{[\s\S]*?touch-action:\s*none/);
-  assert.match(css, /\.reel-viewport \{[\s\S]*?touch-action:\s*none/);
+  assert.match(css, /\.reel-column \{[\s\S]*?touch-action:\s*pinch-zoom/);
+  assert.match(css, /\.reel-viewport \{[\s\S]*?touch-action:\s*pinch-zoom/);
   const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
   assert.match(snap, /reel-column/);
 });

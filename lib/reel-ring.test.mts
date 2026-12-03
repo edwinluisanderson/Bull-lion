@@ -94,6 +94,11 @@ test("the swept plate lands on r2 and r3 and the ear stays inside the cabinet", 
   assert.equal(ear.fillet, 8);
   assert.equal(ear.out, 10);
   assert.ok(ear.body.includes(`${REF_W + 10}`));
+  assert.ok(ear.body.includes(`${REF_W - ear.lap}`));
+  assert.equal(ear.edge.includes("Z"), false);
+  assert.equal(ear.edge.split("C").length - 1, 4);
+  const hardware = readFileSync(new URL("../components/reel-hardware.tsx", import.meta.url), "utf8");
+  assert.equal(hardware.includes('stroke="rgba(40,22,5,.7)"'), false);
 });
 
 test("silver fasteners keep the rev 7 boxes and the scrap plate is left alone", () => {
