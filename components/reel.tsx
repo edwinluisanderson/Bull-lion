@@ -143,6 +143,8 @@ type Engine = {
   pointerDown: (y: number, time: number, localY?: number, height?: number) => void;
   pointerMove: (y: number, time: number) => void;
   pointerUp: () => void;
+  /** A second finger took the screen. Restore the face. Do not fling or click. */
+  pointerCancel: () => void;
   step: (direction: number) => void;
   jump: (index: number) => void;
   /** Put the reel on `index` with no animation and no velocity. A pull already at rest stays still. */
@@ -197,6 +199,8 @@ export function createReelEngine(options: {
   let drag: {
     originY: number;
     originPos: number;
+    /** Selected stop when the finger went down, before this drag publishes a new one. */
+    originIndex: number;
     originTime: number;
     samples: { t: number; y: number }[];
   } | null = null;
@@ -993,6 +997,9 @@ export function createReelEngine(options: {
 
   return {
     pointerDown(y, time, localY = 0, height = 0) {
+      // A second finger lands as another pointerdown before the pinch starts.
+      // Starting over here would record the stop already crossed as the origin.
+      if (phase === "drag" && drag) return;
       if (pullBlocksFinger(time)) return;
       releasePullLatch();
       pullClock = false;
@@ -1009,6 +1016,7 @@ export function createReelEngine(options: {
       drag = {
         originY: y,
         originPos: position,
+        originIndex: committed,
         originTime: time,
         samples: [{ t: time, y }],
       };
@@ -1049,6 +1057,37 @@ export function createReelEngine(options: {
       while (drag.samples.length > 2 && drag.samples[0].t < cutoff) {
         drag.samples.shift();
       }
+    },
+    pointerCancel() {
+      clearHold();
+      const originIndex = drag?.originIndex;
+      drag = null;
+      handedOff = false;
+      gesture = "drag";
+      slideDirection = null;
+      stretchTravel = 0;
+      stretchOrigin = null;
+      camNotch = null;
+      glideTarget = null;
+      publishStretch(null);
+      if (guest) {
+        guest = null;
+        options.onGuest(null);
+      }
+      velocity = 0;
+      const count = reelCount();
+      const core = options.getCount();
+      const back = originIndex != null && count > 0
+        ? mod(Math.round(originIndex), count)
+        : count > 0
+          ? mod(Math.round(position), count)
+          : position;
+      const drifted = originIndex == null || committed !== originIndex;
+      position = back;
+      committed = back;
+      options.setKinetics(back, 0);
+      if (drifted && core > 0) options.onIndex(mod(back, core));
+      setPhase("idle");
     },
     pointerUp() {
       clearHold();
@@ -1423,7 +1462,7 @@ export function Reel({
               ? "reel-viewport is-rolling"
               : "reel-viewport"
         }
-        style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "none" }}
+        style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "pinch-zoom" }}
         onPointerDown={(event) => {
           unlockReelClick();
           unlockStretchPops();

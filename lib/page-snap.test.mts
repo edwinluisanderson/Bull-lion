@@ -646,11 +646,11 @@ test("the page eases after scrollend and the plates are marked", () => {
   assert.match(machine, /data-snap="stack"/);
   assert.match(readout, /data-snap="melt"/);
   assert.match(nameplate, /data-snap="names"/);
-  assert.match(css, /\.reel-viewport \{[^}]*touch-action:\s*none/);
-  assert.match(css, /\.pull-ball \{[^}]*touch-action:\s*none/);
-  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*none/);
-  assert.match(css, /\.stack-swipe-face \{[^}]*touch-action:\s*none/);
-  assert.match(css, /\.stack-swipe-zone \{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.reel-viewport \{[^}]*touch-action:\s*pinch-zoom/);
+  assert.match(css, /\.pull-ball \{[^}]*touch-action:\s*pinch-zoom/);
+  assert.match(css, /\.stack-swipe \{[^}]*touch-action:\s*pinch-zoom/);
+  assert.match(css, /\.stack-swipe-face \{[^}]*touch-action:\s*pinch-zoom/);
+  assert.match(css, /\.stack-swipe-zone \{[^}]*touch-action:\s*pinch-zoom/);
   assert.match(reel, /preventDefault\(\)/);
   assert.match(lever, /preventDefault\(\)/);
   assert.match(swipe, /onPointerDown/);

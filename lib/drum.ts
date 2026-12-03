@@ -118,7 +118,7 @@ export type ReelProfile = {
 export const REEL_PROFILES: readonly ReelProfile[] = [
   { order: 0, name: "metal", stops: 5, patternStops: 1, itemHeightPx: PAYLINE_STOP_PX },
   { order: 1, name: "weight", stops: 16, patternStops: 1, itemHeightPx: PAYLINE_STOP_PX },
-  { order: 2, name: "count", stops: 8, patternStops: 1, itemHeightPx: PAYLINE_STOP_PX },
+  { order: 2, name: "count", stops: 11, patternStops: 1, itemHeightPx: PAYLINE_STOP_PX },
 ];
 
 /** Stops per second where one frame covers half of this reel's pattern. */

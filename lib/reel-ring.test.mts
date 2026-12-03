@@ -9,6 +9,7 @@ import {
   TOP_LIP_TONE,
   concentricOffset,
   cornerCenters,
+  earBlendPath,
   earGeometry,
   frameGradientCss,
   glassBoxOffset,
@@ -89,11 +90,18 @@ test("the swept plate lands on r2 and r3 and the ear stays inside the cabinet", 
   assert.match(path, /Z$/);
 
   const ear = earGeometry(REF_W, mount.ymid);
-  assert.equal(ear.height, 88);
-  assert.equal(ear.straight, 40);
-  assert.equal(ear.fillet, 8);
   assert.equal(ear.out, 10);
+  assert.equal(ear.rail, REF_W - 1);
+  assert.equal(ear.outer, REF_W + 10);
+  assert.equal(ear.ye2 - ear.ys, RING.ear.half * 2);
   assert.ok(ear.body.includes(`${REF_W + 10}`));
+  assert.match(ear.body, /Z$/);
+  assert.equal(ear.edge.includes("Z"), false);
+  assert.equal(earBlendPath(REF_W, mount.ymid, RING.ear).body, ear.body);
+  const hardware = readFileSync(new URL("../components/reel-hardware.tsx", import.meta.url), "utf8");
+  assert.match(hardware, /stroke="rgba\(40,22,5,\.7\)" strokeWidth="0\.6"/);
+  assert.match(hardware, /id="earOutside"/);
+  assert.equal(hardware.includes("drop-shadow(1.5px 2px 2px"), false);
 });
 
 test("silver fasteners keep the rev 7 boxes and the scrap plate is left alone", () => {

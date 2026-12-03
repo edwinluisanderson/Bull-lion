@@ -29,6 +29,10 @@ type Model = {
   path: string;
   earBody: string;
   earEdge: string;
+  earRail: number;
+  earOuter: number;
+  earYs: number;
+  earYe2: number;
 };
 
 function place(rivet: RingRivet, frameH: number): Placed {
@@ -76,6 +80,10 @@ function readModel(): { model: Model; rig: HTMLElement | null } | null {
       path: mountPlatePath(mount),
       earBody: ear.body,
       earEdge: ear.edge,
+      earRail: ear.rail,
+      earOuter: ear.outer,
+      earYs: ear.ys,
+      earYe2: ear.ye2,
     },
   };
 }
@@ -189,7 +197,6 @@ export function ReelHardware() {
           overflow: "visible",
           pointerEvents: "none",
           zIndex: 8,
-          filter: "drop-shadow(1.5px 2px 2px rgba(0,0,0,.4))",
         }}
       >
         <defs>
@@ -198,15 +205,32 @@ export function ReelHardware() {
               <stop key={offset} offset={String(offset)} stopColor={color} />
             ))}
           </linearGradient>
-          <linearGradient id="earShade" gradientUnits="userSpaceOnUse" x1={model.W} y1="0" x2={model.W + RING.ear.out} y2="0">
-            <stop offset="0" stopColor="#ffe9b0" stopOpacity="0" />
-            <stop offset="0.45" stopColor="#ffe3a0" stopOpacity="0.2" />
-            <stop offset="1" stopColor="#3a220a" stopOpacity="0.34" />
+          <linearGradient id="earShade" gradientUnits="userSpaceOnUse" x1={model.earRail} y1="0" x2={model.earOuter} y2="0">
+            <stop offset="0" stopColor="#2a1706" stopOpacity="0.16" />
+            <stop offset="0.22" stopColor="#2a1706" stopOpacity="0.10" />
+            <stop offset="0.48" stopColor="#ffe3a0" stopOpacity="0.16" />
+            <stop offset="0.78" stopColor="#3a220a" stopOpacity="0.20" />
+            <stop offset="1" stopColor="#3a220a" stopOpacity="0.36" />
           </linearGradient>
+          <linearGradient id="earEdgeFade" gradientUnits="userSpaceOnUse" x1="0" y1={model.earYs} x2="0" y2={model.earYe2}>
+            <stop offset="0" stopColor="#2c1806" stopOpacity="0" />
+            <stop offset="0.14" stopColor="#2c1806" stopOpacity="0.62" />
+            <stop offset="0.86" stopColor="#2c1806" stopOpacity="0.62" />
+            <stop offset="1" stopColor="#2c1806" stopOpacity="0" />
+          </linearGradient>
+          <filter id="earShadow" x="-40%" y="-20%" width="180%" height="140%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="1" />
+            <feOffset dx="1.5" dy="2" />
+            <feComponentTransfer><feFuncA type="linear" slope="0.4" /></feComponentTransfer>
+          </filter>
+          <clipPath id="earOutside"><rect x={model.W - 1} y="0" width="60" height={model.H} /></clipPath>
         </defs>
+        <g clipPath="url(#earOutside)">
+          <path d={model.earBody} fill="#000" filter="url(#earShadow)" />
+        </g>
         <path d={model.earBody} fill="url(#earBrass)" />
         <path d={model.earBody} fill="url(#earShade)" />
-        <path d={model.earEdge} fill="none" stroke="rgba(44,24,6,.62)" strokeWidth="0.7" />
+        <path d={model.earEdge} fill="none" stroke="url(#earEdgeFade)" strokeWidth="0.7" />
       </svg>
       {model.edge.map((rivet) => (
         <span

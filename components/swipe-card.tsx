@@ -28,6 +28,7 @@ import {
   type SwipeSide,
 } from "@/lib/board-gesture";
 import { hapticPageLand } from "@/lib/haptics";
+import { onPinchRelease } from "@/lib/pinch-zoom";
 import {
   SWIPE_REVEAL_PX,
   LEVER_TAP_GUARD_MS,
@@ -189,6 +190,7 @@ export function SwipeCard({
     move: (_event: PointerEvent) => {},
     up: (_event: PointerEvent) => {},
   });
+  const pinchOff = useRef<(() => void) | null>(null);
   const shown = dragging || leaving ? offset : open ? reveal : editOpen ? -reveal : 0;
 
   /** Card base well height: the Card minus the Card base ring. That side is the swipe stop. */
@@ -403,6 +405,8 @@ export function SwipeCard({
   useEffect(() => () => {
     clearHold();
     releaseGestureClick();
+    pinchOff.current?.();
+    pinchOff.current = null;
     stopListening();
     cancelAnimationFrame(swipeFrame.current);
     window.clearTimeout(reactTimer.current);
@@ -493,6 +497,8 @@ export function SwipeCard({
   function finish(event: { pointerId: number }) {
     const state = drag.current;
     if (state.pointer !== event.pointerId) return;
+    pinchOff.current?.();
+    pinchOff.current = null;
     const mode = state.mode;
     clearHold();
     stopListening();
@@ -601,6 +607,41 @@ export function SwipeCard({
   gestureApi.current.move = onPointerMove;
   gestureApi.current.up = finish;
 
+  /** A second finger. Put the card back. Do not open, close, or delete. */
+  function abortForPinch() {
+    pinchOff.current?.();
+    pinchOff.current = null;
+    const state = drag.current;
+    if (state.pointer === -1) return;
+    const origin = state.origin;
+    clearHold();
+    try {
+      state.node?.releasePointerCapture(state.pointer);
+    } catch {
+      /* The pointer is already gone. */
+    }
+    stopListening();
+    cancelAnimationFrame(swipeFrame.current);
+    swipeFrame.current = 0;
+    state.pointer = -1;
+    state.mode = "idle";
+    state.axis = "undecided";
+    state.offset = origin;
+    state.velocity = 0;
+    const card = cardRef.current;
+    const face = faceRef.current;
+    if (card && face) {
+      face.classList.remove("is-dragging");
+      card.classList.toggle("is-raised", Math.abs(origin) > 0.5);
+      card.classList.toggle("is-edit", origin < -0.5);
+      card.style.setProperty("--swipe", `${origin}px`);
+      face.style.transition = "none";
+      face.style.transform = `translateX(${origin}px)`;
+    }
+    setDragging(false);
+    setOffset(origin);
+  }
+
   function onPointerDown(event: ReactPointerEvent<HTMLLIElement>) {
     if (event.button !== 0) return;
     const target = event.target;
@@ -653,6 +694,7 @@ export function SwipeCard({
       gestureApi.current.up(native);
     };
     const blockTouch = (touch: TouchEvent) => {
+      if (touch.touches.length >= 2) return;
       const state = drag.current;
       const finger = touch.touches[0];
       const horizontal =
@@ -663,6 +705,8 @@ export function SwipeCard({
         touch.preventDefault();
       }
     };
+    pinchOff.current?.();
+    pinchOff.current = onPinchRelease(abortForPinch);
     window.addEventListener("pointermove", move, { passive: true });
     window.addEventListener("pointerup", up, { passive: true });
     window.addEventListener("pointercancel", up, { passive: true });

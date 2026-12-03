@@ -1,3 +1,4 @@
+import { COUNTS } from "@/lib/metals";
 import { WEIGHT_DIAL_MIN_DEG, WEIGHT_DIAL_SWEEP_DEG } from "@/lib/weight-dial";
 import { RoundGaugeRestyle } from "@/components/gauge-restyle";
 
@@ -5,7 +6,7 @@ export function Gauge({ label, fraction = 0, stops, index = 0, segments, needle,
   const counted = stops != null && stops > 0;
   const clamped = Math.min(1, Math.max(0, fraction));
   // Same sweep as the Weight dial: 332° clockwise, 28° gap at the bottom.
-  const n = counted ? stops : 8; // Stack: one tick per count (COUNTS has 8)
+  const n = counted ? stops : COUNTS.length; // Stack: one tick per count stop
   const ticks = Array.from({ length: n }, (_, i) => WEIGHT_DIAL_MIN_DEG + (i / (n - 1)) * WEIGHT_DIAL_SWEEP_DEG);
   const f = counted ? Math.min(n - 1, Math.max(0, index)) / (n - 1) : clamped;
   // Segmented selector (mockup): needle points at the centre of the selected segment.

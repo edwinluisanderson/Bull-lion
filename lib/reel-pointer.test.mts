@@ -4,8 +4,9 @@ import { test } from "node:test";
 
 import { createReelEngine } from "@/components/reel";
 import { REEL_SPEED_CAP } from "@/lib/drum";
-import { REEL_ITEM_HEIGHT } from "@/lib/metals";
+import { COUNTS, REEL_ITEM_HEIGHT } from "@/lib/metals";
 import { beginReelPointer, type ReelPointerEvent } from "@/lib/reel-pointer";
+import { releaseForPinch } from "@/lib/pinch-zoom";
 
 function landCountReel(): {
   engine: ReturnType<typeof createReelEngine>;
@@ -123,8 +124,83 @@ test("pointer events still drag a reel after it lands, even if capture is lost w
 
 test("the reel column keeps the finger instead of scrolling the page", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.reel-column \{[\s\S]*?touch-action:\s*none/);
-  assert.match(css, /\.reel-viewport \{[\s\S]*?touch-action:\s*none/);
+  assert.match(css, /\.reel-column \{[\s\S]*?touch-action:\s*pinch-zoom/);
+  assert.match(css, /\.reel-viewport \{[\s\S]*?touch-action:\s*pinch-zoom/);
   const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
   assert.match(snap, /reel-column/);
+});
+
+test("a second finger after crossing a stop restores the face and the selection", () => {
+  const selected: number[] = [];
+  let position = 0;
+  const engine = createReelEngine({
+    initialIndex: 0,
+    setKinetics(next) {
+      position = next;
+    },
+    getCount: () => COUNTS.length,
+    onIndex(index) {
+      selected.push(index);
+    },
+    onMotion() {},
+    isReduced: () => true,
+    isEnabled: () => true,
+    getStretch: () => null,
+    onPieces() {},
+    onStretchFrame() {},
+    onGuest() {},
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+    pullRandom: () => 0,
+  });
+  const listeners = new Map<string, Set<(event: ReelPointerEvent) => void>>();
+  const add = (type: string, listener: (event: ReelPointerEvent) => void) => {
+    const set = listeners.get(type) ?? new Set();
+    set.add(listener);
+    listeners.set(type, set);
+  };
+  const remove = (type: string, listener: (event: ReelPointerEvent) => void) => {
+    listeners.get(type)?.delete(listener);
+  };
+  const fire = (type: string, event: ReelPointerEvent) => {
+    for (const listener of [...(listeners.get(type) ?? [])]) listener(event);
+  };
+  const host = {
+    focus() {},
+    blur() {},
+    getBoundingClientRect: () => ({ top: 100, height: 258 }),
+    setPointerCapture() {},
+    releasePointerCapture() {},
+    hasPointerCapture: () => false,
+  };
+  beginReelPointer({
+    event: { type: "pointerdown", button: 0, pointerId: 3, clientY: 400, timeStamp: 8_000, cancelable: true, preventDefault() {} },
+    host,
+    engine,
+    add,
+    remove,
+  });
+  fire("pointermove", {
+    type: "pointermove",
+    pointerId: 3,
+    clientY: 400 - REEL_ITEM_HEIGHT * 1.2,
+    timeStamp: 8_080,
+    cancelable: true,
+  });
+  assert.equal(selected.at(-1), 1, "dragging across the next stop publishes it");
+  assert.ok(position > 1);
+  // The browser delivers the second pointerdown before the two-finger touchstart.
+  beginReelPointer({
+    event: { type: "pointerdown", button: 0, pointerId: 9, clientY: 280, timeStamp: 8_090, cancelable: true, preventDefault() {} },
+    host,
+    engine,
+    add,
+    remove,
+  });
+  releaseForPinch();
+  assert.equal(position, 0);
+  assert.equal(selected.at(-1), 0, "the pinch puts the selection back on the stop the drag left");
+  engine.step(1);
+  assert.equal(position, 1);
+  assert.equal(selected.at(-1), 1, "the next step leaves the restored stop, not the cancelled one");
 });

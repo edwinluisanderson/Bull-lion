@@ -378,5 +378,5 @@ test("each haptic call site keeps the duration that belongs to it", () => {
   assert.match(lever, /if \(previous === "a" && \(stage === "b" \|\| stage === "c"\)\) reelSnap\(\)/);
   assert.match(lever, /if \(tooth > toothRef\.current\) leverTick\(\)/);
   assert.match(page, /function passCue\(\): void \{\n  if \(!hapticPageTick\(\)\) return;\n  pagePassClick\(\);\n\}/);
-  assert.match(page, /function landCue\(\): void \{\n  hapticPageLand\(\);\n  pageLandClick\(\);\n\}/);
+  assert.match(page, /function landCue\(\): void \{\n  hapticSoftStop\(\);\n  pageLandClick\(\);\n\}/);
 });

@@ -136,8 +136,11 @@ body {
 }
 
 html {
-  /* The glide owns momentum. Overscroll stays off except while a finger pulls
-     down at the top, which the page snap turns back on for refresh. */
+  /* Same brown as the cabinet and the theme color. A bottom overscroll must
+     not pull a black strip down from the top of the viewport. */
+  background: #140e0a;
+  /* The glide owns momentum. Overscroll stays off except at scrollTop 0,
+     which the page snap turns back on for pull-to-refresh. */
   scroll-snap-type: none;
   overscroll-behavior-y: none;
 }
@@ -484,7 +487,8 @@ button,
 .reel-column {
   min-width: 0;
   background: transparent;
-  touch-action: none;
+  /* One finger stays with the reel. Two fingers pinch-zoom the page. */
+  touch-action: pinch-zoom;
   overscroll-behavior: none;
 }
 
@@ -542,7 +546,7 @@ button,
   position: relative;
   overflow: hidden;
   cursor: grab;
-  touch-action: none;
+  touch-action: pinch-zoom;
   overscroll-behavior: none;
   user-select: none;
   background: transparent;
@@ -770,7 +774,7 @@ button,
     inset 0 0 0 1px var(--ball-edge, rgba(4, 47, 46, 0.7)),
     0 6px 8px rgba(0, 0, 0, 0.45);
   cursor: grab;
-  touch-action: none;
+  touch-action: pinch-zoom;
 }
 
 /* Invisible grab ring. 12px past the visible ball, never under 48px.
@@ -917,26 +921,36 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .symbol-mark {
+  display: block;
+  width: max-content;
   max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 0 4px;
   font-family: var(--font-reel), "Arial Narrow", sans-serif;
-  font-size: 1.35rem;
+  font-size: 1.78rem;
   font-weight: 700;
   line-height: 0.9;
   letter-spacing: 0.01em;
   text-align: center;
+  white-space: nowrap;
 }
 
 .symbol-detail {
+  display: block;
+  width: max-content;
   max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 0 4px;
   color: #e4d0ae;
   font-family: var(--font-display), Palatino, serif;
-  font-size: 0.62rem;
-  letter-spacing: 0.12em;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
   line-height: 1.15;
   text-align: center;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .stretch-rim {
@@ -1832,7 +1846,7 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 1;
   overflow: visible;
   border-radius: 10px;
-  touch-action: none;
+  touch-action: pinch-zoom;
   background: none;
   box-shadow: none;
   /* The Card base well starts inside the Card base ring and 8px from the sides. */
@@ -2204,7 +2218,7 @@ html[data-ball="cobalt"] .pull-ball {
   background: transparent;
   /* The ring lives on the stationary plate. Only the inner flap board travels with the swipe. */
   clip-path: inset(var(--open-y) var(--open-x) round 3px);
-  touch-action: none;
+  touch-action: pinch-zoom;
   user-select: none;
   pointer-events: auto;
   transform: translateX(var(--swipe, 0px));
@@ -2231,7 +2245,7 @@ html[data-ball="cobalt"] .pull-ball {
   right: 0;
   left: 0;
   z-index: 4;
-  touch-action: none;
+  touch-action: pinch-zoom;
   background: transparent;
 }
 
@@ -2248,12 +2262,12 @@ html[data-ball="cobalt"] .pull-ball {
 /* The plate and the chains stay. Only the flap board lifts. */
 .stack-swipe.is-lifted {
   z-index: 6;
-  touch-action: none;
+  touch-action: pinch-zoom;
 }
 
 .stack-swipe.is-lifted .stack-swipe-face,
 .stack-swipe.is-lifted .stack-swipe-zone {
-  touch-action: none;
+  touch-action: pinch-zoom;
 }
 
 .stack-swipe.is-lifted .stack-swipe-window {
@@ -2861,7 +2875,7 @@ html[data-ball="cobalt"] .pull-ball {
   width: 100%;
   min-width: 0;
   margin: 0;
-  touch-action: none;
+  touch-action: pinch-zoom;
 }
 
 .gear-panel-nixie-live {
@@ -3998,8 +4012,12 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 @container symbol (min-width: 0px) {
+  /* 1/10 oz and PALLADIUM keep the hybrid size until the plate is too narrow. */
+  .symbol-mark {
+    font-size: min(1.78rem, calc((100cqi - 14px) / 2.573));
+  }
   .symbol-detail {
-    font-size: min(0.62rem, calc((100cqi - 12px) / 8.2));
+    font-size: min(0.78rem, calc((100cqi - 14px) / 6.45));
   }
 }
 
