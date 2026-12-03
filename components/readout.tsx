@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useState } from "react";
 
+import { NameDrum } from "@/components/name-drum";
 import { RoundedLight } from "@/components/rounded-light";
 import { SilverNameTag } from "@/components/silver-name-tag";
 import { WheelReadout } from "@/components/wheel-readout";
@@ -16,6 +17,7 @@ import { formatStackPhrase } from "@/lib/weight-label";
 
 export function Readout({
   metal,
+  metalNames,
   weight,
   pieces,
   spinning: _spinning,
@@ -23,6 +25,8 @@ export function Readout({
   fetchedAt,
 }: {
   metal: MetalQuote;
+  /** METAL reel order. The drum rolls through these names. */
+  metalNames: readonly string[];
   weight: WeightSpec;
   pieces: number;
   spinning: boolean;
@@ -54,8 +58,8 @@ export function Readout({
         <span className="rivet" data-corner="tr" />
         <span className="rivet" data-corner="bl" />
         <span className="rivet" data-corner="br" />
-        <div className="melt-heading">
-          <p className="plate-title" data-metal={metal.name}>{metal.name}</p>
+        <div className="melt-heading" data-metal={metal.name}>
+          <NameDrum names={metalNames} />
         </div>
         <div className="melt-figure">
           {plateRounded ? (

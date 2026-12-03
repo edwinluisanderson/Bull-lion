@@ -266,6 +266,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           {metal ? (
             <Readout
               metal={metal}
+              metalNames={book.metals.map((entry) => entry.name)}
               weight={weight}
               pieces={pieces}
               spinning={spinning}
@@ -321,6 +322,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 <Reel
                   lampIndex={0}
                   label="Metal"
+                  driveNameDrum
                   debug={pullDebug}
                   items={metalItems}
                   initialIndex={DEFAULT_METAL_INDEX}
