@@ -49,7 +49,7 @@ const body = Source_Serif_4({
 });
 
 export const metadata: Metadata = {
-  title: "The Bullion Bandit",
+  title: "Bull-lion.app: The whimsical bullion spot calculator",
   description:
     "A steampunk slot machine that turns live gold, silver, platinum, palladium, and copper spot prices into a melt value.",
 };
