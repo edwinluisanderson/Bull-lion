@@ -24,12 +24,12 @@ const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), 
 const swipe = readFileSync(new URL("../components/swipe-card.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("Wave 1B is the v6.8 release", () => {
-  assert.equal(APP_VERSION, "v6.8");
+test("the shipped app version is v6.9", () => {
+  assert.equal(APP_VERSION, "v6.9");
 });
 
-test("the stack reel has eleven stops and the gauge ticks match", () => {
-  assert.deepEqual([...COUNTS], [1, 2, 5, 10, 20, 30, 40, 50, 60, 80, 100]);
+test("the stack reel has thirteen stops and the gauge ticks match", () => {
+  assert.deepEqual([...COUNTS], [1, 2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
   assert.match(machine, /stops=\{COUNTS\.length\}/);
   assert.match(machine, /index=\{countIndex\}/);
   const stack = machine.slice(machine.indexOf('label="STACK"'), machine.indexOf('className="playfield"'));

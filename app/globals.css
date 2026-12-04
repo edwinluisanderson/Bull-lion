@@ -295,11 +295,272 @@ button,
   text-shadow: 0 1px 0 rgba(255, 236, 190, 0.55);
 }
 
-.cabinet-crest {
+.cabinet-crest,
+.hp-crest {
   display: flex;
-  justify-content: center;
-  padding: 0.7rem 0.4rem 0;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 12px;
+  overflow: visible;
+  position: relative;
+  z-index: 4;
+  container-type: inline-size;
 }
+
+.hp-fit {
+  /* Same horizontal inset as .melt-stack, so the plaque edges match the melt plate. */
+  --hp-inset: calc(0.9rem - 2px);
+  --hp-plate-w: calc(100cqw - 2 * var(--hp-inset));
+  --hp-s: calc(var(--hp-plate-w) / 326px);
+  /* Art pad 16 + stage 166 − plaque overlap 28. Screws are placed from this edge. */
+  --hp-plaque-top: calc(154px * var(--hp-s));
+  /* Side-notch hole, in plaque pixels. Coins scale with it so a dark groove stays outside the rim. */
+  --hp-notch-shrink: calc(1.6px + max(0px, 1px - var(--hp-s) * 1px) * 21);
+  --hp-side-hole: calc(25.5px - var(--hp-notch-shrink));
+  --hp-coin-k: min(1, var(--hp-side-hole) / 20.5px - 3.5px / (20.5 * var(--hp-s) * 1px));
+  position: relative;
+  width: var(--hp-plate-w);
+  height: calc(274px * var(--hp-s));
+  overflow: visible;
+}
+
+.hp-art {
+  position: absolute;
+  top: 0;
+  /* The plaque sits 18px into the 362px art. Shift left so the plaque fills .hp-fit. */
+  left: calc(-18px * var(--hp-s));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 16px 14px 0;
+  transform: scale(var(--hp-s));
+  transform-origin: top left;
+}
+
+.A-stage {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  margin: 0;
+}
+
+.A-plaque {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  margin-top: -28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 40px;
+}
+
+.hp-plaque {
+  display: contents;
+}
+
+.A-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+  filter:
+    drop-shadow(0 9px 10px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.75));
+}
+
+.A-plaque > .hp-title,
+.A-plaque > .A-row {
+  position: relative;
+  z-index: 3;
+}
+
+.hp-title {
+  margin: 0;
+  color: #140c04;
+  font-family: var(--font-nameplate), "Rye", serif;
+  font-size: 39px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  -webkit-text-stroke: 0 transparent;
+  paint-order: stroke fill;
+  text-shadow:
+    0 1px 0 rgba(255, 246, 220, 0.85),
+    0 -0.5px 0 rgba(12, 7, 3, 0.4);
+}
+
+.A-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-top: 6px;
+}
+
+.hp-tag {
+  color: #0d0803;
+  font-family: var(--font-body), "Source Serif 4", serif;
+  font-size: 15.5px;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  background: none;
+  -webkit-text-stroke: 0.15px #0d0803;
+  paint-order: stroke fill;
+  text-shadow: 0 1px 0 rgba(255, 244, 214, 0.75);
+}
+
+.hp-wing {
+  display: contents;
+}
+
+.wing {
+  display: block;
+  flex: none;
+}
+
+.hp-logo-coin {
+  position: absolute;
+  z-index: 5;
+  left: 92px;
+  top: 10.36px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    #3e2a0c 0,
+    #7a5320 calc(100% - 2.81px),
+    #dcab52 calc(100% - 2.21px),
+    #b07f33 calc(100% - 1.21px),
+    #6e4c17 calc(100% - 0.5px),
+    #3a2508 100%
+  );
+  box-shadow:
+    0 0 0 0.35px rgba(42, 26, 6, 0.55),
+    0 2px 2.5px rgba(0, 0, 0, 0.55);
+}
+
+.hp-logo {
+  position: absolute;
+  top: -0.36px;
+  left: 0;
+  width: 150px;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: 75px 0.36px;
+  transform: scale(0.9839);
+  filter: drop-shadow(0 0.5px 0.6px rgba(0, 0, 0, 0.45));
+}
+
+.hp-coin {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  place-items: center;
+}
+
+/* The drawn coin scales with the notch and stays centered in the 44px button. */
+.hp-coin > .coin-face {
+  place-items: center;
+}
+
+.hp-coin > .coin-face svg {
+  width: calc(44px * var(--hp-coin-k));
+  height: calc(44px * var(--hp-coin-k));
+  --r8k: 1.0056;
+  --r8dy: 2.74;
+}
+
+.r8-face {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  transform: translateY(calc(-1px * var(--r8dy))) scale(var(--r8k));
+  transition: transform 140ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.r8-edge {
+  transition: fill 140ms ease-out;
+}
+
+.hp-coin > .coin-face svg,
+.stack-download svg {
+  transition:
+    transform 140ms cubic-bezier(0.3, 1.7, 0.5, 1),
+    filter 140ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.stack-download svg {
+  --r8k: 1.0034;
+  --r8dy: 2.841;
+}
+
+.hp-coin::before,
+.stack-download::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 43.6px;
+  height: 43.6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 rgba(0, 0, 0, 0);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: box-shadow 140ms ease-out;
+}
+
+.hp-coin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(44px, calc(44px / var(--hp-s)));
+  height: max(44px, calc(44px / var(--hp-s)));
+  transform: translate(-50%, -50%);
+}
+
+/* Same 21px round screws as the melt plate, centers 14px from the shared edge. */
+.hp-fit > .rivet {
+  z-index: 7;
+  width: 21px;
+  height: 21px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.hp-fit > .rivet[data-corner="tl"],
+.hp-fit > .rivet[data-corner="bl"] { left: 3.5px; }
+.hp-fit > .rivet[data-corner="tr"],
+.hp-fit > .rivet[data-corner="br"] { right: 3.5px; }
+.hp-fit > .rivet[data-corner="tl"],
+.hp-fit > .rivet[data-corner="tr"] { top: calc(var(--hp-plaque-top) + 37.962px * var(--hp-s) - 10.5px); }
+.hp-fit > .rivet[data-corner="bl"],
+.hp-fit > .rivet[data-corner="br"] { bottom: 3.5px; }
+
+/* Pull the Info/Settings notches back from the unscaled screws on a narrow plaque. */
+.A-bg .hp-side.hp-hole { r: var(--hp-side-hole); }
+.A-bg .hp-side.hp-chamfer { r: calc(var(--hp-side-hole) + 1.7px); }
+.A-bg .hp-side.hp-lip { r: calc(var(--hp-side-hole) + 3.5px); }
+.A-bg .hp-side.hp-groove { r: calc(var(--hp-side-hole) + 0.2px); }
+.A-bg .hp-side.hp-wall { r: calc(var(--hp-side-hole) - 1.1px); }
 
 .between-plates {
   position: relative;
@@ -350,16 +611,20 @@ button,
   transition: transform 0.35s ease;
 }
 
-.bullion-logo {
+.coin-face {
+  display: grid;
+  width: 44px;
+  height: 44px;
+}
+
+.coin-face svg,
+.hp-coin svg,
+.stack-download svg {
   display: block;
-  /* Same box the 276×300 logo used at height 150px (150 * 276 / 300 = 138). */
-  width: calc(150px * 276 / 300);
-  height: 150px;
-  object-fit: contain;
-  object-position: center;
-  margin-bottom: 0.2rem;
-  pointer-events: none;
-  user-select: none;
+  width: 44px;
+  height: 44px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7));
 }
 
 .bulbs {
@@ -1154,28 +1419,10 @@ html[data-ball="cobalt"] .pull-ball {
   white-space: nowrap;
 }
 
-.assay-info {
-  position: absolute;
-  z-index: 6;
-  top: 4px;
-  right: 20px;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.assay-info svg,
 .assay-dialog-mark svg {
   display: block;
-  width: 1.7rem;
-  height: 1.7rem;
+  width: 100%;
+  height: 100%;
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45));
 }
 
@@ -1195,13 +1442,41 @@ html[data-ball="cobalt"] .pull-ball {
   height: 1.7rem;
 }
 
-.assay-info:hover svg {
-  filter: drop-shadow(0 0 4px rgba(240, 215, 140, 0.55));
-}
-
-.assay-info:focus-visible {
+.hp-coin:focus-visible,
+.stack-download:focus-visible {
   outline: 2px solid #f0d78c;
   outline-offset: 2px;
+}
+
+.hp-coin:active {
+  transform: none;
+}
+
+.hp-coin:active > .coin-face svg,
+.stack-download:active svg {
+  transform: translateY(1.5px) scale(0.955);
+  transition-duration: 60ms;
+  filter: brightness(0.8);
+}
+
+.hp-coin:active .r8-face,
+.stack-download:active .r8-face {
+  transform: none;
+  transition-duration: 60ms;
+}
+
+.hp-coin:active .r8-edge,
+.stack-download:active .r8-edge {
+  fill: #1c1108;
+  transition-duration: 60ms;
+}
+
+.hp-coin:active::before,
+.stack-download:active::before {
+  box-shadow:
+    inset 1.2px 2.6px 3px rgba(0, 0, 0, 0.78),
+    inset 0 0 1.2px rgba(0, 0, 0, 0.6);
+  transition-duration: 60ms;
 }
 
 .melt-stack {
@@ -1399,6 +1674,12 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .split-stack-head {
+  --stack-hole: 25.5px;
+  --stack-chamfer: 3.4px;
+  --stack-outer: calc(var(--stack-hole) + var(--stack-chamfer));
+  /* Right-hand screws occupy 7px + 14px. Keep the chamfer 2px clear of that edge. */
+  --stack-cut-clear: 23px;
+  --stack-cut-from-right: calc(var(--stack-cut-clear) + var(--stack-outer));
   position: relative;
   z-index: 5;
   display: flex;
@@ -1409,11 +1690,63 @@ html[data-ball="cobalt"] .pull-ball {
   margin-bottom: 8px;
   padding: 8px 56px;
   border-radius: 14px;
+  background: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    #2a160e 0 var(--stack-hole),
+    transparent var(--stack-hole)
+  );
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.28);
+}
+
+.split-stack-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
   background: var(--brass-plate);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    inset 0 -3px 5px rgba(70, 40, 8, 0.35),
-    0 8px 14px rgba(0, 0, 0, 0.28);
+    inset 0 -3px 5px rgba(70, 40, 8, 0.35);
+  pointer-events: none;
+  -webkit-mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+}
+
+.split-stack-head::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: var(--stack-cut-clear);
+  width: calc(2 * var(--stack-outer));
+  height: calc(2 * var(--stack-outer));
+  transform: translateY(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(135deg, #3b2407 0%, #8a6521 32%, #ecd48a 55%, #fff6d2 100%);
+  -webkit-mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
 }
 
 .split-stack-head > .rivet {
@@ -1434,7 +1767,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-download {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: calc(var(--stack-cut-from-right) - 22px);
   z-index: 5;
   display: grid;
   width: 44px;
@@ -1443,45 +1776,19 @@ html[data-ball="cobalt"] .pull-ball {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, #4a3418, #1a1008 72%);
-  box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.65),
-    inset 0 0 0 1px #c4963e;
+  background: none;
+  box-shadow: none;
   transform: translateY(-50%);
   cursor: pointer;
   place-items: center;
 }
 
-.stack-download.is-live svg {
-  filter: drop-shadow(0 0 5px rgba(46, 224, 207, 0.9));
-}
-
-.stack-download svg {
-  display: block;
-  width: 44px;
-  height: 44px;
-  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45));
-}
-
-.stack-download:hover svg {
-  filter: drop-shadow(0 0 4px rgba(64, 224, 208, 0.45));
-}
-
 .stack-download:active {
-  transform: translateY(calc(-50% + 1px)) scale(0.94);
-}
-
-.stack-download:active svg {
-  filter: drop-shadow(0 0 0 rgba(0, 0, 0, 0.2));
-}
-
-.stack-download:focus-visible {
-  outline: 2px solid #f0d78c;
-  outline-offset: 2px;
+  transform: translateY(-50%);
 }
 
 .stack-download:disabled {
-  opacity: 0.4;
+  opacity: 1;
   cursor: default;
 }
 
@@ -1495,8 +1802,10 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .split-stack-title {
+  position: relative;
+  z-index: 2;
   margin: 0;
-  padding-inline: 48px;
+  padding-inline: 8px 76px;
   color: #3a2710;
   font-family: var(--font-nameplate), "Rye", serif;
   font-size: 30px;
@@ -2799,7 +3108,7 @@ html[data-ball="cobalt"] .pull-ball {
   }
 }
 
-/* TEMP_CLEAR_ALL: Clear all and the info button share a centered row on the scrap plate. */
+/* TEMP_CLEAR_ALL: Clear all sits centered on the scrap plate. Info lives on the nameplate. */
 .scrap-dock {
   position: relative;
   z-index: 10;
@@ -2810,12 +3119,6 @@ html[data-ball="cobalt"] .pull-ball {
   width: 100%;
   margin: 0;
   pointer-events: auto;
-}
-
-.scrap-dock .assay-info {
-  position: static;
-  top: auto;
-  right: auto;
 }
 
 .scrap-clear,
@@ -3428,6 +3731,9 @@ html[data-ball="cobalt"] .pull-ball {
   justify-content: center;
   line-height: 1;
   white-space: nowrap;
+  /* The plate width is fixed in px. Cap the rem size so the ink stays 3px off the screws. */
+  font-size: min(0.72rem, calc((100cqi - 52px) / 19));
+  letter-spacing: 0.02em;
 }
 
 .melt-plate .lamp i {
@@ -3437,9 +3743,11 @@ html[data-ball="cobalt"] .pull-ball {
 @media (max-width: 360px) {
   .melt-plate .lamp {
     gap: 0.28rem;
-    font-size: 0.64rem;
-    letter-spacing: 0.06em;
   }
+}
+
+.melt-plate .lamp span {
+  letter-spacing: 0.01em;
 }
 
 .lamp i {
@@ -4011,6 +4319,13 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   }
 }
 
+/* Large root text narrows the plate. Keep the header name above the metal name. */
+@container plate (max-width: 250px) {
+  .melt-plate .plate-title {
+    font-size: 22px;
+  }
+}
+
 @container symbol (min-width: 0px) {
   /* 1/10 oz and PALLADIUM keep the hybrid size until the plate is too narrow. */
   .symbol-mark {
@@ -4218,3 +4533,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     rgba(0, 0, 0, 0.26) 100%
   );
 }
+
+
+
+

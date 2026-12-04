@@ -43,6 +43,7 @@ const nameplate = Rye({
 const body = Source_Serif_4({
   subsets: ["latin"],
   weight: ["400", "600", "700"],
+  style: ["normal", "italic"],
   variable: "--font-body",
   display: "swap",
 });

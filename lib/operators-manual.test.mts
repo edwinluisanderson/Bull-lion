@@ -6,16 +6,18 @@ import { APP_VERSION } from "@/lib/version";
 
 const dialog = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 
-test("the info dialog is the Operator's Manual and the tag is v6.8", () => {
-  assert.equal(APP_VERSION, "v6.8");
+test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
+  assert.equal(APP_VERSION, "v6.9");
   assert.equal(dialog.includes("Assay notes"), false);
   assert.equal(machine.includes("Assay notes"), false);
   assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);
   assert.ok(dialog.includes(">{\"The Bull-lion Operator's Manual\"}<"));
   assert.ok(dialog.includes("<em>{\"Est. 2026. No refunds on gold you don't actually own.\"}</em>"));
-  assert.match(machine, /aria-label="Operator's Manual"/);
-  assert.match(machine, /className="assay-info"/);
+  assert.match(header, /aria-label="Operator's Manual"/);
+  assert.match(header, /className="hp-coin assay-info"/);
+  assert.equal(machine.includes("assay-info"), false);
 
   const steps = [
     ["1. Choose thy metal.", "Spin the first reel. Gold, silver, platinum, palladium, or copper for the humble."],

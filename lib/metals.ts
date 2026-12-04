@@ -84,7 +84,7 @@ export const WEIGHTS: readonly WeightSpec[] = [
 ];
 
 /** How many identical pieces of the weight on reel 2. Purity is assumed fine. */
-export const COUNTS: readonly number[] = [1, 2, 5, 10, 20, 30, 40, 50, 60, 80, 100];
+export const COUNTS: readonly number[] = [1, 2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
 export const DEFAULT_METAL_INDEX = 0;
 export const DEFAULT_WEIGHT_INDEX = WEIGHTS.findIndex((weight) => weight.id === "1oz");

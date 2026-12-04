@@ -825,10 +825,10 @@ test("a wrap index folds onto the main face and an exact notch has no offset", (
   assert.equal(COUNTS[canonicalNotch(COUNTS.length + 2, COUNTS.length)], COUNTS[2]);
   assert.equal(canonicalNotch(-1, COUNTS.length), COUNTS.length - 1);
   assert.equal(COUNTS[canonicalNotch(-1, COUNTS.length)], 100);
-  assert.equal(canonicalNotch(-3, COUNTS.length), COUNTS.indexOf(60));
-  assert.equal(canonicalNotch(10, COUNTS.length), 10);
-  assert.equal(COUNTS[canonicalNotch(10, COUNTS.length)], 100);
-  assert.notEqual(canonicalNotch(10, COUNTS.length), COUNTS.indexOf(20));
+  assert.equal(canonicalNotch(-3, COUNTS.length), COUNTS.indexOf(80));
+  assert.equal(canonicalNotch(COUNTS.length - 1, COUNTS.length), COUNTS.length - 1);
+  assert.equal(COUNTS[canonicalNotch(COUNTS.length - 1, COUNTS.length)], 100);
+  assert.notEqual(canonicalNotch(COUNTS.length - 1, COUNTS.length), COUNTS.indexOf(20));
   assert.ok(Math.abs(centerFaceOffset(canonicalNotch(COUNTS.length + 2, COUNTS.length))) < 1e-9);
   assert.ok(Math.abs(centerFaceOffset(8)) < 1e-9);
   assert.ok(Math.abs(centerFaceOffset(8.006)) > 0.3);
@@ -870,7 +870,7 @@ test("dropping a guest run maps both directions onto the same faces", () => {
     { insertAfter: COUNTS.indexOf(10), run: [18, 19] },
     { insertAfter: COUNTS.indexOf(20), run: [21, 22, 23, 24] },
     { insertAfter: COUNTS.indexOf(50), run: [49] },
-    { insertAfter: COUNTS.indexOf(100), run: [75, 85, 90] },
+    { insertAfter: COUNTS.indexOf(100), run: [75, 85, 95] },
   ];
   for (const placement of placements) {
     const guest = {
