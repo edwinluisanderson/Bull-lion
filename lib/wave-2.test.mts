@@ -33,8 +33,8 @@ const gear = coinButtonSvg({ v: "D", g: "gear", color: "orange", lit: true, id: 
 const down = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: true, id: "stack-down", px: 44 });
 const downOff = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: false, id: "stack-down", px: 44 });
 
-test("Wave 2 ships as v6.9-r5 with the notched Bull-lion.app nameplate", () => {
-  assert.equal(APP_VERSION, "v6.9-r5");
+test("Wave 2 ships as v6.9-r6 with the notched Bull-lion.app nameplate", () => {
+  assert.equal(APP_VERSION, "v6.9-r6");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
   assert.equal(HEADER_TAGLINE, "The bullion spot price calculator");
   assert.match(header, /\{HEADER_TITLE\}/);

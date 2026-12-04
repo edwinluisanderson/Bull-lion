@@ -452,7 +452,11 @@ button,
   place-items: center;
 }
 
-/* The drawn coin scales with the notch. The hit area stays at least 44px on screen. */
+/* The drawn coin scales with the notch and stays centered in the 44px button. */
+.hp-coin > .coin-face {
+  place-items: center;
+}
+
 .hp-coin > .coin-face svg {
   width: calc(44px * var(--hp-coin-k));
   height: calc(44px * var(--hp-coin-k));
@@ -3636,8 +3640,9 @@ html[data-ball="cobalt"] .pull-ball {
   justify-content: center;
   line-height: 1;
   white-space: nowrap;
-  /* The plate width is fixed in px. Cap the rem size so a 24px root still fits. */
-  font-size: min(0.72rem, calc((100cqi - 44px) / 19));
+  /* The plate width is fixed in px. Cap the rem size so the ink stays 3px off the screws. */
+  font-size: min(0.72rem, calc((100cqi - 52px) / 19));
+  letter-spacing: 0.02em;
 }
 
 .melt-plate .lamp i {
@@ -3647,8 +3652,11 @@ html[data-ball="cobalt"] .pull-ball {
 @media (max-width: 360px) {
   .melt-plate .lamp {
     gap: 0.28rem;
-    letter-spacing: 0.04em;
   }
+}
+
+.melt-plate .lamp span {
+  letter-spacing: 0.01em;
 }
 
 .lamp i {
