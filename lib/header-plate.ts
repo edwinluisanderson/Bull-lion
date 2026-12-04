@@ -15,6 +15,8 @@ export const STAGE_W = 334;
 export const STAGE_H = 166;
 export const STAGE_ORIGIN = { px: 4, py: 138 } as const;
 export const HEADER_PAD = { top: 16, x: 14 } as const;
+/** Plaque left edge inside the art: crest pad plus the stage's 4px side inset. */
+export const PLAQUE_ART_INSET = HEADER_PAD.x + (STAGE_W - PLAQUE_W) / 2;
 /** Stage plus the plaque overlap, including the crest padding, at the 390px design size. */
 export const HEADER_ART_W = STAGE_W + HEADER_PAD.x * 2;
 export const HEADER_ART_H = HEADER_PAD.top + STAGE_H - 28 + PLAQUE_H;

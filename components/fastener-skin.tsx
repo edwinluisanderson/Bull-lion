@@ -31,11 +31,13 @@ export function FastenerSkin() {
       }
     }
 
-    for (const [corner, angle] of Object.entries(angles.nameplate)) {
-      const el = document.querySelector<HTMLElement>(`.nameplate > .rivet[data-corner="${corner}"]`);
-      if (!el) continue;
-      const url = sprite("round", { diameter: nameplate.size, washerD: nameplate.washerD, angle }, nameplate.box, 8);
-      el.style.background = `url("${url}") center / ${nameplate.box}px ${nameplate.box}px no-repeat`;
+    for (const host of document.querySelectorAll<HTMLElement>(".nameplate, .hp-fit")) {
+      for (const [corner, angle] of Object.entries(angles.nameplate)) {
+        const el = host.querySelector<HTMLElement>(`:scope > .rivet[data-corner="${corner}"]`);
+        if (!el) continue;
+        const url = sprite("round", { diameter: nameplate.size, washerD: nameplate.washerD, angle }, nameplate.box, 8);
+        el.style.background = `url("${url}") center / ${nameplate.box}px ${nameplate.box}px no-repeat`;
+      }
     }
 
     for (const [corner, angle] of Object.entries(angles.stack)) {

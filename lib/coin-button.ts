@@ -11,6 +11,8 @@ const pol = (cx: number, cy: number, r: number, a: number): [number, number] => 
 export const COIN_COLORS = {
   amber: { hi: "#ffb84d", mid: "#ff922b", deep: "#b94a08", dark: "#6b2a04", hot: "#fff3d0" },
   yellow: { hi: "#ffe066", mid: "#ffd43b", deep: "#b08400", dark: "#5e4600", hot: "#fffef2" },
+  /** Lighter construction orange. Midtone is the locked #ff8e25 crystal. */
+  orange: { hi: "#ffd7b0", mid: "#ff8e25", deep: "#c45100", dark: "#6a2c00", hot: "#fff6ec" },
   ice: { hi: "#74d8ff", mid: "#38bdf8", deep: "#0b6aa6", dark: "#06355a", hot: "#f0fdff" },
 } as const;
 

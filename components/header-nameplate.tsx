@@ -22,7 +22,7 @@ import {
 } from "@/lib/header-plate";
 
 function Wing({ flip }: { flip?: boolean }) {
-  return <span className="hp-wing" dangerouslySetInnerHTML={{ __html: wingSvg(38, flip === true) }} />;
+  return <span className="hp-wing" dangerouslySetInnerHTML={{ __html: wingSvg(20, flip === true) }} />;
 }
 
 export function HeaderNameplate() {
@@ -61,15 +61,11 @@ export function HeaderNameplate() {
               aria-label="Settings"
               style={{ right: GEAR_COIN.right, top: GEAR_COIN.top, width: COIN_PX, height: COIN_PX }}
             >
-              <CoinFace v="D" g="gear" color="yellow" lit id="hp-gear" px={COIN_PX} />
+              <CoinFace v="D" g="gear" color="orange" lit id="hp-gear" px={COIN_PX} />
             </button>
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
             <span className="hp-plaque" dangerouslySetInnerHTML={{ __html: headerPlaqueSvg() }} />
-            <i className="hp-rv is-tl" aria-hidden="true" />
-            <i className="hp-rv is-tr" aria-hidden="true" />
-            <i className="hp-rv is-bl" aria-hidden="true" />
-            <i className="hp-rv is-br" aria-hidden="true" />
             <div className="hp-title">{HEADER_TITLE}</div>
             <div className="A-row">
               <Wing flip />
@@ -78,6 +74,10 @@ export function HeaderNameplate() {
             </div>
           </div>
         </div>
+        <span className="rivet" data-corner="tl" />
+        <span className="rivet" data-corner="tr" />
+        <span className="rivet" data-corner="bl" />
+        <span className="rivet" data-corner="br" />
       </div>
     </div>
   );

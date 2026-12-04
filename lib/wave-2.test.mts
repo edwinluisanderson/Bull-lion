@@ -29,12 +29,12 @@ const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 const info = coinButtonSvg({ v: "D", g: "info", color: "amber", lit: true, id: "hp-info", px: 44 });
-const gear = coinButtonSvg({ v: "D", g: "gear", color: "yellow", lit: true, id: "hp-gear", px: 44 });
+const gear = coinButtonSvg({ v: "D", g: "gear", color: "orange", lit: true, id: "hp-gear", px: 44 });
 const down = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: true, id: "stack-down", px: 44 });
 const downOff = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: false, id: "stack-down", px: 44 });
 
-test("Wave 2 ships as v6.9-r1 with the notched Bull-lion.app nameplate", () => {
-  assert.equal(APP_VERSION, "v6.9-r1");
+test("Wave 2 ships as v6.9-r2 with the notched Bull-lion.app nameplate", () => {
+  assert.equal(APP_VERSION, "v6.9-r2");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
   assert.equal(HEADER_TAGLINE, "The bullion spot price calculator");
   assert.match(header, /\{HEADER_TITLE\}/);
@@ -68,14 +68,21 @@ test("Wave 2 ships as v6.9-r1 with the notched Bull-lion.app nameplate", () => {
   for (const notch of notches) {
     assert.ok(plaque.includes(`cx="${notch.cx}" cy="${notch.cy}" r="${notch.r}"`), notch.id);
   }
-  assert.match(header, /className="hp-rv is-tl"/);
-  assert.match(header, /className="hp-rv is-tr"/);
-  assert.match(header, /className="hp-rv is-bl"/);
-  assert.match(header, /className="hp-rv is-br"/);
-  assert.match(css, /\.hp-rv\.is-tl \{ left: 9px; top: 50px; \}/);
-  assert.match(css, /\.hp-rv\.is-br \{ right: 9px; bottom: 7px; \}/);
-  assert.match(wingSvg(38, true), /scaleX\(-1\)/);
-  assert.match(wingSvg(38, false), /scaleX\(1\)/);
+  assert.match(header, /data-corner="tl"/);
+  assert.match(header, /data-corner="tr"/);
+  assert.match(header, /data-corner="bl"/);
+  assert.match(header, /data-corner="br"/);
+  assert.match(css, /\.hp-fit > \.rivet\[data-corner="tl"\],\s*\.hp-fit > \.rivet\[data-corner="bl"\] \{ left: 3\.5px; \}/);
+  assert.match(css, /\.hp-fit > \.rivet \{[^}]*width:\s*21px/);
+  assert.match(css, /--hp-plate-w: calc\(100cqw - 2 \* var\(--hp-inset\)\)/);
+  assert.match(css, /\.melt-stack \{[^}]*calc\(0\.9rem - 2px\)/);
+  assert.match(wingSvg(20, true), /scaleX\(-1\)/);
+  assert.match(wingSvg(20, false), /scaleX\(1\)/);
+  assert.match(css, /\.hp-title \{[^}]*font-size:\s*43px/);
+  assert.match(css, /\.hp-title \{[^}]*color:\s*#140c04/);
+  assert.match(css, /\.hp-tag \{[^}]*font-size:\s*13\.25px/);
+  assert.match(css, /\.hp-tag \{[^}]*color:\s*#160d05/);
+  assert.match(css, /\.melt-plate \.plate-title \{[^}]*font-size:\s*30px/);
 });
 
 test("Info and Settings sit in the nameplate and Download stays on My Stack", () => {
@@ -87,7 +94,7 @@ test("Info and Settings sit in the nameplate and Download stays on My Stack", ()
   assert.match(header, /<CoinFace v="D" g="info" color="amber" lit id="hp-info" px=\{COIN_PX\} \/>/);
   assert.match(header, /aria-label="Settings"/);
   assert.match(header, /className="hp-coin hp-settings"/);
-  assert.match(header, /<CoinFace v="D" g="gear" color="yellow" lit id="hp-gear" px=\{COIN_PX\} \/>/);
+  assert.match(header, /<CoinFace v="D" g="gear" color="orange" lit id="hp-gear" px=\{COIN_PX\} \/>/);
   assert.match(header, /type="button"/);
   assert.equal(machine.includes("assay-info"), false);
   assert.equal(machine.includes("Operator's Manual"), false);
@@ -104,15 +111,20 @@ test("Info and Settings sit in the nameplate and Download stays on My Stack", ()
   assert.match(css, /\.stack-download \{[^}]*height:\s*44px/);
   assert.match(css, /\.coin-face svg,\s*\.hp-coin svg,\s*\.stack-download svg \{[^}]*width:\s*44px/);
   assert.match(css, /\.stack-download:disabled \{[^}]*opacity:\s*1/);
-  assert.match(css, /height:\s*calc\(var\(--hp-art-h\) \* min\(1, 100cqw \/ var\(--hp-art-w\)\)\)/);
+  assert.match(css, /height:\s*calc\(274px \* var\(--hp-s\)\)/);
+  assert.match(css, /--stack-hole: 25\.5px/);
+  assert.match(css, /--stack-chamfer: 3\.4px/);
+  assert.match(css, /right: calc\(var\(--stack-cut-from-right\) - 22px\)/);
   assert.equal(css.includes("drop-shadow(0 0 5px"), false);
 });
 
 test("the three Option D coins keep unique ids and the 24k crystal colors", () => {
   assert.match(info, /#ffb84d/);
   assert.match(info, /#ff922b/);
-  assert.match(gear, /#ffe066/);
-  assert.match(gear, /#ffd43b/);
+  assert.match(gear, /#ffd7b0/);
+  assert.match(gear, /#ff8e25/);
+  assert.match(gear, /#c45100/);
+  assert.equal(gear.includes("#ffe066"), false);
   assert.match(down, /#74d8ff/);
   assert.match(down, /#38bdf8/);
   assert.match(downOff, /#8f877a/);

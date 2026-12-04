@@ -309,24 +309,27 @@ button,
 }
 
 .hp-fit {
-  --hp-art-w: 362px;
-  --hp-art-h: 274px;
+  /* Same horizontal inset as .melt-stack, so the plaque edges match the melt plate. */
+  --hp-inset: calc(0.9rem - 2px);
+  --hp-plate-w: calc(100cqw - 2 * var(--hp-inset));
+  --hp-s: calc(var(--hp-plate-w) / 326px);
   position: relative;
-  width: min(var(--hp-art-w), 100%);
-  height: calc(var(--hp-art-h) * min(1, 100cqw / var(--hp-art-w)));
+  width: var(--hp-plate-w);
+  height: calc(274px * var(--hp-s));
   overflow: visible;
 }
 
 .hp-art {
   position: absolute;
   top: 0;
-  left: 0;
+  /* The plaque sits 18px into the 362px art. Shift left so the plaque fills .hp-fit. */
+  left: calc(-18px * var(--hp-s));
   display: flex;
   flex-direction: column;
   align-items: center;
   box-sizing: border-box;
   padding: 16px 14px 0;
-  transform: scale(min(1, 100cqw / var(--hp-art-w)));
+  transform: scale(var(--hp-s));
   transform-origin: top left;
 }
 
@@ -371,34 +374,39 @@ button,
 
 .hp-title {
   margin: 0;
-  color: #3a2710;
+  color: #140c04;
   font-family: var(--font-nameplate), "Rye", serif;
-  font-size: 33px;
+  /* Scales with the plaque and stays above the melt plate's 30px metal name. */
+  font-size: 43px;
   font-weight: 400;
   line-height: 1;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.08em;
   white-space: nowrap;
+  -webkit-text-stroke: 0.35px #0c0703;
+  paint-order: stroke fill;
   text-shadow:
-    0 1px 0 rgba(255, 236, 190, 0.7),
-    0 -1px 0 rgba(50, 28, 4, 0.25);
+    0 1px 0 rgba(255, 246, 220, 0.95),
+    0 -1px 0 rgba(12, 7, 3, 0.55);
 }
 
 .A-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 11px;
+  gap: 4px;
+  margin-top: 7px;
 }
 
 .hp-tag {
-  color: #3a2710;
+  color: #160d05;
   font-family: var(--font-body), "Source Serif 4", serif;
-  font-size: 12.5px;
+  font-size: 13.25px;
   font-style: italic;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  text-shadow: 0 1px 0 rgba(255, 236, 190, 0.65);
+  -webkit-text-stroke: 0.25px #100804;
+  paint-order: stroke fill;
+  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.92);
 }
 
 .hp-wing {
@@ -439,38 +447,29 @@ button,
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(44px, calc(40px / min(1, 100cqw / var(--hp-art-w, 362px))));
-  height: max(44px, calc(40px / min(1, 100cqw / var(--hp-art-w, 362px))));
+  width: max(44px, calc(40px / var(--hp-s)));
+  height: max(44px, calc(40px / var(--hp-s)));
   transform: translate(-50%, -50%);
 }
 
-.hp-rv {
-  position: absolute;
+/* Same 21px round screws as the melt plate, centers 14px from the shared edge. */
+.hp-fit > .rivet {
   z-index: 7;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff3c4, #c6a15a 42%, #5c4316 78%);
-  box-shadow:
-    0 1px 1px rgba(0, 0, 0, 0.65),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.45);
+  width: 21px;
+  height: 21px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
 }
-
-.hp-rv::after {
-  content: "";
-  position: absolute;
-  top: 5px;
-  right: 2px;
-  left: 2px;
-  height: 1.2px;
-  background: rgba(40, 26, 10, 0.55);
-  transform: rotate(-28deg);
-}
-
-.hp-rv.is-tl { left: 9px; top: 50px; }
-.hp-rv.is-tr { right: 9px; top: 50px; }
-.hp-rv.is-bl { bottom: 7px; left: 9px; }
-.hp-rv.is-br { right: 9px; bottom: 7px; }
+.hp-fit > .rivet[data-corner="tl"],
+.hp-fit > .rivet[data-corner="bl"] { left: 3.5px; }
+.hp-fit > .rivet[data-corner="tr"],
+.hp-fit > .rivet[data-corner="br"] { right: 3.5px; }
+.hp-fit > .rivet[data-corner="tl"],
+.hp-fit > .rivet[data-corner="tr"] { top: calc(50px * var(--hp-s)); }
+.hp-fit > .rivet[data-corner="bl"],
+.hp-fit > .rivet[data-corner="br"] { bottom: 3.5px; }
 
 .between-plates {
   position: relative;
@@ -1557,6 +1556,12 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .split-stack-head {
+  --stack-hole: 25.5px;
+  --stack-chamfer: 3.4px;
+  --stack-outer: calc(var(--stack-hole) + var(--stack-chamfer));
+  /* Right-hand screws occupy 7px + 14px. Keep the chamfer 2px clear of that edge. */
+  --stack-cut-clear: 23px;
+  --stack-cut-from-right: calc(var(--stack-cut-clear) + var(--stack-outer));
   position: relative;
   z-index: 5;
   display: flex;
@@ -1567,11 +1572,63 @@ html[data-ball="cobalt"] .pull-ball {
   margin-bottom: 8px;
   padding: 8px 56px;
   border-radius: 14px;
+  background: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    #2a160e 0 var(--stack-hole),
+    transparent var(--stack-hole)
+  );
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.28);
+}
+
+.split-stack-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
   background: var(--brass-plate);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    inset 0 -3px 5px rgba(70, 40, 8, 0.35),
-    0 8px 14px rgba(0, 0, 0, 0.28);
+    inset 0 -3px 5px rgba(70, 40, 8, 0.35);
+  pointer-events: none;
+  -webkit-mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+}
+
+.split-stack-head::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: var(--stack-cut-clear);
+  width: calc(2 * var(--stack-outer));
+  height: calc(2 * var(--stack-outer));
+  transform: translateY(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(135deg, #3b2407 0%, #8a6521 32%, #ecd48a 55%, #fff6d2 100%);
+  -webkit-mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
 }
 
 .split-stack-head > .rivet {
@@ -1592,7 +1649,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-download {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: calc(var(--stack-cut-from-right) - 22px);
   z-index: 5;
   display: grid;
   width: 44px;
@@ -1627,8 +1684,10 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .split-stack-title {
+  position: relative;
+  z-index: 2;
   margin: 0;
-  padding-inline: 48px;
+  padding-inline: 8px 76px;
   color: #3a2710;
   font-family: var(--font-nameplate), "Rye", serif;
   font-size: 30px;
@@ -4344,3 +4403,4 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     rgba(0, 0, 0, 0.26) 100%
   );
 }
+
