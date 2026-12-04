@@ -20,7 +20,7 @@ export const PLAQUE_ART_INSET = HEADER_PAD.x + (STAGE_W - PLAQUE_W) / 2;
 /** Stage plus the plaque overlap, including the crest padding, at the 390px design size. */
 export const HEADER_ART_W = STAGE_W + HEADER_PAD.x * 2;
 export const HEADER_ART_H = HEADER_PAD.top + STAGE_H - 28 + PLAQUE_H;
-export const LOGO_SRC = "/bull-lion-coin.png";
+export const LOGO_SRC = "/bull-lion-coin-gold.png";
 export const LOGO_ASSET = { width: 418, height: 420 } as const;
 export const LOGO_BOX = { left: 92, top: 10, width: 150 } as const;
 export const COIN_PX = 44;
