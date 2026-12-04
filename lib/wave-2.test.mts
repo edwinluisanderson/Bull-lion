@@ -33,8 +33,8 @@ const gear = coinButtonSvg({ v: "D", g: "gear", color: "orange", lit: true, id: 
 const down = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: true, id: "stack-down", px: 44 });
 const downOff = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: false, id: "stack-down", px: 44 });
 
-test("Wave 2 ships as v6.9-r3 with the notched Bull-lion.app nameplate", () => {
-  assert.equal(APP_VERSION, "v6.9-r3");
+test("Wave 2 ships as v6.9-r4 with the notched Bull-lion.app nameplate", () => {
+  assert.equal(APP_VERSION, "v6.9-r4");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
   assert.equal(HEADER_TAGLINE, "The bullion spot price calculator");
   assert.match(header, /\{HEADER_TITLE\}/);
@@ -72,7 +72,10 @@ test("Wave 2 ships as v6.9-r3 with the notched Bull-lion.app nameplate", () => {
   assert.match(header, /data-corner="tr"/);
   assert.match(header, /data-corner="bl"/);
   assert.match(header, /data-corner="br"/);
-  assert.match(css, /\.hp-fit > \.rivet\[data-corner="tl"\],\s*\.hp-fit > \.rivet\[data-corner="bl"\] \{ left: 3\.5px; \}/);
+  assert.match(css, /\.hp-fit > \.rivet\[data-corner="tl"\] \{ left: var\(--hp-screw-x\); \}/);
+  assert.match(css, /\.hp-fit > \.rivet\[data-corner="bl"\] \{ left: 3\.5px; \}/);
+  assert.match(css, /font-size:\s*min\(calc\(46px \/ var\(--hp-s\)\), calc\(\(120px - 34\.7px \/ var\(--hp-s\)\) \/ 1\.985\)\)/);
+  assert.match(css, /@container plate \(max-width: 250px\) \{\s*\.melt-plate \.plate-title \{\s*font-size:\s*22px;/);
   assert.match(css, /\.hp-fit > \.rivet \{[^}]*width:\s*21px/);
   assert.match(css, /--hp-plate-w: calc\(100cqw - 2 \* var\(--hp-inset\)\)/);
   assert.match(css, /\.melt-stack \{[^}]*calc\(0\.9rem - 2px\)/);
@@ -82,7 +85,7 @@ test("Wave 2 ships as v6.9-r3 with the notched Bull-lion.app nameplate", () => {
   assert.match(css, /\.hp-fit > \.rivet\[data-corner="tl"\],\s*\.hp-fit > \.rivet\[data-corner="tr"\] \{ top: calc\(var\(--hp-plaque-top\) \+ 3\.5px\); \}/);
   assert.match(css, /\.hp-title \{[^}]*color:\s*#140c04/);
   assert.match(css, /\.hp-tag \{[^}]*font-size:\s*13\.25px/);
-  assert.match(css, /\.hp-tag \{[^}]*color:\s*#160d05/);
+  assert.match(css, /\.hp-tag \{[^}]*color:\s*#000000/);
   assert.match(css, /\.melt-plate \.plate-title \{[^}]*font-size:\s*30px/);
 });
 

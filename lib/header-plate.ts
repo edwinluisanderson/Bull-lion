@@ -96,17 +96,18 @@ export function headerPlaqueSvg() {
       <stop offset="0" stop-color="#000" stop-opacity=".85"/><stop offset=".55" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient>`,
     )
     .join("");
-  const holes = notches.map((n) => `<circle cx="${n.cx}" cy="${n.cy}" r="${n.r}" fill="#000"/>`).join("");
+  const side = (n: HeaderNotch) => (n.id === "ni" || n.id === "ng" ? "hp-side" : "");
+  const holes = notches.map((n) => `<circle class="${side(n)} hp-hole" cx="${n.cx}" cy="${n.cy}" r="${n.r}" fill="#000"/>`).join("");
   const chamfers = notches
     .map(
       (n) => `
-    <circle cx="${n.cx}" cy="${n.cy}" r="${n.r + 1.7}" fill="none" stroke="url(#hp-ch-${n.id})" stroke-width="${CHAMFER_PX}"/>
-    <circle cx="${n.cx}" cy="${n.cy}" r="${n.r + 3.5}" fill="none" stroke="#fff3c4" stroke-opacity=".35" stroke-width=".6"/>
-    <circle cx="${n.cx}" cy="${n.cy}" r="${n.r + 0.2}" fill="none" stroke="#1a0f04" stroke-opacity=".9" stroke-width=".7"/>`,
+    <circle class="${side(n)} hp-chamfer" cx="${n.cx}" cy="${n.cy}" r="${n.r + 1.7}" fill="none" stroke="url(#hp-ch-${n.id})" stroke-width="${CHAMFER_PX}"/>
+    <circle class="${side(n)} hp-lip" cx="${n.cx}" cy="${n.cy}" r="${n.r + 3.5}" fill="none" stroke="#fff3c4" stroke-opacity=".35" stroke-width=".6"/>
+    <circle class="${side(n)} hp-groove" cx="${n.cx}" cy="${n.cy}" r="${n.r + 0.2}" fill="none" stroke="#1a0f04" stroke-opacity=".9" stroke-width=".7"/>`,
     )
     .join("");
   const walls = notches
-    .map((n) => `<circle cx="${n.cx}" cy="${n.cy}" r="${n.r - 1.1}" fill="none" stroke="url(#hp-wl-${n.id})" stroke-width="2.2"/>`)
+    .map((n) => `<circle class="${side(n)} hp-wall" cx="${n.cx}" cy="${n.cy}" r="${n.r - 1.1}" fill="none" stroke="url(#hp-wl-${n.id})" stroke-width="2.2"/>`)
     .join("");
   return `<svg class="A-bg" width="${PLAQUE_W}" height="${PLAQUE_H}" viewBox="0 0 ${PLAQUE_W} ${PLAQUE_H}" style="overflow:visible" aria-hidden="true">
   <defs>${defs}
