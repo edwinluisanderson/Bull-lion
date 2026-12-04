@@ -317,6 +317,10 @@ button,
   --hp-plaque-top: calc(154px * var(--hp-s));
   /* 3.5px at full scale. Narrower plaques pull the top screws toward the corner so they clear the notches. */
   --hp-screw-x: clamp(0px, calc(3.5px - (1 - var(--hp-s)) * 7.2px), 3.5px);
+  /* Side-notch hole, in plaque pixels. Coins scale with it so a dark groove stays outside the rim. */
+  --hp-notch-shrink: calc(1.6px + max(0px, 1px - var(--hp-s) * 1px) * 21);
+  --hp-side-hole: calc(25.5px - var(--hp-notch-shrink));
+  --hp-coin-k: min(1, var(--hp-side-hole) / 20.5px - 3.5px / (20.5 * var(--hp-s) * 1px));
   position: relative;
   width: var(--hp-plate-w);
   height: calc(274px * var(--hp-s));
@@ -396,7 +400,8 @@ button,
 .A-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  /* At least 3px of screen space between the tagline box and each wing. */
+  gap: max(4px, calc(3.15px / var(--hp-s)));
   margin-top: 7px;
 }
 
@@ -408,11 +413,11 @@ button,
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
+  background-color: rgba(255, 236, 190, 0.72);
+  border-radius: 2px;
   -webkit-text-stroke: 0.2px #000000;
   paint-order: stroke fill;
-  text-shadow:
-    0 1px 0 #fff6dc,
-    0 0 1px rgba(255, 246, 220, 0.9);
+  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.95);
 }
 
 .hp-wing {
@@ -447,14 +452,19 @@ button,
   place-items: center;
 }
 
-/* The nameplate scales down on a narrow cabinet. Keep the coin's hit area at least 40px. */
+/* The drawn coin scales with the notch. The hit area stays at least 44px on screen. */
+.hp-coin > .coin-face svg {
+  width: calc(44px * var(--hp-coin-k));
+  height: calc(44px * var(--hp-coin-k));
+}
+
 .hp-coin::after {
   content: "";
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(44px, calc(40px / var(--hp-s)));
-  height: max(44px, calc(40px / var(--hp-s)));
+  width: max(44px, calc(44px / var(--hp-s)));
+  height: max(44px, calc(44px / var(--hp-s)));
   transform: translate(-50%, -50%);
 }
 
@@ -478,10 +488,6 @@ button,
 .hp-fit > .rivet[data-corner="br"] { bottom: 3.5px; }
 
 /* Pull the Info/Settings notches back from the unscaled screws on a narrow plaque. */
-.A-bg {
-  --hp-notch-shrink: calc(1.6px + max(0px, 1px - var(--hp-s) * 1px) * 21);
-  --hp-side-hole: calc(25.5px - var(--hp-notch-shrink));
-}
 .A-bg .hp-side.hp-hole { r: var(--hp-side-hole); }
 .A-bg .hp-side.hp-chamfer { r: calc(var(--hp-side-hole) + 1.7px); }
 .A-bg .hp-side.hp-lip { r: calc(var(--hp-side-hole) + 3.5px); }
@@ -3630,6 +3636,8 @@ html[data-ball="cobalt"] .pull-ball {
   justify-content: center;
   line-height: 1;
   white-space: nowrap;
+  /* The plate width is fixed in px. Cap the rem size so a 24px root still fits. */
+  font-size: min(0.72rem, calc((100cqi - 44px) / 19));
 }
 
 .melt-plate .lamp i {
@@ -3639,8 +3647,7 @@ html[data-ball="cobalt"] .pull-ball {
 @media (max-width: 360px) {
   .melt-plate .lamp {
     gap: 0.28rem;
-    font-size: 0.64rem;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
   }
 }
 
