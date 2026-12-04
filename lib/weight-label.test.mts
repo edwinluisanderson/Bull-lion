@@ -109,11 +109,11 @@ test("copper grays piece counts that round under a dollar for the selected weigh
   const oneKilo = byId("1kg").grams;
   assert.deepEqual(
     COUNTS.filter((pieces) => weightShowsDollars(copper, oneGram, pieces)),
-    [40, 50, 60, 80, 100],
+    [40, 50, 60, 70, 80, 90, 100],
   );
   assert.deepEqual(
     COUNTS.filter((pieces) => weightShowsDollars(copper, oneOunce, pieces)),
-    [2, 5, 10, 20, 30, 40, 50, 60, 80, 100],
+    [2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
   );
   assert.deepEqual(
     COUNTS.filter((pieces) => !weightShowsDollars(copper, oneKilo, pieces)),

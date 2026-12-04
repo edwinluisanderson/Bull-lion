@@ -5,8 +5,8 @@ import test from "node:test";
 import { APP_VERSION } from "@/lib/version";
 import { pageScrollPaused, pausePageScroll, resumePageScroll, subscribePageScroll } from "@/lib/page-scroll-lock";
 
-test("the release shows v6.9-r6 above the cabinet without taking part in layout", () => {
-  assert.equal(APP_VERSION, "v6.9-r6");
+test("the release shows v6.9-r7 above the cabinet without taking part in layout", () => {
+  assert.equal(APP_VERSION, "v6.9-r7");
   const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(machine, /className="app-version"/);

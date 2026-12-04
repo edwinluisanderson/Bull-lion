@@ -11,19 +11,13 @@ import {
   HEADER_TITLE,
   INFO_COIN,
   LOGO_ASSET,
-  LOGO_BOX,
   LOGO_SRC,
   PLAQUE_H,
   PLAQUE_W,
   STAGE_H,
   STAGE_W,
   headerPlaqueSvg,
-  wingSvg,
 } from "@/lib/header-plate";
-
-function Wing({ flip }: { flip?: boolean }) {
-  return <span className="hp-wing" dangerouslySetInnerHTML={{ __html: wingSvg(20, flip === true) }} />;
-}
 
 export function HeaderNameplate() {
   return (
@@ -34,15 +28,16 @@ export function HeaderNameplate() {
       >
         <div className="hp-art" style={{ width: HEADER_ART_W, height: HEADER_ART_H }}>
           <div className="A-stage" style={{ width: STAGE_W, height: STAGE_H }}>
-            <img
-              className="hp-logo"
-              src={LOGO_SRC}
-              alt=""
-              width={LOGO_ASSET.width}
-              height={LOGO_ASSET.height}
-              draggable={false}
-              style={{ left: LOGO_BOX.left, top: LOGO_BOX.top, width: LOGO_BOX.width }}
-            />
+            <span className="hp-logo-coin" aria-hidden="true">
+              <img
+                className="hp-logo"
+                src={LOGO_SRC}
+                alt=""
+                width={LOGO_ASSET.width}
+                height={LOGO_ASSET.height}
+                draggable={false}
+              />
+            </span>
             <AssayDialog
               trigger={
                 <button
@@ -68,9 +63,7 @@ export function HeaderNameplate() {
             <span className="hp-plaque" dangerouslySetInnerHTML={{ __html: headerPlaqueSvg() }} />
             <div className="hp-title">{HEADER_TITLE}</div>
             <div className="A-row">
-              <Wing flip />
               <span className="hp-tag">{HEADER_TAGLINE}</span>
-              <Wing />
             </div>
           </div>
         </div>

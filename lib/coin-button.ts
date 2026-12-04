@@ -9,11 +9,11 @@ const pol = (cx: number, cy: number, r: number, a: number): [number, number] => 
 ];
 
 export const COIN_COLORS = {
-  amber: { hi: "#ffb84d", mid: "#ff922b", deep: "#b94a08", dark: "#6b2a04", hot: "#fff3d0" },
+  /** Deep emerald crystal, shared by Info, Settings, and a lit Download. */
+  amber: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
   yellow: { hi: "#ffe066", mid: "#ffd43b", deep: "#b08400", dark: "#5e4600", hot: "#fffef2" },
-  /** Lighter construction orange. Midtone is the locked #ff8e25 crystal. */
-  orange: { hi: "#ffd7b0", mid: "#ff8e25", deep: "#c45100", dark: "#6a2c00", hot: "#fff6ec" },
-  ice: { hi: "#74d8ff", mid: "#38bdf8", deep: "#0b6aa6", dark: "#06355a", hot: "#f0fdff" },
+  orange: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
+  ice: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
 } as const;
 
 export type CoinColor = keyof typeof COIN_COLORS;
@@ -188,8 +188,7 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
   <linearGradient id="${P("edgeS")}" x1="26" y1="22" x2="74" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
   `;
 
-  let rim = `<circle cx="50" cy="50" r="49.6" fill="url(#${P("sock")})"/><circle cx="50" cy="50" r="48.6" fill="none" stroke="url(#${P("lip")})" stroke-width="1.1" opacity=".95"/>
-    <circle cx="50" cy="50" r="${rimOuter}" fill="url(#${P("rim")})"/>
+  let rim = `<circle cx="50" cy="50" r="${rimOuter}" fill="url(#${P("rim")})"/>
     <circle cx="50" cy="50" r="${rimOuter}" fill="#fff" filter="url(#${P("brush")})" opacity=".2"/>
     ${ticks(B ? 64 : 80, rimOuter - 1.7, rimOuter - 0.15, B ? 0.7 : 0.5)}
     <circle cx="50" cy="50" r="${rimOuter - 0.35}" fill="none" stroke="url(#${P("rimhi")})" stroke-width=".8"/>
@@ -342,6 +341,15 @@ const PALE_TO_24K: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /** Option D (or any variant) with the locked 24k bullion-gold beaded rim. */
+const EDGE_STOPS = `<stop offset="0" stop-color="#3e2a0c"/><stop offset=".93" stop-color="#7a5320"/><stop offset=".952" stop-color="#dcab52"/><stop offset=".975" stop-color="#b07f33"/><stop offset=".99" stop-color="#6e4c17"/><stop offset="1" stop-color="#3a2508"/>`;
+
+/** Gold side wall at the r6 outer radius, with the face grouped so CSS can sit it proud. */
+function withSideWall(svg: string, id: string) {
+  const open = svg.indexOf(">") + 1;
+  const close = svg.lastIndexOf("</svg>");
+  return `${svg.slice(0, open)}<defs><linearGradient id="${id}r8edge" x1="0" y1="${50 - 49.6}" x2="0" y2="${50 + 49.6}" gradientUnits="userSpaceOnUse">${EDGE_STOPS}</linearGradient></defs><circle class="r8-edge" cx="50" cy="50" r="49.6" fill="url(#${id}r8edge)" stroke="#2a1a06" stroke-opacity=".55" stroke-width=".5"/><g class="r8-face">${svg.slice(open, close)}</g></svg>`;
+}
+
 export function coinButtonSvg(opts: CoinOptions) {
   let svg = coinPale(opts);
   if (opts.rim === "pale") return svg;
@@ -349,7 +357,7 @@ export function coinButtonSvg(opts: CoinOptions) {
   svg = svg
     .split("0 0 0 0 1  0 0 0 0 .95  0 0 0 0 .8  0 0 0 1.4 -.55")
     .join("0 0 0 0 1  0 0 0 0 .72  0 0 0 0 .36  0 0 0 1.4 -.55");
-  return svg;
+  return withSideWall(svg, opts.id ?? "coin");
 }
 
 export function svgElementIds(markup: string) {

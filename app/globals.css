@@ -315,8 +315,6 @@ button,
   --hp-s: calc(var(--hp-plate-w) / 326px);
   /* Art pad 16 + stage 166 − plaque overlap 28. Screws are placed from this edge. */
   --hp-plaque-top: calc(154px * var(--hp-s));
-  /* 3.5px at full scale. Narrower plaques pull the top screws toward the corner so they clear the notches. */
-  --hp-screw-x: clamp(0px, calc(3.5px - (1 - var(--hp-s)) * 7.2px), 3.5px);
   /* Side-notch hole, in plaque pixels. Coins scale with it so a dark groove stays outside the rim. */
   --hp-notch-shrink: calc(1.6px + max(0px, 1px - var(--hp-s) * 1px) * 21);
   --hp-side-hole: calc(25.5px - var(--hp-notch-shrink));
@@ -384,40 +382,38 @@ button,
   margin: 0;
   color: #140c04;
   font-family: var(--font-nameplate), "Rye", serif;
-  /* As large as the corner screws allow, and at least the metal name wherever the plate is wide enough. */
-  font-size: min(calc(46px / var(--hp-s)), calc((120px - 34.7px / var(--hp-s)) / 1.985));
+  font-size: 39px;
   font-weight: 400;
   line-height: 1;
   letter-spacing: 0;
   white-space: nowrap;
-  -webkit-text-stroke: 0.35px #0c0703;
+  -webkit-text-stroke: 0 transparent;
   paint-order: stroke fill;
   text-shadow:
-    0 1px 0 rgba(255, 246, 220, 0.95),
-    0 -1px 0 rgba(12, 7, 3, 0.55);
+    0 1px 0 rgba(255, 246, 220, 0.85),
+    0 -0.5px 0 rgba(12, 7, 3, 0.4);
 }
 
 .A-row {
   display: flex;
   align-items: center;
-  /* At least 3px of screen space between the tagline box and each wing. */
-  gap: max(4px, calc(3.15px / var(--hp-s)));
-  margin-top: 7px;
+  gap: 0;
+  margin-top: 6px;
 }
 
 .hp-tag {
-  color: #000000;
+  color: #0d0803;
   font-family: var(--font-body), "Source Serif 4", serif;
-  font-size: 13.25px;
+  font-size: 15.5px;
   font-style: italic;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
+  letter-spacing: 0;
   white-space: nowrap;
-  background-color: rgba(255, 236, 190, 0.72);
-  border-radius: 2px;
-  -webkit-text-stroke: 0.2px #000000;
+  background: none;
+  -webkit-text-stroke: 0.15px #0d0803;
   paint-order: stroke fill;
-  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.95);
+  text-shadow: 0 1px 0 rgba(255, 244, 214, 0.75);
 }
 
 .hp-wing {
@@ -429,14 +425,41 @@ button,
   flex: none;
 }
 
-.hp-logo {
+.hp-logo-coin {
   position: absolute;
   z-index: 5;
+  left: 92px;
+  top: 10.36px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    #3e2a0c 0,
+    #7a5320 calc(100% - 2.81px),
+    #dcab52 calc(100% - 2.21px),
+    #b07f33 calc(100% - 1.21px),
+    #6e4c17 calc(100% - 0.5px),
+    #3a2508 100%
+  );
+  box-shadow:
+    0 0 0 0.35px rgba(42, 26, 6, 0.55),
+    0 2px 2.5px rgba(0, 0, 0, 0.55);
+}
+
+.hp-logo {
+  position: absolute;
+  top: -0.36px;
+  left: 0;
+  width: 150px;
   height: auto;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
-  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.55));
+  transform-origin: 75px 0.36px;
+  transform: scale(0.9839);
+  filter: drop-shadow(0 0.5px 0.6px rgba(0, 0, 0, 0.45));
 }
 
 .hp-coin {
@@ -460,6 +483,47 @@ button,
 .hp-coin > .coin-face svg {
   width: calc(44px * var(--hp-coin-k));
   height: calc(44px * var(--hp-coin-k));
+  --r8k: 1.0056;
+  --r8dy: 2.74;
+}
+
+.r8-face {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  transform: translateY(calc(-1px * var(--r8dy))) scale(var(--r8k));
+  transition: transform 140ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.r8-edge {
+  transition: fill 140ms ease-out;
+}
+
+.hp-coin > .coin-face svg,
+.stack-download svg {
+  transition:
+    transform 140ms cubic-bezier(0.3, 1.7, 0.5, 1),
+    filter 140ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.stack-download svg {
+  --r8k: 1.0034;
+  --r8dy: 2.841;
+}
+
+.hp-coin::before,
+.stack-download::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 43.6px;
+  height: 43.6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 rgba(0, 0, 0, 0);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: box-shadow 140ms ease-out;
 }
 
 .hp-coin::after {
@@ -482,12 +546,12 @@ button,
   box-shadow: none;
   overflow: visible;
 }
-.hp-fit > .rivet[data-corner="bl"] { left: 3.5px; }
-.hp-fit > .rivet[data-corner="br"] { right: 3.5px; }
-.hp-fit > .rivet[data-corner="tl"] { left: var(--hp-screw-x); }
-.hp-fit > .rivet[data-corner="tr"] { right: var(--hp-screw-x); }
 .hp-fit > .rivet[data-corner="tl"],
-.hp-fit > .rivet[data-corner="tr"] { top: calc(var(--hp-plaque-top) + 3.5px); }
+.hp-fit > .rivet[data-corner="bl"] { left: 3.5px; }
+.hp-fit > .rivet[data-corner="tr"],
+.hp-fit > .rivet[data-corner="br"] { right: 3.5px; }
+.hp-fit > .rivet[data-corner="tl"],
+.hp-fit > .rivet[data-corner="tr"] { top: calc(var(--hp-plaque-top) + 37.962px * var(--hp-s) - 10.5px); }
 .hp-fit > .rivet[data-corner="bl"],
 .hp-fit > .rivet[data-corner="br"] { bottom: 3.5px; }
 
@@ -1385,7 +1449,34 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .hp-coin:active {
-  transform: scale(0.96);
+  transform: none;
+}
+
+.hp-coin:active > .coin-face svg,
+.stack-download:active svg {
+  transform: translateY(1.5px) scale(0.955);
+  transition-duration: 60ms;
+  filter: brightness(0.8);
+}
+
+.hp-coin:active .r8-face,
+.stack-download:active .r8-face {
+  transform: none;
+  transition-duration: 60ms;
+}
+
+.hp-coin:active .r8-edge,
+.stack-download:active .r8-edge {
+  fill: #1c1108;
+  transition-duration: 60ms;
+}
+
+.hp-coin:active::before,
+.stack-download:active::before {
+  box-shadow:
+    inset 1.2px 2.6px 3px rgba(0, 0, 0, 0.78),
+    inset 0 0 1.2px rgba(0, 0, 0, 0.6);
+  transition-duration: 60ms;
 }
 
 .melt-stack {
@@ -1693,7 +1784,7 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .stack-download:active {
-  transform: translateY(calc(-50% + 1px)) scale(0.96);
+  transform: translateY(-50%);
 }
 
 .stack-download:disabled {
