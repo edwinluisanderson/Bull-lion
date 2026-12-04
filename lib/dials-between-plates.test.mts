@@ -9,7 +9,7 @@ const restyle = readFileSync(new URL("../components/gauge-restyle.tsx", import.m
 const weightDial = readFileSync(new URL("../components/weight-dial.tsx", import.meta.url), "utf8");
 
 test("the dials and lights sit between the melt plate and the wheels", () => {
-  const logo = machine.indexOf('className="bullion-logo"');
+  const logo = machine.indexOf("<HeaderNameplate");
   const readout = machine.indexOf("<Readout");
   const gap = machine.indexOf('className="between-plates"');
   const row = machine.indexOf('className="gauge-row"');

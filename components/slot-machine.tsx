@@ -12,7 +12,7 @@ import { StackTable } from "@/components/stack-table";
 import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
 import { ReelHardware } from "@/components/reel-hardware";
-import { AssayDialog, AssayInfoIcon } from "@/components/assay-dialog";
+import { HeaderNameplate } from "@/components/header-nameplate";
 import { SoundMixer } from "@/components/sound-mixer";
 import { Readout } from "@/components/readout";
 import { Reel, type ReelSymbol } from "@/components/reel";
@@ -271,16 +271,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           <span className="rivet" data-corner="bl" />
           <span className="rivet" data-corner="br" />
 
-          <div className="cabinet-crest">
-            <img
-              className="bullion-logo"
-              src="/bullion-logo.png"
-              alt=""
-              aria-hidden="true"
-              width={276}
-              height={300}
-            />
-          </div>
+          <HeaderNameplate />
 
           {metal ? (
             <Readout
@@ -508,13 +499,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 {pullSame ? "Same" : "Random"}
               </button>
             ) : null}
-            <AssayDialog
-              trigger={
-                <button type="button" className="assay-info" aria-label="Operator's Manual">
-                  <AssayInfoIcon />
-                </button>
-              }
-            />
           </div>
           <SoundMixer />
         </div>

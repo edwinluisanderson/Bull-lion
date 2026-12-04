@@ -295,11 +295,182 @@ button,
   text-shadow: 0 1px 0 rgba(255, 236, 190, 0.55);
 }
 
-.cabinet-crest {
+.cabinet-crest,
+.hp-crest {
   display: flex;
-  justify-content: center;
-  padding: 0.7rem 0.4rem 0;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 12px;
+  overflow: visible;
+  position: relative;
+  z-index: 4;
+  container-type: inline-size;
 }
+
+.hp-fit {
+  --hp-art-w: 362px;
+  --hp-art-h: 274px;
+  position: relative;
+  width: min(var(--hp-art-w), 100%);
+  height: calc(var(--hp-art-h) * min(1, 100cqw / var(--hp-art-w)));
+  overflow: visible;
+}
+
+.hp-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 16px 14px 0;
+  transform: scale(min(1, 100cqw / var(--hp-art-w)));
+  transform-origin: top left;
+}
+
+.A-stage {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  margin: 0;
+}
+
+.A-plaque {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  margin-top: -28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 40px;
+}
+
+.hp-plaque {
+  display: contents;
+}
+
+.A-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+  filter:
+    drop-shadow(0 9px 10px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.75));
+}
+
+.A-plaque > .hp-title,
+.A-plaque > .A-row {
+  position: relative;
+  z-index: 3;
+}
+
+.hp-title {
+  margin: 0;
+  color: #3a2710;
+  font-family: var(--font-nameplate), "Rye", serif;
+  font-size: 33px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 0 rgba(255, 236, 190, 0.7),
+    0 -1px 0 rgba(50, 28, 4, 0.25);
+}
+
+.A-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 11px;
+}
+
+.hp-tag {
+  color: #3a2710;
+  font-family: var(--font-body), "Source Serif 4", serif;
+  font-size: 12.5px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 236, 190, 0.65);
+}
+
+.hp-wing {
+  display: contents;
+}
+
+.wing {
+  display: block;
+  flex: none;
+}
+
+.hp-logo {
+  position: absolute;
+  z-index: 5;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.55));
+}
+
+.hp-coin {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  place-items: center;
+}
+
+/* The nameplate scales down on a narrow cabinet. Keep the coin's hit area at least 40px. */
+.hp-coin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(44px, calc(40px / min(1, 100cqw / var(--hp-art-w, 362px))));
+  height: max(44px, calc(40px / min(1, 100cqw / var(--hp-art-w, 362px))));
+  transform: translate(-50%, -50%);
+}
+
+.hp-rv {
+  position: absolute;
+  z-index: 7;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3c4, #c6a15a 42%, #5c4316 78%);
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.65),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.45);
+}
+
+.hp-rv::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 2px;
+  left: 2px;
+  height: 1.2px;
+  background: rgba(40, 26, 10, 0.55);
+  transform: rotate(-28deg);
+}
+
+.hp-rv.is-tl { left: 9px; top: 50px; }
+.hp-rv.is-tr { right: 9px; top: 50px; }
+.hp-rv.is-bl { bottom: 7px; left: 9px; }
+.hp-rv.is-br { right: 9px; bottom: 7px; }
 
 .between-plates {
   position: relative;
@@ -350,16 +521,20 @@ button,
   transition: transform 0.35s ease;
 }
 
-.bullion-logo {
+.coin-face {
+  display: grid;
+  width: 44px;
+  height: 44px;
+}
+
+.coin-face svg,
+.hp-coin svg,
+.stack-download svg {
   display: block;
-  /* Same box the 276×300 logo used at height 150px (150 * 276 / 300 = 138). */
-  width: calc(150px * 276 / 300);
-  height: 150px;
-  object-fit: contain;
-  object-position: center;
-  margin-bottom: 0.2rem;
-  pointer-events: none;
-  user-select: none;
+  width: 44px;
+  height: 44px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7));
 }
 
 .bulbs {
@@ -1154,28 +1329,10 @@ html[data-ball="cobalt"] .pull-ball {
   white-space: nowrap;
 }
 
-.assay-info {
-  position: absolute;
-  z-index: 6;
-  top: 4px;
-  right: 20px;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.assay-info svg,
 .assay-dialog-mark svg {
   display: block;
-  width: 1.7rem;
-  height: 1.7rem;
+  width: 100%;
+  height: 100%;
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45));
 }
 
@@ -1195,13 +1352,14 @@ html[data-ball="cobalt"] .pull-ball {
   height: 1.7rem;
 }
 
-.assay-info:hover svg {
-  filter: drop-shadow(0 0 4px rgba(240, 215, 140, 0.55));
-}
-
-.assay-info:focus-visible {
+.hp-coin:focus-visible,
+.stack-download:focus-visible {
   outline: 2px solid #f0d78c;
   outline-offset: 2px;
+}
+
+.hp-coin:active {
+  transform: scale(0.96);
 }
 
 .melt-stack {
@@ -1443,45 +1601,19 @@ html[data-ball="cobalt"] .pull-ball {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, #4a3418, #1a1008 72%);
-  box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.65),
-    inset 0 0 0 1px #c4963e;
+  background: none;
+  box-shadow: none;
   transform: translateY(-50%);
   cursor: pointer;
   place-items: center;
 }
 
-.stack-download.is-live svg {
-  filter: drop-shadow(0 0 5px rgba(46, 224, 207, 0.9));
-}
-
-.stack-download svg {
-  display: block;
-  width: 44px;
-  height: 44px;
-  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45));
-}
-
-.stack-download:hover svg {
-  filter: drop-shadow(0 0 4px rgba(64, 224, 208, 0.45));
-}
-
 .stack-download:active {
-  transform: translateY(calc(-50% + 1px)) scale(0.94);
-}
-
-.stack-download:active svg {
-  filter: drop-shadow(0 0 0 rgba(0, 0, 0, 0.2));
-}
-
-.stack-download:focus-visible {
-  outline: 2px solid #f0d78c;
-  outline-offset: 2px;
+  transform: translateY(calc(-50% + 1px)) scale(0.96);
 }
 
 .stack-download:disabled {
-  opacity: 0.4;
+  opacity: 1;
   cursor: default;
 }
 
@@ -2799,7 +2931,7 @@ html[data-ball="cobalt"] .pull-ball {
   }
 }
 
-/* TEMP_CLEAR_ALL: Clear all and the info button share a centered row on the scrap plate. */
+/* TEMP_CLEAR_ALL: Clear all sits centered on the scrap plate. Info lives on the nameplate. */
 .scrap-dock {
   position: relative;
   z-index: 10;
@@ -2810,12 +2942,6 @@ html[data-ball="cobalt"] .pull-ball {
   width: 100%;
   margin: 0;
   pointer-events: auto;
-}
-
-.scrap-dock .assay-info {
-  position: static;
-  top: auto;
-  right: auto;
 }
 
 .scrap-clear,
