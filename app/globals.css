@@ -436,12 +436,12 @@ button,
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    #3e2a0c 0,
-    #7a5320 calc(100% - 2.81px),
-    #dcab52 calc(100% - 2.21px),
-    #b07f33 calc(100% - 1.21px),
-    #6e4c17 calc(100% - 0.5px),
-    #3a2508 100%
+    #4a2e08 0,
+    #9a6414 calc(100% - 2.81px),
+    #ecc14f calc(100% - 2.21px),
+    #d39a2c calc(100% - 1.21px),
+    #8a5a14 calc(100% - 0.5px),
+    #3f2606 100%
   );
   box-shadow:
     0 0 0 0.35px rgba(42, 26, 6, 0.55),

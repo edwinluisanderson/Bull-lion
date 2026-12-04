@@ -34,12 +34,12 @@ const down = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: true, id: "st
 const downOff = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: false, id: "stack-down", px: 44 });
 
 test("Wave 2 ships as v6.9 with the notched Bull-lion.app nameplate", () => {
-  assert.equal(APP_VERSION, "v6.9");
+  assert.equal(APP_VERSION, "v7.0");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
   assert.equal(HEADER_TAGLINE, "The bullion spot price calculator");
   assert.match(header, /\{HEADER_TITLE\}/);
   assert.match(header, /\{HEADER_TAGLINE\}/);
-  assert.equal(LOGO_SRC, "/bull-lion-coin.png");
+  assert.equal(LOGO_SRC, "/bull-lion-coin-gold.png");
   assert.match(header, /src=\{LOGO_SRC\}/);
   assert.deepEqual(LOGO_BOX, { left: 92, top: 10, width: 150 });
   assert.match(machine, /<HeaderNameplate \/>/);
@@ -137,8 +137,8 @@ test("the three Option D coins keep unique ids and the 24k crystal colors", () =
   assert.equal(downOff.includes("#3f9f7a"), false);
 
   for (const svg of [info, gear, down, downOff]) {
-    assert.match(svg, /#f2c878/);
-    assert.match(svg, /#d8943d/);
+    assert.match(svg, /#f7dc82/);
+    assert.match(svg, /#e3b447/);
     assert.equal(svg.includes("#fbe7a0"), false);
     assert.match(svg, /0 0 0 0 \.72 {2}0 0 0 0 \.36/);
     assert.match(svg, /translate\(0 1\.4\)/);

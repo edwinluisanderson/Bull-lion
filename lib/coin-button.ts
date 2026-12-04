@@ -327,21 +327,21 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
 }
 
 const PALE_TO_24K: ReadonlyArray<readonly [string, string]> = [
-  ["#fbe7a0", "#f2c878"],
-  ["#cf9f3e", "#d8943d"],
-  ["#7a5320", "#8a4e14"],
-  ["#dcb257", "#e0a040"],
-  ["#4f350f", "#4a2208"],
-  ["#fffbe0", "#f6d190"],
-  ["#e2b84e", "#d8943d"],
-  ["#6b4a14", "#5c2e0a"],
-  ["#9a7436", "#c07828"],
-  ["#e6c06a", "#ebb976"],
-  ["#fff8d6", "#f6d190"],
+  ["#fbe7a0", "#f7dc82"],
+  ["#cf9f3e", "#e3b447"],
+  ["#7a5320", "#9a6414"],
+  ["#dcb257", "#e9bd50"],
+  ["#4f350f", "#5a3708"],
+  ["#fffbe0", "#fbe9a4"],
+  ["#e2b84e", "#e3b447"],
+  ["#6b4a14", "#6e4410"],
+  ["#9a7436", "#c8982f"],
+  ["#e6c06a", "#efc765"],
+  ["#fff8d6", "#fbe9a4"],
 ];
 
 /** Option D (or any variant) with the locked 24k bullion-gold beaded rim. */
-const EDGE_STOPS = `<stop offset="0" stop-color="#3e2a0c"/><stop offset=".93" stop-color="#7a5320"/><stop offset=".952" stop-color="#dcab52"/><stop offset=".975" stop-color="#b07f33"/><stop offset=".99" stop-color="#6e4c17"/><stop offset="1" stop-color="#3a2508"/>`;
+const EDGE_STOPS = `<stop offset="0" stop-color="#4a2e08"/><stop offset=".93" stop-color="#9a6414"/><stop offset=".952" stop-color="#ecc14f"/><stop offset=".975" stop-color="#d39a2c"/><stop offset=".99" stop-color="#8a5a14"/><stop offset="1" stop-color="#3f2606"/>`;
 
 /** Gold side wall at the r6 outer radius, with the face grouped so CSS can sit it proud. */
 function withSideWall(svg: string, id: string) {
