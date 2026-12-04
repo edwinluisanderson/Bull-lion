@@ -313,6 +313,8 @@ button,
   --hp-inset: calc(0.9rem - 2px);
   --hp-plate-w: calc(100cqw - 2 * var(--hp-inset));
   --hp-s: calc(var(--hp-plate-w) / 326px);
+  /* Art pad 16 + stage 166 − plaque overlap 28. Screws are placed from this edge. */
+  --hp-plaque-top: calc(154px * var(--hp-s));
   position: relative;
   width: var(--hp-plate-w);
   height: calc(274px * var(--hp-s));
@@ -376,11 +378,11 @@ button,
   margin: 0;
   color: #140c04;
   font-family: var(--font-nameplate), "Rye", serif;
-  /* Scales with the plaque and stays above the melt plate's 30px metal name. */
-  font-size: 43px;
+  /* Sized to the brass between the screws. Natural Rye spacing so doubled letters stay apart. */
+  font-size: min(calc(46px / var(--hp-s)), calc((326px - 62px / var(--hp-s)) / 6.85));
   font-weight: 400;
   line-height: 1;
-  letter-spacing: -0.08em;
+  letter-spacing: 0;
   white-space: nowrap;
   -webkit-text-stroke: 0.35px #0c0703;
   paint-order: stroke fill;
@@ -467,7 +469,7 @@ button,
 .hp-fit > .rivet[data-corner="tr"],
 .hp-fit > .rivet[data-corner="br"] { right: 3.5px; }
 .hp-fit > .rivet[data-corner="tl"],
-.hp-fit > .rivet[data-corner="tr"] { top: calc(50px * var(--hp-s)); }
+.hp-fit > .rivet[data-corner="tr"] { top: calc(var(--hp-plaque-top) + 3.5px); }
 .hp-fit > .rivet[data-corner="bl"],
 .hp-fit > .rivet[data-corner="br"] { bottom: 3.5px; }
 
@@ -4403,4 +4405,5 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     rgba(0, 0, 0, 0.26) 100%
   );
 }
+
 
