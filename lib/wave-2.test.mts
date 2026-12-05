@@ -36,7 +36,7 @@ const downOff = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: false, id:
 test("Wave 2 ships as v6.9 with the notched Bull-lion.app nameplate", () => {
   assert.equal(APP_VERSION, "v7.2");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
-  assert.equal(HEADER_TAGLINE, "The bullion spot price calculator");
+  assert.equal(HEADER_TAGLINE, "The whimsical bullion spot calculator");
   assert.match(header, /\{HEADER_TITLE\}/);
   assert.match(header, /\{HEADER_TAGLINE\}/);
   assert.equal(LOGO_SRC, "/bull-lion-coin-gold.png");
@@ -83,7 +83,7 @@ test("Wave 2 ships as v6.9 with the notched Bull-lion.app nameplate", () => {
   assert.match(css, /\.hp-title \{[^}]*letter-spacing:\s*0;/);
   assert.match(css, /\.hp-fit > \.rivet\[data-corner="tl"\],\s*\.hp-fit > \.rivet\[data-corner="tr"\] \{ top: calc\(var\(--hp-plaque-top\) \+ 37\.962px \* var\(--hp-s\) - 10\.5px\); \}/);
   assert.match(css, /\.hp-title \{[^}]*color:\s*#140c04/);
-  assert.match(css, /\.hp-tag \{[^}]*font-size:\s*15\.5px/);
+  assert.match(css, /\.hp-tag \{[^}]*font-size:\s*13\.25px/);
   assert.match(css, /\.hp-tag \{[^}]*color:\s*#0d0803/);
   assert.match(css, /\.melt-plate \.plate-title \{[^}]*font-size:\s*30px/);
 });
