@@ -27,7 +27,7 @@ export const COIN_PX = 44;
 export const INFO_COIN = { left: SIDE_X - COIN_PX / 2, top: STAGE_ORIGIN.py - COIN_PX / 2 } as const;
 export const GEAR_COIN = { right: SIDE_X - COIN_PX / 2, top: STAGE_ORIGIN.py - COIN_PX / 2 } as const;
 export const HEADER_TITLE = "Bull-lion.app";
-export const HEADER_TAGLINE = "The bullion spot price calculator";
+export const HEADER_TAGLINE = "The whimsical bullion spot calculator";
 
 export type HeaderNotch = { id: string; cx: number; cy: number; r: number };
 
