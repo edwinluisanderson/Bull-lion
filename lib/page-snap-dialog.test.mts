@@ -332,7 +332,10 @@ test("the operator manual plate scrolls inside its well while the page behind st
   const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
   assert.match(header, /if \(!infoOpen\) return;\s*pausePageScroll\(\);\s*return \(\) => resumePageScroll\(\);/);
   const source = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8");
-  assert.equal(source.includes("Built by Winged Creations."), true);
+  assert.equal(source.includes("Built by Winged Creations"), true);
+  assert.equal(source.includes("Hecho con cariño"), true);
+  assert.equal(source.includes("Built by Winged Creations."), false);
+  assert.equal(source.includes("Hecho con cariño."), false);
   const creditAt = source.indexOf("info-plate-credit");
   const scrollAt = source.indexOf("info-plate-scroll");
   assert.ok(creditAt > scrollAt);

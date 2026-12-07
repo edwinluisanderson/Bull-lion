@@ -120,8 +120,8 @@ export function AssayPanel({
         </div>
       </div>
       <footer className="info-plate-credit">
-        <span className="info-plate-credit-line">Built by Winged Creations.</span>
-        <span className="info-plate-credit-line">Hecho con cariño.</span>
+        <span className="info-plate-credit-line">Built by Winged Creations</span>
+        <span className="info-plate-credit-line">Hecho con cariño</span>
       </footer>
     </div>
   );

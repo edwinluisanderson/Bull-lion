@@ -58,6 +58,8 @@ test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
   const creditAt = dialog.indexOf("info-plate-credit");
   assert.ok(creditAt > scrollStart, "the credit sits after the reading well");
   assert.equal(dialog.slice(scrollStart, creditAt).includes("Winged Creations"), false);
-  assert.equal(dialog.match(/Built by Winged Creations\./g)?.length, 1);
-  assert.equal(dialog.match(/Hecho con cariño\./g)?.length, 1);
+  assert.equal(dialog.match(/Built by Winged Creations/g)?.length, 1);
+  assert.equal(dialog.match(/Hecho con cariño/g)?.length, 1);
+  assert.equal(dialog.includes("Built by Winged Creations."), false);
+  assert.equal(dialog.includes("Hecho con cariño."), false);
 });
