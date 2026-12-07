@@ -30,8 +30,6 @@ export function PullBall({
   const [midlineGap, setMidlineGap] = useState(0);
   const [motion, setMotion] = useState<"rest" | "drag" | "return">("rest");
   const [stageAttr, setStageAttr] = useState<PullStage>("a");
-  /** Hidden while the Info plate is docked. The fade itself is CSS on this same flag. */
-  const [infoHidden, setInfoHidden] = useState(false);
   const ballRef = useRef<HTMLButtonElement>(null);
   const throwRef = useRef(1);
   const originY = useRef<number | null>(null);
@@ -45,15 +43,6 @@ export function PullBall({
   function reduced() {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setInfoHidden(root.dataset.infoPlate === "open");
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-info-plate"] });
-    return () => observer.disconnect();
-  }, []);
 
   function measureThrow() {
     const ball = ballRef.current;
@@ -196,12 +185,7 @@ export function PullBall({
 
   return (
     <>
-      <div
-        className="pull-rig"
-        aria-hidden="true"
-        inert={infoHidden ? true : undefined}
-        style={{ ["--pull-gap" as string]: `${gap}px` }}
-      >
+      <div className="pull-rig" aria-hidden="true" style={{ ["--pull-gap" as string]: `${gap}px` }}>
         <span className="pull-mount">
           <i data-rivet="t" />
           <i data-rivet="b" />
@@ -212,12 +196,7 @@ export function PullBall({
         </span>
         <span className="pull-cap" />
       </div>
-      <div
-        className="pull-handle"
-        aria-hidden={infoHidden || undefined}
-        inert={infoHidden ? true : undefined}
-        style={{ transform: `translate3d(0, ${drop}px, 0)` }}
-      >
+      <div className="pull-handle" style={{ transform: `translate3d(0, ${drop}px, 0)` }}>
         <span
           className="pull-collar"
           aria-hidden="true"

@@ -49,14 +49,6 @@ function afterPlateSlide(plate: HTMLElement | null, done: () => void) {
   afterTransform(plate, PLATE_SLIDE_MS, done);
 }
 
-/** The PULL lever fades on this same flag, for the same 200ms as the plate. */
-function setPlate(docked: boolean, apply: (docked: boolean) => void) {
-  apply(docked);
-  const root = document.documentElement;
-  if (docked) root.dataset.infoPlate = "open";
-  else delete root.dataset.infoPlate;
-}
-
 /** Two frames so the plate can paint off-screen before the docked class starts the slide. */
 function afterPaint(run: () => void) {
   window.requestAnimationFrame(() => window.requestAnimationFrame(run));
@@ -86,10 +78,6 @@ export function HeaderNameplate() {
     return () => resumePageScroll();
   }, [infoOpen]);
 
-  useEffect(() => () => {
-    delete document.documentElement.dataset.infoPlate;
-  }, []);
-
   /**
    * The slide starts on the press. The Info coin stays down until the plate finishes docking or retracting,
    * then pops. The gear coin stays down only for its own slide, and pops in afterGearSlide. Presses during
@@ -99,20 +87,19 @@ export function HeaderNameplate() {
     if (infoBusy.current) return;
     infoBusy.current = true;
     const reduce = prefersReducedMotion();
-    const plate = (docked: boolean) => setPlate(docked, setPlateDocked);
     if (!reduce) setInfoPressed(true);
     if (!openRef.current) {
       openRef.current = true;
       setInfoOpen(true);
       if (reduce) {
-        plate(true);
+        setPlateDocked(true);
         setGearStowed(true);
         setInfoPressed(false);
         infoBusy.current = false;
         return;
       }
       afterPaint(() => {
-        plate(true);
+        setPlateDocked(true);
         afterPlateSlide(plateRef.current, () => {
           setInfoPressed(false);
           setGearPressed(true);
@@ -128,7 +115,7 @@ export function HeaderNameplate() {
     openRef.current = false;
     setGearStowed(false);
     if (reduce) {
-      plate(false);
+      setPlateDocked(false);
       setInfoOpen(false);
       setInfoPressed(false);
       infoBusy.current = false;
@@ -137,7 +124,7 @@ export function HeaderNameplate() {
     setGearPressed(true);
     afterGearSlide(gearRef.current, () => {
       setGearPressed(false);
-      plate(false);
+      setPlateDocked(false);
       afterPlateSlide(plateRef.current, () => {
         setInfoOpen(false);
         setInfoPressed(false);
