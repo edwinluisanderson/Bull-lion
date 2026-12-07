@@ -319,22 +319,33 @@ test("a closed or hidden dialog does not keep the page locked", () => {
   }
 });
 
-test("the operator manual scrolls inside a bounded dialog in both orientations", () => {
+test("the operator manual plate scrolls inside its well while the page behind stays locked", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  const dialogRule = css.slice(css.indexOf(".assay-dialog {"), css.indexOf(".assay-copy {"));
-  assert.match(dialogRule, /overflow-y:\s*auto/);
-  assert.match(dialogRule, /overscroll-behavior:\s*contain/);
-  assert.match(dialogRule, /touch-action:\s*pan-y/);
-  assert.match(dialogRule, /-webkit-overflow-scrolling:\s*touch/);
-  assert.match(dialogRule, /max-height:\s*min\(85dvh,\s*calc\(100svh - 1rem\),\s*42rem\)/);
-  assert.match(dialogRule, /display:\s*flex/);
-  assert.match(
-    css,
-    /@media \(orientation: landscape\) \{\s*\.assay-dialog \{[^}]*max-height:\s*min\(90dvh,\s*calc\(100svh - 0\.5rem\)\)/,
-  );
+  const sheet = css.slice(css.indexOf(".info-plate-scroll {"), css.indexOf(".info-plate-scroll .assay-sub {"));
+  assert.match(sheet, /overflow-y:\s*auto/);
+  assert.match(sheet, /overscroll-behavior:\s*contain/);
+  assert.match(sheet, /touch-action:\s*pan-y/);
+  assert.match(sheet, /-webkit-overflow-scrolling:\s*touch/);
+  assert.match(sheet, /font-size:\s*calc\(18px \/ var\(--hp-s\)\)/);
+  const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
+  assert.match(header, /if \(!infoOpen\) return;\s*pausePageScroll\(\);\s*return \(\) => resumePageScroll\(\);/);
   const source = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8");
+  assert.match(source, /role="dialog"/);
+  assert.match(source, /plate\.addEventListener\("wheel", hold, \{ passive: false \}\)/);
+  assert.match(source, /plate\.addEventListener\("touchmove", hold, \{ passive: false \}\)/);
   assert.match(source, /overflow-y-auto/);
   assert.match(source, /overscroll-contain/);
   assert.match(source, /touch-pan-y/);
-  assert.match(source, /landscape:max-h-/);
+  assert.equal(source.includes("assay-dialog\""), false, "the plate is not the modal class; the lock is the page-scroll pause");
+  const previous = { Element: globalThis.Element, HTMLElement: globalThis.HTMLElement, Node: globalThis.Node };
+  Object.assign(globalThis, { Element: FakeElement, HTMLElement: FakeHTMLElement, Node: FakeElement });
+  try {
+    const doc = new FakeDocument();
+    const panel = element("info-plate", { role: "dialog" });
+    doc.body.appendChild(panel);
+    assert.equal(documentHasOpenOverlay(asNode(doc)), false);
+    assert.equal(eventInNativeScroll(asTarget(panel)), true);
+  } finally {
+    Object.assign(globalThis, previous);
+  }
 });

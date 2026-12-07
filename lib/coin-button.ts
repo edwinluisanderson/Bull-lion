@@ -14,7 +14,25 @@ export const COIN_COLORS = {
   yellow: { hi: "#ffe066", mid: "#ffd43b", deep: "#b08400", dark: "#5e4600", hot: "#fffef2" },
   orange: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
   ice: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
+  /**
+   * Pack-ice crystal, the Download coin's open state. It reads the shared `--pack-ice`
+   * ramp in globals.css (the hex is only the fallback), so one swap there recolors all of them. The green
+   * `ice` palette above is untouched: Info, Settings and the resting Download coin keep their emerald.
+   */
+  packIce: {
+    hi: "var(--pack-ice, #6ebbe8)",
+    mid: "var(--pack-ice-soft, #489fd4)",
+    deep: "var(--pack-ice-deep, #2283bf)",
+    dark: "var(--pack-ice-dark, #154566)",
+    hot: "var(--pack-ice-pale, #d1ecfa)",
+  },
 } as const;
+
+/** The Info and gear glyphs share this emerald as the crystal face (C.hi). */
+export const CRYSTAL_TEAL = COIN_COLORS.amber.hi;
+
+/** The dish's own smoky brown, lifted in lightness only (the dark cast stops are hue 26 to 28), so a lit dish never shifts hue. */
+export const DISH_GLOW = "#a06c3c";
 
 export type CoinColor = keyof typeof COIN_COLORS;
 export type CoinGlyph = "info" | "gear" | "down";
@@ -27,11 +45,15 @@ type Glyph = {
   facets: () => string;
 };
 
+/** Bigger crystals: the gear grows from about 22px to 27px (outer radius 25.5 to 31 in the 100 viewBox). */
+const GEAR_RO = 31;
+const GEAR_K = GEAR_RO / 25.5;
+
 function gearPath() {
   const T = 8;
-  const Ro = 25.5;
-  const Rr = 19.8;
-  const Rh = 7.6;
+  const Ro = GEAR_RO;
+  const Rr = +(19.8 * GEAR_K).toFixed(2);
+  const Rh = +(7.6 * GEAR_K).toFixed(2);
   const p = TAU / T;
   let d = "";
   for (let k = 0; k < T; k++) {
@@ -54,34 +76,45 @@ function gearPath() {
 }
 
 const octagon = (cx: number, cy: number, r: number) =>
-  Array.from({ length: 8 }, (_, i) => pol(cx, cy, r, (i + 0.5) * TAU / 8)).map((q) => f(q[0]) + " " + f(q[1]));
+  Array.from({ length: 8 }, (_, i) => pol(cx, cy, r, ((i + 0.5) * TAU) / 8)).map((q) => f(q[0]) + " " + f(q[1]));
 
 const wedges = (cx: number, cy: number, n: number, R: number, light: string, dark: string, a0 = 0) =>
   Array.from({ length: n }, (_, i) => {
-    const [x1, y1] = pol(cx, cy, R, a0 + i * TAU / n);
-    const [x2, y2] = pol(cx, cy, R, a0 + (i + 1) * TAU / n);
+    const [x1, y1] = pol(cx, cy, R, a0 + (i * TAU) / n);
+    const [x2, y2] = pol(cx, cy, R, a0 + ((i + 1) * TAU) / n);
     return `<path d="M${cx} ${cy}L${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}Z" fill="${i % 2 ? dark : light}"/>`;
   }).join("");
+
+/** Info "i": about 20px tall grows to about 25px (45 to 56.8 units) and is centered like the Download arrow. */
+const INFO_K = 1.262;
+const INFO_CY = 47.45;
+/** Same vertical center as the Download arrow (22.5 to 76 units). */
+const INFO_MID = 49.25;
+const IX = (x: number) => f(50 + (x - 50) * INFO_K);
+const IY = (y: number) => f(INFO_MID + (y - INFO_CY) * INFO_K);
+const INFO_FACET_XF = `matrix(${INFO_K} 0 0 ${INFO_K} ${f(50 - 50 * INFO_K)} ${f(INFO_MID - INFO_CY * INFO_K)})`;
 
 const GLYPH: Record<CoinGlyph, Glyph> = {
   info: {
     d: (round) =>
-      "M45.4 42.2H54.6L57.2 44.8V67.4L54.6 70H45.4L42.8 67.4V44.8Z" +
-      (round ? "M50 24.6A6.1 6.1 0 1 1 49.99 24.6Z" : "M" + octagon(50, 31, 6.6).join("L") + "Z"),
-    skel: "M50 46.5V65.5",
-    spark: [45.6, 43.2],
+      `M${IX(45.4)} ${IY(42.2)}H${IX(54.6)}L${IX(57.2)} ${IY(44.8)}V${IY(67.4)}L${IX(54.6)} ${IY(70)}H${IX(45.4)}L${IX(42.8)} ${IY(67.4)}V${IY(44.8)}Z` +
+      (round
+        ? `M50 ${IY(24.6)}A${f(6.1 * INFO_K)} ${f(6.1 * INFO_K)} 0 1 1 49.99 ${IY(24.6)}Z`
+        : "M" + octagon(50, +IY(31), 6.6 * INFO_K).join("L") + "Z"),
+    skel: `M50 ${IY(46.5)}V${IY(65.5)}`,
+    spark: [+IX(45.6), +IY(43.2)],
     facets: () =>
-      `<path d="M42 41H50V71H42Z" fill="#fff" opacity=".32"/><path d="M50 41H58V71H50Z" fill="#000" opacity=".26"/>
+      `<g transform="${INFO_FACET_XF}"><path d="M42 41H50V71H42Z" fill="#fff" opacity=".32"/><path d="M50 41H58V71H50Z" fill="#000" opacity=".26"/>
       <path d="M42 41H58V45.6H42Z" fill="#fff" opacity=".28"/><path d="M42 66.6H58V71H42Z" fill="#000" opacity=".3"/>` +
-      `<g opacity="1" transform="translate(0 0)">${wedges(50, 31, 8, 9, "rgba(255,255,255,.34)", "rgba(0,0,0,.28)", 0.39)}</g>`,
+      `<g opacity="1" transform="translate(0 0)">${wedges(50, 31, 8, 9, "rgba(255,255,255,.34)", "rgba(0,0,0,.28)", 0.39)}</g></g>`,
   },
   gear: {
     d: () => gearPath(),
-    skel: "M50 35.6A14.4 14.4 0 1 1 49.99 35.6Z",
-    spark: [37.2, 37.4],
+    skel: `M50 ${f(50 - 14.4 * GEAR_K)}A${f(14.4 * GEAR_K)} ${f(14.4 * GEAR_K)} 0 1 1 49.99 ${f(50 - 14.4 * GEAR_K)}Z`,
+    spark: [+f(50 - 12.8 * GEAR_K), +f(50 - 12.6 * GEAR_K)],
     facets: () =>
-      `<g>${wedges(50, 50, 16, 34, "rgba(255,255,255,.30)", "rgba(0,0,0,.26)", -Math.PI / 2 + 0.2)}</g>` +
-      `<circle cx="50" cy="50" r="10.5" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4"/>`,
+      `<g>${wedges(50, 50, 16, 40, "rgba(255,255,255,.30)", "rgba(0,0,0,.26)", -Math.PI / 2 + 0.2)}</g>` +
+      `<circle cx="50" cy="50" r="${f(10.5 * GEAR_K)}" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4"/>`,
   },
   down: {
     d: () =>
@@ -96,14 +129,16 @@ const GLYPH: Record<CoinGlyph, Glyph> = {
   },
 };
 
-const RIM_STOPS = (id: string) => `<linearGradient id="${id}rim" x1="14" y1="8" x2="86" y2="92" gradientUnits="userSpaceOnUse">
+const RIM_STOPS = (
+  id: string,
+) => `<linearGradient id="${id}rim" x1="14" y1="8" x2="86" y2="92" gradientUnits="userSpaceOnUse">
   <stop offset="0" stop-color="#fbe7a0"/><stop offset=".2" stop-color="#cf9f3e"/><stop offset=".5" stop-color="#7a5320"/>
   <stop offset=".74" stop-color="#dcb257"/><stop offset="1" stop-color="#4f350f"/></linearGradient>`;
 
 function beads(id: string, n: number, r: number, rb: number, rot = 0) {
   let s = "";
   for (let i = 0; i < n; i++) {
-    const [x, y] = pol(50, 50, r, rot + i * TAU / n);
+    const [x, y] = pol(50, 50, r, rot + (i * TAU) / n);
     s += `<circle cx="${f(x + 0.45)}" cy="${f(y + 0.7)}" r="${rb}" fill="#2a1a06" opacity=".5"/><circle cx="${f(x)}" cy="${f(y)}" r="${rb}" fill="url(#${id}bead)"/>`;
   }
   return s;
@@ -112,8 +147,8 @@ function beads(id: string, n: number, r: number, rb: number, rot = 0) {
 function ticks(n: number, r0: number, r1: number, op = 0.55) {
   let s = "";
   for (let i = 0; i < n; i++) {
-    const [x0, y0] = pol(50, 50, r0, i * TAU / n);
-    const [x1, y1] = pol(50, 50, r1, i * TAU / n);
+    const [x0, y0] = pol(50, 50, r0, (i * TAU) / n);
+    const [x1, y1] = pol(50, 50, r1, (i * TAU) / n);
     s += `M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}`;
   }
   return `<path d="${s}" stroke="#3b270b" stroke-width=".55" opacity="${op}" fill="none"/>`;
@@ -244,7 +279,8 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
     }
     inner += `<g clip-path="url(#${P("clipD")})"><rect width="100" height="100" fill="url(#${P("dishshade")})" opacity="${lit ? 0.7 : 1}"/><circle cx="50" cy="50" r="${dishR}" fill="url(#${P("vig")})"/></g>`;
     inner += `<circle cx="50" cy="50" r="${dishR - 0.4}" fill="none" stroke="url(#${P("sock")})" stroke-width="1" opacity=".9"/>`;
-    if (!lit) inner += `<g clip-path="url(#${P("clipD")})"><rect width="100" height="100" fill="url(#${P("sheen")})" opacity=".35"/></g>`;
+    if (!lit)
+      inner += `<g clip-path="url(#${P("clipD")})"><rect width="100" height="100" fill="url(#${P("sheen")})" opacity=".35"/></g>`;
     inner += lit ? glyphLit() : glyphOff();
     if (B) {
       const R = dishR - 0.4;
@@ -272,6 +308,7 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
         <mask id="${P("lipSh")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><path d="${gd}" fill="#fff" fill-rule="evenodd"/><path d="${gd}" fill="#000" fill-rule="evenodd" transform="translate(0.22 ${lip})"/></mask>
         <radialGradient id="${P("cast")}" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="#5a402a"/><stop offset=".45" stop-color="#2d1d11"/><stop offset="1" stop-color="#150b05"/></radialGradient>
         <filter id="${P("hammer")}" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".32" numOctaves="3" seed="3"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 .8  0 0 0 0 .5  0 0 0 .9 -.38"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+        <radialGradient id="${P("dishglow")}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${DISH_GLOW}" stop-opacity=".5"/><stop offset=".7" stop-color="${DISH_GLOW}" stop-opacity=".34"/><stop offset="1" stop-color="${DISH_GLOW}" stop-opacity=".46"/></radialGradient>
         <linearGradient id="${P("wall")}" x1="30" y1="18" x2="78" y2="86" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0a0604"/><stop offset=".55" stop-color="#1a1008"/><stop offset="1" stop-color="#2a1c10"/></linearGradient>
         <linearGradient id="${P("wallL")}" x1="24" y1="16" x2="82" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000" stop-opacity=".8"/><stop offset=".45" stop-color="#000" stop-opacity=".05"/><stop offset=".74" stop-color="${lit ? C.hi : "#d9c9a8"}" stop-opacity="${lit ? 0.85 : 0.4}"/><stop offset="1" stop-color="${lit ? C.hot : "#efe6d4"}" stop-opacity="${lit ? 1 : 0.6}"/></linearGradient>
       </defs>
@@ -283,6 +320,11 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
       <g mask="url(#${P("hole")})">
         <circle cx="50" cy="50" r="${R}" fill="url(#${P("cast")})"/>
         <circle cx="50" cy="50" r="${R}" fill="#fff" filter="url(#${P("hammer")})" opacity=".16"/>
+      </g>
+      <g class="dish-lit" mask="url(#${P("hole")})" opacity="0">
+        <circle cx="50" cy="50" r="${R}" fill="url(#${P("dishglow")})"/>
+        <path d="${gd}" fill="none" fill-rule="evenodd" stroke="${DISH_GLOW}" stroke-width="7" stroke-linejoin="round" filter="url(#${P("blur3")})" opacity=".8"/>
+        <circle cx="50" cy="50" r="${R - 1.4}" fill="none" stroke="${DISH_GLOW}" stroke-width="3" filter="url(#${P("blur1")})" opacity=".55"/>
       </g>
       <path d="${gd}" fill="none" fill-rule="evenodd" stroke="#0a0603" stroke-width=".45" stroke-linejoin="round"/>
       <g clip-path="url(#${P("slit")})">

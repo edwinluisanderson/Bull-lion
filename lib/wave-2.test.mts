@@ -34,7 +34,7 @@ const down = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: true, id: "st
 const downOff = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: false, id: "stack-down", px: 44 });
 
 test("Wave 2 ships as v6.9 with the notched Bull-lion.app nameplate", () => {
-  assert.equal(APP_VERSION, "v7.3");
+  assert.equal(APP_VERSION, "v7.4-r1");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
   assert.equal(HEADER_TAGLINE, "The whimsical bullion spot calculator");
   assert.match(header, /\{HEADER_TITLE\}/);
@@ -96,7 +96,7 @@ test("Info and Settings sit in the nameplate and Download stays on My Stack", ()
   assert.match(header, /className="hp-coin assay-info"/);
   assert.match(header, /<CoinFace v="D" g="info" color="amber" lit id="hp-info" px=\{COIN_PX\} \/>/);
   assert.match(header, /aria-label="Settings"/);
-  assert.match(header, /className="hp-coin hp-settings"/);
+  assert.match(header, /className=\{`hp-coin hp-settings\$\{gearStowed \? " is-stowed" : ""\}`\}/);
   assert.match(header, /<CoinFace v="D" g="gear" color="orange" lit id="hp-gear" px=\{COIN_PX\} \/>/);
   assert.match(header, /type="button"/);
   assert.equal(machine.includes("assay-info"), false);

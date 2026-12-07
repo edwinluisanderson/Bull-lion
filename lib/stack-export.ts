@@ -1,5 +1,6 @@
 import { rowMelt, type StackLine } from "@/lib/stack-board";
 import { STACK_CSV_COLUMNS, stackToCsv, type StackCsvQuote } from "@/lib/stack-csv";
+import { exportFilename } from "@/lib/export-name";
 import { textFile, zipStored } from "@/lib/zip-store";
 
 export type StackExportKind = "csv" | "xlsx" | "ods" | "sheets";
@@ -17,30 +18,30 @@ export type StackExport = {
 const EXPORTS: readonly { id: StackExportKind; label: string; extension: string; detail: string; mime: string }[] = [
   {
     id: "csv",
-    label: "CSV (.csv)",
+    label: "CSV",
     extension: "csv",
-    detail: "One row per card, plus a total, as plain text.",
+    detail: "",
     mime: "text/csv;charset=utf-8",
   },
   {
     id: "xlsx",
-    label: "Excel spreadsheet (.xlsx)",
+    label: "Excel",
     extension: "xlsx",
-    detail: "The same rows in an Excel workbook.",
+    detail: "",
     mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   },
   {
     id: "ods",
-    label: "OpenDocument spreadsheet (.ods)",
+    label: "OpenDocument",
     extension: "ods",
-    detail: "The same rows for LibreOffice and other spreadsheet apps.",
+    detail: "",
     mime: "application/vnd.oasis.opendocument.spreadsheet",
   },
   {
     id: "sheets",
-    label: "Google Sheets (.xlsx, upload to Google Drive)",
+    label: "Google Drive",
     extension: "xlsx",
-    detail: "An Excel file to upload to Google Drive. There is no signed-in export.",
+    detail: "Excel file to upload",
     mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   },
 ];
@@ -171,16 +172,18 @@ function odsZip(rows: readonly (readonly string[])[]): Uint8Array {
   ]);
 }
 
-function datedName(date: Date, extension: string): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `bull-lion-stack-${year}-${month}-${day}.${extension}`;
-}
+export type StackExportChoice = { id: StackExportKind; label: string; detail: string };
 
-export function stackExportChoices(): readonly { id: StackExportKind; label: string; detail: string }[] {
+export function stackExportChoices(): readonly StackExportChoice[] {
   return EXPORTS.map(({ id, label, detail }) => ({ id, label, detail }));
 }
+
+/** Not built yet. The list shows it as a dimmed plate with a "Coming soon" tag, and it does nothing when tapped. */
+export const SHEETS_LIVE_CHOICE = {
+  label: "Google Sheets",
+  tag: "Coming soon",
+  detail: "Prices update about every hour. Other files keep today's prices.",
+} as const;
 
 /** A downloadable file. Sheets is the Excel workbook, meant to be uploaded. */
 export function stackExport(
@@ -188,6 +191,7 @@ export function stackExport(
   lines: readonly StackLine[],
   quotes: readonly StackCsvQuote[],
   date = new Date(),
+  name = "",
 ): StackExport {
   const spec = EXPORTS.find((entry) => entry.id === kind) ?? EXPORTS[0];
   if (!spec) throw new Error("missing export");
@@ -203,7 +207,7 @@ export function stackExport(
     label: spec.label,
     extension: spec.extension,
     detail: spec.detail,
-    filename: datedName(date, spec.extension),
+    filename: exportFilename(name, spec.extension, date),
     mime: spec.mime,
     bytes,
   };
