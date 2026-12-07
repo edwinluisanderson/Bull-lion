@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { CoinFace } from "@/components/coin-face";
-import { afterCoinPop, prefersReducedMotion } from "@/lib/coin-press";
+import { prefersReducedMotion } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
 import {
@@ -49,6 +49,14 @@ function afterPlateSlide(plate: HTMLElement | null, done: () => void) {
   afterTransform(plate, PLATE_SLIDE_MS, done);
 }
 
+/** The PULL lever fades on this same flag, for the same 200ms as the plate. */
+function setPlate(docked: boolean, apply: (docked: boolean) => void) {
+  apply(docked);
+  const root = document.documentElement;
+  if (docked) root.dataset.infoPlate = "open";
+  else delete root.dataset.infoPlate;
+}
+
 /** Two frames so the plate can paint off-screen before the docked class starts the slide. */
 function afterPaint(run: () => void) {
   window.requestAnimationFrame(() => window.requestAnimationFrame(run));
@@ -61,6 +69,10 @@ export function HeaderNameplate() {
   const [plateDocked, setPlateDocked] = useState(false);
   /** The gear coin is down behind the plate (or on its way there). */
   const [gearStowed, setGearStowed] = useState(false);
+  /** Locked down from the tap until the plate finishes its slide. */
+  const [infoPressed, setInfoPressed] = useState(false);
+  /** Locked down while the gear coin itself is sliding. */
+  const [gearPressed, setGearPressed] = useState(false);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const gearRef = useRef<HTMLButtonElement | null>(null);
@@ -74,52 +86,62 @@ export function HeaderNameplate() {
     return () => resumePageScroll();
   }, [infoOpen]);
 
+  useEffect(() => () => {
+    delete document.documentElement.dataset.infoPlate;
+  }, []);
+
   /**
-   * The coin finishes its press and pops back up first. Opening: the plate slides up from the bottom and
-   * docks against the nameplate, then the gear sinks behind it. Closing: the gear slides back up into its
-   * spot first, then the plate slides down off the bottom. Presses during a sequence are ignored. Reduced
-   * motion swaps both at once.
+   * The slide starts on the press. The Info coin stays down until the plate finishes docking or retracting,
+   * then pops. The gear coin stays down only for its own slide, and pops in afterGearSlide. Presses during
+   * a sequence are ignored. Reduced motion swaps the plate and the gear at once, with no press lock.
    */
   function toggleInfo() {
     if (infoBusy.current) return;
     infoBusy.current = true;
-    afterCoinPop(() => {
-      const release = () => {
+    const reduce = prefersReducedMotion();
+    const plate = (docked: boolean) => setPlate(docked, setPlateDocked);
+    if (!reduce) setInfoPressed(true);
+    if (!openRef.current) {
+      openRef.current = true;
+      setInfoOpen(true);
+      if (reduce) {
+        plate(true);
+        setGearStowed(true);
+        setInfoPressed(false);
         infoBusy.current = false;
-      };
-      const reduce = prefersReducedMotion();
-      if (!openRef.current) {
-        openRef.current = true;
-        setInfoOpen(true);
-        if (reduce) {
-          setPlateDocked(true);
+        return;
+      }
+      afterPaint(() => {
+        plate(true);
+        afterPlateSlide(plateRef.current, () => {
+          setInfoPressed(false);
+          setGearPressed(true);
           setGearStowed(true);
-          release();
-          return;
-        }
-        afterPaint(() => {
-          setPlateDocked(true);
-          afterPlateSlide(plateRef.current, () => {
-            setGearStowed(true);
-            afterGearSlide(gearRef.current, release);
+          afterGearSlide(gearRef.current, () => {
+            setGearPressed(false);
+            infoBusy.current = false;
           });
         });
-        return;
-      }
-      openRef.current = false;
-      setGearStowed(false);
-      if (reduce) {
-        setPlateDocked(false);
+      });
+      return;
+    }
+    openRef.current = false;
+    setGearStowed(false);
+    if (reduce) {
+      plate(false);
+      setInfoOpen(false);
+      setInfoPressed(false);
+      infoBusy.current = false;
+      return;
+    }
+    setGearPressed(true);
+    afterGearSlide(gearRef.current, () => {
+      setGearPressed(false);
+      plate(false);
+      afterPlateSlide(plateRef.current, () => {
         setInfoOpen(false);
-        release();
-        return;
-      }
-      afterGearSlide(gearRef.current, () => {
-        setPlateDocked(false);
-        afterPlateSlide(plateRef.current, () => {
-          setInfoOpen(false);
-          release();
-        });
+        setInfoPressed(false);
+        infoBusy.current = false;
       });
     });
   }
@@ -149,7 +171,7 @@ export function HeaderNameplate() {
             </span>
             <button
               type="button"
-              className="hp-coin assay-info"
+              className={`hp-coin assay-info${infoPressed ? " is-pressing" : ""}`}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
@@ -167,7 +189,7 @@ export function HeaderNameplate() {
             <button
               type="button"
               ref={gearRef}
-              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}`}
+              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed ? " is-pressing" : ""}`}
               aria-label="Settings"
               aria-hidden={infoOpen || undefined}
               disabled={infoOpen}

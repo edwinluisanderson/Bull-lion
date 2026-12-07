@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { afterCoinPop, prefersReducedMotion } from "@/lib/coin-press";
+import { prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { DownloadList } from "@/components/download-list";
@@ -170,6 +170,8 @@ export function StackTable({
   const [exportDocked, setExportDocked] = useState(false);
   /** The coin's crystal is ice blue and its dish is lit. Only while the panel is open. */
   const [iceOn, setIceOn] = useState(false);
+  /** Locked down from the tap until the panel finishes docking or retracting. */
+  const [downloadPressed, setDownloadPressed] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
   const downloadBusy = useRef(false);
   const downloadOpen = useRef(false);
@@ -709,14 +711,18 @@ export function StackTable({
     setPush(docked && head ? pushMax(head.offsetHeight) : 0);
   }
 
-  /** The panel closes: it slides down off the bottom, then unmounts. Reduced motion swaps at once. */
+  /** The panel closes: it slides down off the bottom, then unmounts. The coin pops when that slide ends. */
   function closeExport() {
     downloadOpen.current = false;
+    const finish = () => {
+      setDownloadPressed(false);
+      downloadBusy.current = false;
+    };
     if (prefersReducedMotion()) {
       setExportDocked(false);
       setExportOpen(false);
       settlePush(false);
-      downloadBusy.current = false;
+      finish();
       return;
     }
     setExportDocked(false);
@@ -724,46 +730,47 @@ export function StackTable({
     afterPanelSlide(() => {
       settlePush(false);
       setExportOpen(false);
-      downloadBusy.current = false;
+      finish();
     });
   }
 
   /**
-   * The coin finishes its press and pops back up. The crystal shifts to ice blue (and the dish lights) from the
-   * click, so it is blue before the panel docks. Then the panel mounts below the screen and slides up. Closing
-   * runs the reverse: the crystal goes back to green, the panel slides down, then it unmounts. A press during
-   * either slide is ignored.
+   * The slide starts on the press. The crystal shifts to ice blue from the click, and the coin stays down
+   * until the panel finishes docking or retracting, then pops. A press during either slide is ignored.
+   * Reduced motion swaps the panel at once, with no press lock.
    */
   function toggleDownload() {
     if (downloadBusy.current) return;
     downloadBusy.current = true;
     const opening = !downloadOpen.current;
+    const reduce = prefersReducedMotion();
     setIceOn(opening);
-    afterCoinPop(() => {
-      if (!opening) {
-        closeExport();
-        return;
-      }
-      downloadOpen.current = true;
-      setExportOpen(true);
-      if (prefersReducedMotion()) {
+    if (!reduce) setDownloadPressed(true);
+    if (!opening) {
+      closeExport();
+      return;
+    }
+    downloadOpen.current = true;
+    setExportOpen(true);
+    if (reduce) {
+      setExportDocked(true);
+      settlePush(true);
+      setDownloadPressed(false);
+      downloadBusy.current = false;
+      return;
+    }
+    // Two frames so the panel paints below the screen before the docked class starts the slide.
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
         setExportDocked(true);
-        settlePush(true);
-        downloadBusy.current = false;
-        return;
-      }
-      // Two frames so the panel paints below the screen before the docked class starts the slide.
-      window.requestAnimationFrame(() =>
-        window.requestAnimationFrame(() => {
-          setExportDocked(true);
-          trackPush();
-          afterPanelSlide(() => {
-            settlePush(true);
-            downloadBusy.current = false;
-          });
-        }),
-      );
-    });
+        trackPush();
+        afterPanelSlide(() => {
+          settlePush(true);
+          setDownloadPressed(false);
+          downloadBusy.current = false;
+        });
+      }),
+    );
   }
 
   /** A pick starts the file at once. The coin then goes down, pops up, the crystal goes green, and the panel leaves. */
@@ -781,7 +788,8 @@ export function StackTable({
     if (downloadBusy.current) return;
     downloadBusy.current = true;
     setIceOn(false);
-    afterCoinPop(closeExport, { coin: downloadCoin.current, press: true });
+    if (!prefersReducedMotion()) setDownloadPressed(true);
+    closeExport();
   }
 
   function pinReorderScroll(): void {
@@ -954,7 +962,7 @@ export function StackTable({
         <button
           ref={downloadCoin}
           type="button"
-          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}`}
+          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadPressed ? " is-pressing" : ""}`}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}
           disabled={downloadLines.length === 0}

@@ -117,10 +117,13 @@ test("no text in the new panels is gray or smaller than body size", () => {
   );
 });
 
-test("the coin keeps its press rhythm: down, pop up, then the light and the panel", () => {
+test("a coin stays down until its panel finishes sliding, then pops", () => {
   assert.ok(COIN_HOLD_MS > 0 && COIN_POP_MS >= 140);
-  assert.match(header, /afterCoinPop\(/);
-  assert.match(table, /afterCoinPop\(/);
+  assert.equal(header.includes("afterCoinPop("), false);
+  assert.equal(table.includes("afterCoinPop("), false);
+  assert.match(header, /setInfoPressed\(false\)/);
+  assert.match(header, /setGearPressed\(false\)/);
+  assert.match(table, /setDownloadPressed\(false\)/);
   assert.match(css, /\.hp-coin\.is-pressing > \.coin-face svg/);
   assert.match(css, /\.stack-download\.is-pressing svg/);
   assert.match(css, /\.stack-download\.is-ice \.dish-lit/);
@@ -222,11 +225,14 @@ test("the Download coin shifts from emerald to ice blue while its panel is open,
   assert.match(css, /\.stack-down-ice \{[^}]*opacity:\s*0[^}]*transition:\s*opacity 200ms ease-out/);
   assert.match(css, /\.stack-download\.is-ice \.stack-down-ice \{[^}]*opacity:\s*1/);
   assert.match(css, /\.dish-lit \{[^}]*opacity:\s*0;[^}]*transition:\s*opacity 220ms/);
-  // The shift starts at the click, before the coin has popped, so it is blue before the panel docks.
+  // The shift and the slide both start from the press. The coin pops when the panel finishes.
   const toggle = table.slice(table.indexOf("function toggleDownload"), table.indexOf("function downloadStack"));
-  assert.ok(toggle.indexOf("setIceOn(opening)") < toggle.indexOf("afterCoinPop("));
+  assert.ok(toggle.indexOf("setIceOn(opening)") < toggle.indexOf("setExportOpen(true)"));
+  assert.ok(toggle.indexOf("setDownloadPressed(true)") < toggle.indexOf("setExportOpen(true)"));
   assert.ok(toggle.indexOf("setIceOn(opening)") < toggle.indexOf("setExportDocked(true)"));
-  assert.ok(COIN_HOLD_MS + COIN_POP_MS + 2 * 16 > 200, "the 200ms shift ends before the panel starts to dock");
+  assert.equal(toggle.includes("afterCoinPop("), false);
+  const dock = toggle.slice(toggle.indexOf("afterPanelSlide"));
+  assert.ok(dock.indexOf("setDownloadPressed(false)") >= 0, "the Download coin pops when the panel docks");
   const pick = table.slice(table.indexOf("function downloadStack"), table.indexOf("function pinReorderScroll"));
   assert.match(pick, /setIceOn\(false\)/);
 });
@@ -241,7 +247,7 @@ test("the Download panel slides up like the Info plate and docks with the coin h
   assert.equal(DL_SLIDE_EASE, "cubic-bezier(0.22, 0.78, 0.32, 1.07)");
   assert.equal(PLATE_SLIDE_MS, 200);
   assert.match(css, /\.split-stack-head\.is-dropped \.stack-download \{[^}]*z-index:\s*9/);
-  // Close is the reverse: coin pop, slide down, then unmount. A press mid-slide is ignored.
+  // Close starts the slide on the press. The coin pops when the panel has retracted. A press mid-slide is ignored.
   assert.match(table, /if \(downloadBusy\.current\) return;/);
   const close = table.slice(table.indexOf("function closeExport"), table.indexOf("function toggleDownload"));
   assert.ok(close.indexOf("setExportDocked(false)") < close.indexOf("afterPanelSlide"));
