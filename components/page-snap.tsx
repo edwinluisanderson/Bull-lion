@@ -32,6 +32,13 @@ import { pageScrollPaused, subscribePageScroll } from "@/lib/page-scroll-lock";
 
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
 
+let scrollPageDriver: ((to: number, ms: number) => void) | null = null;
+
+/** Move the page by driving the snap pin, so a pause cannot pull the scroll back. */
+export function scrollPageTo(to: number, ms: number): void {
+  scrollPageDriver?.(to, ms);
+}
+
 function snapPoints(root: Element): { points: SnapMark[]; maxScroll: number; top: number } {
   const top = root.scrollTop;
   const maxScroll = Math.max(0, root.scrollHeight - root.clientHeight);
@@ -235,6 +242,27 @@ export function bindPageSnap(): () => void {
     const pinScroll = (y: number) => {
       held = y;
       root.scrollTop = y;
+    };
+    let scrollFrame = 0;
+    scrollPageDriver = (to, ms) => {
+      if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(scrollFrame);
+      const from = root.scrollTop;
+      const dest = () => {
+        const limit = Math.max(0, root.scrollHeight - root.clientHeight);
+        return Math.min(limit, Math.max(0, to));
+      };
+      if (ms <= 0) {
+        pinScroll(dest());
+        return;
+      }
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / ms);
+        const k = 1 - (1 - t) ** 3;
+        pinScroll(from + (dest() - from) * k);
+        if (t < 1) scrollFrame = window.requestAnimationFrame(step);
+      };
+      scrollFrame = window.requestAnimationFrame(step);
     };
     const setOverscroll = () => {
       const atTop = root.scrollTop === 0;
@@ -524,6 +552,8 @@ export function bindPageSnap(): () => void {
     window.visualViewport?.addEventListener("resize", onSettled);
     return () => {
       stop();
+      if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(scrollFrame);
+      scrollPageDriver = null;
       unsubscribePause();
       document.removeEventListener("scroll", onScroll);
       document.removeEventListener("scrollend", onSettled);

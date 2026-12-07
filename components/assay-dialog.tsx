@@ -116,12 +116,13 @@ export function AssayPanel({
               <strong>Final warning:</strong> This machine contains hidden tricks. Poke things. Hold things. The lion is
               watching.
             </p>
-            <p>
-              <em>Built by Winged Creations. Hecho con cariño.</em>
-            </p>
           </div>
         </div>
       </div>
+      <footer className="info-plate-credit">
+        <span className="info-plate-credit-line">Built by Winged Creations.</span>
+        <span className="info-plate-credit-line">Hecho con cariño.</span>
+      </footer>
     </div>
   );
 }

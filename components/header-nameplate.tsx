@@ -7,7 +7,9 @@ import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 import { CoinFace } from "@/components/coin-face";
 import { prefersReducedMotion } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
+import { scrollPageTo } from "@/components/page-snap";
 import {
   COIN_PX,
   GEAR_COIN,
@@ -71,6 +73,7 @@ export function HeaderNameplate() {
   const crestRef = useRef<HTMLDivElement | null>(null);
   const gearRef = useRef<HTMLButtonElement | null>(null);
   const glintTimer = useRef(0);
+  const savedScroll = useRef(0);
   const [infoGlint, setInfoGlint] = useState(false);
   const plateRef = useRef<HTMLDivElement | null>(null);
   const infoId = useId();
@@ -88,34 +91,45 @@ export function HeaderNameplate() {
     armCoinGlint(setInfoGlint, glintTimer);
   }
 
+  function scrollLogo(ms: number) {
+    const root = document.scrollingElement;
+    const logo = document.querySelector(".hp-logo-coin");
+    if (!root || !(logo instanceof Element)) return;
+    scrollPageTo(logoScrollTop(root.scrollTop, logo.getBoundingClientRect().top), ms);
+  }
+
   /**
-   * The slide starts on the press. The Info coin stays down until the plate finishes docking or retracting,
-   * then pops. The gear coin stays down only for its own slide, and pops in afterGearSlide. Presses during
-   * a sequence are ignored. Reduced motion swaps the plate and the gear at once, with no press lock.
+   * The slide starts on the press. The Info coin stays down until the gear has finished sinking,
+   * then pops, because taps stay ignored until then. On close it stays down until the plate
+   * has retracted. The gear coin stays down only for its own slide. Reduced motion snaps, with no press lock.
    */
   function toggleInfo() {
     if (infoBusy.current) return;
     infoBusy.current = true;
     const reduce = prefersReducedMotion();
+    const ms = reduce ? 0 : PLATE_SLIDE_MS;
     if (!reduce) setInfoPressed(true);
     if (!openRef.current) {
       openRef.current = true;
+      savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
       setInfoOpen(true);
       if (reduce) {
         setPlateDocked(true);
         setGearStowed(true);
         setInfoPressed(false);
         infoBusy.current = false;
+        scrollLogo(0);
         return;
       }
       afterPaint(() => {
         setPlateDocked(true);
+        scrollLogo(ms);
         afterPlateSlide(plateRef.current, () => {
-          setInfoPressed(false);
           setGearPressed(true);
           setGearStowed(true);
           afterGearSlide(gearRef.current, () => {
             setGearPressed(false);
+            setInfoPressed(false);
             infoBusy.current = false;
           });
         });
@@ -124,6 +138,7 @@ export function HeaderNameplate() {
     }
     openRef.current = false;
     setGearStowed(false);
+    scrollPageTo(savedScroll.current, ms);
     if (reduce) {
       setPlateDocked(false);
       setInfoOpen(false);

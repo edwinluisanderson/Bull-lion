@@ -9,7 +9,7 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 
 test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
-  assert.equal(APP_VERSION, "v7.4-r4");
+  assert.equal(APP_VERSION, "v7.4-r5");
   assert.equal(dialog.includes("Assay notes"), false);
   assert.equal(machine.includes("Assay notes"), false);
   assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);
@@ -54,5 +54,10 @@ test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
     dialog,
     /<strong>Final warning:<\/strong> This machine contains hidden tricks\. Poke things\. Hold things\. The lion is watching\./,
   );
-  assert.match(dialog, /<em>Built by Winged Creations\. Hecho con cariño\.<\/em>/);
+  const scrollStart = dialog.indexOf("info-plate-scroll");
+  const creditAt = dialog.indexOf("info-plate-credit");
+  assert.ok(creditAt > scrollStart, "the credit sits after the reading well");
+  assert.equal(dialog.slice(scrollStart, creditAt).includes("Winged Creations"), false);
+  assert.equal(dialog.match(/Built by Winged Creations\./g)?.length, 1);
+  assert.equal(dialog.match(/Hecho con cariño\./g)?.length, 1);
 });

@@ -18,6 +18,9 @@ function scrollsInside(target: EventTarget | null): boolean {
 import { prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
+import { stackScrollTop } from "@/lib/page-floor";
+import { syncPageFloor } from "@/components/page-floor";
+import { scrollPageTo } from "@/components/page-snap";
 import { DownloadList } from "@/components/download-list";
 import { CoinFace } from "@/components/coin-face";
 import { RoundedLight } from "@/components/rounded-light";
@@ -188,6 +191,7 @@ export function StackTable({
   const [downloadGlint, setDownloadGlint] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
   const glintTimer = useRef(0);
+  const savedScroll = useRef(0);
   const downloadBusy = useRef(false);
   const downloadOpen = useRef(false);
   const exportPanel = useRef<HTMLDivElement | null>(null);
@@ -749,9 +753,25 @@ export function StackTable({
     setPush(docked && head ? pushMax(head.offsetHeight) : 0);
   }
 
+  function alignStack(opening: boolean) {
+    const ms = prefersReducedMotion() ? 0 : PLATE_SLIDE_MS;
+    if (!opening) {
+      syncPageFloor(0);
+      scrollPageTo(savedScroll.current, ms);
+      return;
+    }
+    const head = headRef.current;
+    const push = head ? pushMax(head.offsetHeight) : 0;
+    syncPageFloor(push);
+    const root = document.scrollingElement;
+    if (!root || !head) return;
+    scrollPageTo(stackScrollTop(root.scrollTop, head.getBoundingClientRect().top, push), ms);
+  }
+
   /** The panel closes: it slides down off the bottom, then unmounts. The coin pops when that slide ends. */
   function closeExport() {
     downloadOpen.current = false;
+    alignStack(false);
     const finish = () => {
       setDownloadPressed(false);
       downloadBusy.current = false;
@@ -788,11 +808,13 @@ export function StackTable({
       closeExport();
       return;
     }
+    savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
     downloadOpen.current = true;
     setExportOpen(true);
     if (reduce) {
       setExportDocked(true);
       settlePush(true);
+      alignStack(true);
       setDownloadPressed(false);
       downloadBusy.current = false;
       return;
@@ -801,6 +823,7 @@ export function StackTable({
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => {
         setExportDocked(true);
+        alignStack(true);
         trackPush();
         afterPanelSlide(() => {
           settlePush(true);
@@ -980,6 +1003,7 @@ export function StackTable({
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[boardRef]} />
       ) : null}
       <div ref={headRef} className={`split-stack-head push-${PUSH_STYLE}${exportOpen ? " is-dropped" : ""}`}>
+        <span className="stack-snap" data-snap="stack" aria-hidden="true" />
         {PUSH_STYLE === "telescope" ? (
           <>
             <span className="plate-sleeve" aria-hidden="true" />

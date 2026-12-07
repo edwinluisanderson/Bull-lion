@@ -49,9 +49,12 @@ test("the plate slides up from the bottom and docks, then the gear slides down b
   assert.ok(open.indexOf("setInfoOpen(true)") < open.indexOf("setPlateDocked(true)"), "the plate mounts first");
   assert.ok(open.indexOf("setPlateDocked(true)") < open.indexOf("setGearStowed(true)"), "it docks, then the gear sinks");
   const docked = open.slice(open.indexOf("afterPlateSlide"));
-  assert.ok(docked.startsWith("afterPlateSlide"), "Info pops when the plate docks");
-  assert.ok(docked.indexOf("setInfoPressed(false)") < docked.indexOf("setGearPressed(true)"));
+  assert.ok(docked.startsWith("afterPlateSlide"), "the plate docks, then the gear sinks");
+  assert.ok(docked.indexOf("setGearPressed(true)") < docked.indexOf("setInfoPressed(false)"));
   assert.ok(docked.indexOf("setGearPressed(true)") < docked.indexOf("setGearStowed(true)"));
+  const gearDone = docked.slice(docked.indexOf("afterGearSlide"));
+  assert.ok(gearDone.indexOf("setGearPressed(false)") < gearDone.indexOf("setInfoPressed(false)"), "Info stays down until the gear finishes");
+  assert.ok(gearDone.indexOf("setInfoPressed(false)") < gearDone.indexOf("infoBusy.current = false"));
   assert.ok(docked.indexOf("afterGearSlide") < docked.indexOf("setGearPressed(false)"), "the gear pops when its slide ends");
   const close = header.slice(header.indexOf("openRef.current = false"));
   assert.ok(close.indexOf("setGearStowed(false)") < close.indexOf("setPlateDocked(false)"), "the gear comes back first");

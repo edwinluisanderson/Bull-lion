@@ -20,6 +20,10 @@ test("the veil blurs and dims at a fixed radius and only fades its opacity", () 
   assert.match(block, /transition:\s*opacity 200ms cubic-bezier\(0\.22, 0\.78, 0\.32, 1\.07\)/);
   assert.equal(/transition:[^;]*backdrop-filter/.test(block), false);
   assert.match(css, /\.blur-veil\.is-in \{[^}]*opacity:\s*1/);
+  assert.match(
+    css,
+    /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*\.blur-veil \{\s*background:\s*rgba\(16,\s*12,\s*9,\s*0\.7\)/,
+  );
   assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.blur-veil,[^}]*transition:\s*none/);
   assert.match(css, /html\[data-blur-veil\] \.machine-wrap \{[^}]*z-index:\s*auto/);
   assert.match(css, /html\[data-blur-veil\] \.hp-crest\[data-above-veil\],\s*html\[data-blur-veil\] \.split-stack\[data-above-veil\] \{[^}]*z-index:\s*70/);

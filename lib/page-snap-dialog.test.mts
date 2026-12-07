@@ -327,9 +327,16 @@ test("the operator manual plate scrolls inside its well while the page behind st
   assert.match(sheet, /touch-action:\s*pan-y/);
   assert.match(sheet, /-webkit-overflow-scrolling:\s*touch/);
   assert.match(sheet, /font-size:\s*calc\(18px \/ var\(--hp-s\)\)/);
+  assert.match(css, /\.info-plate-well \{[^}]*bottom:\s*78px/);
+  assert.match(css, /\.info-plate-credit \{[^}]*text-align:\s*center/);
   const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
   assert.match(header, /if \(!infoOpen\) return;\s*pausePageScroll\(\);\s*return \(\) => resumePageScroll\(\);/);
   const source = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8");
+  assert.equal(source.includes("Built by Winged Creations."), true);
+  const creditAt = source.indexOf("info-plate-credit");
+  const scrollAt = source.indexOf("info-plate-scroll");
+  assert.ok(creditAt > scrollAt);
+  assert.equal(source.slice(scrollAt, creditAt).includes("Winged Creations"), false);
   assert.match(source, /role="dialog"/);
   assert.match(source, /plate\.addEventListener\("wheel", hold, \{ passive: false \}\)/);
   assert.match(source, /plate\.addEventListener\("touchmove", hold, \{ passive: false \}\)/);

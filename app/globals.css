@@ -166,6 +166,21 @@ html {
   scroll-snap-align: end;
 }
 
+.page-floor {
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+}
+
+.stack-snap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
 .melt-plate,
 .playfield,
 .stack-plate {
@@ -3153,6 +3168,12 @@ html[data-ball="cobalt"] .pull-ball {
   opacity: 1;
 }
 
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .blur-veil {
+    background: rgba(16, 12, 9, 0.7);
+  }
+}
+
 html[data-blur-veil] .machine-wrap {
   z-index: auto;
 }
@@ -3557,7 +3578,7 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   position: absolute;
   top: 120px;
   right: 15px;
-  bottom: 15px;
+  bottom: 78px;
   left: 15px;
   border-radius: 12px;
   background: #dfb757;
@@ -3603,6 +3624,28 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   margin: 0;
   font-size: calc(18px / var(--hp-s));
   line-height: 1.45;
+}
+
+/* The gold shelf under the well. The credit sits on it, the way the heading sits above the well. */
+.info-plate-credit {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  color: #140c04;
+  font-family: var(--font-nameplate), "Rye", serif;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.05;
+  letter-spacing: 0;
+  text-align: center;
+  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.75);
 }
 
 .rounded-light {
