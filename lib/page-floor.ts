@@ -31,6 +31,15 @@ export function floorGap(contentHeight: number, floor: number, viewHeight: numbe
   return Math.round(floor + viewHeight - contentHeight);
 }
 
+/**
+ * Workshop padding-bottom is already in flow. A spacer after it cannot cancel that
+ * padding, so the long floor measures the page without it. The short floor keeps it.
+ */
+export function restedContentHeight(contentHeight: number, paddingBottom: number, long: boolean): number {
+  if (!long) return contentHeight;
+  return contentHeight - Math.max(0, paddingBottom);
+}
+
 /** Scroll that puts the lion logo's top edge on the viewport top. */
 export function logoScrollTop(scrollTop: number, logoViewportTop: number): number {
   return Math.max(0, scrollTop + logoViewportTop);

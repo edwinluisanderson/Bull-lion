@@ -44,6 +44,10 @@ export function syncPageFloor(push = pendingPush): void {
   const view = root.clientHeight;
   const stackTop = headTop - pendingPush;
   const floor = floorScroll({ stackTop, settingsBottom, viewHeight: view });
+  const long = settingsBottom - stackTop > view;
+  const workshop = document.querySelector(".workshop");
+  // The 1.5rem padding is inside .workshop, so the spacer's negative margin cannot cancel it.
+  if (workshop instanceof HTMLElement) workshop.style.paddingBottom = long ? "0px" : "";
   const extra = floorGap(root.scrollHeight - inflation, floor, view);
   if (extra >= 0) spacer.style.height = `${extra}px`;
   else spacer.style.marginBottom = `${extra}px`;

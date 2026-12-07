@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { pushMax } from "@/lib/nameplate-push";
 import { collectStops } from "@/lib/page-snap";
-import { floorGap, floorScroll, logoScrollTop, slideInflation, stackScrollTop } from "@/lib/page-floor";
+import { floorGap, floorScroll, logoScrollTop, restedContentHeight, slideInflation, stackScrollTop } from "@/lib/page-floor";
 
 const floorSource = readFileSync(new URL("../components/page-floor.tsx", import.meta.url), "utf8");
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
@@ -38,6 +38,23 @@ test("a sliding Download panel does not collapse the floor, and the room is the 
   assert.equal(floorGap(rested, floor, 800), 980 + 800 - rested);
   assert.ok(floorGap(rested, floor, 800) > -1, "the in-flight translate must not leave a negative spacer");
   assert.equal(floorGap(measured, floor, 800), -220);
+});
+
+test("a long floor removes the workshop padding the spacer cannot cancel", () => {
+  const view = 800;
+  const stackTop = 900;
+  for (const padding of [24, 36]) {
+    const settingsBottom = 2200;
+    const floor = floorScroll({ stackTop, settingsBottom, viewHeight: view });
+    assert.equal(floor, settingsBottom - view);
+    const content = settingsBottom + padding;
+    assert.equal(floorGap(content, floor, view), -padding);
+    assert.equal(floorGap(restedContentHeight(content, padding, true), floor, view), 0);
+  }
+  const short = floorScroll({ stackTop, settingsBottom: 1200, viewHeight: view });
+  assert.equal(short, stackTop);
+  assert.equal(floorGap(restedContentHeight(2000, 24, false), short, view), floorGap(2000, short, view));
+  assert.match(floorSource, /paddingBottom = long \? "0px" : ""/);
 });
 
 test("the floor is recomputed after the slide and when the stack or settings panel changes size", () => {
