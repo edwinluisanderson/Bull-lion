@@ -2,44 +2,64 @@
 
 import { useEffect } from "react";
 
-import { floorGap, floorScroll } from "@/lib/page-floor";
+import { floorGap, floorScroll, slideInflation } from "@/lib/page-floor";
 
 let pendingPush = 0;
 
-/** Measure the stack and set the spacer so the floor stop is reachable. `push` is the Download stretch. */
+function layoutBottom(node: HTMLElement): number {
+  let y = 0;
+  let cursor: HTMLElement | null = node;
+  while (cursor) {
+    y += cursor.offsetTop;
+    cursor = cursor.offsetParent instanceof HTMLElement ? cursor.offsetParent : null;
+  }
+  return y + node.offsetHeight;
+}
+
+/**
+ * Size the page so max scroll is the floor stop. The Download panel's in-flight
+ * translate is ignored: only its docked box counts, and the result is recomputed
+ * when the stack or the sound settings panel changes size.
+ */
 export function syncPageFloor(push = pendingPush): void {
   pendingPush = Math.max(0, push);
   const root = document.scrollingElement;
-  const stack = document.querySelector(".stack-plate");
   const head = document.querySelector(".split-stack-head");
-  const snap = document.querySelector(".stack-snap");
+  const settings = document.querySelector(".gear-panel");
+  const stackSnap = document.querySelector(".stack-snap");
+  const floorSnap = document.querySelector(".settings-snap");
   const spacer = document.querySelector(".page-floor");
-  if (!root || !(stack instanceof HTMLElement) || !(head instanceof HTMLElement)) return;
-  if (!(snap instanceof HTMLElement) || !(spacer instanceof HTMLElement)) return;
+  if (!root || !(head instanceof HTMLElement) || !(settings instanceof HTMLElement)) return;
+  if (!(stackSnap instanceof HTMLElement) || !(floorSnap instanceof HTMLElement) || !(spacer instanceof HTMLElement)) return;
   spacer.style.height = "0px";
   spacer.style.marginBottom = "0px";
-  snap.style.top = `${-pendingPush}px`;
+  const panel = document.querySelector(".stack-export");
+  const inflation =
+    panel instanceof HTMLElement
+      ? slideInflation(panel.getBoundingClientRect().bottom + root.scrollTop, layoutBottom(panel))
+      : 0;
   const headTop = head.getBoundingClientRect().top + root.scrollTop;
-  const stackBottom = stack.getBoundingClientRect().bottom + root.scrollTop;
+  const settingsTop = settings.getBoundingClientRect().top + root.scrollTop;
+  const settingsBottom = settings.getBoundingClientRect().bottom + root.scrollTop;
   const view = root.clientHeight;
-  const floor = floorScroll({
-    stackTop: headTop,
-    stackHeight: Math.max(0, stackBottom - headTop),
-    viewHeight: view,
-    push: pendingPush,
-  });
-  const extra = floorGap(root.scrollHeight, floor, view);
+  const stackTop = headTop - pendingPush;
+  const floor = floorScroll({ stackTop, settingsBottom, viewHeight: view });
+  const extra = floorGap(root.scrollHeight - inflation, floor, view);
   if (extra >= 0) spacer.style.height = `${extra}px`;
   else spacer.style.marginBottom = `${extra}px`;
+  stackSnap.style.top = `${-pendingPush}px`;
+  floorSnap.style.top = `${floor - settingsTop}px`;
 }
 
 export function PageFloor() {
   useEffect(() => {
-    const stack = document.querySelector(".stack-plate");
     const apply = () => syncPageFloor();
     apply();
     const observer = new ResizeObserver(apply);
-    if (stack) observer.observe(stack);
+    for (const selector of [".stack-plate", ".gear-panel"]) {
+      const node = document.querySelector(selector);
+      if (node) observer.observe(node);
+    }
     window.addEventListener("resize", apply);
     return () => {
       observer.disconnect();

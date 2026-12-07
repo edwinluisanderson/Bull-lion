@@ -827,6 +827,7 @@ export function StackTable({
         trackPush();
         afterPanelSlide(() => {
           settlePush(true);
+          syncPageFloor(headRef.current ? pushMax(headRef.current.offsetHeight) : 0);
           setDownloadPressed(false);
           downloadBusy.current = false;
         });

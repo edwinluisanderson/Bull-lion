@@ -1,20 +1,29 @@
 /**
- * Where the page is allowed to rest.
- * A short My Stack stops with its top (after any Download push) at the top of the screen.
- * A tall one stops with its bottom on the bottom of the screen. The plate's layout size does not change.
+ * Where the page is allowed to rest. Interim: the sound sliders still sit in the
+ * panel under My Stack. They move into the gear's Settings tray in a later Settings
+ * round, after which My Stack is the last thing on the page and this stop becomes
+ * My Stack's bottom.
+ *
+ * Short (the stack plus that panel fit on the screen): the top of My Stack.
+ * Long (the content runs past the screen): the bottom of the sound settings panel,
+ * meeting the bottom of the screen. The page ends on that line either way.
  */
 export function floorScroll(input: {
+  /** Document Y of the My Stack plate top, after any Download push. */
   stackTop: number;
-  stackHeight: number;
+  /** Document Y of the bottom edge of the sound settings panel. */
+  settingsBottom: number;
   viewHeight: number;
-  push?: number;
 }): number {
-  const push = Math.max(0, input.push ?? 0);
-  const visualTop = input.stackTop - push;
-  const bottom = input.stackTop + Math.max(0, input.stackHeight);
-  const visualHeight = bottom - visualTop;
-  if (visualHeight < input.viewHeight) return Math.max(0, visualTop);
-  return Math.max(0, bottom - input.viewHeight);
+  const top = Math.max(0, input.stackTop);
+  const bottom = Math.max(top, input.settingsBottom);
+  if (bottom - top > input.viewHeight) return Math.max(0, bottom - input.viewHeight);
+  return top;
+}
+
+/** How far a sliding panel's transform sticks out past its docked box. That extra is not part of the floor. */
+export function slideInflation(transformedBottom: number, layoutBottom: number): number {
+  return Math.max(0, transformedBottom - layoutBottom);
 }
 
 /** Pixels to add below the page. Negative means the document is already past the floor. */

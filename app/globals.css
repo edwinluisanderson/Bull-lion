@@ -172,7 +172,8 @@ html {
   pointer-events: none;
 }
 
-.stack-snap {
+.stack-snap,
+.settings-snap {
   position: absolute;
   top: 0;
   left: 0;
@@ -3576,7 +3577,10 @@ html[data-blur-veil] .split-stack[data-above-veil] {
 /* The reading area is countersunk into the casting: an even lip, an even slope, a flat floor. */
 .info-plate-well {
   position: absolute;
-  top: 120px;
+  /* Ten stage px under the old 120. At 412-wide the plate scale is about 1.04,
+     so this is about 10px of extra room for the well's outer rim under the heading.
+     At 320 the well is only shorter. The credit shelf is unchanged. */
+  top: 130px;
   right: 15px;
   bottom: 78px;
   left: 15px;
