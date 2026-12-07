@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 import { prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
@@ -172,7 +173,9 @@ export function StackTable({
   const [iceOn, setIceOn] = useState(false);
   /** Locked down from the tap until the panel finishes docking or retracting. */
   const [downloadPressed, setDownloadPressed] = useState(false);
+  const [downloadGlint, setDownloadGlint] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
+  const glintTimer = useRef(0);
   const downloadBusy = useRef(false);
   const downloadOpen = useRef(false);
   const exportPanel = useRef<HTMLDivElement | null>(null);
@@ -181,9 +184,14 @@ export function StackTable({
   useEffect(
     () => () => {
       if (pushLoop.current !== null) cancelAnimationFrame(pushLoop.current);
+      window.clearTimeout(glintTimer.current);
     },
     [],
   );
+
+  function pulseDownload() {
+    armCoinGlint(setDownloadGlint, glintTimer);
+  }
   const [precise, setPrecise] = useState<string | null>(null);
   const slackMark = useRef<string | null>(null);
   const reorderRef = useRef<{
@@ -938,6 +946,9 @@ export function StackTable({
 
   return (
     <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}`} aria-label="My Stack">
+      {exportOpen ? (
+        <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[boardRef]} />
+      ) : null}
       <div ref={headRef} className={`split-stack-head push-${PUSH_STYLE}${exportOpen ? " is-dropped" : ""}`}>
         {PUSH_STYLE === "telescope" ? (
           <>
@@ -963,6 +974,7 @@ export function StackTable({
           ref={downloadCoin}
           type="button"
           className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadPressed ? " is-pressing" : ""}`}
+          data-glint={downloadGlint ? "" : undefined}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}
           disabled={downloadLines.length === 0}

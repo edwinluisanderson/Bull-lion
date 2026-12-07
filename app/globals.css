@@ -3130,6 +3130,50 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 60;
 }
 
+/* One blur behind an open Info plate or Download panel. The radius stays put; only opacity fades
+   with the 200ms slide. Lifted roots (data-above-veil) paint above it and keep their clicks. */
+.blur-veil {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(16, 12, 9, 0.4);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: auto;
+  touch-action: none;
+  will-change: opacity;
+  transition: opacity 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+}
+
+.blur-veil.is-in {
+  opacity: 1;
+}
+
+html[data-blur-veil] .machine-wrap {
+  z-index: auto;
+}
+
+html[data-blur-veil] .hp-crest[data-above-veil],
+html[data-blur-veil] .split-stack[data-above-veil] {
+  position: relative;
+  z-index: 70;
+}
+
+@keyframes coin-glint {
+  0% { filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7)) brightness(1); }
+  42% { filter: drop-shadow(0 0 8px rgba(246, 228, 176, 0.95)) brightness(1.65); }
+  100% { filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7)) brightness(1); }
+}
+
+.hp-coin[data-glint] > .coin-face svg,
+.stack-download[data-glint] svg {
+  animation: coin-glint 300ms ease-out;
+}
+
 /* The panel waits below the screen, then slides up onto the nameplate and docks with its top edge on the coin's
    centre line, so the coin sits half in the notch. 200ms, the Info plate's ease-out with its tiny settle.
    Closing runs it back down. Taps pass through it until it has docked. */
@@ -3453,6 +3497,13 @@ html[data-ball="cobalt"] .pull-ball {
 
   .info-plate {
     transition: none;
+  }
+
+  .blur-veil,
+  .hp-coin[data-glint] > .coin-face svg,
+  .stack-download[data-glint] svg {
+    transition: none;
+    animation: none;
   }
 }
 

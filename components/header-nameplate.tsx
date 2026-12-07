@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import { AssayPanel } from "@/components/assay-dialog";
+import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 import { CoinFace } from "@/components/coin-face";
 import { prefersReducedMotion } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
@@ -67,7 +68,10 @@ export function HeaderNameplate() {
   const [gearPressed, setGearPressed] = useState(false);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
+  const crestRef = useRef<HTMLDivElement | null>(null);
   const gearRef = useRef<HTMLButtonElement | null>(null);
+  const glintTimer = useRef(0);
+  const [infoGlint, setInfoGlint] = useState(false);
   const plateRef = useRef<HTMLDivElement | null>(null);
   const infoId = useId();
 
@@ -77,6 +81,12 @@ export function HeaderNameplate() {
     pausePageScroll();
     return () => resumePageScroll();
   }, [infoOpen]);
+
+  useEffect(() => () => window.clearTimeout(glintTimer.current), []);
+
+  function pulseInfo() {
+    armCoinGlint(setInfoGlint, glintTimer);
+  }
 
   /**
    * The slide starts on the press. The Info coin stays down until the plate finishes docking or retracting,
@@ -134,7 +144,10 @@ export function HeaderNameplate() {
   }
 
   return (
-    <div className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}`}>
+    <div ref={crestRef} className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}`}>
+      {infoOpen ? (
+        <BlurVeil open={plateDocked} onBlockedTap={pulseInfo} lift={[crestRef]} />
+      ) : null}
       <div
         className="hp-fit"
         style={
@@ -159,6 +172,7 @@ export function HeaderNameplate() {
             <button
               type="button"
               className={`hp-coin assay-info${infoPressed ? " is-pressing" : ""}`}
+              data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
               aria-expanded={infoOpen}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { blurVeilBlocks } from "@/components/blur-veil";
 import { pullStage, stageBendDegrees, type PullStage } from "@/lib/drum";
 import {
   LEVER_PULL_MS,
@@ -213,6 +214,7 @@ export function PullBall({
           data-stage={stageAttr}
           data-throw={Math.round(throwPx)}
           onPointerDown={(event) => {
+            if (blurVeilBlocks()) return;
             if (event.button !== 0) return;
             if (event.cancelable) event.preventDefault();
             unlockReelClick();
@@ -249,6 +251,10 @@ export function PullBall({
               else setMotion("rest");
             };
             const onMove = (move: PointerEvent) => {
+              if (blurVeilBlocks()) {
+                endPull(false);
+                return;
+              }
               if (move.pointerId !== pointerId || originY.current === null) return;
               if (move.cancelable) move.preventDefault();
               const dy = move.clientY - originY.current;
@@ -265,6 +271,7 @@ export function PullBall({
             window.addEventListener("pointercancel", onUp);
           }}
           onKeyDown={(event) => {
+            if (blurVeilBlocks()) return;
             if (event.key !== "Enter" && event.key !== " ") return;
             event.preventDefault();
             fullPull();
