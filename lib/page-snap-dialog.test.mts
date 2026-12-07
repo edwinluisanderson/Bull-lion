@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { bindPageSnap } from "@/components/page-snap";
-import { resumePageScroll } from "@/lib/page-scroll-lock";
+import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
 import {
   documentHasOpenOverlay,
   eventInNativeScroll,
@@ -347,5 +347,79 @@ test("the operator manual plate scrolls inside its well while the page behind st
     assert.equal(eventInNativeScroll(asTarget(panel)), true);
   } finally {
     Object.assign(globalThis, previous);
+  }
+});
+
+test("a tap on the Info coin while the page is paused does not cancel the click", () => {
+  resumePageScroll();
+  const doc = new FakeDocument();
+  const root = doc.scrollingElement;
+  let scrollTop = 640;
+  Object.defineProperty(root, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set: (value: number) => {
+      scrollTop = value;
+    },
+  });
+  const listeners = new Map<string, Set<Listener>>();
+  const view = {
+    listeners,
+    matchMedia: () => ({ matches: false }),
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener(type: string, listener: Listener) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+    removeEventListener(type: string, listener: Listener) {
+      listeners.get(type)?.delete(listener);
+    },
+  };
+  const restore = installDom(doc, view);
+  let prevented = 0;
+  const fire = (bucket: Map<string, Set<Listener>>, type: string, event: Record<string, unknown>) => {
+    for (const listener of [...(bucket.get(type) ?? [])]) listener(event);
+  };
+  const pointer = (type: string, target: FakeElement, x: number, y: number) => ({
+    type,
+    target,
+    cancelable: true,
+    preventDefault() {
+      prevented += 1;
+    },
+    touches: type === "touchend" || type === "touchcancel" ? [] : [{ clientX: x, clientY: y }],
+    changedTouches: [{ clientX: x, clientY: y }],
+  });
+
+  try {
+    const plate = element("info-plate", { role: "dialog" });
+    const coin = element("hp-coin");
+    doc.body.appendChild(plate);
+    doc.body.appendChild(coin);
+    assert.equal(documentHasOpenOverlay(asNode(doc)), false);
+    assert.equal(eventInNativeScroll(asTarget(plate)), true);
+    assert.equal(eventInNativeScroll(asTarget(coin)), false);
+    assert.equal(overlayGesture({ target: asTarget(coin), overlayOpen: false }), "page");
+
+    const stop = bindPageSnap();
+    pausePageScroll();
+    assert.equal(scrollTop, 640);
+
+    fire(listeners, "touchstart", pointer("touchstart", coin, 40, 40));
+    fire(listeners, "touchend", pointer("touchend", coin, 40, 40));
+    assert.equal(prevented, 0, "touchend must not preventDefault, or the synthetic click never fires");
+    assert.equal(scrollTop, 640, "a tap while paused leaves the page where it was pinned");
+
+    fire(listeners, "touchstart", pointer("touchstart", coin, 40, 200));
+    fire(listeners, "touchmove", pointer("touchmove", coin, 40, 40));
+    assert.equal(prevented, 1, "a drag while paused still cancels native scrolling");
+    assert.equal(scrollTop, 640, "a drag while paused does not move the page");
+
+    stop();
+  } finally {
+    restore();
+    resumePageScroll();
   }
 });

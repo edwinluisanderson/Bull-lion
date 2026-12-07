@@ -413,7 +413,9 @@ export function bindPageSnap(): () => void {
       if (pageScrollPaused()) {
         gesture = null;
         owned = "native";
-        if (event.cancelable) event.preventDefault();
+        // Leave touchend alone. preventDefault here cancels the synthetic click,
+        // so a coin outside the plate cannot close Info. Scroll stays frozen in
+        // the touchmove handler and the pinned scrollTop.
         return;
       }
       if (!gestureLift(event.type)) return;
