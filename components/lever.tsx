@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { blurVeilBlocks } from "@/components/blur-veil";
+import { blurVeilBlocks, subscribeBlurVeil } from "@/components/blur-veil";
 import { pullStage, stageBendDegrees, type PullStage } from "@/lib/drum";
 import {
   LEVER_PULL_MS,
@@ -232,10 +232,12 @@ export function PullBall({
               /* Capture is optional. The window listeners still follow the finger. */
             }
             let stopPinch = () => {};
+            let stopVeilWatch = () => {};
             let closed = false;
             const endPull = (pinch: boolean) => {
               if (closed) return;
               closed = true;
+              stopVeilWatch();
               stopPinch();
               window.removeEventListener("pointermove", onMove);
               window.removeEventListener("pointerup", onUp);
@@ -250,9 +252,20 @@ export function PullBall({
               if (travelRef.current > 0) glideHome(committed.current);
               else setMotion("rest");
             };
+            // The veil swallows pointerup. Snap to rest here, instead of waiting for that event.
+            const restFromVeil = () => {
+              stopFrame();
+              setTravelValue(0);
+              onBend(0);
+              settleAtRest();
+              endPull(false);
+            };
+            stopVeilWatch = subscribeBlurVeil(() => {
+              if (blurVeilBlocks()) restFromVeil();
+            });
             const onMove = (move: PointerEvent) => {
               if (blurVeilBlocks()) {
-                endPull(false);
+                restFromVeil();
                 return;
               }
               if (move.pointerId !== pointerId || originY.current === null) return;

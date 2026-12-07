@@ -262,8 +262,11 @@ test("the Download panel slides up like the Info plate and docks with the coin h
   assert.equal(
     downloadCode.includes("pausePageScroll"),
     false,
-    "the Download panel never took a page lock; it adds none",
+    "the slide itself does not lock the page; the open-state effect does",
   );
+  assert.match(table, /if \(!exportOpen\) return;\s*pausePageScroll\(\);/);
+  assert.match(table, /removeEventListener\("touchmove", hold\);\s*resumePageScroll\(\);/);
+  assert.match(table, /function scrollsInside/);
 });
 
 test("the Download casting: flat top as wide as the nameplate, a coin notch, 60 degree rounded shoulders, a wider body", () => {

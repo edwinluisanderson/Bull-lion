@@ -13,14 +13,24 @@ export const COIN_GLINT_MS = 300;
  * because a captured pointer still delivers moves after the veil covers the ball.
  */
 let depth = 0;
+const watchers = new Set<() => void>();
 
 export function blurVeilBlocks(): boolean {
   return depth > 0;
 }
 
+/** Fires when a veil first covers the page, so a drag already in progress can stop. */
+export function subscribeBlurVeil(listener: () => void): () => void {
+  watchers.add(listener);
+  return () => watchers.delete(listener);
+}
+
 function pushVeil(): void {
   depth += 1;
   document.documentElement.dataset.blurVeil = "";
+  if (depth === 1) {
+    for (const listener of watchers) listener();
+  }
 }
 
 function popVeil(): void {
@@ -30,6 +40,42 @@ function popVeil(): void {
 
 function isAboveVeil(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("[data-above-veil]") != null;
+}
+
+/**
+ * `inert` on every sibling of the path up to each lifted root. Ancestors stay live so the
+ * raised plate, its coin and its panel still take keys and clicks. The veil itself is skipped.
+ */
+export function holdInertBehind(lifted: readonly Element[]): () => void {
+  const roots = new Set<Element>(lifted);
+  const keep = new Set<Element>();
+  for (const el of lifted) {
+    let node: Element | null = el;
+    while (node) {
+      keep.add(node);
+      node = node.parentElement;
+    }
+  }
+  const added: Element[] = [];
+  const visit = (parent: Element) => {
+    for (const child of parent.children) {
+      if (child.classList.contains("blur-veil")) continue;
+      if (roots.has(child)) continue;
+      if (keep.has(child)) {
+        visit(child);
+        continue;
+      }
+      if (!child.hasAttribute("inert")) {
+        child.setAttribute("inert", "");
+        added.push(child);
+      }
+    }
+  };
+  const root = lifted[0]?.ownerDocument?.body;
+  if (root) visit(root);
+  return () => {
+    for (const el of added) el.removeAttribute("inert");
+  };
 }
 
 /** Drop the attribute and put it back on the next frame so the 300ms sweep starts over. */
@@ -66,9 +112,13 @@ export function BlurVeil({
   useEffect(() => {
     setHost(document.body);
     pushVeil();
+    const lifted: Element[] = [];
     for (const ref of liftRef.current) {
-      if (ref.current) ref.current.dataset.aboveVeil = "";
+      if (!ref.current) continue;
+      ref.current.dataset.aboveVeil = "";
+      lifted.push(ref.current);
     }
+    const releaseInert = holdInertBehind(lifted);
     const stop = (event: Event) => {
       if (isAboveVeil(event.target)) return;
       const veil = veilRef.current;
@@ -86,6 +136,7 @@ export function BlurVeil({
       for (const type of bubble) window.removeEventListener(type, stop, true);
       window.removeEventListener("touchmove", stop, { capture: true });
       window.removeEventListener("wheel", stop, { capture: true });
+      releaseInert();
       for (const ref of liftRef.current) {
         if (ref.current) delete ref.current.dataset.aboveVeil;
       }

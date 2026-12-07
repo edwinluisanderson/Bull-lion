@@ -3,6 +3,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
+
+/** A wheel or swipe inside the panel's own scroller stays there. Everything else must not move the page. */
+function scrollsInside(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  let node: Element | null = target;
+  while (node && !node.classList.contains("stack-export")) {
+    const overflow = window.getComputedStyle(node).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight + 1) return true;
+    node = node.parentElement;
+  }
+  return false;
+}
 import { prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
@@ -192,6 +204,24 @@ export function StackTable({
   function pulseDownload() {
     armCoinGlint(setDownloadGlint, glintTimer);
   }
+
+  /** Same page lock as the Info plate. The dialog keeps its own scroll; the plate behind it does not. */
+  useEffect(() => {
+    if (!exportOpen) return;
+    pausePageScroll();
+    const panel = exportPanel.current;
+    const hold = (event: Event) => {
+      if (scrollsInside(event.target)) return;
+      if (event.cancelable) event.preventDefault();
+    };
+    panel?.addEventListener("wheel", hold, { passive: false });
+    panel?.addEventListener("touchmove", hold, { passive: false });
+    return () => {
+      panel?.removeEventListener("wheel", hold);
+      panel?.removeEventListener("touchmove", hold);
+      resumePageScroll();
+    };
+  }, [exportOpen]);
   const [precise, setPrecise] = useState<string | null>(null);
   const slackMark = useRef<string | null>(null);
   const reorderRef = useRef<{

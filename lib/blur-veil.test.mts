@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { COIN_GLINT_MS } from "@/components/blur-veil";
+import { COIN_GLINT_MS, holdInertBehind } from "@/components/blur-veil";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const veil = readFileSync(new URL("../components/blur-veil.tsx", import.meta.url), "utf8");
@@ -46,10 +46,92 @@ test("the veil blocks the page, including the lever's window listeners, and leav
   assert.match(table, /<BlurVeil open=\{exportDocked\}/);
   assert.match(table, /lift=\{\[boardRef\]\}/);
   assert.match(lever, /if \(blurVeilBlocks\(\)\) return;/);
-  assert.match(lever, /if \(blurVeilBlocks\(\)\) \{\s*endPull\(false\);/);
+  assert.match(lever, /if \(blurVeilBlocks\(\)\) \{\s*restFromVeil\(\);/);
+  assert.match(lever, /subscribeBlurVeil\(\(\) => \{\s*if \(blurVeilBlocks\(\)\) restFromVeil\(\);/);
+  assert.match(lever, /setTravelValue\(0\);\s*onBend\(0\);\s*settleAtRest\(\);\s*endPull\(false\);/);
   const onLift = snap.slice(snap.indexOf("const onLift"), snap.indexOf("const onWheel"));
   const paused = onLift.slice(onLift.indexOf("if (pageScrollPaused())"), onLift.indexOf("if (!gestureLift"));
   assert.equal(/preventDefault\(/.test(paused), false, "a touch on the Info coin still produces a click");
   assert.match(header, /onClick=\{toggleInfo\}/);
   assert.match(header, /pausePageScroll\(\)/);
 });
+
+test("inert covers everything except the raised panel and comes off when the veil does", () => {
+  const body = el("body");
+  const doc = { body };
+  const workshop = el("div", doc);
+  const cabinet = el("div", doc);
+  const crest = el("div", doc);
+  const playfield = el("div", doc);
+  const reel = el("div", doc);
+  const gear = el("div", doc);
+  const stack = el("div", doc);
+  const veil = el("div", doc);
+  veil.className = "blur-veil";
+  body.append(workshop);
+  workshop.append(cabinet);
+  cabinet.append(crest);
+  cabinet.append(playfield);
+  cabinet.append(gear);
+  playfield.append(reel);
+  gear.append(stack);
+  body.append(veil);
+
+  const release = holdInertBehind([crest as unknown as Element]);
+  assert.equal(playfield.inert, true);
+  assert.equal(reel.inert, false, "the reel is covered because its playfield is inert");
+  assert.equal(gear.inert, true);
+  assert.equal(stack.inert, false, "the stack is covered because its panel is inert");
+  assert.equal(crest.inert, false, "the raised root stays interactive");
+  assert.equal(cabinet.inert, false, "ancestors of the raised root stay interactive");
+  assert.equal(veil.inert, false);
+  release();
+  assert.equal(playfield.inert, false);
+  assert.equal(gear.inert, false);
+});
+
+function el(tag: string, doc?: { body: Fake }): Fake {
+  const node: Fake = {
+    tag,
+    parentElement: null,
+    children: [],
+    attrs: new Set<string>(),
+    className: "",
+    ownerDocument: doc ?? { body: null as unknown as Fake },
+    classList: { contains: () => false },
+    setAttribute(name: string) {
+      this.attrs.add(name);
+    },
+    hasAttribute(name: string) {
+      return this.attrs.has(name);
+    },
+    removeAttribute(name: string) {
+      this.attrs.delete(name);
+    },
+    append(child: Fake) {
+      child.parentElement = this;
+      this.children.push(child);
+    },
+    get inert() {
+      return this.attrs.has("inert");
+    },
+  };
+  node.classList.contains = (name: string) => node.className.split(/\s+/).includes(name);
+  if (!doc) node.ownerDocument.body = node;
+  return node;
+}
+
+type Fake = {
+  tag: string;
+  parentElement: Fake | null;
+  children: Fake[];
+  attrs: Set<string>;
+  className: string;
+  ownerDocument: { body: Fake };
+  classList: { contains: (name: string) => boolean };
+  setAttribute: (name: string, value?: string) => void;
+  hasAttribute: (name: string) => boolean;
+  removeAttribute: (name: string) => void;
+  append: (child: Fake) => void;
+  inert: boolean;
+};
