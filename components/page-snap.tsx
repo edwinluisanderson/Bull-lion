@@ -28,7 +28,7 @@ import {
   type PageGesture,
   type SnapMark,
 } from "@/lib/page-snap";
-import { pageScrollPaused, subscribePageScroll } from "@/lib/page-scroll-lock";
+import { pageScrollPaused, subscribePageScroll, touchTargetCanScroll } from "@/lib/page-scroll-lock";
 
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
 
@@ -219,6 +219,7 @@ export function bindPageSnap(): () => void {
     let holdTimer = 0;
     let gesture: PageGesture | null = null;
     let fingers = 0;
+    let chainY = 0;
     let lastDrag = root.scrollTop;
     let gestureStart = root.scrollTop;
     let originX = 0;
@@ -310,17 +311,21 @@ export function bindPageSnap(): () => void {
     };
     const onPause = (next: boolean) => {
       if (next) {
+        document.documentElement.style.overscrollBehaviorY = "none";
         freeze();
         return;
       }
       window.clearTimeout(holdTimer);
       held = null;
+      setOverscroll();
     };
     const unsubscribePause = subscribePageScroll(onPause);
     if (pageScrollPaused()) onPause(true);
     rememberRest(root.scrollTop);
 
     const onTouchStart = (event: TouchEvent) => {
+      const began = event.changedTouches[0] ?? event.touches[0];
+      if (began) chainY = began.clientY;
       if (secondFinger(event.touches.length)) {
         releasePinch(event);
         return;
@@ -361,6 +366,17 @@ export function bindPageSnap(): () => void {
         releasePinch(event);
         return;
       }
+      if (pageScrollPaused()) {
+        const touch = event.touches[0];
+        const dy = touch ? touch.clientY - chainY : 0;
+        if (touch) chainY = touch.clientY;
+        document.documentElement.style.overscrollBehaviorY = "none";
+        if (dy !== 0 && !touchTargetCanScroll(event.target, dy)) {
+          if (event.cancelable) event.preventDefault();
+          if (held != null) root.scrollTop = held;
+        }
+        return;
+      }
       const claimed = claim(event.target);
       if (claimed === "native") {
         releaseOverlay();
@@ -369,11 +385,6 @@ export function bindPageSnap(): () => void {
       if (claimed === "hold") {
         if (event.cancelable) event.preventDefault();
         releaseOverlay();
-        return;
-      }
-      if (pageScrollPaused()) {
-        if (event.cancelable) event.preventDefault();
-        if (held != null) root.scrollTop = held;
         return;
       }
       const touch = event.touches[0];
@@ -415,11 +426,12 @@ export function bindPageSnap(): () => void {
         releaseOverlay();
         return;
       }
-      setOverscroll();
       if (pageScrollPaused()) {
+        document.documentElement.style.overscrollBehaviorY = "none";
         if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
         return;
       }
+      setOverscroll();
       // The glide is already writing scrollTop. Pinning `held` here fights that
       // write: Chrome's integer scrollTop is more than half a pixel off the
       // fractional position, so this handler sets it again in the same frame.
@@ -497,6 +509,10 @@ export function bindPageSnap(): () => void {
       });
     };
     const onWheel = (event: WheelEvent) => {
+      if (pageScrollPaused()) {
+        if (!touchTargetCanScroll(event.target, -event.deltaY)) event.preventDefault();
+        return;
+      }
       const claimed = claim(event.target);
       if (claimed === "native") {
         releaseOverlay();
@@ -505,10 +521,6 @@ export function bindPageSnap(): () => void {
       if (claimed === "hold") {
         event.preventDefault();
         releaseOverlay();
-        return;
-      }
-      if (pageScrollPaused()) {
-        event.preventDefault();
         return;
       }
       stop();

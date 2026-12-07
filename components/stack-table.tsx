@@ -4,16 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 
-/** A wheel or swipe inside the panel's own scroller stays there. Everything else must not move the page. */
-function scrollsInside(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  let node: Element | null = target;
-  while (node && !node.classList.contains("stack-export")) {
-    const overflow = window.getComputedStyle(node).overflowY;
-    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight + 1) return true;
-    node = node.parentElement;
-  }
-  return false;
+/** A wheel or swipe inside the panel's own scroller stays there, until that scroller is at its end. */
+function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
+  return touchTargetCanScroll(target, deltaY);
 }
 import { prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
@@ -47,7 +40,7 @@ import {
 import { hapticClick } from "@/lib/haptics";
 import { playReelClick } from "@/lib/reel-click";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
-import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
+import { pausePageScroll, resumePageScroll, touchTargetCanScroll } from "@/lib/page-scroll-lock";
 import { playBoardLiftPop } from "@/lib/stretch-pop";
 import { emptyPullAdd, finishPullCascade, notePullAdd, type PullAddResult } from "@/lib/pull-stack";
 import { DescriptionFlaps } from "@/components/description-flaps";
@@ -214,8 +207,20 @@ export function StackTable({
     if (!exportOpen) return;
     pausePageScroll();
     const panel = exportPanel.current;
+    let y: number | null = null;
     const hold = (event: Event) => {
-      if (scrollsInside(event.target)) return;
+      let delta = 0;
+      if (event.type === "touchmove" && "touches" in event) {
+        const touch = (event as TouchEvent).touches[0];
+        if (touch) {
+          delta = y == null ? 0 : touch.clientY - y;
+          y = touch.clientY;
+        }
+      } else if (event.type === "wheel" && "deltaY" in event) {
+        delta = -(event as WheelEvent).deltaY;
+      }
+      if (event.type === "touchmove" && delta === 0) return;
+      if (scrollsInside(event.target, delta)) return;
       if (event.cancelable) event.preventDefault();
     };
     panel?.addEventListener("wheel", hold, { passive: false });

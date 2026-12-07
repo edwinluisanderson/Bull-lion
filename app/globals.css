@@ -3122,6 +3122,7 @@ html[data-ball="cobalt"] .pull-ball {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 10px 10px 12px;
+  overscroll-behavior: contain;
 }
 
 .name-label {
@@ -3151,7 +3152,10 @@ html[data-ball="cobalt"] .pull-ball {
 .blur-veil {
   position: fixed;
   z-index: 50;
-  inset: 0;
+  top: -25vh;
+  right: 0;
+  bottom: -25vh;
+  left: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -3172,6 +3176,10 @@ html[data-ball="cobalt"] .pull-ball {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .blur-veil {
     background: rgba(16, 12, 9, 0.7);
+    top: -25vh;
+    right: 0;
+    bottom: -25vh;
+    left: 0;
   }
 }
 
@@ -3209,6 +3217,7 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   pointer-events: none;
   transform: translateY(var(--dl-from, 100vh));
   transition: transform 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  overscroll-behavior: contain;
 }
 
 .stack-export.is-docked {

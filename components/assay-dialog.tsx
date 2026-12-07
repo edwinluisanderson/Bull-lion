@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 
 import { PLATE_BOTTOM_GAP, PLATE_HEADROOM, infoPlateSvg } from "@/lib/info-plate";
+import { touchTargetCanScroll } from "@/lib/page-scroll-lock";
 import { STAGE_ORIGIN, STAGE_W } from "@/lib/header-plate";
 
 const MIN_PLATE_H = 300;
@@ -41,18 +42,33 @@ export function AssayPanel({
     return () => window.removeEventListener("resize", measure);
   }, []);
 
-  // Only the reading well scrolls. A swipe or wheel on the casting itself must not reach the page behind.
+  // Only the reading well scrolls, and only while it still has room in that direction.
+  // At either end the move is cancelled so it cannot chain to the page or the browser chrome.
   useEffect(() => {
     const plate = box.current;
     if (!plate) return;
+    let y = 0;
+    const start = (event: TouchEvent) => {
+      const touch = event.changedTouches[0] ?? event.touches[0];
+      if (touch) y = touch.clientY;
+    };
     const hold = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Element && target.closest(".info-plate-scroll")) return;
+      let delta = 0;
+      if (event.type === "touchmove" && "touches" in event) {
+        const touch = (event as TouchEvent).touches[0];
+        delta = touch ? touch.clientY - y : 0;
+        if (touch) y = touch.clientY;
+      } else if (event.type === "wheel" && "deltaY" in event) {
+        delta = -(event as WheelEvent).deltaY;
+      }
+      if (touchTargetCanScroll(event.target, delta)) return;
       if (event.cancelable) event.preventDefault();
     };
+    plate.addEventListener("touchstart", start, { passive: true });
     plate.addEventListener("wheel", hold, { passive: false });
     plate.addEventListener("touchmove", hold, { passive: false });
     return () => {
+      plate.removeEventListener("touchstart", start);
       plate.removeEventListener("wheel", hold);
       plate.removeEventListener("touchmove", hold);
     };
