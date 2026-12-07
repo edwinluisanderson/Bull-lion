@@ -478,6 +478,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           />
         </div>
         <div className="gear-panel">
+          <span className="settings-snap" data-snap="floor" aria-hidden="true" />
           <span className="rivet" data-corner="tl" />
           <span className="rivet" data-corner="tr" />
           <span className="rivet" data-corner="bl" />

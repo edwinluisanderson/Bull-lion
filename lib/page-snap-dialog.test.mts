@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { bindPageSnap } from "@/components/page-snap";
-import { resumePageScroll } from "@/lib/page-scroll-lock";
+import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
 import {
   documentHasOpenOverlay,
   eventInNativeScroll,
@@ -20,6 +20,7 @@ class FakeElement {
   ownerDocument: FakeDocument | null = null;
   scrollHeight = 0;
   clientHeight = 0;
+  scrollTop = 0;
 
   setAttribute(name: string, value: string) {
     this.attrs[name] = value;
@@ -319,22 +320,207 @@ test("a closed or hidden dialog does not keep the page locked", () => {
   }
 });
 
-test("the operator manual scrolls inside a bounded dialog in both orientations", () => {
+test("the operator manual plate scrolls inside its well while the page behind stays locked", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  const dialogRule = css.slice(css.indexOf(".assay-dialog {"), css.indexOf(".assay-copy {"));
-  assert.match(dialogRule, /overflow-y:\s*auto/);
-  assert.match(dialogRule, /overscroll-behavior:\s*contain/);
-  assert.match(dialogRule, /touch-action:\s*pan-y/);
-  assert.match(dialogRule, /-webkit-overflow-scrolling:\s*touch/);
-  assert.match(dialogRule, /max-height:\s*min\(85dvh,\s*calc\(100svh - 1rem\),\s*42rem\)/);
-  assert.match(dialogRule, /display:\s*flex/);
-  assert.match(
-    css,
-    /@media \(orientation: landscape\) \{\s*\.assay-dialog \{[^}]*max-height:\s*min\(90dvh,\s*calc\(100svh - 0\.5rem\)\)/,
-  );
+  const sheet = css.slice(css.indexOf(".info-plate-scroll {"), css.indexOf(".info-plate-scroll .assay-sub {"));
+  assert.match(sheet, /overflow-y:\s*auto/);
+  assert.match(sheet, /overscroll-behavior:\s*contain/);
+  assert.match(sheet, /touch-action:\s*pan-y/);
+  assert.match(sheet, /-webkit-overflow-scrolling:\s*touch/);
+  assert.match(sheet, /font-size:\s*calc\(18px \/ var\(--hp-s\)\)/);
+  assert.match(css, /\.info-plate-well \{[^}]*bottom:\s*78px/);
+  assert.match(css, /\.info-plate-credit \{[^}]*text-align:\s*center/);
+  const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
+  assert.match(header, /if \(!infoOpen\) return;\s*pausePageScroll\(\);\s*return \(\) => resumePageScroll\(\);/);
   const source = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8");
+  assert.equal(source.includes("Built by Winged Creations"), true);
+  assert.equal(source.includes("Hecho con cariño"), true);
+  assert.equal(source.includes("Built by Winged Creations."), false);
+  assert.equal(source.includes("Hecho con cariño."), false);
+  const creditAt = source.indexOf("info-plate-credit");
+  const scrollAt = source.indexOf("info-plate-scroll");
+  assert.ok(creditAt > scrollAt);
+  assert.equal(source.slice(scrollAt, creditAt).includes("Winged Creations"), false);
+  assert.match(source, /role="dialog"/);
+  assert.match(source, /plate\.addEventListener\("wheel", hold, \{ passive: false \}\)/);
+  assert.match(source, /plate\.addEventListener\("touchmove", hold, \{ passive: false \}\)/);
   assert.match(source, /overflow-y-auto/);
   assert.match(source, /overscroll-contain/);
   assert.match(source, /touch-pan-y/);
-  assert.match(source, /landscape:max-h-/);
+  assert.equal(source.includes("assay-dialog\""), false, "the plate is not the modal class; the lock is the page-scroll pause");
+  const previous = { Element: globalThis.Element, HTMLElement: globalThis.HTMLElement, Node: globalThis.Node };
+  Object.assign(globalThis, { Element: FakeElement, HTMLElement: FakeHTMLElement, Node: FakeElement });
+  try {
+    const doc = new FakeDocument();
+    const panel = element("info-plate", { role: "dialog" });
+    doc.body.appendChild(panel);
+    assert.equal(documentHasOpenOverlay(asNode(doc)), false);
+    assert.equal(eventInNativeScroll(asTarget(panel)), true);
+  } finally {
+    Object.assign(globalThis, previous);
+  }
+});
+
+test("a tap on the Info coin while the page is paused does not cancel the click", () => {
+  resumePageScroll();
+  const doc = new FakeDocument();
+  const root = doc.scrollingElement;
+  let scrollTop = 640;
+  Object.defineProperty(root, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set: (value: number) => {
+      scrollTop = value;
+    },
+  });
+  const listeners = new Map<string, Set<Listener>>();
+  const view = {
+    listeners,
+    matchMedia: () => ({ matches: false }),
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener(type: string, listener: Listener) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+    removeEventListener(type: string, listener: Listener) {
+      listeners.get(type)?.delete(listener);
+    },
+  };
+  const restore = installDom(doc, view);
+  let prevented = 0;
+  const fire = (bucket: Map<string, Set<Listener>>, type: string, event: Record<string, unknown>) => {
+    for (const listener of [...(bucket.get(type) ?? [])]) listener(event);
+  };
+  const pointer = (type: string, target: FakeElement, x: number, y: number) => ({
+    type,
+    target,
+    cancelable: true,
+    preventDefault() {
+      prevented += 1;
+    },
+    touches: type === "touchend" || type === "touchcancel" ? [] : [{ clientX: x, clientY: y }],
+    changedTouches: [{ clientX: x, clientY: y }],
+  });
+
+  try {
+    const plate = element("info-plate", { role: "dialog" });
+    const coin = element("hp-coin");
+    doc.body.appendChild(plate);
+    doc.body.appendChild(coin);
+    assert.equal(documentHasOpenOverlay(asNode(doc)), false);
+    assert.equal(eventInNativeScroll(asTarget(plate)), true);
+    assert.equal(eventInNativeScroll(asTarget(coin)), false);
+    assert.equal(overlayGesture({ target: asTarget(coin), overlayOpen: false }), "page");
+
+    const stop = bindPageSnap();
+    pausePageScroll();
+    assert.equal(scrollTop, 640);
+
+    fire(listeners, "touchstart", pointer("touchstart", coin, 40, 40));
+    fire(listeners, "touchend", pointer("touchend", coin, 40, 40));
+    assert.equal(prevented, 0, "touchend must not preventDefault, or the synthetic click never fires");
+    assert.equal(scrollTop, 640, "a tap while paused leaves the page where it was pinned");
+
+    fire(listeners, "touchstart", pointer("touchstart", coin, 40, 200));
+    fire(listeners, "touchmove", pointer("touchmove", coin, 40, 40));
+    assert.equal(prevented, 1, "a drag while paused still cancels native scrolling");
+    assert.equal(scrollTop, 640, "a drag while paused does not move the page");
+
+    stop();
+  } finally {
+    restore();
+    resumePageScroll();
+  }
+});
+
+test("at the ends of the reading well a paused touch does not chain, and the middle still scrolls", () => {
+  resumePageScroll();
+  const doc = new FakeDocument();
+  const root = doc.scrollingElement;
+  let scrollTop = 640;
+  Object.defineProperty(root, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set: (value: number) => {
+      scrollTop = value;
+    },
+  });
+  const listeners = new Map<string, Set<Listener>>();
+  const view = {
+    listeners,
+    matchMedia: () => ({ matches: false }),
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    getComputedStyle(node: FakeElement) {
+      const scrolls = /info-plate-scroll|stack-export|drop-tray/.test(node.className);
+      return { overflowY: scrolls ? "auto" : "visible" };
+    },
+    addEventListener(type: string, listener: Listener) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+    removeEventListener(type: string, listener: Listener) {
+      listeners.get(type)?.delete(listener);
+    },
+  };
+  const restore = installDom(doc, view);
+  let prevented = 0;
+  const fire = (bucket: Map<string, Set<Listener>>, type: string, event: Record<string, unknown>) => {
+    for (const listener of [...(bucket.get(type) ?? [])]) listener(event);
+  };
+  const pointer = (type: string, target: FakeElement, x: number, y: number) => ({
+    type,
+    target,
+    cancelable: true,
+    preventDefault() {
+      prevented += 1;
+    },
+    touches: type === "touchend" || type === "touchcancel" ? [] : [{ clientX: x, clientY: y }],
+    changedTouches: [{ clientX: x, clientY: y }],
+  });
+
+  try {
+    const plate = element("info-plate", { role: "dialog" });
+    const well = element("info-plate-scroll");
+    well.scrollHeight = 1000;
+    well.clientHeight = 400;
+    well.scrollTop = 600;
+    plate.appendChild(well);
+    doc.body.appendChild(plate);
+    const stop = bindPageSnap();
+    pausePageScroll();
+    assert.equal(doc.documentElement.style.overscrollBehaviorY, "none");
+
+    const atBottom = prevented;
+    fire(listeners, "touchstart", pointer("touchstart", well, 20, 300));
+    fire(listeners, "touchmove", pointer("touchmove", well, 20, 180));
+    assert.equal(prevented, atBottom + 1, "an upward swipe at the bottom is cancelled");
+    assert.equal(scrollTop, 640);
+
+    well.scrollTop = 200;
+    const mid = prevented;
+    fire(listeners, "touchstart", pointer("touchstart", well, 20, 300));
+    fire(listeners, "touchmove", pointer("touchmove", well, 20, 180));
+    assert.equal(prevented, mid, "the well still scrolls while it has room");
+    assert.equal(scrollTop, 640);
+
+    well.scrollTop = 0;
+    const atTop = prevented;
+    fire(listeners, "touchstart", pointer("touchstart", well, 20, 80));
+    fire(listeners, "touchmove", pointer("touchmove", well, 20, 200));
+    assert.equal(prevented, atTop + 1, "a downward swipe at the top is cancelled");
+
+    const tap = prevented;
+    fire(listeners, "touchstart", pointer("touchstart", well, 20, 40));
+    fire(listeners, "touchend", pointer("touchend", well, 20, 40));
+    assert.equal(prevented, tap, "a tap is not cancelled");
+
+    stop();
+  } finally {
+    restore();
+    resumePageScroll();
+  }
 });

@@ -1,7 +1,15 @@
-import type { CSSProperties } from "react";
+"use client";
 
-import { AssayDialog } from "@/components/assay-dialog";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+
+import { AssayPanel } from "@/components/assay-dialog";
+import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 import { CoinFace } from "@/components/coin-face";
+import { prefersReducedMotion } from "@/lib/coin-press";
+import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { logoScrollTop } from "@/lib/page-floor";
+import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
+import { scrollPageTo } from "@/components/page-snap";
 import {
   COIN_PX,
   GEAR_COIN,
@@ -19,12 +27,150 @@ import {
   headerPlaqueSvg,
 } from "@/lib/header-plate";
 
+/** Run `done` once a transform transition ends, with a safety net in case it never reports back. */
+function afterTransform(el: HTMLElement | null, ms: number, done: () => void) {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    el?.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(net);
+    done();
+  };
+  const onEnd = (event: TransitionEvent) => {
+    if (event.target === el && event.propertyName === "transform") finish();
+  };
+  el?.addEventListener("transitionend", onEnd);
+  const net = window.setTimeout(finish, ms + 600);
+}
+
+function afterGearSlide(gear: HTMLElement | null, done: () => void) {
+  afterTransform(gear, GEAR_SLIDE_MS, done);
+}
+
+function afterPlateSlide(plate: HTMLElement | null, done: () => void) {
+  afterTransform(plate, PLATE_SLIDE_MS, done);
+}
+
+/** Two frames so the plate can paint off-screen before the docked class starts the slide. */
+function afterPaint(run: () => void) {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(run));
+}
+
 export function HeaderNameplate() {
+  /** The plate is mounted (on screen, sliding up, or sliding down). */
+  const [infoOpen, setInfoOpen] = useState(false);
+  /** The plate has finished sliding up and is docked against the nameplate contour. */
+  const [plateDocked, setPlateDocked] = useState(false);
+  /** The gear coin is down behind the plate (or on its way there). */
+  const [gearStowed, setGearStowed] = useState(false);
+  /** Locked down from the tap until the plate finishes its slide. */
+  const [infoPressed, setInfoPressed] = useState(false);
+  /** Locked down while the gear coin itself is sliding. */
+  const [gearPressed, setGearPressed] = useState(false);
+  const infoBusy = useRef(false);
+  const openRef = useRef(false);
+  const crestRef = useRef<HTMLDivElement | null>(null);
+  const gearRef = useRef<HTMLButtonElement | null>(null);
+  const glintTimer = useRef(0);
+  const savedScroll = useRef(0);
+  const [infoGlint, setInfoGlint] = useState(false);
+  const plateRef = useRef<HTMLDivElement | null>(null);
+  const infoId = useId();
+
+  /** While the manual is open the page behind stays put; only the plate's reading well scrolls. */
+  useEffect(() => {
+    if (!infoOpen) return;
+    pausePageScroll();
+    return () => resumePageScroll();
+  }, [infoOpen]);
+
+  useEffect(() => () => window.clearTimeout(glintTimer.current), []);
+
+  function pulseInfo() {
+    armCoinGlint(setInfoGlint, glintTimer);
+  }
+
+  function scrollLogo(ms: number) {
+    const root = document.scrollingElement;
+    const logo = document.querySelector(".hp-logo-coin");
+    if (!root || !(logo instanceof Element)) return;
+    scrollPageTo(logoScrollTop(root.scrollTop, logo.getBoundingClientRect().top), ms);
+  }
+
+  /**
+   * The slide starts on the press. The Info coin stays down until the gear has finished sinking,
+   * then pops, because taps stay ignored until then. On close it stays down until the plate
+   * has retracted. The gear coin stays down only for its own slide. Reduced motion snaps, with no press lock.
+   */
+  function toggleInfo() {
+    if (infoBusy.current) return;
+    infoBusy.current = true;
+    const reduce = prefersReducedMotion();
+    const ms = reduce ? 0 : PLATE_SLIDE_MS;
+    if (!reduce) setInfoPressed(true);
+    if (!openRef.current) {
+      openRef.current = true;
+      savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
+      setInfoOpen(true);
+      if (reduce) {
+        setPlateDocked(true);
+        setGearStowed(true);
+        setInfoPressed(false);
+        infoBusy.current = false;
+        scrollLogo(0);
+        return;
+      }
+      afterPaint(() => {
+        setPlateDocked(true);
+        scrollLogo(ms);
+        afterPlateSlide(plateRef.current, () => {
+          setGearPressed(true);
+          setGearStowed(true);
+          afterGearSlide(gearRef.current, () => {
+            setGearPressed(false);
+            setInfoPressed(false);
+            infoBusy.current = false;
+          });
+        });
+      });
+      return;
+    }
+    openRef.current = false;
+    setGearStowed(false);
+    scrollPageTo(savedScroll.current, ms);
+    if (reduce) {
+      setPlateDocked(false);
+      setInfoOpen(false);
+      setInfoPressed(false);
+      infoBusy.current = false;
+      return;
+    }
+    setGearPressed(true);
+    afterGearSlide(gearRef.current, () => {
+      setGearPressed(false);
+      setPlateDocked(false);
+      afterPlateSlide(plateRef.current, () => {
+        setInfoOpen(false);
+        setInfoPressed(false);
+        infoBusy.current = false;
+      });
+    });
+  }
+
   return (
-    <div className="cabinet-crest hp-crest">
+    <div ref={crestRef} className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}`}>
+      {infoOpen ? (
+        <BlurVeil open={plateDocked} onBlockedTap={pulseInfo} lift={[crestRef]} />
+      ) : null}
       <div
         className="hp-fit"
-        style={{ "--hp-art-w": `${HEADER_ART_W}px`, "--hp-art-h": `${HEADER_ART_H}px` } as CSSProperties}
+        style={
+          {
+            "--hp-art-w": `${HEADER_ART_W}px`,
+            "--hp-art-h": `${HEADER_ART_H}px`,
+          } as CSSProperties
+        }
       >
         <div className="hp-art" style={{ width: HEADER_ART_W, height: HEADER_ART_H }}>
           <div className="A-stage" style={{ width: STAGE_W, height: STAGE_H }}>
@@ -38,26 +184,41 @@ export function HeaderNameplate() {
                 draggable={false}
               />
             </span>
-            <AssayDialog
-              trigger={
-                <button
-                  type="button"
-                  className="hp-coin assay-info"
-                  aria-label="Operator's Manual"
-                  style={{ left: INFO_COIN.left, top: INFO_COIN.top, width: COIN_PX, height: COIN_PX }}
-                >
-                  <CoinFace v="D" g="info" color="amber" lit id="hp-info" px={COIN_PX} />
-                </button>
-              }
-            />
             <button
               type="button"
-              className="hp-coin hp-settings"
+              className={`hp-coin assay-info${infoPressed ? " is-pressing" : ""}`}
+              data-glint={infoGlint ? "" : undefined}
+              aria-label="Operator's Manual"
+              aria-haspopup="dialog"
+              aria-expanded={infoOpen}
+              aria-controls={infoOpen ? infoId : undefined}
+              onClick={toggleInfo}
+              style={{
+                left: INFO_COIN.left,
+                top: INFO_COIN.top,
+                width: COIN_PX,
+                height: COIN_PX,
+              }}
+            >
+              <CoinFace v="D" g="info" color="amber" lit id="hp-info" px={COIN_PX} />
+            </button>
+            <button
+              type="button"
+              ref={gearRef}
+              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed ? " is-pressing" : ""}`}
               aria-label="Settings"
-              style={{ right: GEAR_COIN.right, top: GEAR_COIN.top, width: COIN_PX, height: COIN_PX }}
+              aria-hidden={infoOpen || undefined}
+              disabled={infoOpen}
+              style={{
+                right: GEAR_COIN.right,
+                top: GEAR_COIN.top,
+                width: COIN_PX,
+                height: COIN_PX,
+              }}
             >
               <CoinFace v="D" g="gear" color="orange" lit id="hp-gear" px={COIN_PX} />
             </button>
+            {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} plateRef={plateRef} /> : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
             <span className="hp-plaque" dangerouslySetInnerHTML={{ __html: headerPlaqueSvg() }} />

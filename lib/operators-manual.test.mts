@@ -9,14 +9,16 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 
 test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
-  assert.equal(APP_VERSION, "v7.3");
+  assert.equal(APP_VERSION, "v7.4");
   assert.equal(dialog.includes("Assay notes"), false);
   assert.equal(machine.includes("Assay notes"), false);
   assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);
-  assert.ok(dialog.includes(">{\"The Bull-lion Operator's Manual\"}<"));
+  assert.ok(dialog.includes('<span className="info-plate-name">Bull-lion.app</span>'));
+  assert.ok(dialog.includes("<span className=\"info-plate-sub\">{\"Operator's Manual\"}</span>"));
+  assert.equal(dialog.includes("AssayInfoIcon"), false, "the little i icon is gone");
   assert.ok(dialog.includes("<em>{\"Est. 2026. No refunds on gold you don't actually own.\"}</em>"));
   assert.match(header, /aria-label="Operator's Manual"/);
-  assert.match(header, /className="hp-coin assay-info"/);
+  assert.match(header, /className=\{`hp-coin assay-info\$\{infoPressed \? " is-pressing" : ""\}`\}/);
   assert.equal(machine.includes("assay-info"), false);
 
   const steps = [
@@ -52,5 +54,12 @@ test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
     dialog,
     /<strong>Final warning:<\/strong> This machine contains hidden tricks\. Poke things\. Hold things\. The lion is watching\./,
   );
-  assert.match(dialog, /<em>Built by Winged Creations\. Hecho con cariño\.<\/em>/);
+  const scrollStart = dialog.indexOf("info-plate-scroll");
+  const creditAt = dialog.indexOf("info-plate-credit");
+  assert.ok(creditAt > scrollStart, "the credit sits after the reading well");
+  assert.equal(dialog.slice(scrollStart, creditAt).includes("Winged Creations"), false);
+  assert.equal(dialog.match(/Built by Winged Creations/g)?.length, 1);
+  assert.equal(dialog.match(/Hecho con cariño/g)?.length, 1);
+  assert.equal(dialog.includes("Built by Winged Creations."), false);
+  assert.equal(dialog.includes("Hecho con cariño."), false);
 });

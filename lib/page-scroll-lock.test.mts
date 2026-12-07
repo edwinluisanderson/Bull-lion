@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { APP_VERSION } from "@/lib/version";
-import { pageScrollPaused, pausePageScroll, resumePageScroll, subscribePageScroll } from "@/lib/page-scroll-lock";
+import { pageScrollPaused, pausePageScroll, resumePageScroll, scrollerCanMove, subscribePageScroll } from "@/lib/page-scroll-lock";
 
 test("the release shows v6.9 above the cabinet without taking part in layout", () => {
-  assert.equal(APP_VERSION, "v7.3");
+  assert.equal(APP_VERSION, "v7.4");
   const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(machine, /className="app-version"/);
@@ -40,4 +40,32 @@ test("lifting a flop board pauses page scroll and dropping it follows again imme
   assert.match(snap, /subscribePageScroll/);
   assert.match(table, /pausePageScroll\(\)/);
   assert.match(table, /resumePageScroll\(\)/);
+});
+
+test("a paused page cancels a touch at either end of a scroller and keeps overscroll contained", () => {
+  const well = { scrollTop: 0, scrollHeight: 1000, clientHeight: 400 };
+  assert.equal(scrollerCanMove({ ...well, deltaY: 20 }), false, "at the top a downward finger stops");
+  assert.equal(scrollerCanMove({ ...well, scrollTop: 200, deltaY: 20 }), true);
+  assert.equal(scrollerCanMove({ ...well, scrollTop: 200, deltaY: -20 }), true);
+  assert.equal(scrollerCanMove({ ...well, scrollTop: 600, deltaY: -20 }), false, "at the bottom an upward finger stops");
+  assert.equal(scrollerCanMove({ ...well, scrollTop: 600, deltaY: 0 }), false);
+
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const scroll = css.slice(css.indexOf(".info-plate-scroll {"), css.indexOf(".info-plate-scroll .assay-sub {"));
+  assert.match(scroll, /overscroll-behavior:\s*contain/);
+  const panel = css.match(/\.stack-export \{[^}]*\}/)?.[0] ?? "";
+  const tray = css.match(/\.drop-tray \{[^}]*\}/)?.[0] ?? "";
+  assert.match(panel, /overscroll-behavior:\s*contain/);
+  assert.match(tray, /overscroll-behavior:\s*contain/);
+
+  const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
+  const pausedMove = snap.slice(snap.indexOf("const onTouchMove"), snap.indexOf("const claimed = claim"));
+  assert.match(pausedMove, /pageScrollPaused\(\)/);
+  assert.match(pausedMove, /touchTargetCanScroll\(event\.target, dy\)/);
+  assert.match(pausedMove, /preventDefault\(\)/);
+  assert.match(snap, /addEventListener\("touchmove", onTouchMove, \{ passive: false \}\)/);
+  assert.match(snap, /overscrollBehaviorY = "none"/);
+  const lift = snap.slice(snap.indexOf("const onLift"), snap.indexOf("const onWheel"));
+  const pausedLift = lift.slice(lift.indexOf("if (pageScrollPaused())"), lift.indexOf("if (!gestureLift"));
+  assert.equal(/preventDefault\(/.test(pausedLift), false);
 });

@@ -2,6 +2,19 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
+
+/** A wheel or swipe inside the panel's own scroller stays there, until that scroller is at its end. */
+function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
+  return touchTargetCanScroll(target, deltaY);
+}
+import { prefersReducedMotion } from "@/lib/coin-press";
+import { PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
+import { stackScrollTop } from "@/lib/page-floor";
+import { syncPageFloor } from "@/components/page-floor";
+import { scrollPageTo } from "@/components/page-snap";
+import { DownloadList } from "@/components/download-list";
 import { CoinFace } from "@/components/coin-face";
 import { RoundedLight } from "@/components/rounded-light";
 import { SplitFlap } from "@/components/split-flap";
@@ -27,7 +40,7 @@ import {
 import { hapticClick } from "@/lib/haptics";
 import { playReelClick } from "@/lib/reel-click";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
-import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
+import { pausePageScroll, resumePageScroll, touchTargetCanScroll } from "@/lib/page-scroll-lock";
 import { playBoardLiftPop } from "@/lib/stretch-pop";
 import { emptyPullAdd, finishPullCascade, notePullAdd, type PullAddResult } from "@/lib/pull-stack";
 import { DescriptionFlaps } from "@/components/description-flaps";
@@ -72,8 +85,7 @@ import { backspaceFlap, moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar
 import { commitDescription, detailLayout, cardMoneyRow, metalTone, type FlapSpan } from "@/lib/stack-face";
 import { freshCardSnaps } from "@/lib/stack-flips";
 import { STACK_LOWER_MS } from "@/lib/stack-motion";
-import { stackCsvFilename } from "@/lib/stack-csv";
-import { stackExport, stackExportChoices, type StackExportKind } from "@/lib/stack-export";
+import { stackExport, type StackExportKind } from "@/lib/stack-export";
 import { formatTotalAmount, totalBoardCopy } from "@/lib/stack-total";
 
 export type StackSelection = {
@@ -161,7 +173,64 @@ export function StackTable({
   const paidRef = useRef<string | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [loweringId, setLoweringId] = useState<string | null>(null);
+  /** The Download panel is mounted: sliding up, docked, or sliding down. */
   const [exportOpen, setExportOpen] = useState(false);
+  /** The panel has slid up and sits on the nameplate. */
+  const [exportDocked, setExportDocked] = useState(false);
+  /** The coin's crystal is ice blue and its dish is lit. Only while the panel is open. */
+  const [iceOn, setIceOn] = useState(false);
+  /** Locked down from the tap until the panel finishes docking or retracting. */
+  const [downloadPressed, setDownloadPressed] = useState(false);
+  const [downloadGlint, setDownloadGlint] = useState(false);
+  const downloadCoin = useRef<HTMLButtonElement | null>(null);
+  const glintTimer = useRef(0);
+  const savedScroll = useRef(0);
+  const downloadBusy = useRef(false);
+  const downloadOpen = useRef(false);
+  const exportPanel = useRef<HTMLDivElement | null>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const pushLoop = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (pushLoop.current !== null) cancelAnimationFrame(pushLoop.current);
+      window.clearTimeout(glintTimer.current);
+    },
+    [],
+  );
+
+  function pulseDownload() {
+    armCoinGlint(setDownloadGlint, glintTimer);
+  }
+
+  /** Same page lock as the Info plate. The dialog keeps its own scroll; the plate behind it does not. */
+  useEffect(() => {
+    if (!exportOpen) return;
+    pausePageScroll();
+    const panel = exportPanel.current;
+    let y: number | null = null;
+    const hold = (event: Event) => {
+      let delta = 0;
+      if (event.type === "touchmove" && "touches" in event) {
+        const touch = (event as TouchEvent).touches[0];
+        if (touch) {
+          delta = y == null ? 0 : touch.clientY - y;
+          y = touch.clientY;
+        }
+      } else if (event.type === "wheel" && "deltaY" in event) {
+        delta = -(event as WheelEvent).deltaY;
+      }
+      if (event.type === "touchmove" && delta === 0) return;
+      if (scrollsInside(event.target, delta)) return;
+      if (event.cancelable) event.preventDefault();
+    };
+    panel?.addEventListener("wheel", hold, { passive: false });
+    panel?.addEventListener("touchmove", hold, { passive: false });
+    return () => {
+      panel?.removeEventListener("wheel", hold);
+      panel?.removeEventListener("touchmove", hold);
+      resumePageScroll();
+    };
+  }, [exportOpen]);
   const [precise, setPrecise] = useState<string | null>(null);
   const slackMark = useRef<string | null>(null);
   const reorderRef = useRef<{
@@ -640,18 +709,154 @@ export function StackTable({
 
   const downloadLines = phaseRef.current.cascading ? phaseRef.current.lines : lines;
 
-  function downloadStack(kind: StackExportKind) {
+  /** Run `done` when the panel's slide ends, with a timer as a safety net. */
+  function afterPanelSlide(done: () => void) {
+    const panel = exportPanel.current;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      panel?.removeEventListener("transitionend", onEnd);
+      window.clearTimeout(net);
+      done();
+    };
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === panel && event.propertyName === "transform") finish();
+    };
+    panel?.addEventListener("transitionend", onEnd);
+    const net = window.setTimeout(finish, PLATE_SLIDE_MS + 600);
+  }
+
+  /** The nameplate's push, in px. The head's own `--push` drives the lettering, the top section and the stretch. */
+  function setPush(px: number) {
+    const head = headRef.current;
+    if (!head) return;
+    head.style.setProperty("--push", `${px.toFixed(2)}px`);
+    head.style.setProperty("--push-on", String(Math.min(1, px / PUSH_SEAM_PX)));
+  }
+
+  /** While the panel slides, read its live offset every frame so the nameplate moves in step with it. */
+  function trackPush() {
+    if (pushLoop.current !== null) cancelAnimationFrame(pushLoop.current);
+    const tick = () => {
+      const panel = exportPanel.current;
+      const head = headRef.current;
+      if (panel && head) {
+        const slide = new DOMMatrix(getComputedStyle(panel).transform).m42;
+        setPush(pushFor(head.offsetHeight, slide));
+      }
+      pushLoop.current = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  /** The slide is over: stop following the panel and rest at the docked push, or at none once it has left. */
+  function settlePush(docked: boolean) {
+    if (pushLoop.current !== null) cancelAnimationFrame(pushLoop.current);
+    pushLoop.current = null;
+    const head = headRef.current;
+    setPush(docked && head ? pushMax(head.offsetHeight) : 0);
+  }
+
+  function alignStack(opening: boolean) {
+    const ms = prefersReducedMotion() ? 0 : PLATE_SLIDE_MS;
+    if (!opening) {
+      syncPageFloor(0);
+      scrollPageTo(savedScroll.current, ms);
+      return;
+    }
+    const head = headRef.current;
+    const push = head ? pushMax(head.offsetHeight) : 0;
+    syncPageFloor(push);
+    const root = document.scrollingElement;
+    if (!root || !head) return;
+    scrollPageTo(stackScrollTop(root.scrollTop, head.getBoundingClientRect().top, push), ms);
+  }
+
+  /** The panel closes: it slides down off the bottom, then unmounts. The coin pops when that slide ends. */
+  function closeExport() {
+    downloadOpen.current = false;
+    alignStack(false);
+    const finish = () => {
+      setDownloadPressed(false);
+      downloadBusy.current = false;
+    };
+    if (prefersReducedMotion()) {
+      setExportDocked(false);
+      setExportOpen(false);
+      settlePush(false);
+      finish();
+      return;
+    }
+    setExportDocked(false);
+    trackPush();
+    afterPanelSlide(() => {
+      settlePush(false);
+      setExportOpen(false);
+      finish();
+    });
+  }
+
+  /**
+   * The slide starts on the press. The crystal shifts to ice blue from the click, and the coin stays down
+   * until the panel finishes docking or retracting, then pops. A press during either slide is ignored.
+   * Reduced motion swaps the panel at once, with no press lock.
+   */
+  function toggleDownload() {
+    if (downloadBusy.current) return;
+    downloadBusy.current = true;
+    const opening = !downloadOpen.current;
+    const reduce = prefersReducedMotion();
+    setIceOn(opening);
+    if (!reduce) setDownloadPressed(true);
+    if (!opening) {
+      closeExport();
+      return;
+    }
+    savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
+    downloadOpen.current = true;
+    setExportOpen(true);
+    if (reduce) {
+      setExportDocked(true);
+      settlePush(true);
+      alignStack(true);
+      setDownloadPressed(false);
+      downloadBusy.current = false;
+      return;
+    }
+    // Two frames so the panel paints below the screen before the docked class starts the slide.
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        setExportDocked(true);
+        alignStack(true);
+        trackPush();
+        afterPanelSlide(() => {
+          settlePush(true);
+          syncPageFloor(headRef.current ? pushMax(headRef.current.offsetHeight) : 0);
+          setDownloadPressed(false);
+          downloadBusy.current = false;
+        });
+      }),
+    );
+  }
+
+  /** A pick starts the file at once. The coin then goes down, pops up, the crystal goes green, and the panel leaves. */
+  function downloadStack(kind: StackExportKind, name: string) {
     if (downloadLines.length === 0) return;
     playSwipeTone("detent");
-    const file = stackExport(kind, downloadLines, quotesRef.current);
+    const file = stackExport(kind, downloadLines, quotesRef.current, new Date(), name);
     const blob = new Blob([file.bytes.buffer.slice(file.bytes.byteOffset, file.bytes.byteOffset + file.bytes.byteLength) as ArrayBuffer], { type: file.mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = kind === "csv" ? stackCsvFilename(new Date()) : file.filename;
+    link.download = file.filename;
     link.click();
     URL.revokeObjectURL(url);
-    setExportOpen(false);
+    if (downloadBusy.current) return;
+    downloadBusy.current = true;
+    setIceOn(false);
+    if (!prefersReducedMotion()) setDownloadPressed(true);
+    closeExport();
   }
 
   function pinReorderScroll(): void {
@@ -800,7 +1005,18 @@ export function StackTable({
 
   return (
     <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}`} aria-label="My Stack">
-      <div className="split-stack-head">
+      {exportOpen ? (
+        <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[boardRef]} />
+      ) : null}
+      <div ref={headRef} className={`split-stack-head push-${PUSH_STYLE}${exportOpen ? " is-dropped" : ""}`}>
+        <span className="stack-snap" data-snap="stack" aria-hidden="true" />
+        {PUSH_STYLE === "telescope" ? (
+          <>
+            <span className="plate-sleeve" aria-hidden="true" />
+            <span className="plate-cap" aria-hidden="true" />
+            <span className="plate-collar" aria-hidden="true" />
+          </>
+        ) : null}
         <span className="mock-hole is-bottom is-left" aria-hidden="true" />
         <span className="mock-hole is-bottom is-right" aria-hidden="true" />
         {lines.length === 0 ? (
@@ -815,25 +1031,21 @@ export function StackTable({
         <span className="rivet" data-corner="br" />
         <p className="split-stack-title">My Stack</p>
         <button
+          ref={downloadCoin}
           type="button"
-          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}`}
+          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadPressed ? " is-pressing" : ""}`}
+          data-glint={downloadGlint ? "" : undefined}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}
           disabled={downloadLines.length === 0}
-          onClick={() => setExportOpen((open) => !open)}
+          onClick={toggleDownload}
         >
           <CoinFace v="D" g="down" color="ice" lit={downloadLines.length > 0} id="stack-down" px={44} />
+          <span className="stack-down-ice" aria-hidden="true">
+            <CoinFace v="D" g="down" color="packIce" lit={downloadLines.length > 0} id="stack-down-ice" px={44} />
+          </span>
         </button>
-        {exportOpen ? (
-          <div className="stack-export" role="dialog" aria-label="Download My Stack">
-            {stackExportChoices().map((choice) => (
-              <button key={choice.id} type="button" onClick={() => downloadStack(choice.id)}>
-                <strong>{choice.label}</strong>
-                <span>{choice.detail}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} panelRef={exportPanel} /> : null}
       </div>
       <ul className="split-rows">
         {shown.map((line, index) => {

@@ -68,5 +68,6 @@ test("an empty stack is a header and a zero Total, and the button stays disabled
   assert.match(css, /\.stack-download \{[^}]*width:\s*44px/);
   assert.match(css, /\.stack-download svg \{[^}]*width:\s*44px/);
   assert.match(css, /\.stack-download:disabled \{[^}]*opacity:\s*1/);
-  assert.match(table, /stackCsvFilename\(new Date\(\)\)/);
+  assert.match(table, /stackExport\(kind, downloadLines, quotesRef\.current, new Date\(\), name\)/);
+  assert.match(table, /link\.download = file\.filename/);
 });

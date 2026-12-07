@@ -1,0 +1,75 @@
+"use client";
+
+import { useEffect } from "react";
+
+import { floorGap, floorScroll, slideInflation } from "@/lib/page-floor";
+
+let pendingPush = 0;
+
+function layoutBottom(node: HTMLElement): number {
+  let y = 0;
+  let cursor: HTMLElement | null = node;
+  while (cursor) {
+    y += cursor.offsetTop;
+    cursor = cursor.offsetParent instanceof HTMLElement ? cursor.offsetParent : null;
+  }
+  return y + node.offsetHeight;
+}
+
+/**
+ * Size the page so max scroll is the floor stop. The Download panel's in-flight
+ * translate is ignored: only its docked box counts, and the result is recomputed
+ * when the stack or the sound settings panel changes size.
+ */
+export function syncPageFloor(push = pendingPush): void {
+  pendingPush = Math.max(0, push);
+  const root = document.scrollingElement;
+  const head = document.querySelector(".split-stack-head");
+  const settings = document.querySelector(".gear-panel");
+  const stackSnap = document.querySelector(".stack-snap");
+  const floorSnap = document.querySelector(".settings-snap");
+  const spacer = document.querySelector(".page-floor");
+  if (!root || !(head instanceof HTMLElement) || !(settings instanceof HTMLElement)) return;
+  if (!(stackSnap instanceof HTMLElement) || !(floorSnap instanceof HTMLElement) || !(spacer instanceof HTMLElement)) return;
+  spacer.style.height = "0px";
+  spacer.style.marginBottom = "0px";
+  const panel = document.querySelector(".stack-export");
+  const inflation =
+    panel instanceof HTMLElement
+      ? slideInflation(panel.getBoundingClientRect().bottom + root.scrollTop, layoutBottom(panel))
+      : 0;
+  const headTop = head.getBoundingClientRect().top + root.scrollTop;
+  const settingsTop = settings.getBoundingClientRect().top + root.scrollTop;
+  const settingsBottom = settings.getBoundingClientRect().bottom + root.scrollTop;
+  const view = root.clientHeight;
+  const stackTop = headTop - pendingPush;
+  const floor = floorScroll({ stackTop, settingsBottom, viewHeight: view });
+  const long = settingsBottom - stackTop > view;
+  const workshop = document.querySelector(".workshop");
+  // The 1.5rem padding is inside .workshop, so the spacer's negative margin cannot cancel it.
+  if (workshop instanceof HTMLElement) workshop.style.paddingBottom = long ? "0px" : "";
+  const extra = floorGap(root.scrollHeight - inflation, floor, view);
+  if (extra >= 0) spacer.style.height = `${extra}px`;
+  else spacer.style.marginBottom = `${extra}px`;
+  stackSnap.style.top = `${-pendingPush}px`;
+  floorSnap.style.top = `${floor - settingsTop}px`;
+}
+
+export function PageFloor() {
+  useEffect(() => {
+    const apply = () => syncPageFloor();
+    apply();
+    const observer = new ResizeObserver(apply);
+    for (const selector of [".stack-plate", ".gear-panel"]) {
+      const node = document.querySelector(selector);
+      if (node) observer.observe(node);
+    }
+    window.addEventListener("resize", apply);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", apply);
+    };
+  }, []);
+
+  return <div className="page-floor" aria-hidden="true" />;
+}

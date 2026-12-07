@@ -140,10 +140,10 @@ test("downloads keep one card row and a full-precision total", () => {
   assert.equal(rows[2]?.[6], "3760.55");
   const labels = stackExportChoices().map((choice) => choice.label);
   assert.deepEqual(labels, [
-    "CSV (.csv)",
-    "Excel spreadsheet (.xlsx)",
-    "OpenDocument spreadsheet (.ods)",
-    "Google Sheets (.xlsx, upload to Google Drive)",
+    "CSV",
+    "Excel",
+    "OpenDocument",
+    "Google Drive",
   ]);
   const sheet = stackExport("xlsx", [line], [{ symbol: "XAU", usdPerTroyOz: 3760.55 }], new Date(2026, 10, 18));
   assert.equal(sheet.filename.endsWith(".xlsx"), true);
@@ -151,7 +151,7 @@ test("downloads keep one card row and a full-precision total", () => {
   assert.equal(sheet.bytes[1], 0x4b);
   const ods = stackExport("ods", [line], [{ symbol: "XAU", usdPerTroyOz: 3760.55 }]);
   assert.equal(ods.bytes[0], 0x50);
-  assert.match(table, /stackExportChoices\(/);
+  assert.match(readFileSync(new URL("../components/download-list.tsx", import.meta.url), "utf8"), /stackExportChoices\(/);
   assert.match(table, /disabled=\{downloadLines\.length === 0\}/);
 });
 

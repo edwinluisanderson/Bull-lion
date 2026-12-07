@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { blurVeilBlocks, subscribeBlurVeil } from "@/components/blur-veil";
 import { pullStage, stageBendDegrees, type PullStage } from "@/lib/drum";
 import {
   LEVER_PULL_MS,
@@ -213,6 +214,7 @@ export function PullBall({
           data-stage={stageAttr}
           data-throw={Math.round(throwPx)}
           onPointerDown={(event) => {
+            if (blurVeilBlocks()) return;
             if (event.button !== 0) return;
             if (event.cancelable) event.preventDefault();
             unlockReelClick();
@@ -230,10 +232,12 @@ export function PullBall({
               /* Capture is optional. The window listeners still follow the finger. */
             }
             let stopPinch = () => {};
+            let stopVeilWatch = () => {};
             let closed = false;
             const endPull = (pinch: boolean) => {
               if (closed) return;
               closed = true;
+              stopVeilWatch();
               stopPinch();
               window.removeEventListener("pointermove", onMove);
               window.removeEventListener("pointerup", onUp);
@@ -248,7 +252,22 @@ export function PullBall({
               if (travelRef.current > 0) glideHome(committed.current);
               else setMotion("rest");
             };
+            // The veil swallows pointerup. Snap to rest here, instead of waiting for that event.
+            const restFromVeil = () => {
+              stopFrame();
+              setTravelValue(0);
+              onBend(0);
+              settleAtRest();
+              endPull(false);
+            };
+            stopVeilWatch = subscribeBlurVeil(() => {
+              if (blurVeilBlocks()) restFromVeil();
+            });
             const onMove = (move: PointerEvent) => {
+              if (blurVeilBlocks()) {
+                restFromVeil();
+                return;
+              }
               if (move.pointerId !== pointerId || originY.current === null) return;
               if (move.cancelable) move.preventDefault();
               const dy = move.clientY - originY.current;
@@ -265,6 +284,7 @@ export function PullBall({
             window.addEventListener("pointercancel", onUp);
           }}
           onKeyDown={(event) => {
+            if (blurVeilBlocks()) return;
             if (event.key !== "Enter" && event.key !== " ") return;
             event.preventDefault();
             fullPull();

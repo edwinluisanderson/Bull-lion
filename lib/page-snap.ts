@@ -783,11 +783,13 @@ export function collectStops(points: readonly SnapMark[], maxScroll: number, _mi
   let melt: number | null = null;
   let names: number | null = null;
   let stack: number | null = null;
+  let floorAt: number | null = null;
   for (const point of points) {
     const name = point.name ?? "";
     if (name === "melt" || (point.always && name === "melt")) melt = point.at;
     if (name === "names" && Number.isFinite(point.at)) names = names == null ? point.at : Math.min(names, point.at);
     if (name === "stack") stack = point.at;
+    if (name === "floor" && Number.isFinite(point.at)) floorAt = point.at;
   }
   const stops: Stop[] = [];
   const push = (at: number, name: string) => {
@@ -804,8 +806,13 @@ export function collectStops(points: readonly SnapMark[], maxScroll: number, _mi
   if (stackReachable && stack != null) {
     const at = clampScroll(stack, limit);
     push(at, Math.abs(at - limit) <= 0.5 ? "stack/bottom" : "stack");
-  } else if (limit > 0) {
+  } else if (limit > 0 && floorAt == null) {
     push(limit, "bottom");
+  }
+  // Interim floor: the sound settings panel. See lib/page-floor.ts.
+  if (floorAt != null && Number.isFinite(floorAt)) {
+    const at = clampScroll(floorAt, limit);
+    push(at, Math.abs(at - limit) <= 0.5 ? "floor/bottom" : "floor");
   }
   stops.sort((a, b) => a.at - b.at);
   return stops;

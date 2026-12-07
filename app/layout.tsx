@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Big_Shoulders, Cinzel, IBM_Plex_Mono, Inter, Rye, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 
+import { PageFloor } from "@/components/page-floor";
 import { PageSnap } from "@/components/page-snap";
 import "./globals.css";
 
@@ -78,6 +79,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <div className="page-snap" data-snap="top" />
         {children}
         <div className="page-snap" data-snap="bottom" />
+        <PageFloor />
         <Analytics />
       </body>
     </html>

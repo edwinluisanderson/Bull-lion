@@ -87,6 +87,14 @@
   /* Lit melt-wheel digit ink and the 16px shadow those digits already cast. */
   --melt-digit: #f0d78c;
   --melt-digit-glow: #f0d78c33;
+  /* Pack ice: the one blue behind every edit glow. The name field's halo and cut edge use --pack-ice flat; the
+     crystal quill and the Download coin's open crystal build their facets from the whole ramp. --pack-ice-soft
+     sits halfway between --pack-ice and --pack-ice-deep. Swap the blue by changing only these five lines. */
+  --pack-ice-pale: #d1ecfa;
+  --pack-ice: #6ebbe8;
+  --pack-ice-soft: #489fd4;
+  --pack-ice-deep: #2283bf;
+  --pack-ice-dark: #154566;
 }
 
 .dark {
@@ -156,6 +164,22 @@ html {
   margin-top: -1px;
   margin-bottom: 0;
   scroll-snap-align: end;
+}
+
+.page-floor {
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+}
+
+.stack-snap,
+.settings-snap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
 
 .melt-plate,
@@ -1449,31 +1473,90 @@ html[data-ball="cobalt"] .pull-ball {
   outline-offset: 2px;
 }
 
-.hp-coin:active {
+/* Smoky dish: normally off. While its panel is open (aria-expanded) the dish shows the faintest light
+   from below, in its own brown. Closing is unchanged (tap the coin again or the list). */
+.dish-lit {
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+.hp-coin[aria-expanded="true"] .dish-lit,
+.hp-coin.is-open .dish-lit,
+.stack-download.is-ice .dish-lit {
+  opacity: var(--dish-glow, 0.5);
+}
+
+/* Download coin: emerald at rest. While its panel is open the same coin shows an ice-blue crystal, a second
+   face (the packIce palette) that fades in over the green one in 200ms from the press, so it is fully blue before
+   the panel docks. Closing fades it back. The dish brightens on the same beat through .dish-lit above. */
+.stack-down-ice {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+
+.stack-download.is-ice .stack-down-ice {
+  opacity: 1;
+}
+
+.stack-download .stack-down-ice svg {
+  filter: none;
+}
+
+.stack-download:active .stack-down-ice svg,
+.stack-download.is-pressing .stack-down-ice svg {
+  filter: brightness(0.8);
+}
+
+/* While its panel is open the coin sits above the casting, half in the notch. */
+.split-stack-head.is-dropped .stack-download {
+  z-index: 9;
+}
+
+/* The panel's top edge crosses the lower half of the nameplate, so the title stays on top of it. */
+.split-stack-head.is-dropped .split-stack-title {
+  z-index: 9;
+}
+
+.hp-coin:active,
+.hp-coin.is-pressing {
   transform: none;
 }
 
 .hp-coin:active > .coin-face svg,
-.stack-download:active svg {
+.hp-coin.is-pressing > .coin-face svg,
+.stack-download:active svg,
+.stack-download.is-pressing svg {
   transform: translateY(1.5px) scale(0.955);
   transition-duration: 60ms;
   filter: brightness(0.8);
 }
 
 .hp-coin:active .r8-face,
-.stack-download:active .r8-face {
+.hp-coin.is-pressing .r8-face,
+.stack-download:active .r8-face,
+.stack-download.is-pressing .r8-face {
   transform: none;
   transition-duration: 60ms;
 }
 
 .hp-coin:active .r8-edge,
-.stack-download:active .r8-edge {
+.hp-coin.is-pressing .r8-edge,
+.stack-download:active .r8-edge,
+.stack-download.is-pressing .r8-edge {
   fill: #1c1108;
   transition-duration: 60ms;
 }
 
 .hp-coin:active::before,
-.stack-download:active::before {
+.hp-coin.is-pressing::before,
+.stack-download:active::before,
+.stack-download.is-pressing::before {
   box-shadow:
     inset 1.2px 2.6px 3px rgba(0, 0, 0, 0.78),
     inset 0 0 1.2px rgba(0, 0, 0, 0.6);
@@ -1711,12 +1794,12 @@ html[data-ball="cobalt"] .pull-ball {
     inset 0 -3px 5px rgba(70, 40, 8, 0.35);
   pointer-events: none;
   -webkit-mask: radial-gradient(
-    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%),
     transparent var(--stack-hole),
     #000 calc(var(--stack-hole) + 0.35px)
   );
   mask: radial-gradient(
-    circle at calc(100% - var(--stack-cut-from-right)) 50%,
+    circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%),
     transparent var(--stack-hole),
     #000 calc(var(--stack-hole) + 0.35px)
   );
@@ -1748,6 +1831,144 @@ html[data-ball="cobalt"] .pull-ball {
     #000 calc(var(--stack-hole) + var(--stack-chamfer)),
     transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
   );
+}
+
+/* Push-up: the Download panel pushes the nameplate's top section up (lib/nameplate-push.ts sets --push, in px,
+   every frame the panel moves). The lettering rides up by --push, carrying the top edge, its rounded corners and
+   the top screws. The coin, its socket ring and the lower plate stay put. The plate grows upward only, so
+   nothing below it moves. */
+.split-stack-head {
+  --cap-h: 26px;
+  --hole-y: calc(var(--nameplate-h) / 2);
+}
+
+.split-stack-head > .split-stack-title,
+.split-stack-head > .rivet[data-corner="tl"],
+.split-stack-head > .rivet[data-corner="tr"] {
+  transform: translateY(calc(-1 * var(--push, 0px)));
+}
+
+/* B, true stretch: the one plate grows taller from its top edge. Its gradient and shading are scaled with it,
+   not tiled, and the coin hole stays at the head's centre. */
+.split-stack-head.push-stretch {
+  --plate-hole-y: calc(50% + var(--push, 0px) / 2);
+}
+
+.split-stack-head.push-stretch::before {
+  top: calc(-1 * var(--push, 0px));
+}
+
+/* A, telescoping: the plate is a fixed lower body, a top section (the cap) that rises with the lettering, and a
+   brass sleeve that slides out of the lower body between them. At rest the cap and body are one plate with no
+   seam. Every piece cuts the same coin hole, which never moves. */
+.split-stack-head.push-telescope::before {
+  clip-path: inset(var(--cap-h) 0 0 0);
+}
+
+.plate-cap,
+.plate-sleeve,
+.plate-collar {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.plate-cap {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--cap-h) + 1px);
+  border-radius: 14px 14px 0 0;
+  background: var(--brass-plate) top / 100% var(--nameplate-h) no-repeat;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transform: translateY(calc(-1 * var(--push, 0px)));
+  -webkit-mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) calc(var(--hole-y) + var(--push, 0px)),
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) calc(var(--hole-y) + var(--push, 0px)),
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+}
+
+/* The lip of the top section: a bevel along its bottom edge, faded in with the push. */
+.plate-cap::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  opacity: var(--push-on, 0);
+  background: linear-gradient(180deg, #f6e2a6 0, #c99a3c 40%, #3a2406 100%);
+}
+
+.plate-sleeve {
+  z-index: -1;
+  right: 6px;
+  left: 6px;
+  top: calc(var(--cap-h) - var(--push, 0px) - 4px);
+  height: calc(var(--push, 0px) + 12px);
+  background: linear-gradient(180deg, #dcb558 0%, #b98d34 55%, #9b7227 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(58, 36, 6, 0.6),
+    inset 4px 0 5px -3px rgba(40, 22, 2, 0.45),
+    inset -4px 0 5px -3px rgba(40, 22, 2, 0.45);
+  -webkit-mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right) + 6px) calc(var(--hole-y) - var(--cap-h) + var(--push, 0px) + 4px),
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right) + 6px) calc(var(--hole-y) - var(--cap-h) + var(--push, 0px) + 4px),
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+}
+
+/* The lip of the lower body that the sleeve slides out of. */
+.plate-collar {
+  top: calc(var(--cap-h) - 1px);
+  right: 0;
+  left: 0;
+  height: 4px;
+  opacity: var(--push-on, 0);
+  background: linear-gradient(180deg, #f6e2a6 0, #d9b25a 35%, #a47a2c 100%);
+  box-shadow: 0 -1px 0 #3a2406;
+  -webkit-mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) calc(var(--hole-y) - var(--cap-h) + 1px),
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle at calc(100% - var(--stack-cut-from-right)) calc(var(--hole-y) - var(--cap-h) + 1px),
+    transparent var(--stack-hole),
+    #000 calc(var(--stack-hole) + 0.35px)
+  );
+}
+
+/* Shade on the sleeve: the cap's lip casts a short shadow down it, and the lower body's lip shades its foot. */
+.plate-sleeve::before,
+.plate-sleeve::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 7px;
+  opacity: var(--push-on, 0);
+}
+
+.plate-sleeve::before {
+  top: 5px;
+  background: linear-gradient(180deg, rgba(34, 18, 2, 0.6), rgba(34, 18, 2, 0));
+}
+
+.plate-sleeve::after {
+  top: calc(var(--push, 0px) - 3px);
+  background: linear-gradient(180deg, rgba(34, 18, 2, 0), rgba(34, 18, 2, 0.45));
 }
 
 .split-stack-head > .rivet {
@@ -2851,43 +3072,593 @@ html[data-ball="cobalt"] .pull-ball {
   background: #000;
 }
 
+/* Drop panels: the Download list and the Info manual share one brass frame. Inside, flat calm gold
+   (#dcb14f) carries dark ink (#1c1005), about 9:1 contrast, so nothing sits on the busy brass gradient. */
+.drop-panel {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 10px;
+}
+
+/* The Download panel is one casting (lib/download-plate.ts): flat top as wide as the nameplate with the coin's
+   notch cut in, a short 45-degree shoulder at each end, and a wider body. Its rim bands run round all of it. */
+.drop-cast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 14px rgba(0, 0, 0, 0.5));
+}
+
+.drop-cast svg {
+  display: block;
+}
+
+/* The sunken tray's wall is drawn too (lib/download-plate.ts), one rim width inside the outline, so it follows the flat
+   top, the coin's notch and the shoulders. It sits on the casting, under the content, and casts no drop shadow. */
+.drop-tray-wall {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.drop-tray-wall svg {
+  display: block;
+}
+
+.drop-panel > :not(.drop-cast):not(.drop-tray-wall) {
+  position: relative;
+  z-index: 1;
+}
+
+/* The inside is sunk as a tray: raised plates mean tap, sunk fields mean type. The tray's floor, edge and inner shadow
+   are the .drop-tray-wall drawing; this box only lays out what sits in it. */
+.drop-tray {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 10px 12px;
+  overscroll-behavior: contain;
+}
+
+.name-label {
+  margin: 2px 2px -4px;
+  color: #1c1005;
+  font-family: var(--font-body), Palatino, serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: 0 1px 0 rgba(255, 238, 186, 0.35);
+}
+
+/* While a panel hangs open, its owner rides above the machine so no gauge or plate pokes through it. */
+.split-stack:has(> .split-stack-head.is-dropped) {
+  z-index: 60;
+  /* The stack clips 120px below itself. The list is taller than a short stack, so let it hang past that. */
+  clip-path: inset(-80px -824px -900px);
+}
+
+.split-stack-head.is-dropped,
+.hp-crest.is-dropped {
+  z-index: 60;
+}
+
+/* One blur behind an open Info plate or Download panel. The radius stays put; only opacity fades
+   with the 200ms slide. Lifted roots (data-above-veil) paint above it and keep their clicks. */
+.blur-veil {
+  position: fixed;
+  z-index: 50;
+  top: -25vh;
+  right: 0;
+  bottom: -25vh;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(16, 12, 9, 0.4);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: auto;
+  touch-action: none;
+  will-change: opacity;
+  transition: opacity 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+}
+
+.blur-veil.is-in {
+  opacity: 1;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .blur-veil {
+    background: rgba(16, 12, 9, 0.7);
+    top: -25vh;
+    right: 0;
+    bottom: -25vh;
+    left: 0;
+  }
+}
+
+html[data-blur-veil] .machine-wrap {
+  z-index: auto;
+}
+
+html[data-blur-veil] .hp-crest[data-above-veil],
+html[data-blur-veil] .split-stack[data-above-veil] {
+  position: relative;
+  z-index: 70;
+}
+
+@keyframes coin-glint {
+  0% { filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7)) brightness(1); }
+  42% { filter: drop-shadow(0 0 8px rgba(246, 228, 176, 0.95)) brightness(1.65); }
+  100% { filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7)) brightness(1); }
+}
+
+.hp-coin[data-glint] > .coin-face svg,
+.stack-download[data-glint] svg {
+  animation: coin-glint 300ms ease-out;
+}
+
+/* The panel waits below the screen, then slides up onto the nameplate and docks with its top edge on the coin's
+   centre line, so the coin sits half in the notch. 200ms, the Info plate's ease-out with its tiny settle.
+   Closing runs it back down. Taps pass through it until it has docked. */
 .stack-export {
   position: absolute;
   z-index: 8;
-  top: calc(100% + 6px);
-  right: 8px;
-  display: grid;
-  gap: 6px;
-  width: min(280px, calc(100% - 16px));
+  top: 50%;
+  right: -12px;
+  left: -12px;
   margin: 0;
-  padding: 8px;
-  border-radius: 10px;
-  background: var(--brass-plate);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 10px 18px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  transform: translateY(var(--dl-from, 100vh));
+  transition: transform 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  overscroll-behavior: contain;
 }
 
-.stack-export button {
-  display: grid;
-  gap: 2px;
-  padding: 6px 8px;
+.stack-export.is-docked {
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* Name slot: one continuous countersunk dark field. The locked "Bull-lion -" is gold and flows straight
+   into the cream editable name. */
+.name-slot {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 52px;
+  border-radius: 10px;
+  background: #110904;
+  box-shadow:
+    0 0 0 1.5px rgba(255, 240, 190, 0.75),
+    0 0 0 4px #8f6a22,
+    inset 0 0 0 1px rgba(214, 181, 101, 0.22),
+    inset 0 0 7px 2px #000;
+  transition: box-shadow 160ms ease-out;
+}
+
+.name-field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  padding: 0 6px 0 13px;
+  cursor: text;
+}
+
+/* Gold and cream share one baseline. Rye's lowercase is taller than Source Serif's at the same size
+   (x-height 0.57 vs 0.50 em), so the gold is set at 17px: a touch taller than a strict x-height match, picked
+   so the prefix reads as prominent as the cream 18px name. A hairline of weight keeps its thin strokes from
+   reading lighter than the cream. */
+.name-line {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+}
+
+.name-prefix {
+  flex: none;
+  color: #f0c75a;
+  font-family: var(--font-nameplate), "Rye", serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  margin-right: 0.3em;
+  -webkit-text-stroke: 0.3px #f0c75a;
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.8);
+}
+
+.name-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px 0 0;
   border: 0;
-  border-radius: 6px;
-  background: rgba(36, 21, 8, 0.12);
-  color: #1a120c;
+  background: none;
+  color: #f6e7c1;
+  caret-color: #e3b447;
+  font-family: var(--font-body), Palatino, serif;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  outline: none;
+  text-overflow: clip;
+}
+
+/* The brass quill, and above it the crystal quill: both 20px in one box, crossfading over 180ms. */
+.name-quill-wrap {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  align-self: center;
+}
+
+.name-quill,
+.name-quill-ice {
+  position: absolute;
+  inset: 0;
+  width: 20px;
+  height: 20px;
+  transition: opacity 180ms ease;
+}
+
+.name-quill-ice {
+  opacity: 0;
+}
+
+.name-slot:focus-within .name-quill-ice {
+  opacity: 1;
+}
+
+.name-slot:focus-within .name-quill {
+  opacity: 0;
+}
+
+/* While editing, ice light shines into the editable area only. It starts at a straight vertical cut where
+   the gold "Bull-lion - " ends (--name-cut, measured from the prefix) and runs to the right end. The prefix
+   stays dark and unlit, the floor stays #110904, and the text sits above the light. The cut edge itself glows
+   into the editable side. Everything reads the shared --pack-ice tokens. */
+.name-slot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 10px;
+  clip-path: inset(0 0 0 var(--name-cut, 101px));
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--pack-ice) 90%, transparent),
+    inset 0 0 8px 2px color-mix(in srgb, var(--pack-ice) 55%, transparent),
+    inset 0 0 16px 5px color-mix(in srgb, var(--pack-ice-soft) 30%, transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.name-slot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--name-cut, 101px);
+  z-index: 0;
+  width: 18px;
+  pointer-events: none;
+  border-left: 1.5px solid var(--pack-ice);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--pack-ice) 62%, transparent) 0,
+    color-mix(in srgb, var(--pack-ice-soft) 28%, transparent) 38%,
+    transparent 100%
+  );
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.name-slot:focus-within::after,
+.name-slot:focus-within::before {
+  opacity: 1;
+}
+
+.name-slot > .name-field {
+  position: relative;
+  z-index: 1;
+}
+
+/* At 33 characters typing stops and the rim gives one soft pulse. */
+.name-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.name-rim[data-pulse="true"] {
+  animation: name-rim-pulse 620ms ease-out 1;
+}
+
+@keyframes name-rim-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 226, 150, 0); }
+  30% { box-shadow: 0 0 0 2px rgba(255, 226, 150, 0.9), 0 0 12px rgba(255, 214, 120, 0.7); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 226, 150, 0); }
+}
+
+/* One plate per file type: a raised gold button with a clear tap target. */
+.drop-plate {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #e8c25f 0%, #dcb14f 100%);
+  color: #1c1005;
   text-align: left;
   cursor: pointer;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 247, 214, 0.9),
+    inset 0 -3px 0 rgba(118, 78, 14, 0.4),
+    0 0 0 1px rgba(74, 46, 12, 0.55),
+    0 3px 5px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
 }
 
-.stack-export strong {
+.drop-plate:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 4px rgba(96, 62, 10, 0.5),
+    0 0 0 1px rgba(74, 46, 12, 0.55);
+}
+
+.drop-plate:focus-visible {
+  outline: 2px solid #1c1005;
+  outline-offset: -5px;
+}
+
+.plate-name {
   font-family: var(--font-display), Palatino, serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
 }
 
-.stack-export span {
+.plate-line {
   font-family: var(--font-body), Palatino, serif;
-  font-size: 0.68rem;
+  font-size: 18px;
+  font-weight: 500;
   line-height: 1.3;
+}
+
+/* Coming later: flat, dimmer, with a small brass tag. Nothing happens when it is tapped. */
+.drop-plate.is-soon {
+  position: relative;
+  margin-top: 8px;
+  padding-top: 22px;
+  background: #c29c47;
+  cursor: default;
+  box-shadow:
+    inset 0 2px 4px rgba(86, 54, 8, 0.45),
+    0 0 0 1px rgba(74, 46, 12, 0.45);
+}
+
+.drop-plate.is-soon:active {
+  transform: none;
+}
+
+.plate-top {
+  display: flex;
+  align-items: center;
+}
+
+/* The tag rides the plate's top edge like a brass ribbon, so the name keeps its full line. */
+.plate-tag {
+  position: absolute;
+  top: -13px;
+  right: 14px;
+  padding: 3px 10px 4px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f6dc8a 0%, #dcae45 60%, #b98a2c 100%);
+  color: #1c1005;
+  font-family: var(--font-display), Palatino, serif;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.15;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 249, 220, 0.9),
+    0 1.5px 2px rgba(0, 0, 0, 0.55);
+}
+
+/* Info manual: one casting over the nameplate and melt plate (see lib/info-plate.ts). It lives in the
+   scaled header stage, so lengths here are stage pixels; reading text divides by --hp-s to land at true size. */
+.info-plate {
+  position: absolute;
+  z-index: 7;
+  width: 326px;
+  pointer-events: auto;
+  /* Off the bottom of the screen until it docks. 110% clears the 10px bottom gap. */
+  transform: translateY(110%);
+  /* 200ms ease-out with a tiny overshoot so it settles against the nameplate contour. */
+  transition: transform 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+}
+
+.info-plate.is-docked {
+  transform: translateY(0);
+}
+
+.hp-crest.is-info-open .assay-info {
+  z-index: 8;
+}
+
+/* The gear coin sinks a hair, then slides straight down behind the plate (z 6 under the plate's 7), and
+   comes back the same way. It is disabled for the whole trip. */
+.hp-crest .hp-coin.hp-settings {
+  transition: transform 250ms cubic-bezier(0.7, 0, 0.3, 1);
+}
+
+.hp-crest .hp-coin.hp-settings.is-stowed {
+  transform: translateY(46px) scale(0.94);
+}
+
+.hp-crest .hp-coin.hp-settings:disabled {
+  cursor: default;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-crest .hp-coin.hp-settings {
+    transition: none;
+  }
+
+  .info-plate {
+    transition: none;
+  }
+
+  .blur-veil,
+  .hp-coin[data-glint] > .coin-face svg,
+  .stack-download[data-glint] svg {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* The plate is cast over the nameplate's corner screws, so they hide while it is open. */
+.hp-crest.is-info-open .hp-fit > .rivet {
+  visibility: hidden;
+}
+
+.info-plate-cast {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.info-plate-cast svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.7));
+}
+
+.info-plate-title {
+  position: absolute;
+  top: 42px;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: #140c04;
+  font-family: var(--font-nameplate), "Rye", serif;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.75);
+}
+
+.info-plate-name {
+  font-size: 39px;
+}
+
+.info-plate-sub {
+  font-size: 22px;
+}
+
+/* The reading area is countersunk into the casting: an even lip, an even slope, a flat floor. */
+.info-plate-well {
+  position: absolute;
+  /* Ten stage px under the old 120. At 412-wide the plate scale is about 1.04,
+     so this is about 10px of extra room for the well's outer rim under the heading.
+     At 320 the well is only shorter. The credit shelf is unchanged. */
+  top: 130px;
+  right: 15px;
+  bottom: 78px;
+  left: 15px;
+  border-radius: 12px;
+  background: #dfb757;
+  box-shadow:
+    0 0 0 1.5px rgba(255, 240, 190, 0.8),
+    0 0 0 4px #b98b30,
+    inset 0 0 0 1.5px #4e3209,
+    inset 0 0 9px 2px rgba(74, 46, 8, 0.55);
+}
+
+.info-plate-scroll {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 12px 14px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  color: #1c1005;
+  font-family: var(--font-body), Palatino, serif;
+  font-size: calc(18px / var(--hp-s));
+  line-height: 1.45;
+}
+
+.info-plate-scroll .assay-sub {
+  margin: 0 0 10px;
+  font-size: calc(18px / var(--hp-s));
+}
+
+.info-plate-scroll .assay-copy {
+  gap: 10px;
+}
+
+.info-plate-scroll .assay-copy h3 {
+  margin: 8px 0 0;
+  font-family: var(--font-display), Palatino, serif;
+  font-size: calc(20px / var(--hp-s));
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.info-plate-scroll .assay-copy p {
+  margin: 0;
+  font-size: calc(18px / var(--hp-s));
+  line-height: 1.45;
+}
+
+/* The gold shelf under the well. The credit sits on it, the way the heading sits above the well. */
+.info-plate-credit {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  color: #140c04;
+  font-family: var(--font-nameplate), "Rye", serif;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.05;
+  letter-spacing: 0;
+  text-align: center;
+  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.75);
 }
 
 .rounded-light {
@@ -4535,6 +5306,15 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   );
 }
 
-
-
-
+/* Reduced motion: the ice crystal, the dish light, the Download panel and the name field's light all swap at once. */
+@media (prefers-reduced-motion: reduce) {
+  .stack-down-ice,
+  .stack-download .dish-lit,
+  .stack-export,
+  .name-quill,
+  .name-quill-ice,
+  .name-slot::after,
+  .name-slot::before {
+    transition: none;
+  }
+}
