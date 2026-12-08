@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { coinButtonSvg } from "@/lib/coin-button";
 import { flapTalkHeldOpen, playFlapSound, setFlapTalkHeld } from "@/lib/flap-sound";
@@ -147,8 +149,19 @@ test("Info and Gear wear a soft underglow, and the gear glow hides while Info is
   assert.ok(faint > 0 && pressed > faint, "the press filter comes after the fainter on-state shadow");
 });
 
-test("reduced motion kills every pack-ice ring and spill transition", () => {
-  const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
+test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", () => {
+  const nextStatic = join(fileURLToPath(new URL("..", import.meta.url)), ".next", "static");
+  const files: string[] = [];
+  const walkDir = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walkDir(full);
+      else if (entry.name.endsWith(".css")) files.push(full);
+    }
+  };
+  walkDir(nextStatic);
+  assert.ok(files.length > 0, "expected built CSS under .next/static; run npm run build first");
+  const sheet = files.map((file) => readFileSync(file, "utf8")).join("\n");
   const rules: { prelude: string; body: string; reduced: boolean }[] = [];
   const walk = (start: number, end: number, reduced: boolean) => {
     let i = start;
@@ -197,81 +210,6 @@ test("reduced motion kills every pack-ice ring and spill transition", () => {
     return parts.filter(Boolean);
   };
   const normalize = (selector: string) => selector.replace(/\s+/g, " ").replace(/\s*([>+~])\s*/g, " $1 ").trim();
-  const closeParen = (selector: string, open: number) => {
-    let depth = 0;
-    for (let i = open; i < selector.length; i += 1) {
-      if (selector[i] === "(") depth += 1;
-      else if (selector[i] === ")") {
-        depth -= 1;
-        if (depth === 0) return i;
-      }
-    }
-    return selector.length - 1;
-  };
-  const specificity = (selector: string): [number, number, number] => {
-    let ids = 0;
-    let classes = 0;
-    let elements = 0;
-    let i = 0;
-    while (i < selector.length) {
-      const ch = selector[i];
-      if (ch === " " || ch === ">" || ch === "+" || ch === "~") {
-        i += 1;
-        continue;
-      }
-      if (selector.startsWith(":where(", i)) {
-        i = closeParen(selector, i + 6) + 1;
-        continue;
-      }
-      if (selector.startsWith(":has(", i) || selector.startsWith(":is(", i) || selector.startsWith(":not(", i)) {
-        const open = selector.indexOf("(", i);
-        const close = closeParen(selector, open);
-        let best = [0, 0, 0];
-        for (const part of splitCommas(selector.slice(open + 1, close))) {
-          const next = specificity(part);
-          if (next[0] > best[0] || (next[0] === best[0] && (next[1] > best[1] || (next[1] === best[1] && next[2] > best[2])))) best = next;
-        }
-        ids += best[0];
-        classes += best[1];
-        elements += best[2];
-        i = close + 1;
-        continue;
-      }
-      if (ch === "#") {
-        ids += 1;
-        i += 1;
-        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
-        continue;
-      }
-      if (ch === ".") {
-        classes += 1;
-        i += 1;
-        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
-        continue;
-      }
-      if (ch === "[") {
-        classes += 1;
-        i = selector.indexOf("]", i) + 1;
-        continue;
-      }
-      if (ch === ":") {
-        if (selector[i + 1] === ":") elements += 1;
-        else classes += 1;
-        i += selector[i + 1] === ":" ? 2 : 1;
-        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
-        if (selector[i] === "(") i = closeParen(selector, i) + 1;
-        continue;
-      }
-      if (/[a-zA-Z*]/.test(ch)) {
-        if (ch !== "*") elements += 1;
-        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
-        continue;
-      }
-      i += 1;
-    }
-    return [ids, classes, elements];
-  };
-  const atLeast = (left: number[], right: number[]) => left[0] > right[0] || (left[0] === right[0] && (left[1] > right[1] || (left[1] === right[1] && left[2] >= right[2])));
   const tokens = (selector: string): string[] => selector.match(/[.#][-\w]+|\[[^\]]+\]|::?[-\w]+/g) ?? [];
   const transitionOf = (body: string) => body.match(/(?:^|;)\s*transition\s*:\s*([^;]+)/)?.[1].trim() ?? null;
   const targets = [".pack-ice-ring", ".pack-ice-spill", ".coin-enamel"];
@@ -299,17 +237,18 @@ test("reduced motion kills every pack-ice ring and spill transition", () => {
   for (const source of live) {
     const covered = reduced.some((rule) => {
       const value = transitionOf(rule.body);
-      if (!value || !/^none\b/.test(value)) return false;
-      const important = /!important/.test(value);
+      if (!value || !/^none\s*!important\b/.test(value)) return false;
       return splitCommas(rule.prelude).some((part) => {
-        if (normalize(part) === normalize(source)) return atLeast(specificity(part), specificity(source));
-        if (!important) return false;
+        if (normalize(part) === normalize(source)) return true;
         const broad = tokens(part);
         return broad.length > 0 && broad.every((token: string) => tokens(source).includes(token));
       });
     });
     assert.equal(covered, true, source);
   }
+  assert.match(sheet, /pack-ice-spill\.is-gear\{[^}]*transition:\s*none\s*!important/);
+  assert.match(sheet, /pack-ice-spill\.is-gear\)\{[^}]*transition:[^;}]*\.35s/);
+  assert.match(sheet, /\.coin-enamel\{[^}]*transition:\s*none\s*!important|\.coin-enamel,[^{]*\{transition:\s*none\s*!important/);
 });
 
 test("the pull ball scale follows position and the arm hides behind the ball", () => {

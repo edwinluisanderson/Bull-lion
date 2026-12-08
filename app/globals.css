@@ -5513,8 +5513,18 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 /* Reduced motion: the enamel face, the dish light, the Download panel and the name field's light all swap at once.
-   The ring and spill selectors repeat the off, on, and Info-stow rules. The plain classes lose to those. */
+   !important keeps the snap after Lightning CSS merges the on-state spill rules into one :is(). */
 @media (prefers-reduced-motion: reduce) {
+  .stack-download .dish-lit,
+  .stack-export,
+  .stack-export.is-docked,
+  .name-quill,
+  .name-quill-ice,
+  .name-slot::after,
+  .name-slot::before {
+    transition: none;
+  }
+
   .coin-enamel,
   .hp-coin[aria-expanded="true"] .coin-enamel,
   .hp-coin[aria-pressed="true"] .coin-enamel,
@@ -5529,14 +5539,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .A-plaque > .pack-ice-spill,
   .hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
   .hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear,
-  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear,
-  .stack-download .dish-lit,
-  .stack-export,
-  .stack-export.is-docked,
-  .name-quill,
-  .name-quill-ice,
-  .name-slot::after,
-  .name-slot::before {
-    transition: none;
+  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear {
+    transition: none !important;
   }
 }
