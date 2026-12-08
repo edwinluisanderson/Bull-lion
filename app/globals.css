@@ -5850,6 +5850,30 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .assay-info[aria-expanded="true"]:not(.is-raised):not(.is-pressing):not(:active) > .coin-face svg,
   .assay-info[aria-expanded="true"]:not(.is-raised):not(.is-pressing):not(:active) > .coin-enamel svg,
   .stack-download.is-ice:not(.is-raised):not(.is-pressing):not(:active) > .coin-face svg,
+  /* Every coin-SVG state. The 140ms transform/filter spring, the 60ms press, the phone's
+     late :active, and the raised shadow all sit on these elements. One !important none
+     beats each of them, so reduced motion does not keep transition: transform, filter 0.14s. */
+  .hp-coin svg,
+  .hp-coin > .coin-face svg,
+  .hp-coin > .coin-enamel svg,
+  .hp-coin:active > .coin-face svg,
+  .hp-coin.is-pressing > .coin-face svg,
+  .hp-coin:active > .coin-enamel svg,
+  .hp-coin.is-pressing > .coin-enamel svg,
+  .hp-coin:active:not(.is-pressing) > .coin-face svg,
+  .hp-coin:active:not(.is-pressing) > .coin-enamel svg,
+  .stack-download svg,
+  .stack-download:active svg,
+  .stack-download.is-pressing svg,
+  .stack-download:active:not(.is-pressing) > .coin-face svg,
+  .stack-download:active:not(.is-pressing) .coin-enamel svg,
+  .assay-info svg,
+  .assay-info.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+  .assay-info.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+  .hp-settings svg,
+  .hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+  .hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+  .stack-download.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
   .hp-fit:has(.assay-info[aria-expanded="true"]):not(:has(.assay-info.is-raised)) .A-plaque > .pack-ice-spill.is-info,
   .hp-fit:has(.assay-info.is-raised) .A-plaque > .pack-ice-spill.is-info {
     transition: none !important;

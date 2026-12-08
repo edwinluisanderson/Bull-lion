@@ -299,6 +299,43 @@ test("press depth, the 10ms tick, and the logo coin stay as they are", () => {
   assert.equal((INSTANT_POP_COINS as readonly string[]).includes("logo"), false);
 });
 
+test("reduced motion zeroes the coin SVG transform and filter transition in every state", () => {
+  const blocks = css.split("@media (prefers-reduced-motion: reduce)");
+  const snap = blocks.find((block) => block.includes(".hp-coin svg") && block.includes("transition: none !important"));
+  assert.ok(snap, "a reduced-motion rule covers the coin SVGs");
+  for (const selector of [
+    ".hp-coin svg",
+    ".hp-coin > .coin-face svg",
+    ".hp-coin > .coin-enamel svg",
+    ".hp-coin:active > .coin-face svg",
+    ".hp-coin.is-pressing > .coin-face svg",
+    ".hp-coin:active > .coin-enamel svg",
+    ".hp-coin.is-pressing > .coin-enamel svg",
+    ".hp-coin:active:not(.is-pressing) > .coin-face svg",
+    ".hp-coin:active:not(.is-pressing) > .coin-enamel svg",
+    ".stack-download svg",
+    ".stack-download:active svg",
+    ".stack-download.is-pressing svg",
+    ".stack-download:active:not(.is-pressing) > .coin-face svg",
+    ".stack-download:active:not(.is-pressing) .coin-enamel svg",
+    ".assay-info svg",
+    ".assay-info.is-raised:not(.is-pressing):not(:active) > .coin-face svg",
+    ".assay-info.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg",
+    ".hp-settings svg",
+    ".hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-face svg",
+    ".hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg",
+    ".stack-download.is-raised:not(.is-pressing):not(:active) > .coin-face svg",
+    ".assay-info[aria-expanded=\"true\"]:not(.is-raised):not(.is-pressing):not(:active) > .coin-face svg",
+    ".stack-download.is-ice:not(.is-raised):not(.is-pressing):not(:active) > .coin-face svg",
+  ]) {
+    assert.ok(snap.includes(selector), selector);
+  }
+  assert.match(snap, /transition:\s*none !important/);
+  const spring = css.match(/\.hp-coin > \.coin-face svg,\s*\.hp-coin > \.coin-enamel svg,\s*\.stack-download svg \{[^}]*\}/)?.[0] ?? "";
+  assert.match(spring, /transform 140ms cubic-bezier\(0\.3, 1\.7, 0\.5, 1\)/);
+  assert.match(spring, /filter 140ms cubic-bezier\(0\.3, 1\.7, 0\.5, 1\)/);
+});
+
 test("a panel that is still moving does not keep any of the three coins down", () => {
   const coins: InstantPopCoin[] = ["info", "download", "settings"];
   const stillMoving = coins.map((coin) => coinFaceSunk(coin, "panel") || coinFaceSunk(coin, "dialog") || coinFaceSunk(coin, "download"));

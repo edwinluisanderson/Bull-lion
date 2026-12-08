@@ -230,6 +230,8 @@ test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", 
   const normalize = (selector: string) => selector.replace(/\s+/g, " ").replace(/\s*([>+~])\s*/g, " $1 ").trim();
   const tokens = (selector: string): string[] => selector.match(/[.#][-\w]+|\[[^\]]+\]|::?[-\w]+/g) ?? [];
   const transitionOf = (body: string) => body.match(/(?:^|;)\s*transition\s*:\s*([^;]+)/)?.[1].trim() ?? null;
+  const motionOf = (body: string) =>
+    transitionOf(body) ?? body.match(/(?:^|;)\s*transition-duration\s*:\s*([^;]+)/)?.[1].trim() ?? null;
   const targets = [".pack-ice-ring", ".pack-ice-spill", ".coin-enamel"];
   const subjectOf = (selector: string) => {
     let depth = 0;
@@ -242,6 +244,13 @@ test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", 
     return selector.slice(last).trim();
   };
   const reduced = rules.filter((rule) => rule.reduced);
+  const isCoinSvg = (part: string) => {
+    const subject = subjectOf(part);
+    return (
+      subject === "svg" &&
+      (part.includes(".hp-coin") || part.includes(".stack-download") || part.includes(".assay-info") || part.includes(".hp-settings"))
+    );
+  };
   const live: string[] = [];
   for (const rule of rules) {
     const value = transitionOf(rule.body);
@@ -249,6 +258,13 @@ test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", 
     for (const part of splitCommas(rule.prelude)) {
       const subject = subjectOf(part);
       if (targets.some((name) => subject.includes(name))) live.push(part);
+    }
+  }
+  for (const rule of rules) {
+    const value = motionOf(rule.body);
+    if (!value || /^none\b/.test(value) || rule.reduced) continue;
+    for (const part of splitCommas(rule.prelude)) {
+      if (isCoinSvg(part)) live.push(part);
     }
   }
   assert.ok(live.length >= 6, `expected the ring, spill, and enamel transitions, found ${live.length}`);
