@@ -93,6 +93,8 @@ export function HeaderNameplate() {
   const [infoOpen, setInfoOpen] = useState(false);
   /** The plate has finished sliding up and is docked against the nameplate contour. */
   const [plateDocked, setPlateDocked] = useState(false);
+  /** The lower plate glow. Stays off while the plate is sliding, then fades in. */
+  const [infoGlow, setInfoGlow] = useState(false);
   /** The gear coin is down behind the plate (or on its way there). */
   const [gearStowed, setGearStowed] = useState(false);
   /** Sunk face while the gear coin itself is sliding behind the plate. Not the Settings press. */
@@ -250,15 +252,18 @@ export function HeaderNameplate() {
       setInfoOpen(true);
       if (reduce) {
         setPlateDocked(true);
+        setInfoGlow(true);
         setGearStowed(true);
         infoBusy.current = false;
         scrollLogo(0);
         return;
       }
+      const openGen = infoRaiseGen.current;
       afterPaint(() => {
         setPlateDocked(true);
         scrollLogo(ms);
         afterPlateSlide(plateRef.current, () => {
+          if (openRef.current && infoRaiseGen.current === openGen) setInfoGlow(true);
           setGearPressed(true);
           setGearStowed(true);
           afterGearSlide(gearRef.current, () => {
@@ -274,6 +279,7 @@ export function HeaderNameplate() {
     infoRaiseGen.current = closeGen;
     endInfoSnap();
     hideInfoLook();
+    setInfoGlow(false);
     setGearStowed(false);
     scrollPageTo(savedScroll.current, ms);
     if (reduce) {
@@ -372,7 +378,7 @@ export function HeaderNameplate() {
                 <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
               </span>
             </button>
-            {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} plateRef={plateRef} /> : null}
+            {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} glow={infoGlow} plateRef={plateRef} /> : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
             <span className="pack-ice-spill is-info" aria-hidden="true" />

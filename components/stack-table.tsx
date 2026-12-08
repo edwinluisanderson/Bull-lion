@@ -178,6 +178,8 @@ export function StackTable({
   const [exportOpen, setExportOpen] = useState(false);
   /** The panel has slid up and sits on the nameplate. */
   const [exportDocked, setExportDocked] = useState(false);
+  /** The notch crescent. Stays off while the panel is sliding, then fades in. */
+  const [downloadGlow, setDownloadGlow] = useState(false);
   /** Crystal, thin ring, and the open glow. Clears at the bottom of a closing press, not with the panel. */
   const [iceOn, setIceOn] = useState(false);
   /** Wide spill, brass cover, shadow, and rim tint. Clears with the crystal, at the pressed spot. */
@@ -792,6 +794,7 @@ export function StackTable({
   /** The panel closes: it slides down off the bottom, then unmounts. The coin does not wait for that slide. */
   function closeExport() {
     downloadOpen.current = false;
+    setDownloadGlow(false);
     alignStack(false);
     const finish = () => {
       downloadBusy.current = false;
@@ -898,6 +901,7 @@ export function StackTable({
     setExportOpen(true);
     if (reduce) {
       setExportDocked(true);
+      setDownloadGlow(true);
       settlePush(true);
       alignStack(true);
       downloadBusy.current = false;
@@ -910,6 +914,7 @@ export function StackTable({
         alignStack(true);
         trackPush();
         afterPanelSlide(() => {
+          if (downloadOpen.current) setDownloadGlow(true);
           settlePush(true);
           syncPageFloor(headRef.current ? pushMax(headRef.current.offsetHeight) : 0);
           downloadBusy.current = false;
@@ -1131,7 +1136,7 @@ export function StackTable({
             <CoinFace v="D" g="down" color="emerald" enamel="ink" lit={downloadLines.length > 0} id="stack-down-ink" px={44} />
           </span>
         </button>
-        {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} panelRef={exportPanel} /> : null}
+        {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
       <ul className="split-rows">
         {shown.map((line, index) => {

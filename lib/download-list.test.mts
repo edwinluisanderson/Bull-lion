@@ -149,7 +149,7 @@ test("the Info manual is one plate in the header stage, not a modal", () => {
   assert.equal(header.includes("AssayDialog"), false);
   assert.match(
     header,
-    /\{infoOpen \? <AssayPanel id=\{infoId\} docked=\{plateDocked\} plateRef=\{plateRef\} \/> : null\}/,
+    /\{infoOpen \? <AssayPanel id=\{infoId\} docked=\{plateDocked\} glow=\{infoGlow\} plateRef=\{plateRef\} \/> : null\}/,
   );
   assert.ok(header.indexOf("<AssayPanel") < header.indexOf("</div>", header.indexOf("hp-coin hp-settings")));
   assert.match(css, /\.info-plate \{[^}]*position:\s*absolute/);
@@ -250,6 +250,22 @@ test("the Download coin stays emerald at rest and crossfades to an ink dish whil
   assert.match(press, /showDownloadLook\(\)/);
   assert.equal(pick.includes("setDownloadPressed"), false, "a file pick does not hold the coin down");
   assert.equal(pick.includes("is-pressing"), false);
+});
+
+test("the Download crescent waits until the panel slide ends, then fades in", () => {
+  const toggle = table.slice(table.indexOf("function toggleDownload"), table.indexOf("function downloadStack"));
+  const painted = toggle.slice(toggle.indexOf("requestAnimationFrame"));
+  assert.ok(painted.indexOf("setExportDocked(true)") < painted.indexOf("afterPanelSlide"));
+  const arrived = painted.slice(painted.indexOf("afterPanelSlide"));
+  assert.match(arrived, /if \(downloadOpen\.current\) setDownloadGlow\(true\)/);
+  assert.ok(arrived.indexOf("setDownloadGlow(true)") < arrived.indexOf("downloadBusy.current = false"));
+  assert.equal(painted.slice(0, painted.indexOf("afterPanelSlide")).includes("setDownloadGlow"), false);
+  const close = table.slice(table.indexOf("function closeExport"), table.indexOf("function toggleDownload"));
+  assert.ok(close.indexOf("setDownloadGlow(false)") < close.indexOf("setExportDocked(false)"));
+  assert.match(table, /window\.setTimeout\(finish, PLATE_SLIDE_MS \+ 600\)/);
+  assert.match(toggle, /if \(reduce\) \{[^}]*setDownloadGlow\(true\)/);
+  assert.match(list, /glow \? " is-glow"/);
+  assert.match(css, /\.stack-export\.is-glow::before[\s\S]*?transition:\s*none !important/);
 });
 
 test("the Download panel slides up like the Info plate and docks with the coin half in its notch", () => {

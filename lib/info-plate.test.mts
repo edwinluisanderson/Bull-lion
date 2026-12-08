@@ -113,12 +113,14 @@ test("Info and Download open effects snap off with no fade, and opening stays 35
   assert.match(css, /\.split-stack-head > \.dl-glow-top \{[^}]*transition:\s*opacity 0s;/);
   assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) > \.dl-glow-top \{\s*opacity:\s*1;\s*transition:\s*opacity 350ms ease-out;/);
   assert.match(css, /\.info-plate::before \{[^}]*transition:\s*opacity 0s;/);
-  assert.match(css, /\.hp-fit:has\(\.assay-info\.is-raised\) \.info-plate::before \{\s*opacity:\s*1;\s*transition:\s*opacity 350ms ease-out;/);
+  assert.match(css, /\.info-plate:not\(\.is-glow\)::before \{\s*opacity:\s*0;\s*transition:\s*opacity 0s;/);
+  assert.match(css, /\.hp-fit:has\(\.assay-info\.is-raised\) \.info-plate\.is-glow::before \{\s*opacity:\s*1;\s*transition:\s*opacity 200ms ease-out;/);
   assert.match(css, /\.A-stage > \.pack-ice-ring\.is-info \{[^}]*transition:\s*opacity 0s;/);
   assert.match(css, /\.A-plaque > \.pack-ice-spill\.is-info \{[^}]*transition:\s*opacity 0s;/);
   assert.match(css, /\.split-stack-head > \.pack-ice-ring \{[^}]*transition:\s*opacity 0s;/);
   assert.match(css, /\.stack-export::before \{[^}]*opacity:\s*0;[^}]*transition:\s*opacity 0s;/);
-  assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) \.stack-export::before \{\s*opacity:\s*1;\s*transition:\s*opacity 350ms ease-out;/);
+  assert.match(css, /\.stack-export:not\(\.is-glow\)::before \{\s*opacity:\s*0;\s*transition:\s*opacity 0s;/);
+  assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) \.stack-export\.is-glow::before \{\s*opacity:\s*1;\s*transition:\s*opacity 200ms ease-out;/);
   assert.equal(/--ug-spill 120ms/.test(css), false);
   assert.match(css, /--ug-spill 0s/);
   assert.equal(/filter 120ms ease-in/.test(css), false);
@@ -143,6 +145,21 @@ test("Info and Download open effects snap off with no fade, and opening stays 35
     /prefers-reduced-motion: reduce\) \{\s*\.assay-info linearGradient\[id\^="hp-info"\]\[id\$="rim"\] stop,[\s\S]*?transition:\s*none;\s*\}/,
   );
   assert.match(css, /\.split-stack-head,\s*\.split-stack-head:has\(\.stack-download\.is-raised\),/);
+});
+
+test("the Info lower glow waits until the plate slide ends, then fades in", () => {
+  const open = header.slice(header.indexOf("if (!openRef.current)"), header.indexOf("openRef.current = false"));
+  const slide = open.slice(open.indexOf("afterPaint"));
+  assert.ok(slide.indexOf("setPlateDocked(true)") < slide.indexOf("afterPlateSlide"), "is-docked starts the slide");
+  const arrived = slide.slice(slide.indexOf("afterPlateSlide"));
+  assert.equal(slide.slice(0, slide.indexOf("afterPlateSlide")).includes("setInfoGlow(true)"), false);
+  assert.ok(arrived.indexOf("setInfoGlow(true)") < arrived.indexOf("setGearPressed(true)"));
+  assert.match(arrived, /openRef\.current && infoRaiseGen\.current === openGen/);
+  assert.match(header, /window\.setTimeout\(finish, ms \+ 600\)/);
+  const close = header.slice(header.indexOf("openRef.current = false"), header.indexOf("return (\n"));
+  assert.ok(close.indexOf("setInfoGlow(false)") < close.indexOf("setPlateDocked(false)"), "the close snaps the glow off");
+  assert.match(open, /if \(reduce\) \{[^}]*setInfoGlow\(true\)/);
+  assert.match(css, /\.info-plate\.is-glow::before[\s\S]*?transition:\s*none !important/);
 });
 
 test("only the Info coin closes the manual; it sits above the plate and the gear can't be pressed", () => {

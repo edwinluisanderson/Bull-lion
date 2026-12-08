@@ -1829,9 +1829,15 @@ html[data-ball="cobalt"] .pull-ball {
     rgba(72, 159, 212, 0) var(--ug-r0));
   transition: opacity 0s;
 }
-.hp-fit:has(.assay-info.is-raised) .info-plate::before {
+/* is-docked starts the slide. The glow stays dark until is-glow, which is set when the slide ends. */
+.info-plate:not(.is-docked)::before,
+.info-plate:not(.is-glow)::before {
+  opacity: 0;
+  transition: opacity 0s;
+}
+.hp-fit:has(.assay-info.is-raised) .info-plate.is-glow::before {
   opacity: 1;
-  transition: opacity 350ms ease-out;
+  transition: opacity 200ms ease-out;
 }
 
 /* ===== Download, round 3: variant C. The solid pack-ice ring becomes the underglow while the export panel is open =====
@@ -1893,9 +1899,15 @@ html[data-ball="cobalt"] .pull-ball {
   opacity: 0;
   transition: opacity 0s;
 }
-.split-stack-head:has(.stack-download.is-raised) .stack-export::before {
+/* is-docked starts the slide. The crescent stays dark until is-glow, which is set when the slide ends. */
+.stack-export:not(.is-docked)::before,
+.stack-export:not(.is-glow)::before {
+  opacity: 0;
+  transition: opacity 0s;
+}
+.split-stack-head:has(.stack-download.is-raised) .stack-export.is-glow::before {
   opacity: 1;
-  transition: opacity 350ms ease-out;
+  transition: opacity 200ms ease-out;
 }
 
 /* ===== Download, round 3b: raised, the top half of the coin is over the My Stack nameplate brass, not in a hole =====
@@ -5843,7 +5855,11 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear,
   .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear,
   .info-plate::before,
-  .hp-fit:has(.assay-info.is-raised) .info-plate::before,
+  .info-plate.is-glow::before,
+  .hp-fit:has(.assay-info.is-raised) .info-plate.is-glow::before,
+  .stack-export::before,
+  .stack-export.is-glow::before,
+  .split-stack-head:has(.stack-download.is-raised) .stack-export.is-glow::before,
   .dl-glow-top,
   .split-stack-head > .dl-glow-top,
   .split-stack-head:has(.stack-download.is-raised) > .dl-glow-top,
