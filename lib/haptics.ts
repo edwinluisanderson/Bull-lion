@@ -37,6 +37,7 @@ let protectUntil = Number.NEGATIVE_INFINITY;
 let ticksOpen = true;
 /** Master gate. There is no cabinet control; tests and a host can close it. */
 let hapticsOpen = true;
+let iosSwitch: HTMLLabelElement | null = null;
 
 export function hapticsEnabled(): boolean {
   return hapticsOpen;
@@ -73,14 +74,14 @@ export function resetHapticQueue(): void {
   protectUntil = Number.NEGATIVE_INFINITY;
   ticksOpen = true;
   hapticsOpen = true;
+  iosSwitch?.parentElement?.removeChild(iosSwitch);
+  iosSwitch = null;
 }
 
 function isIphone(): boolean {
   if (typeof navigator === "undefined") return false;
   return /iPhone/.test(navigator.userAgent);
 }
-
-let iosSwitch: HTMLLabelElement | null = null;
 
 /** Hidden iOS 18 switch. A label click inside the user gesture produces the system tap-tick. */
 function ensureIosSwitch(): HTMLLabelElement | null {
@@ -89,10 +90,13 @@ function ensureIosSwitch(): HTMLLabelElement | null {
   const label = document.createElement("label");
   label.className = "haptic-ios-switch";
   label.setAttribute("aria-hidden", "true");
+  label.tabIndex = -1;
   const input = document.createElement("input");
   input.type = "checkbox";
   input.setAttribute("switch", "");
   input.tabIndex = -1;
+  input.setAttribute("tabindex", "-1");
+  input.setAttribute("aria-hidden", "true");
   label.appendChild(input);
   document.body.appendChild(label);
   iosSwitch = label;
@@ -104,7 +108,25 @@ export function iosSwitchTick(): boolean {
   if (!hapticsOpen || !isIphone()) return false;
   const label = ensureIosSwitch();
   if (!label) return false;
+  const input = label.querySelector("input");
+  const previous = document.activeElement;
   label.click();
+  const restore = previous as { focus?: (opts?: { preventScroll?: boolean }) => void } | null;
+  if (previous && previous !== input && previous !== label && typeof restore?.focus === "function") {
+    try {
+      restore.focus({ preventScroll: true });
+    } catch {
+      /* Focus restore is optional. The tick already happened. */
+    }
+  }
+  const active = document.activeElement as { blur?: () => void } | null;
+  if ((active === input || active === label) && typeof active?.blur === "function") {
+    try {
+      active.blur();
+    } catch {
+      /* Leaving the hidden switch unfocused is enough. */
+    }
+  }
   return true;
 }
 

@@ -166,6 +166,9 @@ test("an iPhone direct tap uses the hidden switch and does not vibrate", () => {
         appendChild(child: unknown) {
           this.children.push(child);
         },
+        querySelector() {
+          return this.children[0];
+        },
         click() {
           clicks.push("label");
         },
@@ -191,6 +194,79 @@ test("flap ticks stay silent while Download is holding them", () => {
   const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
   assert.match(table, /setFlapTalkHeld\(opening \|\| downloadOpen\.current\)/);
   assert.ok(table.indexOf("setFlapTalkHeld") < table.indexOf("setExportOpen(true)"));
+});
+
+test("the Info open face uses the same notch scale and rim shift as the rest face", () => {
+  assert.match(
+    css,
+    /\.hp-coin > \.coin-face svg,\s*\.hp-coin > \.coin-enamel svg \{\s*width:\s*calc\(44px \* var\(--hp-coin-k\)\);\s*height:\s*calc\(44px \* var\(--hp-coin-k\)\);\s*--r8k:\s*1\.0056;\s*--r8dy:\s*2\.74;/,
+  );
+  assert.match(css, /\.r8-face \{[^}]*translateY\(calc\(-1px \* var\(--r8dy\)\)\) scale\(var\(--r8k\)\)/);
+});
+
+test("the iPhone switch gives focus back to whatever held it", () => {
+  const previousUa = navigator.userAgent;
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+  });
+  const lever = {
+    focused: false,
+    focus(options?: { preventScroll?: boolean }) {
+      this.focused = true;
+      focusOptions = options ?? null;
+      active = lever;
+    },
+    blur() {
+      this.focused = false;
+    },
+  };
+  let active: unknown = lever;
+  let focusOptions: { preventScroll?: boolean } | null = null;
+  const input = {
+    tabIndex: 0,
+    setAttribute() {},
+    focus() {
+      active = input;
+    },
+    blur() {
+      if (active === input) active = document.body;
+    },
+  };
+  const label = {
+    className: "",
+    tabIndex: 0,
+    setAttribute() {},
+    appendChild() {},
+    querySelector() {
+      return input;
+    },
+    click() {
+      active = input;
+    },
+  };
+  const body = { appendChild() {} };
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      body,
+      get activeElement() {
+        return active;
+      },
+      createElement(tag: string) {
+        return tag === "input" ? input : label;
+      },
+    },
+  });
+  resetHapticQueue();
+  assert.equal(iosSwitchTick(), true);
+  assert.equal(active, lever);
+  assert.equal(lever.focused, true);
+  assert.deepEqual(focusOptions, { preventScroll: true });
+  assert.equal(input.tabIndex, -1);
+  Object.defineProperty(navigator, "userAgent", { configurable: true, value: previousUa });
+  delete (globalThis as { document?: unknown }).document;
+  resetHapticQueue();
 });
 
 test("the info well fades at both inner edges and the scrap plate has no rivets", () => {
