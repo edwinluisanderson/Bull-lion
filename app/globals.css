@@ -1733,6 +1733,216 @@ html[data-ball="cobalt"] .pull-ball {
   }
 }
 
+/* ===== Raised coins, round 3: variant C. Info, Settings and Download float LEVEL with their tray =====
+   The coin keeps its resting thickness: no face rise (--r8dy stays 2.74) and no scale. The lift reads as
+   floating: a thin dark gap (the coin's own dark rim line, thickened a little outward) between the coin and its
+   socket, with the pack-ice underglow brightest just outside that gap and fading, plus a short soft hover shadow.
+   Settings has no tray, so it takes the same look at its normal position. */
+:root {
+  --r2-spill: 9px;          /* C's medium spill: how far the spill reaches past the socket edge */
+  --r2-gap: 0.9px;          /* outward width of the dark gap at the coin's rim, svg px */
+  --r2-gap-a: 0.7;
+  --r2-shadow: drop-shadow(0 2px 3.5px rgba(0, 0, 0, 0.45));   /* hover shadow, boosted from round-2 C (0 1.5px 3px at .38) */
+}
+:root {
+  /* Download only: how far the glow reaches above and around the coin onto the My Stack nameplate. */
+  --dl-nameplate-spill: 18px;
+}
+
+/* Spill: Info and Settings. Same colours and shape as v7.5, C's reach. */
+.hp-fit:has(.assay-info.is-raised) .A-plaque > .pack-ice-spill.is-info,
+.hp-fit:has(.hp-settings.is-raised) .A-plaque > .pack-ice-spill.is-gear {
+  --ug-spill: var(--r2-spill);
+}
+
+/* Socket fill: Info and Settings. */
+.A-stage:has(.assay-info.is-raised) > .pack-ice-ring.is-info,
+.A-stage:has(.hp-settings.is-raised) > .pack-ice-ring.is-gear {
+  background: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.98) 0,
+    rgba(110, 187, 232, 0.98) calc(var(--ug-rc) + var(--r2-gap) + 0.6px),
+    rgba(92, 172, 222, 0.8) calc(var(--ug-rc) + var(--r2-gap) + 2px),
+    rgba(72, 159, 212, 0.5) calc(var(--ug-r0) - 0.6px),
+    rgba(72, 159, 212, 0) var(--ug-r0));
+}
+
+/* The thin dark gap: a stroke on the coin's own side-wall circle, centred on its rim so half of it shows outside.
+   The face group is painted after it, so only the outer half is visible. */
+.assay-info.is-raised:not(.is-pressing):not(:active) .r8-edge,
+.hp-settings.is-raised:not(.is-pressing):not(:active) .r8-edge {
+  stroke: rgba(8, 4, 0, var(--r2-gap-a));
+  stroke-opacity: 1;
+  stroke-width: calc(0.5px + 2 * var(--r2-gap) * 100 / 44);
+}
+
+/* Short, soft hover shadow under the floating coin. The press keeps its own filter. */
+.assay-info.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+.assay-info.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+.hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+.hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+.stack-download.is-raised:not(.is-pressing):not(:active) > .coin-face svg {
+  filter: var(--r2-shadow);
+}
+
+/* Lower gap: the manual plate (z 7) covers the stage's gap fill (z 5) in the lower half of the notch. This copy sits
+   on the plate's own layer, under its casting, centred on the Info notch, so the light shows in the lower gap too. */
+.info-plate::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: calc(52px - var(--ug-r0));
+  top: calc(4px - var(--ug-r0));
+  width: calc(2 * var(--ug-r0));
+  height: calc(2 * var(--ug-r0));
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.98) 0,
+    rgba(110, 187, 232, 0.98) calc(var(--ug-rc) + var(--r2-gap) + 0.6px),
+    rgba(92, 172, 222, 0.8) calc(var(--ug-rc) + var(--r2-gap) + 2px),
+    rgba(72, 159, 212, 0.5) calc(var(--ug-r0) - 0.6px),
+    rgba(72, 159, 212, 0) var(--ug-r0));
+  transition: opacity 350ms ease-in;
+}
+.hp-fit:has(.assay-info.is-raised) .info-plate::before {
+  opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* ===== Download, round 3: variant C. The solid pack-ice ring becomes the underglow while the export panel is open =====
+   Two copies of one gradient, centred on the Download coin. The upper copy is on the My Stack nameplate, just over its
+   brass, so the light spills up onto the nameplate around and above the coin (--dl-nameplate-spill). The lower copy is
+   on the export panel's layer, under its casting, so the light also shows in the lower half of the notch. */
+.split-stack-head {
+  --dl-r: calc(22px + var(--dl-nameplate-spill));
+  --dl-glow: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.98) 0,
+    rgba(110, 187, 232, 0.98) calc(22px + var(--r2-gap) + 0.6px),
+    rgba(92, 172, 222, 0.8) calc(22px + var(--r2-gap) + 2px),
+    rgba(72, 159, 212, 0.5) 27px,
+    rgba(72, 159, 212, 0.34) calc(27px + (var(--dl-r) - 27px) * 0.3),
+    rgba(72, 159, 212, 0.16) calc(27px + (var(--dl-r) - 27px) * 0.62),
+    rgba(72, 159, 212, 0.05) calc(27px + (var(--dl-r) - 27px) * 0.85),
+    rgba(72, 159, 212, 0) var(--dl-r));
+}
+
+/* Upper copy: above the nameplate brass, under the title (z 2) and the coin (z 5). */
+.split-stack-head > .dl-glow-top {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: calc(var(--stack-cut-from-right) - var(--dl-r));
+  width: calc(2 * var(--dl-r));
+  height: calc(2 * var(--dl-r));
+  transform: translateY(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--dl-glow);
+  transition: opacity 350ms ease-in;
+}
+.split-stack-head.is-dropped > .dl-glow-top {
+  opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* The solid ring is off while the panel is open; the underglow replaces it. */
+.split-stack-head:has(.stack-download.is-raised) > .pack-ice-ring {
+  opacity: 0;
+}
+
+/* Lower copy: on the export panel's layer, under its casting (z 0), centred on the coin's notch. */
+.stack-export::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(0px - var(--dl-r));
+  right: calc(var(--stack-cut-from-right) + 12px - var(--dl-r));
+  width: calc(2 * var(--dl-r));
+  height: calc(2 * var(--dl-r));
+  border-radius: 50%;
+  pointer-events: none;
+  background: var(--dl-glow);
+}
+
+/* ===== Download, round 3b: raised, the top half of the coin is over the My Stack nameplate brass, not in a hole =====
+   r3 left the nameplate's round coin hole (and its chamfer ring) open behind the raised coin's top half, and the
+   underglow lit that hole with a crisp bright ring, so the top read as a socket all the way round. Now, while the
+   export panel is open:
+   - the nameplate brass is no longer cut away in the upper half of the coin hole, and the chamfer ring is kept only
+     in the lower half, so the brass runs right up to the coin on top;
+   - the Download coin keeps its own thin rim line (no thickened dark gap);
+   - the upper glow copy is a soft diffuse ice spill on the brass (--dl-top-spill 18px, no hard edge);
+   - the lower glow copy (crisp dark gap + bright gap glow) is masked to the bottom half, fading across
+     +/- --dl-fade around the coin's centre line where the panel's notch meets the nameplate edge. */
+.split-stack-head {
+  --dl-top-spill: 18px;
+  --dl-fade: 6px;
+  --dl-glow-soft: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.7) 0,
+    rgba(110, 187, 232, 0.7) 21.5px,
+    rgba(100, 180, 226, 0.58) 26px,
+    rgba(84, 166, 216, 0.4) 31px,
+    rgba(72, 159, 212, 0.22) 36px,
+    rgba(72, 159, 212, 0.07) 39px,
+    rgba(72, 159, 212, 0) calc(22px + var(--dl-top-spill)));
+}
+.split-stack-head.is-dropped > .dl-glow-top {
+  background: var(--dl-glow-soft);
+}
+
+/* Nameplate brass: keep the coin hole only in its lower half (under the panel's notch). */
+.split-stack-head.is-dropped::before {
+  -webkit-mask:
+    radial-gradient(
+      circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%),
+      transparent var(--stack-hole),
+      #000 calc(var(--stack-hole) + 0.35px)
+    ),
+    linear-gradient(#000 calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
+  mask:
+    radial-gradient(
+      circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%),
+      transparent var(--stack-hole),
+      #000 calc(var(--stack-hole) + 0.35px)
+    ),
+    linear-gradient(#000 calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
+}
+
+/* Chamfer ring round the coin hole: lower half only. */
+.split-stack-head.is-dropped::after {
+  -webkit-mask:
+    radial-gradient(
+      circle,
+      transparent calc(var(--stack-hole) - 0.15px),
+      #000 var(--stack-hole),
+      #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+      transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+    ),
+    linear-gradient(transparent calc(50% - 0.5px), #000 calc(50% - 0.5px));
+  mask:
+    radial-gradient(
+      circle,
+      transparent calc(var(--stack-hole) - 0.15px),
+      #000 var(--stack-hole),
+      #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+      transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+    ),
+    linear-gradient(transparent calc(50% - 0.5px), #000 calc(50% - 0.5px));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+/* Lower glow copy: bottom half only, with a soft +/-6px fade across the coin's centre line. The copy is centred on
+   the coin and its top is the panel's top edge, so 50% of the copy is the centre line. */
+.stack-export::before {
+  -webkit-mask: linear-gradient(to bottom, transparent calc(50% - var(--dl-fade)), #000 calc(50% + var(--dl-fade)));
+  mask: linear-gradient(to bottom, transparent calc(50% - var(--dl-fade)), #000 calc(50% + var(--dl-fade)));
+}
+
 .melt-stack {
   display: flex;
   flex-direction: column;
@@ -3713,7 +3923,8 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   }
 
   .info-plate,
-  .info-plate.is-docked {
+  .info-plate.is-docked,
+  .info-plate::before {
     transition: none;
   }
 
@@ -5581,7 +5792,12 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .A-plaque > .pack-ice-spill,
   .hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
   .hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear,
-  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear {
+  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear,
+  .info-plate::before,
+  .hp-fit:has(.assay-info.is-raised) .info-plate::before,
+  .dl-glow-top,
+  .split-stack-head > .dl-glow-top,
+  .split-stack-head.is-dropped > .dl-glow-top {
     transition: none !important;
   }
 }

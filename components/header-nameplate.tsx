@@ -68,6 +68,8 @@ export function HeaderNameplate() {
   const [gearPressed, setGearPressed] = useState(false);
   /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
   const [infoPointer, setInfoPointer] = useState(false);
+  /** The Info coin floats at the manual plate's level from the tap that opens it until the tap that closes it. */
+  const [infoRaised, setInfoRaised] = useState(false);
   /** Pointer is on the Settings coin. Separate from the gear's slide behind the plate. */
   const [settingsPointer, setSettingsPointer] = useState(false);
   /** Visual toggle only. No Settings tray yet. */
@@ -115,6 +117,7 @@ export function HeaderNameplate() {
     const ms = reduce ? 0 : PLATE_SLIDE_MS;
     if (!openRef.current) {
       openRef.current = true;
+      setInfoRaised(true);
       savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
       setInfoOpen(true);
       if (reduce) {
@@ -139,6 +142,7 @@ export function HeaderNameplate() {
       return;
     }
     openRef.current = false;
+    setInfoRaised(false);
     setGearStowed(false);
     scrollPageTo(savedScroll.current, ms);
     if (reduce) {
@@ -188,7 +192,7 @@ export function HeaderNameplate() {
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
-              className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
+              className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}${infoRaised ? " is-raised" : ""}`}
               data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
@@ -212,7 +216,7 @@ export function HeaderNameplate() {
             <button
               type="button"
               ref={gearRef}
-              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
+              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${gearOpen ? " is-raised" : ""}`}
               aria-label="Settings"
               aria-hidden={infoOpen || undefined}
               disabled={infoOpen}

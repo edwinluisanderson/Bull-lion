@@ -44,7 +44,7 @@ test("the plate slides up from the bottom and docks, then the gear slides down b
   assert.match(css, /\.hp-coin \{[^}]*z-index:\s*6/);
   assert.match(css, /\.hp-crest \.hp-coin\.hp-settings \{[^}]*transition:\s*transform 250ms cubic-bezier/);
   assert.match(css, /\.hp-crest \.hp-coin\.hp-settings\.is-stowed \{[^}]*transform:\s*translateY\(46px\)/);
-  assert.equal(/\.hp-settings[^{]*\{[^}]*opacity/.test(css), false, "it slides behind, it does not fade");
+  assert.equal(/\.hp-settings[^{]*\{[^}]*[^-\w]opacity/.test(css), false, "it slides behind, it does not fade");
   assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.hp-crest \.hp-coin\.hp-settings \{\s*transition:\s*none/);
   const open = header.slice(header.indexOf("if (!openRef.current)"), header.indexOf("openRef.current = false"));
   assert.ok(open.indexOf("setInfoOpen(true)") < open.indexOf("setPlateDocked(true)"), "the plate mounts first");

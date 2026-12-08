@@ -223,7 +223,7 @@ test("the Download coin stays emerald at rest and crossfades to an ink dish whil
     "the resting crystal is still green",
   );
   assert.match(table, /enamel="ink"/);
-  assert.match(table, /\$\{iceOn \? " is-ice" : ""\}/);
+  assert.match(table, /\$\{iceOn \? " is-ice is-raised" : ""\}/);
   assert.match(css, /\.coin-enamel \{[^}]*opacity:\s*0[^}]*transition:\s*opacity 350ms ease-in/);
   assert.match(css, /\.stack-download\.is-ice \.coin-enamel \{[^}]*opacity:\s*1[^}]*ease-out/);
   assert.match(css, /\.dish-lit \{[^}]*opacity:\s*0;/);

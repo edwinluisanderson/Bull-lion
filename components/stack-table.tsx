@@ -1038,11 +1038,12 @@ export function StackTable({
         <span className="rivet" data-corner="bl" />
         <span className="rivet" data-corner="br" />
         <p className="split-stack-title">My Stack</p>
+        <span className="dl-glow-top" aria-hidden="true" />
         <span className="pack-ice-ring" aria-hidden="true" />
         <button
           ref={downloadCoin}
           type="button"
-          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
+          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice is-raised" : ""}${downloadPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
           data-glint={downloadGlint ? "" : undefined}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}
