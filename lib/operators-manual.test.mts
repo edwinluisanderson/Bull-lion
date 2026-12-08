@@ -18,7 +18,7 @@ test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
   assert.equal(dialog.includes("AssayInfoIcon"), false, "the little i icon is gone");
   assert.ok(dialog.includes("<em>{\"Est. 2026. No refunds on gold you don't actually own.\"}</em>"));
   assert.match(header, /aria-label="Operator's Manual"/);
-  assert.match(header, /className=\{`hp-coin assay-info\$\{infoPointer \? ` \$\{COIN_PRESS_CLASS\}` : ""\}\$\{infoRaised \? " is-raised" : ""\}`\}/);
+  assert.match(header, /className=\{`hp-coin assay-info\$\{infoPointer \? ` \$\{COIN_PRESS_CLASS\}` : ""\}\$\{infoIce \? " is-ice" : ""\}\$\{infoRaised \? " is-raised" : ""\}`\}/);
   assert.equal(machine.includes("assay-info"), false);
 
   const steps = [

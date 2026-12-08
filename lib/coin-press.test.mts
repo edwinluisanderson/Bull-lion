@@ -247,7 +247,7 @@ test("the Download coin is not held by the panel slide or the file download", ()
     assert.equal(part.includes("afterCoinPop("), false);
     assert.equal(/await |\.then\(/.test(part), false);
   }
-  assert.ok(toggle.indexOf("setIceOn(opening)") < toggle.indexOf("setExportOpen(true)"));
+  assert.ok(toggle.indexOf("showDownloadLook()") < toggle.indexOf("setExportOpen(true)"));
   assert.ok(toggle.indexOf("setExportOpen(true)") < toggle.indexOf("afterPanelSlide"), "the panel opens without waiting for the coin");
   const dock = toggle.slice(toggle.indexOf("afterPanelSlide"));
   assert.match(dock, /settlePush\(true\)/);
@@ -256,7 +256,7 @@ test("the Download coin is not held by the panel slide or the file download", ()
   assert.equal(close.slice(close.indexOf("afterPanelSlide")).includes("Pressed"), false);
   assert.match(pick, /link\.click\(\)/);
   assert.ok(pick.indexOf("link.click()") < pick.indexOf("closeExport()"), "the file starts, then the panel leaves");
-  assert.match(pick, /setIceOn\(false\)/);
+  assert.match(pick, /hideDownloadLook\(\)/);
   assert.match(toggle, /if \(reduce\)/);
   assert.match(close, /prefersReducedMotion\(\)/);
 });

@@ -20,6 +20,8 @@
  */
 export const COIN_HOLD_MS = 90;
 export const COIN_POP_MS = 150;
+/** How long the face takes to reach the pressed spot. Close effects snap off then. */
+export const COIN_PRESS_BOTTOM_MS = 60;
 
 /** Class that sinks the face. Same rules as `:active`. */
 export const COIN_PRESS_CLASS = "is-pressing";

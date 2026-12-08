@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { PLAQUE_RX, PLAQUE_RY, PLAQUE_W } from "@/lib/header-plate";
+import { COIN_PRESS_BOTTOM_MS } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS, archTop, infoPlateSvg, plateNotchPoints, plateOutline } from "@/lib/info-plate";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -76,20 +77,23 @@ test("the plate slides up from the bottom and docks, then the gear slides down b
   assert.equal(header.includes("infoPlate"), false);
 });
 
-test("a closing Info press drops the raised look before the spring; the thin ring stays with the plate", () => {
+test("a closing Info press snaps the ring and the raised look off at the press bottom", () => {
   const close = header.slice(header.indexOf("openRef.current = false"), header.indexOf("return (\n"));
-  assert.ok(close.indexOf("setInfoRaised(false)") < close.indexOf("afterPlateSlide"), "extras leave on the close, not with the plate");
-  assert.ok(close.indexOf("setInfoRaised(false)") < close.indexOf("setInfoOpen(false)"));
+  assert.ok(close.indexOf("hideInfoLook()") < close.indexOf("afterPlateSlide"), "the look is not waiting on the plate");
   const plateDone = close.slice(close.indexOf("afterPlateSlide"));
-  assert.match(plateDone, /setInfoOpen\(false\)/, "aria-expanded, and the thin ring, last until the plate has left");
-  assert.equal(plateDone.includes("setInfoRaised"), false, "the plate's end does not bring the raised look back");
+  assert.match(plateDone, /setInfoOpen\(false\)/);
+  assert.equal(plateDone.includes("hideInfoLook"), false, "the plate's end does not touch the coin look");
+  assert.equal(plateDone.includes("setInfoRaised"), false);
+  assert.equal(plateDone.includes("setInfoIce"), false);
   assert.match(plateDone, /infoRaiseGen\.current !== closeGen \|\| openRef\.current/);
-  assert.match(header, /if \(openRef\.current && !infoBusy\.current && event\.button === 0\) setInfoRaised\(false\)/);
-  assert.match(header, /if \(openRef\.current && !infoBusy\.current && \(event\.buttons & 1\) !== 0\) setInfoRaised\(false\)/);
-  assert.match(header, /if \(openRef\.current\) setInfoRaised\(true\)/);
+  assert.match(header, /window\.setTimeout\(\(\) => \{[\s\S]*?hideInfoLook\(\);\s*\}, COIN_PRESS_BOTTOM_MS\)/);
+  assert.match(header, /if \(prefersReducedMotion\(\)\) \{\s*hideInfoLook\(\);/);
+  assert.match(header, /showInfoLook\(\)/);
+  assert.match(header, /\$\{infoIce \? " is-ice" : ""\}\$\{infoRaised \? " is-raised" : ""\}/);
   assert.equal(/\.is-raised[^{]*\{[^}]*--r8dy/.test(css), false, "nothing raised overrides the resting face height");
   assert.match(css, /\.hp-coin > \.coin-face svg,[\s\S]*?--r8dy:\s*2\.74/);
-  assert.match(css, /\.A-stage:has\(\.assay-info\[aria-expanded="true"\]\) > \.pack-ice-ring\.is-info/);
+  assert.match(css, /\.A-stage:has\(\.assay-info\.is-ice\) > \.pack-ice-ring\.is-info/);
+  assert.equal(/\.A-stage:has\(\.assay-info\[aria-expanded="true"\]\) > \.pack-ice-ring\.is-info/.test(css), false);
   assert.match(header, /const GLOW_FADE_MS = 350/);
   assert.match(header, /const GLOW_FALLBACK_MS = GLOW_FADE_MS \+ 600/);
   assert.match(header, /transition\.propertyName === "opacity"/);
@@ -99,28 +103,36 @@ test("a closing Info press drops the raised look before the spring; the thin rin
   assert.equal(header.includes('gearOpen ? " is-raised"'), false);
 });
 
-test("the raised extras ease out in 120ms, and only the thin ring stays with the plate", () => {
+test("Info and Download open effects snap off with no fade, and opening stays 350ms", () => {
+  assert.equal(COIN_PRESS_BOTTOM_MS, 60);
+  assert.match(css, /transition-duration:\s*60ms/);
   assert.match(css, /@property --ug-spill \{[^}]*syntax:\s*"<length>"/);
   assert.match(css, /@property --dl-cover \{[^}]*syntax:\s*"<number>"/);
-  assert.match(css, /\.split-stack-head \{\s*--dl-cover:\s*0;\s*transition:\s*--dl-cover 120ms ease-in;/);
+  assert.match(css, /\.split-stack-head \{\s*--dl-cover:\s*0;\s*transition:\s*--dl-cover 0s;/);
   assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) \{\s*--dl-cover:\s*1;\s*transition:\s*--dl-cover 350ms ease-out;/);
-  assert.match(css, /\.split-stack-head > \.dl-glow-top \{[^}]*transition:\s*opacity 120ms ease-in;/);
+  assert.match(css, /\.split-stack-head > \.dl-glow-top \{[^}]*transition:\s*opacity 0s;/);
   assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) > \.dl-glow-top \{\s*opacity:\s*1;\s*transition:\s*opacity 350ms ease-out;/);
-  assert.match(css, /\.info-plate::before \{[^}]*transition:\s*opacity 120ms ease-in;/);
+  assert.match(css, /\.info-plate::before \{[^}]*transition:\s*opacity 0s;/);
   assert.match(css, /\.hp-fit:has\(\.assay-info\.is-raised\) \.info-plate::before \{\s*opacity:\s*1;\s*transition:\s*opacity 350ms ease-out;/);
-  assert.match(css, /--ug-spill 120ms ease-in/);
+  assert.match(css, /\.A-stage > \.pack-ice-ring\.is-info \{[^}]*transition:\s*opacity 0s;/);
+  assert.match(css, /\.A-plaque > \.pack-ice-spill\.is-info \{[^}]*transition:\s*opacity 0s;/);
+  assert.match(css, /\.split-stack-head > \.pack-ice-ring \{[^}]*transition:\s*opacity 0s;/);
+  assert.match(css, /\.stack-export::before \{[^}]*opacity:\s*0;[^}]*transition:\s*opacity 0s;/);
+  assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) \.stack-export::before \{\s*opacity:\s*1;\s*transition:\s*opacity 350ms ease-out;/);
+  assert.equal(/--ug-spill 120ms/.test(css), false);
   assert.match(css, /--ug-spill 0s/);
-  assert.match(css, /filter 120ms ease-in/);
-  assert.match(css, /stop-color 120ms ease-in, stroke-width 120ms ease-in, stroke-opacity 120ms ease-in/);
+  assert.equal(/filter 120ms ease-in/.test(css), false);
+  assert.match(css, /stop-color 0s, stroke-width 0s, stroke-opacity 0s/);
   assert.match(css, /stop-color 350ms ease-out, stroke-width 350ms ease-out, stroke-opacity 350ms ease-out/);
   assert.match(css, /\.split-stack-head > \.dl-glow-top \{\s*background:\s*var\(--dl-glow-soft\)/);
   assert.match(css, /\.split-stack-head\.is-dropped::before \{[^}]*rgba\(0, 0, 0, var\(--dl-cover\)\)/);
   assert.match(css, /\.split-stack-head\.is-dropped::after \{[^}]*calc\(1 - var\(--dl-cover\)\)/);
   assert.equal(/\.split-stack-head::before \{[^}]*--dl-cover/.test(css), false, "the brass cover stays on the open plate");
   assert.match(css, /\.pack-ice-ring \{[^}]*transition:\s*opacity 350ms ease-in/);
-  assert.match(
-    css,
-    /\.split-stack-head:has\(\.stack-download\.is-ice\):not\(:has\(\.stack-download\.is-raised\)\) > \.pack-ice-ring \{\s*transition:\s*opacity 0s;\s*\}/,
+  assert.equal(
+    /\.split-stack-head:has\(\.stack-download\.is-ice\):not\(:has\(\.stack-download\.is-raised\)\)/.test(css),
+    false,
+    "the Download ring does not snap on when the raised look drops",
   );
   assert.match(css, /\.assay-info\.is-raised:not\(\.is-pressing\):not\(:active\) \.r8-edge \{ stroke: #2a1a06; stroke-opacity: 0\.55; stroke-width: 0\.5px; \}/);
   assert.match(css, /\.assay-info\.is-raised linearGradient\[id\^="hp-info"\]\[id\$="rim"\] stop:nth-of-type\(1\) \{ stop-color: #fae9b2; \}/);
@@ -131,8 +143,6 @@ test("the raised extras ease out in 120ms, and only the thin ring stays with the
     /prefers-reduced-motion: reduce\) \{\s*\.assay-info linearGradient\[id\^="hp-info"\]\[id\$="rim"\] stop,[\s\S]*?transition:\s*none;\s*\}/,
   );
   assert.match(css, /\.split-stack-head,\s*\.split-stack-head:has\(\.stack-download\.is-raised\),/);
-  assert.match(css, /filter 120ms ease-in/);
-  assert.match(css, /--ug-spill 120ms ease-in[\s\S]*transition:\s*none !important/);
 });
 
 test("only the Info coin closes the manual; it sits above the plate and the gear can't be pressed", () => {

@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEve
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 import { CoinFace } from "@/components/coin-face";
-import { COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
+import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
@@ -99,8 +99,10 @@ export function HeaderNameplate() {
   const [gearPressed, setGearPressed] = useState(false);
   /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
   const [infoPointer, setInfoPointer] = useState(false);
-  /** Raised extras (spill, shadow, gap, rim tint). On from the open tap until the closing press. */
+  /** Wide spill, ring, shadow, gap, and rim tint. On from the open tap until the press bottoms out. */
   const [infoRaised, setInfoRaised] = useState(false);
+  /** Near-rim ring and spill. Separate from aria-expanded, so they leave with the press, not the plate. */
+  const [infoIce, setInfoIce] = useState(false);
   /** Pointer is on the Settings coin. Separate from the gear's slide behind the plate. */
   const [settingsPointer, setSettingsPointer] = useState(false);
   /** Visual toggle only. No Settings tray yet. The face stays put; is-raised is the floating rim. */
@@ -117,6 +119,8 @@ export function HeaderNameplate() {
   const plateRef = useRef<HTMLDivElement | null>(null);
   const infoId = useId();
   const infoRaiseGen = useRef(0);
+  const infoSnap = useRef(0);
+  const infoSnapGen = useRef(0);
   const settingsRaiseGen = useRef(0);
   const settingsOpened = useRef(false);
 
@@ -148,7 +152,13 @@ export function HeaderNameplate() {
     return () => resumePageScroll();
   }, [infoOpen]);
 
-  useEffect(() => () => window.clearTimeout(glintTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(glintTimer.current);
+      window.clearTimeout(infoSnap.current);
+    },
+    [],
+  );
 
   function pulseInfo() {
     armCoinGlint(setInfoGlint, glintTimer);
@@ -163,30 +173,69 @@ export function HeaderNameplate() {
 
   const infoPress = coinPressProps(setInfoPointer);
 
-  /** A closing press drops the raised look before the spring. A drag off the coin puts it back. */
+  function showInfoLook() {
+    setInfoRaised(true);
+    setInfoIce(true);
+  }
+  function hideInfoLook() {
+    setInfoRaised(false);
+    setInfoIce(false);
+  }
+  function endInfoSnap() {
+    window.clearTimeout(infoSnap.current);
+    infoSnap.current = 0;
+    infoSnapGen.current += 1;
+  }
+  /** Effects stay through the sink, then vanish at the pressed spot. Reduced motion skips the wait. */
+  function armInfoSnap() {
+    endInfoSnap();
+    if (!openRef.current || infoBusy.current) return;
+    if (prefersReducedMotion()) {
+      hideInfoLook();
+      return;
+    }
+    const gen = infoSnapGen.current;
+    infoSnap.current = window.setTimeout(() => {
+      infoSnap.current = 0;
+      if (gen !== infoSnapGen.current || !openRef.current) return;
+      hideInfoLook();
+    }, COIN_PRESS_BOTTOM_MS);
+  }
   function sinkInfoRaised(event: PointerEvent<HTMLButtonElement>) {
     infoPress.onPointerDown(event);
-    if (openRef.current && !infoBusy.current && event.button === 0) setInfoRaised(false);
+    if (event.button !== 0) return;
+    armInfoSnap();
   }
   function rejoinInfoRaised(event: PointerEvent<HTMLButtonElement>) {
     infoPress.onPointerEnter(event);
-    if (openRef.current && !infoBusy.current && (event.buttons & 1) !== 0) setInfoRaised(false);
+    if ((event.buttons & 1) === 0) return;
+    armInfoSnap();
   }
   function restoreInfoRaised(event: PointerEvent<HTMLButtonElement>) {
     infoPress.onPointerLeave(event);
-    if (openRef.current) setInfoRaised(true);
+    endInfoSnap();
+    if (!openRef.current) return;
+    showInfoLook();
   }
   function cancelInfoRaised(event: PointerEvent<HTMLButtonElement>) {
     infoPress.onPointerCancel(event);
-    if (openRef.current) setInfoRaised(true);
+    endInfoSnap();
+    if (!openRef.current) return;
+    showInfoLook();
+  }
+  function releaseInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerUp(event);
+    endInfoSnap();
+    if (!openRef.current || infoBusy.current || event.button !== 0) return;
+    hideInfoLook();
   }
 
   /**
    * The slide starts on the click. The Info coin's face follows the pointer and springs
-   * back when that press ends; it does not wait for the plate or the gear. A closing press
-   * drops the raised look first, so the spring lands on the resting face. The thin near-rim
-   * ring stays up with aria-expanded until the plate has left. Taps stay ignored until both
-   * slides finish. The gear coin stays sunk only for its own slide. Reduced motion snaps the plate.
+   * back when that press ends; it does not wait for the plate or the gear. The ring, spill,
+   * and raised look snap off at the bottom of a closing press, so the spring lands on the
+   * resting coin. Taps stay ignored until both slides finish. The gear coin stays sunk only
+   * for its own slide. Reduced motion snaps the plate.
    */
   function toggleInfo() {
     if (infoBusy.current) return;
@@ -196,7 +245,7 @@ export function HeaderNameplate() {
     if (!openRef.current) {
       openRef.current = true;
       infoRaiseGen.current += 1;
-      setInfoRaised(true);
+      showInfoLook();
       savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
       setInfoOpen(true);
       if (reduce) {
@@ -223,7 +272,8 @@ export function HeaderNameplate() {
     openRef.current = false;
     const closeGen = infoRaiseGen.current + 1;
     infoRaiseGen.current = closeGen;
-    setInfoRaised(false);
+    endInfoSnap();
+    hideInfoLook();
     setGearStowed(false);
     scrollPageTo(savedScroll.current, ms);
     if (reduce) {
@@ -274,7 +324,7 @@ export function HeaderNameplate() {
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
-              className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}${infoRaised ? " is-raised" : ""}`}
+              className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}${infoIce ? " is-ice" : ""}${infoRaised ? " is-raised" : ""}`}
               data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
@@ -283,6 +333,7 @@ export function HeaderNameplate() {
               {...infoPress}
               onPointerDown={sinkInfoRaised}
               onPointerEnter={rejoinInfoRaised}
+              onPointerUp={releaseInfoRaised}
               onPointerLeave={restoreInfoRaised}
               onPointerCancel={cancelInfoRaised}
               onClick={toggleInfo}
