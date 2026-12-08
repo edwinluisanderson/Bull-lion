@@ -202,6 +202,10 @@ test("the Info open face uses the same notch scale and rim shift as the rest fac
     /\.hp-coin > \.coin-face svg,\s*\.hp-coin > \.coin-enamel svg \{\s*width:\s*calc\(44px \* var\(--hp-coin-k\)\);\s*height:\s*calc\(44px \* var\(--hp-coin-k\)\);\s*--r8k:\s*1\.0056;\s*--r8dy:\s*2\.74;/,
   );
   assert.match(css, /\.r8-face \{[^}]*translateY\(calc\(-1px \* var\(--r8dy\)\)\) scale\(var\(--r8k\)\)/);
+  assert.match(
+    css,
+    /\.hp-coin > \.coin-face,\s*\.hp-coin > \.coin-enamel > \.coin-face \{\s*display:\s*grid;\s*place-items:\s*center;\s*width:\s*44px;\s*height:\s*44px;/,
+  );
 });
 
 test("the iPhone switch gives focus back to whatever held it", () => {

@@ -34,7 +34,7 @@ const down = coinButtonSvg({ v: "D", g: "down", color: "emerald", lit: true, id:
 const downOff = coinButtonSvg({ v: "D", g: "down", color: "emerald", lit: false, id: "stack-down", px: 44 });
 
 test("Wave 2 ships as v6.9 with the notched Bull-lion.app nameplate", () => {
-  assert.equal(APP_VERSION, "v7.5-r2");
+  assert.equal(APP_VERSION, "v7.5-r3");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
   assert.equal(HEADER_TAGLINE, "The whimsical bullion spot calculator");
   assert.match(header, /\{HEADER_TITLE\}/);

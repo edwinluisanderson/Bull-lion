@@ -501,10 +501,15 @@ button,
 }
 
 /* The drawn coin scales with the notch and stays centered in the 44px button.
-   The open face sits one level deeper, so it needs the same size and rim shift. */
+   The open face is nested (.coin-enamel > .coin-face). That inner span must
+   grid and center the same way as the direct .hp-coin > .coin-face, or the
+   smaller SVG sits at the start and the rest rim shows past it. */
 .hp-coin > .coin-face,
-.hp-coin > .coin-enamel {
+.hp-coin > .coin-enamel > .coin-face {
+  display: grid;
   place-items: center;
+  width: 44px;
+  height: 44px;
 }
 
 .hp-coin > .coin-face svg,
