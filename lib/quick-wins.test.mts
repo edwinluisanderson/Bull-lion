@@ -273,6 +273,34 @@ test("the iPhone switch gives focus back to whatever held it", () => {
   resetHapticQueue();
 });
 
+test("a tap on the gear coin toggles aria-pressed and shows the iron face, with no panel", () => {
+  assert.match(header, /const \[gearOpen, setGearOpen\] = useState\(false\)/);
+  const gearStart = header.indexOf("Switch back to aria-expanded when the Settings tray lands");
+  const gear = header.slice(gearStart, header.indexOf("{infoOpen ? <AssayPanel"));
+  assert.match(gear, /onClick=\{\(\) => setGearOpen\(\(open\) => !open\)\}/);
+  assert.match(gear, /aria-pressed=\{gearOpen\}/);
+  assert.equal(/aria-expanded=/.test(gear), false);
+  assert.match(gear, /color="emerald" lit id="hp-gear"/);
+  assert.match(gear, /enamel="iron"/);
+  assert.equal(gear.includes("AssayPanel"), false);
+  assert.equal(gear.includes("BlurVeil"), false);
+  assert.equal(gear.includes("setInfoOpen"), false);
+  assert.equal(gear.includes("setExportOpen"), false);
+  const shown = css.match(
+    /\.hp-coin\[aria-expanded="true"\] \.coin-enamel,\s*\.hp-coin\[aria-pressed="true"\] \.coin-enamel,\s*\.stack-download\.is-ice \.coin-enamel \{[^}]*\}/,
+  )?.[0] ?? "";
+  assert.match(shown, /opacity:\s*1/);
+  assert.match(shown, /transition:\s*opacity 350ms ease-out/);
+  assert.match(
+    css,
+    /\.hp-coin > \.coin-enamel svg \{\s*width:\s*calc\(44px \* var\(--hp-coin-k\)\)/,
+  );
+  assert.match(
+    css,
+    /\.hp-coin > \.coin-face,\s*\.hp-coin > \.coin-enamel > \.coin-face \{\s*display:\s*grid;\s*place-items:\s*center;\s*width:\s*44px;\s*height:\s*44px;/,
+  );
+});
+
 test("the info well fades at both inner edges and the scrap plate has no rivets", () => {
   assert.match(css, /\.info-plate-well::before,\s*\.info-plate-well::after \{[^}]*pointer-events:\s*none/);
   assert.match(css, /\.info-plate-scroll \{[^}]*overscroll-behavior:\s*contain/);

@@ -68,6 +68,8 @@ export function HeaderNameplate() {
   const [infoPressed, setInfoPressed] = useState(false);
   /** Locked down while the gear coin itself is sliding. */
   const [gearPressed, setGearPressed] = useState(false);
+  /** Visual toggle only. No Settings tray yet. */
+  const [gearOpen, setGearOpen] = useState(false);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
@@ -205,6 +207,7 @@ export function HeaderNameplate() {
                 <CoinFace v="D" g="info" color="emerald" enamel="cobalt" lit id="hp-info-open" px={COIN_PX} />
               </span>
             </button>
+            {/* Switch back to aria-expanded when the Settings tray lands. */}
             <button
               type="button"
               ref={gearRef}
@@ -212,6 +215,8 @@ export function HeaderNameplate() {
               aria-label="Settings"
               aria-hidden={infoOpen || undefined}
               disabled={infoOpen}
+              aria-pressed={gearOpen}
+              onClick={() => setGearOpen((open) => !open)}
               style={{
                 right: GEAR_COIN.right,
                 top: GEAR_COIN.top,

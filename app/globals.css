@@ -1518,6 +1518,7 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .hp-coin[aria-expanded="true"] .coin-enamel,
+.hp-coin[aria-pressed="true"] .coin-enamel,
 .stack-download.is-ice .coin-enamel {
   opacity: 1;
   transition: opacity 350ms ease-out;
@@ -5377,6 +5378,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 @media (prefers-reduced-motion: reduce) {
   .coin-enamel,
   .hp-coin[aria-expanded="true"] .coin-enamel,
+  .hp-coin[aria-pressed="true"] .coin-enamel,
   .stack-download.is-ice .coin-enamel,
   .stack-download .dish-lit,
   .stack-export,
