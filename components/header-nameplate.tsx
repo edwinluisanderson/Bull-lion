@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
@@ -99,7 +99,7 @@ export function HeaderNameplate() {
   const [gearPressed, setGearPressed] = useState(false);
   /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
   const [infoPointer, setInfoPointer] = useState(false);
-  /** The Info coin floats at the manual plate's level from the tap that opens it until the tap that closes it. */
+  /** Raised extras (spill, shadow, gap, rim tint). On from the open tap until the closing press. */
   const [infoRaised, setInfoRaised] = useState(false);
   /** Pointer is on the Settings coin. Separate from the gear's slide behind the plate. */
   const [settingsPointer, setSettingsPointer] = useState(false);
@@ -161,11 +161,32 @@ export function HeaderNameplate() {
     scrollPageTo(logoScrollTop(root.scrollTop, logo.getBoundingClientRect().top), ms);
   }
 
+  const infoPress = coinPressProps(setInfoPointer);
+
+  /** A closing press drops the raised look before the spring. A drag off the coin puts it back. */
+  function sinkInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerDown(event);
+    if (openRef.current && !infoBusy.current && event.button === 0) setInfoRaised(false);
+  }
+  function rejoinInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerEnter(event);
+    if (openRef.current && !infoBusy.current && (event.buttons & 1) !== 0) setInfoRaised(false);
+  }
+  function restoreInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerLeave(event);
+    if (openRef.current) setInfoRaised(true);
+  }
+  function cancelInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerCancel(event);
+    if (openRef.current) setInfoRaised(true);
+  }
+
   /**
    * The slide starts on the click. The Info coin's face follows the pointer and springs
-   * back when that press ends; it does not wait for the plate or the gear. Taps stay ignored
-   * until both slides finish. The gear coin stays sunk only for its own slide. Reduced motion
-   * snaps the plate.
+   * back when that press ends; it does not wait for the plate or the gear. A closing press
+   * drops the raised look first, so the spring lands on the resting face. The thin near-rim
+   * ring stays up with aria-expanded until the plate has left. Taps stay ignored until both
+   * slides finish. The gear coin stays sunk only for its own slide. Reduced motion snaps the plate.
    */
   function toggleInfo() {
     if (infoBusy.current) return;
@@ -202,10 +223,10 @@ export function HeaderNameplate() {
     openRef.current = false;
     const closeGen = infoRaiseGen.current + 1;
     infoRaiseGen.current = closeGen;
+    setInfoRaised(false);
     setGearStowed(false);
     scrollPageTo(savedScroll.current, ms);
     if (reduce) {
-      setInfoRaised(false);
       setPlateDocked(false);
       setInfoOpen(false);
       infoBusy.current = false;
@@ -218,7 +239,6 @@ export function HeaderNameplate() {
       afterPlateSlide(plateRef.current, () => {
         if (infoRaiseGen.current !== closeGen || openRef.current) return;
         setInfoOpen(false);
-        setInfoRaised(false);
         infoBusy.current = false;
       });
     });
@@ -260,7 +280,11 @@ export function HeaderNameplate() {
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
               aria-controls={infoOpen ? infoId : undefined}
-              {...coinPressProps(setInfoPointer)}
+              {...infoPress}
+              onPointerDown={sinkInfoRaised}
+              onPointerEnter={rejoinInfoRaised}
+              onPointerLeave={restoreInfoRaised}
+              onPointerCancel={cancelInfoRaised}
               onClick={toggleInfo}
               style={{
                 left: INFO_COIN.left,

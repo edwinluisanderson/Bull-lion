@@ -211,7 +211,8 @@ test("the Info coin is not held by the plate slide or the gear slide", () => {
   const toggle = between(header, "function toggleInfo()", "return (");
   const button = between(header, "hp-coin assay-info", "ref={gearRef}");
   assert.match(button, /onClick=\{toggleInfo\}/);
-  assert.match(button, /coinPressProps\(setInfoPointer\)/);
+  assert.match(header, /const infoPress = coinPressProps\(setInfoPointer\)/);
+  assert.match(button, /\{\.\.\.infoPress\}/);
   assert.match(button, /infoPointer \? ` \$\{COIN_PRESS_CLASS\}`/);
   assert.equal(toggle.includes("setInfoPressed"), false);
   assert.equal(toggle.includes("setInfoPointer"), false);
@@ -235,7 +236,8 @@ test("the Download coin is not held by the panel slide or the file download", ()
   const pick = between(table, "function downloadStack", "function pinReorderScroll");
   const button = between(table, "ref={downloadCoin}", "<DownloadList");
   assert.match(button, /onClick=\{toggleDownload\}/);
-  assert.match(button, /coinPressProps\(setDownloadPointer\)/);
+  assert.match(table, /const downloadPress = coinPressProps\(setDownloadPointer\)/);
+  assert.match(button, /\{\.\.\.downloadPress\}/);
   assert.match(button, /downloadPointer \? ` \$\{COIN_PRESS_CLASS\}`/);
   assert.equal(button.includes("setDownloadPressed"), false);
   assert.equal(toggle.includes("setDownloadPointer"), false);

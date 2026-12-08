@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 
@@ -178,8 +178,10 @@ export function StackTable({
   const [exportOpen, setExportOpen] = useState(false);
   /** The panel has slid up and sits on the nameplate. */
   const [exportDocked, setExportDocked] = useState(false);
-  /** The coin's crystal is ice blue and its dish is lit. Only while the panel is open. */
+  /** The coin's crystal is ice blue. Stays on until the panel starts to leave, so the thin ring can fade with it. */
   const [iceOn, setIceOn] = useState(false);
+  /** Wide spill, brass cover, shadow, and rim tint. Drops on the closing press, ahead of the panel. */
+  const [downloadRaised, setDownloadRaised] = useState(false);
   /** Pointer is on the Download coin. Cleared on release, cancel, leave, or lost capture. */
   const [downloadPointer, setDownloadPointer] = useState(false);
   const [downloadGlint, setDownloadGlint] = useState(false);
@@ -807,10 +809,32 @@ export function StackTable({
     });
   }
 
+  const downloadPress = coinPressProps(setDownloadPointer);
+
+  /** A closing press drops the raised look before the spring. A drag off the coin puts it back. */
+  function sinkDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerDown(event);
+    if (downloadOpen.current && !downloadBusy.current && event.button === 0) setDownloadRaised(false);
+  }
+  function rejoinDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerEnter(event);
+    if (downloadOpen.current && !downloadBusy.current && (event.buttons & 1) !== 0) setDownloadRaised(false);
+  }
+  function restoreDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerLeave(event);
+    if (downloadOpen.current) setDownloadRaised(true);
+  }
+  function cancelDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerCancel(event);
+    if (downloadOpen.current) setDownloadRaised(true);
+  }
+
   /**
    * The slide starts on the click. The crystal shifts to ice blue from the click. The coin springs
-   * back when the pointer press ends; it does not wait for the panel to dock or retract. A press
-   * during either slide is ignored. Reduced motion swaps the panel at once.
+   * back when the pointer press ends; it does not wait for the panel to dock or retract. A closing
+   * press drops the raised look first, so the spring lands on the resting face. is-ice stays until
+   * this click so the thin ring can fade with the panel. A press during either slide is ignored.
+   * Reduced motion swaps the panel at once.
    */
   function toggleDownload() {
     if (downloadBusy.current) return;
@@ -820,6 +844,7 @@ export function StackTable({
     // Before the re-render. The stretch and the open both reach the flap drums.
     setFlapTalkHeld(opening || downloadOpen.current);
     setIceOn(opening);
+    setDownloadRaised(opening);
     if (!opening) {
       closeExport();
       return;
@@ -864,6 +889,7 @@ export function StackTable({
     if (downloadBusy.current) return;
     downloadBusy.current = true;
     setIceOn(false);
+    setDownloadRaised(false);
     closeExport();
   }
 
@@ -1043,12 +1069,16 @@ export function StackTable({
         <button
           ref={downloadCoin}
           type="button"
-          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice is-raised" : ""}${downloadPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
+          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadRaised ? " is-raised" : ""}${downloadPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
           data-glint={downloadGlint ? "" : undefined}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}
           disabled={downloadLines.length === 0}
-          {...coinPressProps(setDownloadPointer)}
+          {...downloadPress}
+          onPointerDown={sinkDownloadRaised}
+          onPointerEnter={rejoinDownloadRaised}
+          onPointerLeave={restoreDownloadRaised}
+          onPointerCancel={cancelDownloadRaised}
           onClick={toggleDownload}
         >
           <CoinFace v="D" g="down" color="emerald" lit={downloadLines.length > 0} id="stack-down" px={44} />

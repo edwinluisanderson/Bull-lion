@@ -223,7 +223,7 @@ test("the Download coin stays emerald at rest and crossfades to an ink dish whil
     "the resting crystal is still green",
   );
   assert.match(table, /enamel="ink"/);
-  assert.match(table, /\$\{iceOn \? " is-ice is-raised" : ""\}/);
+  assert.match(table, /\$\{iceOn \? " is-ice" : ""\}\$\{downloadRaised \? " is-raised" : ""\}/);
   assert.match(css, /\.coin-enamel \{[^}]*opacity:\s*0[^}]*transition:\s*opacity 350ms ease-in/);
   assert.match(css, /\.stack-download\.is-ice \.coin-enamel \{[^}]*opacity:\s*1[^}]*ease-out/);
   assert.match(css, /\.dish-lit \{[^}]*opacity:\s*0;/);
@@ -240,6 +240,12 @@ test("the Download coin stays emerald at rest and crossfades to an ink dish whil
   assert.match(dock, /settlePush\(true\)/);
   const pick = table.slice(table.indexOf("function downloadStack"), table.indexOf("function pinReorderScroll"));
   assert.match(pick, /setIceOn\(false\)/);
+  assert.match(pick, /setDownloadRaised\(false\)/);
+  assert.match(toggle, /setDownloadRaised\(opening\)/);
+  const press = table.slice(table.indexOf("function sinkDownloadRaised"), table.indexOf("function toggleDownload"));
+  assert.equal(press.includes("setIceOn"), false, "the thin ring stays until the click");
+  assert.match(press, /setDownloadRaised\(false\)/);
+  assert.match(press, /setDownloadRaised\(true\)/);
   assert.equal(pick.includes("setDownloadPressed"), false, "a file pick does not hold the coin down");
   assert.equal(pick.includes("is-pressing"), false);
 });
