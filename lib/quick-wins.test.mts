@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { coinButtonSvg } from "@/lib/coin-button";
+import { flapTalkHeldOpen, playFlapSound, setFlapTalkHeld } from "@/lib/flap-sound";
+import {
+  HAPTIC_PRESS_MS,
+  HAPTIC_REEL_LANDING_MS,
+  HAPTIC_STAGE_MS,
+  hapticPressTick,
+  iosSwitchTick,
+  resetHapticQueue,
+  setHapticsEnabled,
+} from "@/lib/haptics";
+import { pullArmHidden, pullBallScale, pullBallShadow } from "@/lib/lever-motion";
+
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
+const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
+
+const rest = {
+  info: coinButtonSvg({ v: "D", g: "info", color: "emerald", lit: true, id: "hp-info" }),
+  gear: coinButtonSvg({ v: "D", g: "gear", color: "emerald", lit: true, id: "hp-gear" }),
+  down: coinButtonSvg({ v: "D", g: "down", color: "emerald", lit: true, id: "stack-down" }),
+};
+const open = {
+  info: coinButtonSvg({ v: "D", g: "info", color: "emerald", enamel: "cobalt", lit: true, id: "hp-info-open" }),
+  gear: coinButtonSvg({ v: "D", g: "gear", color: "emerald", enamel: "iron", lit: true, id: "hp-gear-open" }),
+  down: coinButtonSvg({ v: "D", g: "down", color: "emerald", enamel: "ink", lit: true, id: "stack-down-ink" }),
+};
+
+test("resting coins stay emerald and keep the gold rim", () => {
+  for (const svg of Object.values(rest)) {
+    assert.match(svg, /#3f9f7a/);
+    assert.match(svg, /#f7dc82/);
+    assert.equal(svg.includes("#3f70d8"), false);
+    assert.equal(svg.includes("#ff8e25"), false);
+    assert.equal(svg.includes("#1b2c44"), false);
+  }
+  assert.match(header, /enamel="cobalt"/);
+  assert.match(header, /enamel="iron"/);
+});
+
+test("an open Info coin is a quartz i on a cobalt dish, without the old sparkle", () => {
+  assert.match(open.info, /#3f70d8/);
+  assert.match(open.info, /#1e4fb8/);
+  assert.match(open.info, /#0d2a6a/);
+  assert.match(open.info, /#ffffff/);
+  assert.match(open.info, /#f8f8f7/);
+  assert.match(open.info, /#efefec/);
+  assert.match(open.info, /stroke="#d2d2cd"/);
+  assert.match(open.info, /opacity="\.5"/);
+  assert.match(open.info, /#1a1d22/);
+  assert.match(open.info, /translate\(44\.6 45\.6\)/);
+  assert.match(open.info, /M0 -3\.25Q/);
+  assert.match(open.info, /x1="45\.4"/);
+  assert.match(open.info, /x2="49\.2"/);
+  assert.match(open.info, /stop-opacity="0\.6"/);
+  assert.equal(open.info.includes('opacity="0.95"'), false, "the old sparkle is gone");
+  assert.match(open.info, /#f7dc82/, "the gold rim stays");
+});
+
+test("an open gear is a dark iron glyph on construction orange", () => {
+  assert.match(open.gear, /#ffb366/);
+  assert.match(open.gear, /#ff8e25/);
+  assert.match(open.gear, /#b85406/);
+  assert.match(open.gear, /#1a1d22/);
+  assert.match(open.gear, /#6a7078/);
+  assert.match(open.gear, /#f7dc82/);
+});
+
+test("an open Download coin is a bright ice arrow on an ink dish, with the warm light off", () => {
+  assert.match(open.down, /#1b2c44/);
+  assert.match(open.down, /#14233a/);
+  assert.match(open.down, /#0e1a2b/);
+  assert.match(open.down, /#f2fbff/);
+  assert.match(open.down, /#e6f6ff/);
+  assert.match(open.down, /#6ebbe8/);
+  assert.match(open.down, /#489fd4/);
+  assert.match(open.down, /#2283bf/);
+  assert.match(open.down, /flood-color="#f4fcff"/);
+  assert.match(open.down, /opacity="0\.95"/);
+  assert.match(open.down, /#0a2a45/);
+  assert.match(open.down, /opacity="\.42"/);
+  assert.match(open.down, /opacity="\.38"/);
+  assert.match(open.down, /opacity="1"/);
+  assert.match(open.down, /#cfeeff/);
+  assert.match(open.down, /opacity="\.06"/);
+  assert.match(open.down, /mix-blend-mode:screen/);
+  assert.match(open.down, /stroke="#6ebbe8" stroke-width="4\.5"/);
+  assert.match(open.down, /stroke="#bfe6fa" stroke-width="1\.8"/);
+  assert.match(open.down, /stdDeviation="2\.6"/);
+  assert.match(open.down, /stdDeviation="1"/);
+  assert.equal(open.down.includes("dish-lit"), false);
+  assert.match(open.down, /#f7dc82/);
+});
+
+test("the pull ball scale follows position and the arm hides behind the ball", () => {
+  assert.equal(pullBallScale(0), 1);
+  assert.ok(Math.abs(pullBallScale(0.5) - 1.12) < 1e-9);
+  assert.ok(Math.abs(pullBallScale(1) - 1.04) < 1e-9);
+  assert.match(pullBallShadow(0), /0 6\.0px 8\.0px/);
+  assert.match(pullBallShadow(0.5), /0 14\.0px 24\.0px/);
+  assert.match(pullBallShadow(1), /0 8\.7px 13\.3px/);
+  assert.equal(pullArmHidden(1, 200), false);
+  assert.equal(pullArmHidden(0, 200), true);
+  assert.equal(pullArmHidden(24 / 200, 200), true);
+  assert.match(lever, /pullBallScale\(progress\)/);
+  assert.match(lever, /pullArmHidden/);
+  assert.match(css, /polygon\(21% 0, 79% 0, 100% 100%, 0 100%\)/);
+});
+
+test("a coin press is a 10ms tick, lighter than the lever and reel buzzes, and it obeys the haptics gate", () => {
+  assert.equal(HAPTIC_PRESS_MS, 10);
+  assert.ok(HAPTIC_PRESS_MS < HAPTIC_REEL_LANDING_MS);
+  assert.ok(HAPTIC_PRESS_MS < HAPTIC_STAGE_MS);
+  const calls: Array<number | number[]> = [];
+  Object.defineProperty(Navigator.prototype, "vibrate", {
+    configurable: true,
+    value: (pattern: number | number[]) => {
+      calls.push(pattern);
+      return true;
+    },
+  });
+  resetHapticQueue();
+  assert.equal(hapticPressTick(), true);
+  assert.deepEqual(calls, [10]);
+  setHapticsEnabled(false);
+  assert.equal(hapticPressTick(), false);
+  assert.deepEqual(calls, [10]);
+  resetHapticQueue();
+});
+
+test("an iPhone direct tap uses the hidden switch and does not vibrate", () => {
+  const previous = navigator.userAgent;
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+  });
+  const calls: number[] = [];
+  Object.defineProperty(Navigator.prototype, "vibrate", {
+    configurable: true,
+    value: () => {
+      calls.push(1);
+      return true;
+    },
+  });
+  const clicks: string[] = [];
+  const body = {
+    appendChild(node: { click: () => void }) {
+      clicks.push("append");
+      node.click = () => clicks.push("click");
+    },
+  };
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      createElement: (tag: string) => ({
+        tag,
+        className: "",
+        tabIndex: 0,
+        children: [] as unknown[],
+        setAttribute() {},
+        appendChild(child: unknown) {
+          this.children.push(child);
+        },
+        click() {
+          clicks.push("label");
+        },
+      }),
+      body,
+    },
+  });
+  resetHapticQueue();
+  assert.equal(iosSwitchTick(), true);
+  assert.equal(hapticPressTick(), true);
+  assert.deepEqual(calls, []);
+  assert.equal(clicks.filter((entry) => entry === "click").length, 2);
+  Object.defineProperty(navigator, "userAgent", { configurable: true, value: previous });
+  delete (globalThis as { document?: unknown }).document;
+  resetHapticQueue();
+});
+
+test("flap ticks stay silent while Download is holding them", () => {
+  setFlapTalkHeld(true);
+  assert.equal(flapTalkHeldOpen(), true);
+  assert.equal(playFlapSound(), false);
+  setFlapTalkHeld(false);
+  const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
+  assert.match(table, /setFlapTalkHeld\(opening \|\| downloadOpen\.current\)/);
+  assert.ok(table.indexOf("setFlapTalkHeld") < table.indexOf("setExportOpen(true)"));
+});
+
+test("the info well fades at both inner edges and the scrap plate has no rivets", () => {
+  assert.match(css, /\.info-plate-well::before,\s*\.info-plate-well::after \{[^}]*pointer-events:\s*none/);
+  assert.match(css, /\.info-plate-scroll \{[^}]*overscroll-behavior:\s*contain/);
+  const panel = machine.slice(machine.indexOf('className="gear-panel"'));
+  const cabinet = machine.slice(machine.indexOf('className="cabinet"'), machine.indexOf('className="gear-panel"'));
+  assert.equal(panel.includes('className="rivet"'), false);
+  assert.match(cabinet, /className="rivet"/);
+});

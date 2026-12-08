@@ -458,7 +458,7 @@ button,
   width: 150px;
   height: 150px;
   border-radius: 50%;
-  pointer-events: none;
+  pointer-events: auto;
   background: linear-gradient(
     180deg,
     #4a2e08 0,
@@ -997,17 +997,18 @@ button,
     0 3px 5px rgba(0, 0, 0, 0.6);
 }
 
-/* Polished chrome rod, 14px at the hub tapering to 9px at the ball. Pivots on the hub axis. */
+/* Polished chrome rod. Narrow at the hub, full 14px at the ball. Pivots on the hub axis.
+   Mid-travel the projected length falls inside the ball and the arm is hidden behind it. */
 .pull-arm {
   position: absolute;
-  /* In front of the flange and the ribbed drum, still under the hub cap. */
+  /* In front of the flange and the ribbed drum, still under the hub cap and the ball. */
   z-index: 3;
   top: 24px;
   left: 50%;
   width: 14px;
   height: var(--pull-gap);
   transform-origin: 50% 100%;
-  clip-path: polygon(16% 0, 84% 0, 100% 100%, 0 100%);
+  clip-path: polygon(21% 0, 79% 0, 100% 100%, 0 100%);
   background: linear-gradient(90deg, #2f3438 0%, #8d979e 16%, #e4eaee 32%, #fff 42%, #c9d1d6 56%, #7d868c 76%, #24282b 100%);
 }
 
@@ -1467,29 +1468,36 @@ html[data-ball="cobalt"] .pull-ball {
   height: 1.7rem;
 }
 
+/* iOS 18 tap-tick. Clipped, not display:none, so a programmatic label click still ticks. */
+.haptic-ios-switch {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0.02;
+  pointer-events: none;
+}
+
 .hp-coin:focus-visible,
 .stack-download:focus-visible {
   outline: 2px solid #f0d78c;
   outline-offset: 2px;
 }
 
-/* Smoky dish: normally off. While its panel is open (aria-expanded) the dish shows the faintest light
-   from below, in its own brown. Closing is unchanged (tap the coin again or the list). */
+/* Smoky dish: stays off. An open panel crossfades the inner dish to enamel instead of lighting this brown glow.
+   The beaded rim is the resting coin's, so it never fades. */
 .dish-lit {
   opacity: 0;
-  transition: opacity 220ms ease-out;
+  transition: opacity 350ms ease-in;
 }
 
-.hp-coin[aria-expanded="true"] .dish-lit,
-.hp-coin.is-open .dish-lit,
-.stack-download.is-ice .dish-lit {
-  opacity: var(--dish-glow, 0.5);
-}
-
-/* Download coin: emerald at rest. While its panel is open the same coin shows an ice-blue crystal, a second
-   face (the packIce palette) that fades in over the green one in 200ms from the press, so it is fully blue before
-   the panel docks. Closing fades it back. The dish brightens on the same beat through .dish-lit above. */
-.stack-down-ice {
+/* Open panel: the enamel dish and glyph fade in over the emerald face. Exit eases in, entry eases out,
+   on the same 350ms as the plate slide. The gold rim is identical in both faces, so it does not appear to move. */
+.coin-enamel {
   position: absolute;
   inset: 0;
   display: grid;
@@ -1497,19 +1505,23 @@ html[data-ball="cobalt"] .pull-ball {
   isolation: isolate;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms ease-out;
+  transition: opacity 350ms ease-in;
 }
 
-.stack-download.is-ice .stack-down-ice {
+.hp-coin[aria-expanded="true"] .coin-enamel,
+.stack-download.is-ice .coin-enamel {
   opacity: 1;
+  transition: opacity 350ms ease-out;
 }
 
-.stack-download .stack-down-ice svg {
+.stack-download .coin-enamel svg {
   filter: none;
 }
 
-.stack-download:active .stack-down-ice svg,
-.stack-download.is-pressing .stack-down-ice svg {
+.stack-download:active .coin-enamel svg,
+.stack-download.is-pressing .coin-enamel svg,
+.hp-coin:active .coin-enamel svg,
+.hp-coin.is-pressing .coin-enamel svg {
   filter: brightness(0.8);
 }
 
@@ -1579,7 +1591,7 @@ html[data-ball="cobalt"] .pull-ball {
 
 .melt-plate {
   display: grid;
-  grid-template-rows: auto auto auto;
+  grid-template-rows: auto auto;
   align-items: center;
   justify-items: center;
   width: 100%;
@@ -3166,11 +3178,25 @@ html[data-ball="cobalt"] .pull-ball {
   pointer-events: auto;
   touch-action: none;
   will-change: opacity;
-  transition: opacity 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  transition: opacity 350ms ease-in;
 }
 
 .blur-veil.is-in {
   opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* Cards and the hoard sit in the stack's own stacking context, above the page veil.
+   This second veil uses the same blur and only covers that pile, under the nameplate. */
+.split-stack > .stack-card-veil {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--nameplate-h) + 8px);
+  right: -24px;
+  bottom: 0;
+  left: -24px;
+  width: auto;
+  height: auto;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -3188,7 +3214,7 @@ html[data-blur-veil] .machine-wrap {
 }
 
 html[data-blur-veil] .hp-crest[data-above-veil],
-html[data-blur-veil] .split-stack[data-above-veil] {
+html[data-blur-veil] .split-stack-head[data-above-veil] {
   position: relative;
   z-index: 70;
 }
@@ -3205,8 +3231,8 @@ html[data-blur-veil] .split-stack[data-above-veil] {
 }
 
 /* The panel waits below the screen, then slides up onto the nameplate and docks with its top edge on the coin's
-   centre line, so the coin sits half in the notch. 200ms, the Info plate's ease-out with its tiny settle.
-   Closing runs it back down. Taps pass through it until it has docked. */
+   centre line, so the coin sits half in the notch. 350ms: ease-out on the way up, ease-in on the way down.
+   Taps pass through it until it has docked. */
 .stack-export {
   position: absolute;
   z-index: 8;
@@ -3216,13 +3242,14 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   margin: 0;
   pointer-events: none;
   transform: translateY(var(--dl-from, 100vh));
-  transition: transform 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  transition: transform 350ms ease-in;
   overscroll-behavior: contain;
 }
 
 .stack-export.is-docked {
   pointer-events: auto;
   transform: translateY(0);
+  transition: transform 350ms ease-out;
 }
 
 /* Name slot: one continuous countersunk dark field. The locked "Bull-lion -" is gold and flows straight
@@ -3494,12 +3521,13 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   pointer-events: auto;
   /* Off the bottom of the screen until it docks. 110% clears the 10px bottom gap. */
   transform: translateY(110%);
-  /* 200ms ease-out with a tiny overshoot so it settles against the nameplate contour. */
-  transition: transform 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  /* Closing eases in (slow start). Opening overrides this with ease-out. */
+  transition: transform 350ms ease-in;
 }
 
 .info-plate.is-docked {
   transform: translateY(0);
+  transition: transform 350ms ease-out;
 }
 
 .hp-crest.is-info-open .assay-info {
@@ -3526,11 +3554,13 @@ html[data-blur-veil] .split-stack[data-above-veil] {
     transition: none;
   }
 
-  .info-plate {
+  .info-plate,
+  .info-plate.is-docked {
     transition: none;
   }
 
   .blur-veil,
+  .blur-veil.is-in,
   .hp-coin[data-glint] > .coin-face svg,
   .stack-download[data-glint] svg {
     transition: none;
@@ -3600,6 +3630,30 @@ html[data-blur-veil] .split-stack[data-above-veil] {
     0 0 0 4px #b98b30,
     inset 0 0 0 1.5px #4e3209,
     inset 0 0 9px 2px rgba(74, 46, 8, 0.55);
+}
+
+/* Soft shadow at the inner top and bottom so the copy slides into the recessed frame. */
+.info-plate-well::before,
+.info-plate-well::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  left: 0;
+  height: 28px;
+  pointer-events: none;
+}
+
+.info-plate-well::before {
+  top: 0;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(to bottom, rgba(78, 50, 9, 0.42), rgba(78, 50, 9, 0));
+}
+
+.info-plate-well::after {
+  bottom: 0;
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(to top, rgba(78, 50, 9, 0.42), rgba(78, 50, 9, 0));
 }
 
 .info-plate-scroll {
@@ -5306,11 +5360,14 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   );
 }
 
-/* Reduced motion: the ice crystal, the dish light, the Download panel and the name field's light all swap at once. */
+/* Reduced motion: the enamel face, the dish light, the Download panel and the name field's light all swap at once. */
 @media (prefers-reduced-motion: reduce) {
-  .stack-down-ice,
+  .coin-enamel,
+  .hp-coin[aria-expanded="true"] .coin-enamel,
+  .stack-download.is-ice .coin-enamel,
   .stack-download .dish-lit,
   .stack-export,
+  .stack-export.is-docked,
   .name-quill,
   .name-quill-ice,
   .name-slot::after,

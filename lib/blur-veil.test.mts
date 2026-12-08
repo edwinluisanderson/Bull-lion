@@ -24,7 +24,8 @@ test("the veil blurs and dims at a fixed radius and only fades its opacity", () 
   assert.match(block, /pointer-events:\s*auto/);
   assert.equal(/inset:\s*0/.test(block), false);
   assert.match(block, /will-change:\s*opacity/);
-  assert.match(block, /transition:\s*opacity 200ms cubic-bezier\(0\.22, 0\.78, 0\.32, 1\.07\)/);
+  assert.match(block, /transition:\s*opacity 350ms ease-in/);
+  assert.match(css, /\.blur-veil\.is-in \{[^}]*transition:\s*opacity 350ms ease-out/);
   assert.equal(/transition:[^;]*backdrop-filter/.test(block), false);
   assert.match(css, /\.blur-veil\.is-in \{[^}]*opacity:\s*1/);
   assert.match(
@@ -38,7 +39,7 @@ test("the veil blurs and dims at a fixed radius and only fades its opacity", () 
   assert.match(fallback, /right:\s*0/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.blur-veil,[^}]*transition:\s*none/);
   assert.match(css, /html\[data-blur-veil\] \.machine-wrap \{[^}]*z-index:\s*auto/);
-  assert.match(css, /html\[data-blur-veil\] \.hp-crest\[data-above-veil\],\s*html\[data-blur-veil\] \.split-stack\[data-above-veil\] \{[^}]*z-index:\s*70/);
+  assert.match(css, /html\[data-blur-veil\] \.hp-crest\[data-above-veil\],\s*html\[data-blur-veil\] \.split-stack-head\[data-above-veil\] \{[^}]*z-index:\s*70/);
 });
 
 test("a blocked tap glints the open coin for 300ms and does not stack a second sweep", () => {
@@ -60,7 +61,8 @@ test("the veil blocks the page, including the lever's window listeners, and leav
   assert.match(header, /<BlurVeil open=\{plateDocked\}/);
   assert.match(header, /lift=\{\[crestRef\]\}/);
   assert.match(table, /<BlurVeil open=\{exportDocked\}/);
-  assert.match(table, /lift=\{\[boardRef\]\}/);
+  assert.match(table, /lift=\{\[headRef\]\}/);
+  assert.match(table, /stack-card-veil/);
   assert.match(lever, /if \(blurVeilBlocks\(\)\) return;/);
   assert.match(lever, /if \(blurVeilBlocks\(\)\) \{\s*restFromVeil\(\);/);
   assert.match(lever, /subscribeBlurVeil\(\(\) => \{\s*if \(blurVeilBlocks\(\)\) restFromVeil\(\);/);

@@ -53,6 +53,34 @@ export function legendRoll(progress: number): { phi: number; shift: number; scal
   return { phi, shift: ROLL_RADIUS * Math.sin(phi), scaleY: c, opacity: 0.5 + 0.5 * c };
 }
 
+/**
+ * Ball scale from pull position, not from time.
+ * 1 at rest, about 1.12 at the middle of travel, about 1.04 at the bottom.
+ * A negative progress (the return bounce) follows the same curve.
+ */
+export function pullBallScale(progress: number): number {
+  return 1 + 0.44 * progress - 0.4 * progress * progress;
+}
+
+/** Drop shadow grows and softens with the ball. `bulge` is 0 at rest and 1 at mid-travel. */
+export function pullBallShadow(progress: number): string {
+  const bulge = Math.max(0, (pullBallScale(progress) - 1) / 0.12);
+  const y = 6 + 8 * bulge;
+  const blur = 8 + 16 * bulge;
+  const alpha = 0.45 + 0.12 * bulge;
+  return [
+    "inset -3px -5px 7px var(--ball-glint, rgba(46, 224, 207, 0.35))",
+    "inset 0 -6px 9px var(--ball-shade, rgba(2, 20, 22, 0.55))",
+    "inset 0 0 0 1px var(--ball-edge, rgba(4, 47, 46, 0.7))",
+    `0 ${y.toFixed(1)}px ${blur.toFixed(1)}px rgba(0, 0, 0, ${alpha.toFixed(2)})`,
+  ].join(", ");
+}
+
+/** The arm's projected length sits inside the 48px ball, so the rod is hidden behind it. */
+export function pullArmHidden(scaleY: number, gap: number): boolean {
+  return Math.abs(scaleY) * Math.max(0, gap) <= 24;
+}
+
 /** Ratchet tooth reached at `travel`. Teeth stop at the end of stage A. */
 export function ratchetTooth(travel: number): number {
   return Math.floor(Math.min(Math.max(travel, 0), 0.74) * (LEVER_TEETH / 0.75));

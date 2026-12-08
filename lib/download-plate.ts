@@ -25,8 +25,10 @@ export const DL_RIM_W = 10;
 export const DL_TRAY_CLEAR = 4;
 /** Soft radius where the tray's flat top meets the notch wall. */
 export const DL_TRAY_FILLET = 6;
-/** The panel's own travel from below the screen, matching the Info plate's 200ms ease-out with a tiny settle. */
-export const DL_SLIDE_EASE = "cubic-bezier(0.22, 0.78, 0.32, 1.07)";
+/** Opening ease. The panel softens as it docks. Matches the Info plate. */
+export const DL_SLIDE_EASE_IN = "ease-out";
+/** Closing ease. The panel starts slowly on the way down. */
+export const DL_SLIDE_EASE_OUT = "ease-in";
 
 export type DownloadPlateBox = {
   /** Body width: the nameplate plus a shoulder on each side. */

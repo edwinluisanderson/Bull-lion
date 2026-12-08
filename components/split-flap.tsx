@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { playFlapSound, trackFlippingFlap } from "@/lib/flap-sound";
+import { flapTalkHeldOpen, playFlapSound, trackFlippingFlap } from "@/lib/flap-sound";
 import { FLAP_STEP_MS, flapEm, flapFace, flapFrames, flapUnitTight, padFlap } from "@/lib/split-flap";
 
 function Tile({ char, index, cursor }: { char: string; index: number; cursor: boolean }) {
@@ -78,7 +78,8 @@ export function SplitFlap({
       window.clearTimeout(timer);
       generation += 1;
       const run = generation;
-      if (instant || reduced) {
+      // Download's open and its plate stretch re-render these tiles. Jump, don't walk.
+      if (instant || reduced || flapTalkHeldOpen()) {
         if (shownRef.current !== target) {
           quietJump.current = true;
           shownRef.current = target;

@@ -190,6 +190,21 @@ function clickBuffer(ctx: AudioContext): AudioBuffer | null {
 export const FLAP_VIEW_THRESHOLD = 0;
 
 /**
+ * While Download is open the board must stay quiet.
+ * The open re-renders the stack and the plate stretch resizes the nameplate,
+ * which re-renders the cards. A drum walk started from that must not tick.
+ */
+let flapTalkHeld = false;
+
+export function flapTalkHeldOpen(): boolean {
+  return flapTalkHeld;
+}
+
+export function setFlapTalkHeld(held: boolean): void {
+  flapTalkHeld = held;
+}
+
+/**
  * Flap ticks are the only sounds tied to the board.
  * Wheel clicks, coins, and the swipe detent stay independent of this.
  * `flippingInView` is true only when a tile that is actually turning meets the viewport.
@@ -411,6 +426,7 @@ export function playSwipeTone(kind: "detent" | "clunk"): void {
 
 /** One mechanical tick on the shared reel context. Silent when no flipping tile is on screen, in a hidden tab, when sound is off, and when throttled. */
 export function playFlapSound(now = typeof performance !== "undefined" ? performance.now() : Date.now()): boolean {
+  if (flapTalkHeld) return false;
   const audible = flippingFlapsAudible();
   const visibility = pageVisibility();
   const decision = shouldPlayFlapTick(audible, visibility, gate, now, spinSoundEnabled());

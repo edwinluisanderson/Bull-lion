@@ -200,7 +200,10 @@ export function HeaderNameplate() {
                 height: COIN_PX,
               }}
             >
-              <CoinFace v="D" g="info" color="amber" lit id="hp-info" px={COIN_PX} />
+              <CoinFace v="D" g="info" color="emerald" lit id="hp-info" px={COIN_PX} />
+              <span className="coin-enamel" aria-hidden="true">
+                <CoinFace v="D" g="info" color="emerald" enamel="cobalt" lit id="hp-info-open" px={COIN_PX} />
+              </span>
             </button>
             <button
               type="button"
@@ -216,7 +219,10 @@ export function HeaderNameplate() {
                 height: COIN_PX,
               }}
             >
-              <CoinFace v="D" g="gear" color="orange" lit id="hp-gear" px={COIN_PX} />
+              <CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px={COIN_PX} />
+              <span className="coin-enamel" aria-hidden="true">
+                <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
+              </span>
             </button>
             {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} plateRef={plateRef} /> : null}
           </div>

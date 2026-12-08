@@ -1,6 +1,6 @@
-# The Bullion Bandit
+# Bull-lion
 
-A steampunk one-armed bandit that prices a stack of bullion. Three reels pick a metal, a weight, and a piece count. When they settle, the glass shows the melt value: spot price times troy weight times the number of pieces.
+Bull-lion is a steampunk one-armed bandit that prices a stack of bullion. Three reels pick a metal, a weight, and a piece count. When they settle, the glass shows the melt value: spot price times troy weight times the number of pieces.
 
 ## Decisions
 

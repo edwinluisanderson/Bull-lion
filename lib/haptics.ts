@@ -26,10 +26,25 @@ export const HAPTIC_DETENT_MS = HAPTIC_PAGE_TICK_MS;
 export const HAPTIC_REEL_LANDING_MS = 20;
 /** Lever stage B snap: one buzz. A settle cannot cut it off. */
 export const HAPTIC_STAGE_MS = 40;
+/**
+ * Light tick at the bottom of a coin or logo press.
+ * Shorter than the lever stage buzz and the reel landing buzz.
+ */
+export const HAPTIC_PRESS_MS = 10;
 
 let lastAt = Number.NEGATIVE_INFINITY;
 let protectUntil = Number.NEGATIVE_INFINITY;
 let ticksOpen = true;
+/** Master gate. There is no cabinet control; tests and a host can close it. */
+let hapticsOpen = true;
+
+export function hapticsEnabled(): boolean {
+  return hapticsOpen;
+}
+
+export function setHapticsEnabled(open: boolean): void {
+  hapticsOpen = open;
+}
 
 export function reelTicksOpen(): boolean {
   return ticksOpen;
@@ -44,6 +59,7 @@ function nowMs(): number {
 }
 
 function play(pattern: number | readonly number[]): void {
+  if (!hapticsOpen) return;
   try {
     if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
     navigator.vibrate(pattern as number | number[]);
@@ -56,10 +72,92 @@ export function resetHapticQueue(): void {
   lastAt = Number.NEGATIVE_INFINITY;
   protectUntil = Number.NEGATIVE_INFINITY;
   ticksOpen = true;
+  hapticsOpen = true;
+}
+
+function isIphone(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone/.test(navigator.userAgent);
+}
+
+let iosSwitch: HTMLLabelElement | null = null;
+
+/** Hidden iOS 18 switch. A label click inside the user gesture produces the system tap-tick. */
+function ensureIosSwitch(): HTMLLabelElement | null {
+  if (iosSwitch) return iosSwitch;
+  if (typeof document === "undefined") return null;
+  const label = document.createElement("label");
+  label.className = "haptic-ios-switch";
+  label.setAttribute("aria-hidden", "true");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("switch", "");
+  input.tabIndex = -1;
+  label.appendChild(input);
+  document.body.appendChild(label);
+  iosSwitch = label;
+  return label;
+}
+
+/** Toggle the hidden switch. iPhone only, and only from a direct user gesture. */
+export function iosSwitchTick(): boolean {
+  if (!hapticsOpen || !isIphone()) return false;
+  const label = ensureIosSwitch();
+  if (!label) return false;
+  label.click();
+  return true;
+}
+
+function directCoin(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(".hp-coin, .stack-download, .hp-logo-coin") != null;
+}
+
+function directButton(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("button, .hp-logo-coin, .pull-ball") != null;
+}
+
+/**
+ * Coins and the logo: a 10ms tick on Android at pointer-up (the bottom of the press).
+ * iPhone uses the switch trick instead of vibrate. Other buttons and the lever pull
+ * get the switch on iPhone only; Android keeps its own vibrate calls.
+ */
+function onDirectPointerUp(event: PointerEvent): void {
+  if (!event.isTrusted || event.button !== 0) return;
+  if (!hapticsOpen) return;
+  // The lever ticks on pointerdown, once, at the start of the pull.
+  if (event.target instanceof Element && event.target.closest(".pull-ball")) return;
+  if (isIphone()) {
+    if (directButton(event.target)) iosSwitchTick();
+    return;
+  }
+  if (directCoin(event.target)) hapticPressTick();
+}
+
+function onDirectPointerDown(event: PointerEvent): void {
+  if (!event.isTrusted || event.button !== 0) return;
+  if (!hapticsOpen || !isIphone()) return;
+  if (!(event.target instanceof Element)) return;
+  if (event.target.closest(".pull-ball")) iosSwitchTick();
+}
+
+let directTapsInstalled = false;
+
+/** Listen for real taps. Synthetic events are ignored. */
+export function installDirectTapHaptics(): () => void {
+  if (typeof window === "undefined" || directTapsInstalled) return () => {};
+  directTapsInstalled = true;
+  window.addEventListener("pointerup", onDirectPointerUp, true);
+  window.addEventListener("pointerdown", onDirectPointerDown, true);
+  return () => {
+    window.removeEventListener("pointerup", onDirectPointerUp, true);
+    window.removeEventListener("pointerdown", onDirectPointerDown, true);
+    directTapsInstalled = false;
+  };
 }
 
 /** Stop the motor. A landing or stage B snap that just started is left to finish. */
 export function stopHaptics(): void {
+  if (!hapticsOpen) return;
   if (nowMs() < protectUntil) return;
   try {
     if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
@@ -139,7 +237,18 @@ export function hapticClick(): boolean {
   return pulse(HAPTIC_STOP_MS, false);
 }
 
+/**
+ * Bottom of a coin or logo press. 10ms on Android, lighter than the lever and reel buzzes.
+ * iPhone uses the hidden switch instead of vibrate.
+ */
+export function hapticPressTick(): boolean {
+  if (!hapticsOpen) return false;
+  if (isIphone()) return iosSwitchTick();
+  return pulse(HAPTIC_PRESS_MS, false);
+}
+
 function pulse(pattern: number | readonly number[], force: boolean, protectMs = 0): boolean {
+  if (!hapticsOpen) return false;
   const now = nowMs();
   if (!force && now - lastAt < HAPTIC_MIN_GAP_MS) return false;
   lastAt = now;

@@ -10,6 +10,9 @@ import {
   armPose,
   legendRoll,
   leverReturnCurve,
+  pullArmHidden,
+  pullBallScale,
+  pullBallShadow,
   ratchetTooth,
 } from "@/lib/lever-motion";
 import { leverRelease, leverTick } from "@/lib/lever-sound";
@@ -192,7 +195,13 @@ export function PullBall({
           <i data-rivet="b" />
         </span>
         <span className="pull-drum" style={{ ["--rib-shift" as string]: `${arm.ribShift.toFixed(2)}px` }} />
-        <span className="pull-arm" style={{ transform: `translateX(-50%) scaleY(${arm.scaleY.toFixed(4)})` }}>
+        <span
+          className="pull-arm"
+          style={{
+            transform: `translateX(-50%) scaleY(${arm.scaleY.toFixed(4)})`,
+            opacity: pullArmHidden(arm.scaleY, gap) ? 0 : 1,
+          }}
+        >
           <span className="pull-arm-glint" style={{ opacity: 0.55 + 0.45 * arm.toward }} />
         </span>
         <span className="pull-cap" />
@@ -213,6 +222,10 @@ export function PullBall({
           aria-label="Pull the ball to spin all three reels"
           data-stage={stageAttr}
           data-throw={Math.round(throwPx)}
+          style={{
+            transform: `scale(${pullBallScale(progress).toFixed(4)})`,
+            ...(motion === "rest" ? {} : { boxShadow: pullBallShadow(progress) }),
+          }}
           onPointerDown={(event) => {
             if (blurVeilBlocks()) return;
             if (event.button !== 0) return;

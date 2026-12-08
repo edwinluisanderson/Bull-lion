@@ -12,7 +12,8 @@ import {
   DL_SHOULDER_ANGLE,
   DL_SHOULDER_RISE,
   DL_SIDE_BEND_R,
-  DL_SLIDE_EASE,
+  DL_SLIDE_EASE_IN,
+  DL_SLIDE_EASE_OUT,
   DL_TOP_BEND_R,
   downloadPlateOutline,
   downloadPlateSvg,
@@ -126,11 +127,11 @@ test("a coin stays down until its panel finishes sliding, then pops", () => {
   assert.match(table, /setDownloadPressed\(false\)/);
   assert.match(css, /\.hp-coin\.is-pressing > \.coin-face svg/);
   assert.match(css, /\.stack-download\.is-pressing svg/);
-  assert.match(css, /\.stack-download\.is-ice \.dish-lit/);
+  assert.match(css, /\.stack-download\.is-ice \.coin-enamel/);
   assert.equal(
-    css.includes('.stack-download[aria-expanded="true"] .dish-lit'),
+    css.includes(".stack-download.is-ice .dish-lit"),
     false,
-    "the dish follows the ice shift, not the panel mount",
+    "the warm dish light stays off while the ink dish is open",
   );
 });
 
@@ -170,9 +171,8 @@ test("the name slot is one dark field: gold locked prefix, cream name, quill, an
 
 test("editing lights an Pack-ice halo on the editable area only, with a crystal quill, behind one shared token", () => {
   assert.equal(CRYSTAL_TEAL, "#3f9f7a");
-  assert.equal(COIN_COLORS.amber.hi, CRYSTAL_TEAL, "Info and gear keep their own emerald crystal");
-  assert.equal(COIN_COLORS.orange.hi, CRYSTAL_TEAL);
-  assert.equal(COIN_COLORS.ice.hi, "#3f9f7a", "the coin-button green palette is untouched");
+  assert.equal(COIN_COLORS.emerald.hi, CRYSTAL_TEAL, "Info, gear, and Download rest on one emerald");
+  assert.equal(COIN_COLORS.emerald.hi, "#3f9f7a");
   // One token set, the PULL ball's aqua stops.
   for (const [name, hex] of [
     ["--pack-ice-pale", "#d1ecfa"],
@@ -212,19 +212,20 @@ test("editing lights an Pack-ice halo on the editable area only, with a crystal 
   assert.match(css, /\.name-rim \{[^}]*z-index:\s*2/);
 });
 
-test("the Download coin shifts from emerald to ice blue while its panel is open, and the dish lights with it", () => {
+test("the Download coin stays emerald at rest and crossfades to an ink dish while open", () => {
   assert.equal(COIN_COLORS.packIce.hi, "var(--pack-ice, #6ebbe8)");
   assert.equal(COIN_COLORS.packIce.hot, "var(--pack-ice-pale, #d1ecfa)");
   assert.match(
     table,
-    /color="ice" lit=\{downloadLines\.length > 0\} id="stack-down"/,
+    /color="emerald" lit=\{downloadLines\.length > 0\} id="stack-down"/,
     "the resting crystal is still green",
   );
-  assert.match(table, /color="packIce"/);
+  assert.match(table, /enamel="ink"/);
   assert.match(table, /\$\{iceOn \? " is-ice" : ""\}/);
-  assert.match(css, /\.stack-down-ice \{[^}]*opacity:\s*0[^}]*transition:\s*opacity 200ms ease-out/);
-  assert.match(css, /\.stack-download\.is-ice \.stack-down-ice \{[^}]*opacity:\s*1/);
-  assert.match(css, /\.dish-lit \{[^}]*opacity:\s*0;[^}]*transition:\s*opacity 220ms/);
+  assert.match(css, /\.coin-enamel \{[^}]*opacity:\s*0[^}]*transition:\s*opacity 350ms ease-in/);
+  assert.match(css, /\.stack-download\.is-ice \.coin-enamel \{[^}]*opacity:\s*1[^}]*ease-out/);
+  assert.match(css, /\.dish-lit \{[^}]*opacity:\s*0;/);
+  assert.equal(/\.stack-download\.is-ice \.dish-lit/.test(css), false, "the warm dish light stays off while open");
   // The shift and the slide both start from the press. The coin pops when the panel finishes.
   const toggle = table.slice(table.indexOf("function toggleDownload"), table.indexOf("function downloadStack"));
   assert.ok(toggle.indexOf("setIceOn(opening)") < toggle.indexOf("setExportOpen(true)"));
@@ -241,11 +242,13 @@ test("the Download panel slides up like the Info plate and docks with the coin h
   const panel = css.match(/\.stack-export \{[^}]*\}/)?.[0] ?? "";
   assert.match(panel, /top:\s*50%/, "its top edge is the coin's centre line");
   assert.match(panel, /transform:\s*translateY\(var\(--dl-from/);
-  assert.match(panel, /transition:\s*transform 200ms cubic-bezier\(0\.22, 0\.78, 0\.32, 1\.07\)/);
+  assert.match(panel, /transition:\s*transform 350ms ease-in/);
   assert.match(panel, /pointer-events:\s*none/);
   assert.match(css, /\.stack-export\.is-docked \{[^}]*pointer-events:\s*auto;[^}]*translateY\(0\)/);
-  assert.equal(DL_SLIDE_EASE, "cubic-bezier(0.22, 0.78, 0.32, 1.07)");
-  assert.equal(PLATE_SLIDE_MS, 200);
+  assert.match(css, /\.stack-export\.is-docked \{[^}]*transition:\s*transform 350ms ease-out/);
+  assert.equal(DL_SLIDE_EASE_IN, "ease-out");
+  assert.equal(DL_SLIDE_EASE_OUT, "ease-in");
+  assert.equal(PLATE_SLIDE_MS, 350);
   assert.match(css, /\.split-stack-head\.is-dropped \.stack-download \{[^}]*z-index:\s*9/);
   // Close starts the slide on the press. The coin pops when the panel has retracted. A press mid-slide is ignored.
   assert.match(table, /if \(downloadBusy\.current\) return;/);

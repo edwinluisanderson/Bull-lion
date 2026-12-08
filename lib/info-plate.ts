@@ -13,8 +13,12 @@ export const RIM_W = 10;
 export const PLATE_BOTTOM_GAP = 10;
 /** The gear coin's trip down behind the plate, and back. */
 export const GEAR_SLIDE_MS = 250;
-/** The plate's trip up from the bottom of the screen, and back down. A tiny settle is in the easing, not extra time. */
-export const PLATE_SLIDE_MS = 200;
+/** The plate's trip up from the bottom of the screen, and back down. */
+export const PLATE_SLIDE_MS = 350;
+/** Opening: ease-out, so the plate softens as it docks. */
+export const PLATE_SLIDE_IN = "ease-out";
+/** Closing: ease-in, so the plate starts slowly. */
+export const PLATE_SLIDE_OUT = "ease-in";
 /** How long the name-slot crystal glow fades in or out. */
 export const NAME_GLOW_MS = 180;
 /** How far the gear travels, in stage pixels: from its spot on the arch to fully under the plate's edge. */

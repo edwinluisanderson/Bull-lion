@@ -28,5 +28,7 @@ test("the scrap plate is blank wood under the machine", () => {
   assert.match(css, /\.cabinet::after \{[^}]*z-index:\s*7/);
   assert.match(css, /\.gear-panel::after \{[^}]*z-index:\s*9/);
   assert.match(css, /\.gear-panel > \.rivet \{[^}]*z-index:\s*6/);
+  assert.equal(panel.includes('className="rivet"'), false, "scrap-plate rivets are gone");
+  assert.match(cabinet, /className="rivet"/, "the cabinet fasteners stay");
   assert.match(css, /\.cabinet-gears \{[^}]*min-height:\s*calc\(36px \+ 2\.05rem\)/);
 });
