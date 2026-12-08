@@ -93,10 +93,10 @@ test("Info and Settings sit in the nameplate and Download stays on My Stack", ()
   assert.deepEqual(INFO_COIN, { left: 34, top: 116 });
   assert.deepEqual(GEAR_COIN, { right: 34, top: 116 });
   assert.match(header, /aria-label="Operator's Manual"/);
-  assert.match(header, /className="hp-coin assay-info"/);
+  assert.match(header, /className=\{`hp-coin assay-info\$\{infoPointer \? ` \$\{COIN_PRESS_CLASS\}` : ""\}`\}/);
   assert.match(header, /<CoinFace v="D" g="info" color="emerald" lit id="hp-info" px=\{COIN_PX\} \/>/);
   assert.match(header, /aria-label="Settings"/);
-  assert.match(header, /className=\{`hp-coin hp-settings\$\{gearStowed \? " is-stowed" : ""\}\$\{gearPressed \? " is-pressing" : ""\}`\}/);
+  assert.match(header, /className=\{`hp-coin hp-settings\$\{gearStowed \? " is-stowed" : ""\}\$\{gearPressed \|\| settingsPointer \? ` \$\{COIN_PRESS_CLASS\}` : ""\}`\}/);
   assert.match(header, /<CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px=\{COIN_PX\} \/>/);
   assert.match(header, /type="button"/);
   assert.equal(machine.includes("assay-info"), false);

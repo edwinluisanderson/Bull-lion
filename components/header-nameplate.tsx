@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 import { CoinFace } from "@/components/coin-face";
-import { prefersReducedMotion } from "@/lib/coin-press";
+import { COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
@@ -66,6 +66,10 @@ export function HeaderNameplate() {
   const [gearStowed, setGearStowed] = useState(false);
   /** Sunk face while the gear coin itself is sliding behind the plate. Not the Settings press. */
   const [gearPressed, setGearPressed] = useState(false);
+  /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
+  const [infoPointer, setInfoPointer] = useState(false);
+  /** Pointer is on the Settings coin. Separate from the gear's slide behind the plate. */
+  const [settingsPointer, setSettingsPointer] = useState(false);
   /** Visual toggle only. No Settings tray yet. */
   const [gearOpen, setGearOpen] = useState(false);
   const infoBusy = useRef(false);
@@ -99,9 +103,10 @@ export function HeaderNameplate() {
   }
 
   /**
-   * The slide starts on the press. The Info coin springs back with the pointer (`:active`);
-   * it does not wait for the plate or the gear. Taps stay ignored until both slides finish.
-   * The gear coin stays sunk only for its own slide. Reduced motion snaps the plate.
+   * The slide starts on the click. The Info coin's face follows the pointer and springs
+   * back when that press ends; it does not wait for the plate or the gear. Taps stay ignored
+   * until both slides finish. The gear coin stays sunk only for its own slide. Reduced motion
+   * snaps the plate.
    */
   function toggleInfo() {
     if (infoBusy.current) return;
@@ -183,12 +188,13 @@ export function HeaderNameplate() {
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
-              className="hp-coin assay-info"
+              className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
               data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
               aria-controls={infoOpen ? infoId : undefined}
+              {...coinPressProps(setInfoPointer)}
               onClick={toggleInfo}
               style={{
                 left: INFO_COIN.left,
@@ -206,11 +212,12 @@ export function HeaderNameplate() {
             <button
               type="button"
               ref={gearRef}
-              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed ? " is-pressing" : ""}`}
+              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
               aria-label="Settings"
               aria-hidden={infoOpen || undefined}
               disabled={infoOpen}
               aria-pressed={gearOpen}
+              {...coinPressProps(setSettingsPointer)}
               onClick={() => setGearOpen((open) => !open)}
               style={{
                 right: GEAR_COIN.right,

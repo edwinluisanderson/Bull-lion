@@ -8,7 +8,7 @@ import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
   return touchTargetCanScroll(target, deltaY);
 }
-import { prefersReducedMotion } from "@/lib/coin-press";
+import { COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { stackScrollTop } from "@/lib/page-floor";
@@ -180,6 +180,8 @@ export function StackTable({
   const [exportDocked, setExportDocked] = useState(false);
   /** The coin's crystal is ice blue and its dish is lit. Only while the panel is open. */
   const [iceOn, setIceOn] = useState(false);
+  /** Pointer is on the Download coin. Cleared on release, cancel, leave, or lost capture. */
+  const [downloadPointer, setDownloadPointer] = useState(false);
   const [downloadGlint, setDownloadGlint] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
   const glintTimer = useRef(0);
@@ -806,8 +808,8 @@ export function StackTable({
   }
 
   /**
-   * The slide starts on the press. The crystal shifts to ice blue from the click. The coin springs
-   * back with the pointer (`:active`); it does not wait for the panel to dock or retract. A press
+   * The slide starts on the click. The crystal shifts to ice blue from the click. The coin springs
+   * back when the pointer press ends; it does not wait for the panel to dock or retract. A press
    * during either slide is ignored. Reduced motion swaps the panel at once.
    */
   function toggleDownload() {
@@ -1040,11 +1042,12 @@ export function StackTable({
         <button
           ref={downloadCoin}
           type="button"
-          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}`}
+          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
           data-glint={downloadGlint ? "" : undefined}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}
           disabled={downloadLines.length === 0}
+          {...coinPressProps(setDownloadPointer)}
           onClick={toggleDownload}
         >
           <CoinFace v="D" g="down" color="emerald" lit={downloadLines.length > 0} id="stack-down" px={44} />

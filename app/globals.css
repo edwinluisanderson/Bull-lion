@@ -1691,6 +1691,48 @@ html[data-ball="cobalt"] .pull-ball {
   transition-duration: 60ms;
 }
 
+/* A phone's Chromium applies :active after touchend, not while the finger is down.
+   The pointer class is the press. Once it has cleared, that late :active must not
+   sink the coin a second time. A mouse (hover) keeps :active, same transform as the class. */
+@media (hover: none), (pointer: coarse) {
+  .hp-coin:active:not(.is-pressing) > .coin-face svg,
+  .hp-coin:active:not(.is-pressing) > .coin-enamel svg,
+  .stack-download:active:not(.is-pressing) > .coin-face svg {
+    transform: none;
+    filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7));
+    transition-duration: 140ms;
+  }
+
+  .hp-coin[aria-expanded="true"]:active:not(.is-pressing) > .coin-face svg,
+  .hp-coin[aria-expanded="true"]:active:not(.is-pressing) > .coin-enamel svg,
+  .hp-coin[aria-pressed="true"]:active:not(.is-pressing) > .coin-face svg,
+  .hp-coin[aria-pressed="true"]:active:not(.is-pressing) > .coin-enamel svg {
+    filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.22));
+  }
+
+  .hp-coin:active:not(.is-pressing) .coin-enamel svg {
+    filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7));
+  }
+
+  .stack-download:active:not(.is-pressing) .coin-enamel svg {
+    transform: none;
+    filter: none;
+    transition-duration: 140ms;
+  }
+
+  .hp-coin:active:not(.is-pressing) .r8-face,
+  .stack-download:active:not(.is-pressing) .r8-face {
+    transform: translateY(calc(-1px * var(--r8dy))) scale(var(--r8k));
+    transition-duration: 140ms;
+  }
+
+  .hp-coin:active:not(.is-pressing)::before,
+  .stack-download:active:not(.is-pressing)::before {
+    box-shadow: inset 0 0 0 rgba(0, 0, 0, 0);
+    transition-duration: 140ms;
+  }
+}
+
 .melt-stack {
   display: flex;
   flex-direction: column;
