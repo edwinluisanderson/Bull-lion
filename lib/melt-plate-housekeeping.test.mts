@@ -32,6 +32,7 @@ test("the melt plate and My Stack share one nameplate height", () => {
   );
   assert.match(css, /\.split-stack-head \{[^}]*min-height:\s*var\(--nameplate-h\)/);
   assert.match(css, /\.nameplate\.melt-plate \{[^}]*padding-top:\s*8px/);
+  assert.match(css, /\.nameplate\.melt-plate \{[^}]*padding-bottom:\s*30px/);
   assert.match(css, /\.melt-plate \{[^}]*grid-template-rows:\s*auto auto;/);
   assert.match(css, /\.melt-heading \{[^}]*min-height:\s*calc\(var\(--nameplate-h\) - 8px\)/);
   assert.match(css, /\.melt-heading \{[^}]*padding-bottom:\s*8px/);
