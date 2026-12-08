@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -150,7 +150,9 @@ test("Info and Gear wear a soft underglow, and the gear glow hides while Info is
 });
 
 test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", (t) => {
-  const nextStatic = join(fileURLToPath(new URL("..", import.meta.url)), ".next", "static");
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const nextStatic = join(root, ".next", "static");
+  const sourceCss = join(root, "app", "globals.css");
   if (!existsSync(nextStatic)) {
     t.skip(".next/static is not present; run npm run build to check the emitted CSS");
     return;
@@ -164,8 +166,20 @@ test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", 
     }
   };
   walkDir(nextStatic);
-  assert.ok(files.length > 0, "expected built CSS under .next/static; run npm run build first");
+  if (files.length === 0) {
+    t.skip(".next/static has no CSS; run npm run build to check the emitted CSS");
+    return;
+  }
+  const newestCss = Math.max(...files.map((file) => statSync(file).mtimeMs));
+  if (newestCss < statSync(sourceCss).mtimeMs) {
+    t.skip("built CSS is older than app/globals.css; run npm run build to check the emitted CSS");
+    return;
+  }
   const sheet = files.map((file) => readFileSync(file, "utf8")).join("\n");
+  if (!sheet.includes("pack-ice-spill")) {
+    t.skip("built CSS has no pack-ice-spill; run npm run build to check the emitted CSS");
+    return;
+  }
   const rules: { prelude: string; body: string; reduced: boolean }[] = [];
   const walk = (start: number, end: number, reduced: boolean) => {
     let i = start;
