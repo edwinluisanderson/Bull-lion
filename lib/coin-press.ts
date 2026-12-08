@@ -66,13 +66,17 @@ export function coinActivates(pointerUpOnCoin: boolean): boolean {
   return pointerUpOnCoin;
 }
 
-/** Moving from the coin onto its own face is not leaving. */
+/**
+ * Moving between the coin's own SVG parts is not leaving.
+ * `contains` has to be called on the coin. A bare call throws Illegal invocation,
+ * and that used to be treated as a drag off the Download coin.
+ */
 function pointerStillInside(event: CoinPointerEventLike): boolean {
   const related = event.relatedTarget;
-  const contains = event.currentTarget?.contains;
-  if (related == null || typeof contains !== "function") return false;
+  const current = event.currentTarget;
+  if (related == null || current == null || typeof current.contains !== "function") return false;
   try {
-    return contains(related as Node);
+    return current.contains(related as Node);
   } catch {
     return false;
   }

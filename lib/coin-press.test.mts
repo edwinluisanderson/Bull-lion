@@ -141,6 +141,55 @@ test("a mouse drag off and release outside does not activate the coin or leave i
   assert.equal(inside.down, true, "moving onto the coin's own face is not a drag off");
 });
 
+test("moving between inner SVG children while held keeps the press", () => {
+  const rect = { name: "rect" };
+  const circle = { name: "circle" };
+  const outside = { name: "outside" };
+  let down = false;
+  const coin: { contains: (node: Node | null) => boolean } = {
+    contains(node) {
+      if (this !== coin) throw new TypeError("Illegal invocation");
+      return node === (rect as unknown as Node) || node === (circle as unknown as Node);
+    },
+  };
+  const props = coinPressProps((value) => {
+    down = value;
+  });
+  props.onPointerDown({ button: 0, buttons: 1, currentTarget: coin });
+  assert.equal(down, true);
+  props.onPointerOut({
+    button: 0,
+    buttons: 1,
+    currentTarget: coin,
+    relatedTarget: circle,
+  });
+  assert.equal(down, true, "rect to circle is still on the coin");
+  props.onPointerOut({
+    button: 0,
+    buttons: 1,
+    currentTarget: coin,
+    relatedTarget: rect,
+  });
+  assert.equal(down, true, "circle to rect is still on the coin");
+  props.onPointerLeave({
+    button: 0,
+    buttons: 1,
+    currentTarget: coin,
+    relatedTarget: circle,
+  });
+  assert.equal(down, true, "a leave whose target is still inside does not pop");
+  props.onPointerOut({
+    button: 0,
+    buttons: 1,
+    currentTarget: coin,
+    relatedTarget: outside,
+  });
+  assert.equal(down, false, "leaving the coin still clears the press");
+  assert.match(header, /coinPressProps\(setInfoPointer\)/);
+  assert.match(header, /coinPressProps\(setSettingsPointer\)/);
+  assert.match(table, /coinPressProps\(setDownloadPointer\)/);
+});
+
 test("the pointer press does not wait on a panel, and mouse :active shares one transform", () => {
   const body = between(pressSource, "export function coinPressProps", "export function prefersReducedMotion");
   assert.equal(/setTimeout|transitionend|afterPlateSlide|afterGearSlide|afterPanelSlide|await /.test(body), false);
