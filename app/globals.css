@@ -1524,8 +1524,8 @@ html[data-ball="cobalt"] .pull-ball {
   transition: opacity 350ms ease-out;
 }
 
-/* Pack-ice ring in the gap between the coin and the socket. Same glow as the name field.
-   Clipped to the hole so it does not paint the brass. Fades with the open face. */
+/* Download keeps the name-field pack-ice ring, clipped to the hole so it does not paint the brass.
+   Info and Gear override this below with the soft underglow. */
 .pack-ice-ring {
   position: absolute;
   border-radius: 50%;
@@ -1537,21 +1537,6 @@ html[data-ball="cobalt"] .pull-ball {
     inset 0 0 16px 5px color-mix(in srgb, var(--pack-ice-soft) 30%, transparent);
   opacity: 0;
   transition: opacity 350ms ease-in;
-}
-
-.A-stage > .pack-ice-ring {
-  z-index: 5;
-  width: calc(2 * var(--hp-side-hole));
-  height: calc(2 * var(--hp-side-hole));
-  top: calc(138px - var(--hp-side-hole));
-}
-
-.A-stage > .pack-ice-ring.is-info {
-  left: calc(56px - var(--hp-side-hole));
-}
-
-.A-stage > .pack-ice-ring.is-gear {
-  right: calc(56px - var(--hp-side-hole));
 }
 
 .split-stack-head > .pack-ice-ring {
@@ -1568,6 +1553,79 @@ html[data-ball="cobalt"] .pull-ball {
 .split-stack-head:has(.stack-download.is-ice) > .pack-ice-ring {
   opacity: 1;
   transition: opacity 350ms ease-out;
+}
+
+/* Under the coin (z-index 6), above the plate. The underglow replaces the old hole ring. */
+.A-stage > .pack-ice-ring {
+  z-index: 5;
+}
+
+/* ===== Info + Gear underglow (replaces the solid Pack Ice ring on those two coins) ===== */
+.hp-fit {
+  --ug-rc: calc(22px * var(--hp-coin-k));            /* coin edge, plaque px */
+  --ug-r0: calc(var(--hp-side-hole) + 0.55px);       /* plate edge (past the groove, at the chamfer) */
+  --ug-spill: 3.5px;                                 /* A. B uses 6px */
+}
+
+/* 1) Gap fill: above the plate, clipped to the socket. Brightest at the coin edge, softer to the plate. */
+.A-stage > .pack-ice-ring {
+  width: calc(2 * var(--ug-r0));
+  height: calc(2 * var(--ug-r0));
+  top: calc(138px - var(--ug-r0));
+  clip-path: none;
+  box-shadow: none;
+  background: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.96) 0,
+    rgba(110, 187, 232, 0.96) calc(var(--ug-rc) - 1px),
+    rgba(110, 187, 232, 0.93) calc(var(--ug-rc) + (var(--ug-r0) - var(--ug-rc)) * 0.35),
+    rgba(72, 159, 212, 0.88) calc(var(--ug-rc) + (var(--ug-r0) - var(--ug-rc)) * 0.75),
+    rgba(72, 159, 212, 0.85) calc(var(--ug-r0) - 0.3px),
+    rgba(72, 159, 212, 0) var(--ug-r0));
+}
+.A-stage > .pack-ice-ring.is-info { left: calc(56px - var(--ug-r0)); }
+.A-stage > .pack-ice-ring.is-gear { right: calc(56px - var(--ug-r0)); }
+
+/* 2) Spill: lives in the PLATE layer (.A-plaque, under the plate svg), so the plate covers it and it shows only
+   past the plate edge. Same colour and strength as the gap fill at r0, then fades over --ug-spill. */
+.A-plaque > .pack-ice-spill {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 350ms ease-in;
+  width: calc(2 * (var(--ug-r0) + var(--ug-spill)));
+  height: calc(2 * (var(--ug-r0) + var(--ug-spill)));
+  top: calc(0px - var(--ug-r0) - var(--ug-spill));
+  background: radial-gradient(circle closest-side,
+    rgba(72, 159, 212, 0) 0,
+    rgba(72, 159, 212, 0) calc(var(--ug-r0) - 1.2px),
+    rgba(72, 159, 212, 0.85) calc(var(--ug-r0) - 0.2px),
+    rgba(72, 159, 212, 0.85) var(--ug-r0),
+    rgba(72, 159, 212, 0.45) calc(var(--ug-r0) + var(--ug-spill) * 0.3),
+    rgba(72, 159, 212, 0.17) calc(var(--ug-r0) + var(--ug-spill) * 0.65),
+    rgba(72, 159, 212, 0) calc(var(--ug-r0) + var(--ug-spill)));
+}
+.A-plaque > .pack-ice-spill.is-info { left: calc(52px - var(--ug-r0) - var(--ug-spill)); }
+.A-plaque > .pack-ice-spill.is-gear { right: calc(52px - var(--ug-r0) - var(--ug-spill)); }
+.hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
+.hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear {
+  opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* 3) The coin's own drop shadow (.hp-coin svg, 0.7 black) sits ON TOP of the glow and is the darkest part of the
+   gap. While the coin is on, let the light through: same shadow, much fainter. */
+.hp-coin[aria-expanded="true"] svg,
+.hp-coin[aria-pressed="true"] svg {
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.22));
+}
+
+/* 4) While the Info panel is open the gear coin is stowed behind the plate. Its glow goes with it
+   (r6 leaves the gear ring floating over the blur with no coin). */
+.hp-crest.is-info-open .A-stage > .pack-ice-ring.is-gear,
+.hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear {
+  opacity: 0;
 }
 
 .stack-download .coin-enamel svg {
@@ -5427,6 +5485,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .hp-coin[aria-pressed="true"] .coin-enamel,
   .stack-download.is-ice .coin-enamel,
   .pack-ice-ring,
+  .pack-ice-spill,
   .stack-download .dish-lit,
   .stack-export,
   .stack-export.is-docked,

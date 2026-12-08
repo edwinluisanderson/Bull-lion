@@ -234,6 +234,8 @@ export function HeaderNameplate() {
             {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} plateRef={plateRef} /> : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
+            <span className="pack-ice-spill is-info" aria-hidden="true" />
+            <span className="pack-ice-spill is-gear" aria-hidden="true" />
             <span className="hp-plaque" dangerouslySetInnerHTML={{ __html: headerPlaqueSvg() }} />
             <div className="hp-title">{HEADER_TITLE}</div>
             <div className="A-row">

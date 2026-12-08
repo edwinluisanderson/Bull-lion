@@ -125,6 +125,28 @@ test("each open coin grows a pack-ice ring clipped to its socket", () => {
   );
 });
 
+test("Info and Gear wear a soft underglow, and the gear glow hides while Info is open", () => {
+  const plaque = header.slice(header.indexOf('className="A-plaque"'), header.indexOf('className="hp-plaque"'));
+  assert.match(plaque, /className="pack-ice-spill is-info"/);
+  assert.match(plaque, /className="pack-ice-spill is-gear"/);
+  assert.match(css, /--ug-spill:\s*3\.5px/);
+  const gap = css.match(/\.A-stage > \.pack-ice-ring \{[^}]*background:[^}]*\}/)?.[0] ?? "";
+  assert.match(gap, /clip-path:\s*none/);
+  assert.match(gap, /box-shadow:\s*none/);
+  assert.equal(/box-shadow:\s*inset/.test(gap), false);
+  const download = css.match(/\.split-stack-head > \.pack-ice-ring \{[^}]*\}/)?.[0] ?? "";
+  assert.equal(download.includes("clip-path"), false);
+  assert.equal(download.includes("box-shadow"), false);
+  assert.match(
+    css,
+    /\.hp-crest\.is-info-open \.A-stage > \.pack-ice-ring\.is-gear,\s*\.hp-crest\.is-info-open \.hp-fit \.A-plaque > \.pack-ice-spill\.is-gear \{\s*opacity:\s*0;/,
+  );
+  assert.match(css, /\.pack-ice-ring,\s*\.pack-ice-spill,/);
+  const faint = css.indexOf('.hp-coin[aria-expanded="true"] svg');
+  const pressed = css.indexOf(".hp-coin:active > .coin-face svg");
+  assert.ok(faint > 0 && pressed > faint, "the press filter comes after the fainter on-state shadow");
+});
+
 test("the pull ball scale follows position and the arm hides behind the ball", () => {
   assert.equal(pullBallScale(0), 1);
   assert.ok(Math.abs(pullBallScale(0.5) - 1.12) < 1e-9);
