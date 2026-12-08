@@ -18,10 +18,13 @@ const MIN_PLATE_H = 300;
 export function AssayPanel({
   id,
   docked,
+  glow,
   plateRef,
 }: {
   id: string;
   docked: boolean;
+  /** The slide has finished. The lower glow fades in only then. */
+  glow: boolean;
   plateRef: RefObject<HTMLDivElement | null>;
 }) {
   const box = plateRef;
@@ -78,7 +81,7 @@ export function AssayPanel({
     <div
       ref={box}
       id={id}
-      className={`info-plate${docked ? " is-docked" : ""}`}
+      className={`info-plate${docked ? " is-docked" : ""}${glow ? " is-glow" : ""}`}
       role="dialog"
       aria-label="The Bull-lion Operator's Manual"
       style={{

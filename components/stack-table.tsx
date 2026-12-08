@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 
@@ -8,7 +8,7 @@ import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
   return touchTargetCanScroll(target, deltaY);
 }
-import { prefersReducedMotion } from "@/lib/coin-press";
+import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { stackScrollTop } from "@/lib/page-floor";
@@ -178,16 +178,22 @@ export function StackTable({
   const [exportOpen, setExportOpen] = useState(false);
   /** The panel has slid up and sits on the nameplate. */
   const [exportDocked, setExportDocked] = useState(false);
-  /** The coin's crystal is ice blue and its dish is lit. Only while the panel is open. */
+  /** The notch crescent. Stays off while the panel is sliding, then fades in. */
+  const [downloadGlow, setDownloadGlow] = useState(false);
+  /** Crystal, thin ring, and the open glow. Clears at the bottom of a closing press, not with the panel. */
   const [iceOn, setIceOn] = useState(false);
-  /** Locked down from the tap until the panel finishes docking or retracting. */
-  const [downloadPressed, setDownloadPressed] = useState(false);
+  /** Wide spill, brass cover, shadow, and rim tint. Clears with the crystal, at the pressed spot. */
+  const [downloadRaised, setDownloadRaised] = useState(false);
+  /** Pointer is on the Download coin. Cleared on release, cancel, leave, or lost capture. */
+  const [downloadPointer, setDownloadPointer] = useState(false);
   const [downloadGlint, setDownloadGlint] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
   const glintTimer = useRef(0);
   const savedScroll = useRef(0);
   const downloadBusy = useRef(false);
   const downloadOpen = useRef(false);
+  const downloadSnap = useRef(0);
+  const downloadSnapGen = useRef(0);
   const exportPanel = useRef<HTMLDivElement | null>(null);
   const headRef = useRef<HTMLDivElement | null>(null);
   const pushLoop = useRef<number | null>(null);
@@ -195,6 +201,7 @@ export function StackTable({
     () => () => {
       if (pushLoop.current !== null) cancelAnimationFrame(pushLoop.current);
       window.clearTimeout(glintTimer.current);
+      window.clearTimeout(downloadSnap.current);
     },
     [],
   );
@@ -784,12 +791,12 @@ export function StackTable({
     scrollPageTo(stackScrollTop(root.scrollTop, head.getBoundingClientRect().top, push), ms);
   }
 
-  /** The panel closes: it slides down off the bottom, then unmounts. The coin pops when that slide ends. */
+  /** The panel closes: it slides down off the bottom, then unmounts. The coin does not wait for that slide. */
   function closeExport() {
     downloadOpen.current = false;
+    setDownloadGlow(false);
     alignStack(false);
     const finish = () => {
-      setDownloadPressed(false);
       downloadBusy.current = false;
     };
     if (prefersReducedMotion()) {
@@ -808,10 +815,70 @@ export function StackTable({
     });
   }
 
+  const downloadPress = coinPressProps(setDownloadPointer);
+
+  function showDownloadLook() {
+    setDownloadRaised(true);
+    setIceOn(true);
+  }
+  function hideDownloadLook() {
+    setDownloadRaised(false);
+    setIceOn(false);
+  }
+  function endDownloadSnap() {
+    window.clearTimeout(downloadSnap.current);
+    downloadSnap.current = 0;
+    downloadSnapGen.current += 1;
+  }
+  /** Effects stay through the sink, then vanish at the pressed spot. Reduced motion skips the wait. */
+  function armDownloadSnap() {
+    endDownloadSnap();
+    if (!downloadOpen.current || downloadBusy.current) return;
+    if (prefersReducedMotion()) {
+      hideDownloadLook();
+      return;
+    }
+    const gen = downloadSnapGen.current;
+    downloadSnap.current = window.setTimeout(() => {
+      downloadSnap.current = 0;
+      if (gen !== downloadSnapGen.current || !downloadOpen.current) return;
+      hideDownloadLook();
+    }, COIN_PRESS_BOTTOM_MS);
+  }
+  function sinkDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerDown(event);
+    if (event.button !== 0) return;
+    armDownloadSnap();
+  }
+  function rejoinDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerEnter(event);
+    if ((event.buttons & 1) === 0) return;
+    armDownloadSnap();
+  }
+  function restoreDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerLeave(event);
+    endDownloadSnap();
+    if (!downloadOpen.current) return;
+    showDownloadLook();
+  }
+  function cancelDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerCancel(event);
+    endDownloadSnap();
+    if (!downloadOpen.current) return;
+    showDownloadLook();
+  }
+  function releaseDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadPress.onPointerUp(event);
+    endDownloadSnap();
+    if (!downloadOpen.current || downloadBusy.current || event.button !== 0) return;
+    hideDownloadLook();
+  }
+
   /**
-   * The slide starts on the press. The crystal shifts to ice blue from the click, and the coin stays down
-   * until the panel finishes docking or retracting, then pops. A press during either slide is ignored.
-   * Reduced motion swaps the panel at once, with no press lock.
+   * The slide starts on the click. The crystal shifts to ice blue from the click. The coin springs
+   * back when the pointer press ends; it does not wait for the panel to dock or retract. A closing
+   * press keeps the open look until the face bottoms out, then snaps it off, so the spring lands
+   * on the resting coin. A press during either slide is ignored. Reduced motion swaps the panel at once.
    */
   function toggleDownload() {
     if (downloadBusy.current) return;
@@ -820,8 +887,11 @@ export function StackTable({
     const reduce = prefersReducedMotion();
     // Before the re-render. The stretch and the open both reach the flap drums.
     setFlapTalkHeld(opening || downloadOpen.current);
-    setIceOn(opening);
-    if (!reduce) setDownloadPressed(true);
+    if (opening) showDownloadLook();
+    else {
+      endDownloadSnap();
+      hideDownloadLook();
+    }
     if (!opening) {
       closeExport();
       return;
@@ -831,9 +901,9 @@ export function StackTable({
     setExportOpen(true);
     if (reduce) {
       setExportDocked(true);
+      setDownloadGlow(true);
       settlePush(true);
       alignStack(true);
-      setDownloadPressed(false);
       downloadBusy.current = false;
       return;
     }
@@ -844,16 +914,16 @@ export function StackTable({
         alignStack(true);
         trackPush();
         afterPanelSlide(() => {
+          if (downloadOpen.current) setDownloadGlow(true);
           settlePush(true);
           syncPageFloor(headRef.current ? pushMax(headRef.current.offsetHeight) : 0);
-          setDownloadPressed(false);
           downloadBusy.current = false;
         });
       }),
     );
   }
 
-  /** A pick starts the file at once. The coin then goes down, pops up, the crystal goes green, and the panel leaves. */
+  /** A pick starts the file at once. The crystal goes green and the panel leaves on its own. The coin is not held for either. */
   function downloadStack(kind: StackExportKind, name: string) {
     if (downloadLines.length === 0) return;
     playSwipeTone("detent");
@@ -867,8 +937,8 @@ export function StackTable({
     URL.revokeObjectURL(url);
     if (downloadBusy.current) return;
     downloadBusy.current = true;
-    setIceOn(false);
-    if (!prefersReducedMotion()) setDownloadPressed(true);
+    endDownloadSnap();
+    hideDownloadLook();
     closeExport();
   }
 
@@ -1043,15 +1113,22 @@ export function StackTable({
         <span className="rivet" data-corner="bl" />
         <span className="rivet" data-corner="br" />
         <p className="split-stack-title">My Stack</p>
+        <span className="dl-glow-top" aria-hidden="true" />
         <span className="pack-ice-ring" aria-hidden="true" />
         <button
           ref={downloadCoin}
           type="button"
-          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadPressed ? " is-pressing" : ""}`}
+          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadRaised ? " is-raised" : ""}${downloadPointer ? ` ${COIN_PRESS_CLASS}` : ""}`}
           data-glint={downloadGlint ? "" : undefined}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}
           disabled={downloadLines.length === 0}
+          {...downloadPress}
+          onPointerDown={sinkDownloadRaised}
+          onPointerEnter={rejoinDownloadRaised}
+          onPointerUp={releaseDownloadRaised}
+          onPointerLeave={restoreDownloadRaised}
+          onPointerCancel={cancelDownloadRaised}
           onClick={toggleDownload}
         >
           <CoinFace v="D" g="down" color="emerald" lit={downloadLines.length > 0} id="stack-down" px={44} />
@@ -1059,7 +1136,7 @@ export function StackTable({
             <CoinFace v="D" g="down" color="emerald" enamel="ink" lit={downloadLines.length > 0} id="stack-down-ink" px={44} />
           </span>
         </button>
-        {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} panelRef={exportPanel} /> : null}
+        {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
       <ul className="split-rows">
         {shown.map((line, index) => {

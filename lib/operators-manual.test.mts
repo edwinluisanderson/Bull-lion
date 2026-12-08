@@ -9,7 +9,7 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 
 test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
-  assert.equal(APP_VERSION, "v7.5");
+  assert.equal(APP_VERSION, "v7.6");
   assert.equal(dialog.includes("Assay notes"), false);
   assert.equal(machine.includes("Assay notes"), false);
   assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);
@@ -18,7 +18,7 @@ test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
   assert.equal(dialog.includes("AssayInfoIcon"), false, "the little i icon is gone");
   assert.ok(dialog.includes("<em>{\"Est. 2026. No refunds on gold you don't actually own.\"}</em>"));
   assert.match(header, /aria-label="Operator's Manual"/);
-  assert.match(header, /className=\{`hp-coin assay-info\$\{infoPressed \? " is-pressing" : ""\}`\}/);
+  assert.match(header, /className=\{`hp-coin assay-info\$\{infoPointer \? ` \$\{COIN_PRESS_CLASS\}` : ""\}\$\{infoIce \? " is-ice" : ""\}\$\{infoRaised \? " is-raised" : ""\}`\}/);
   assert.equal(machine.includes("assay-info"), false);
 
   const steps = [

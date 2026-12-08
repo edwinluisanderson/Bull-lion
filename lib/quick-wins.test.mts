@@ -123,7 +123,7 @@ test("each open coin grows a pack-ice ring clipped to its socket", () => {
   assert.match(ring, /color-mix\(in srgb, var\(--pack-ice-soft\) 30%, transparent\)/);
   assert.match(
     css,
-    /\.A-stage:has\(\.assay-info\[aria-expanded="true"\]\) > \.pack-ice-ring\.is-info,\s*\.A-stage:has\(\[aria-pressed="true"\]\) > \.pack-ice-ring\.is-gear,\s*\.split-stack-head:has\(\.stack-download\.is-ice\) > \.pack-ice-ring \{[^}]*opacity:\s*1[^}]*350ms ease-out/,
+    /\.A-stage:has\(\.assay-info\.is-ice\) > \.pack-ice-ring\.is-info,\s*\.A-stage:has\(\[aria-pressed="true"\]\) > \.pack-ice-ring\.is-gear,\s*\.split-stack-head:has\(\.stack-download\.is-ice\) > \.pack-ice-ring \{[^}]*opacity:\s*1[^}]*350ms ease-out/,
   );
 });
 
@@ -144,7 +144,7 @@ test("Info and Gear wear a soft underglow, and the gear glow hides while Info is
     /\.hp-crest\.is-info-open \.A-stage > \.pack-ice-ring\.is-gear,\s*\.hp-crest\.is-info-open \.hp-fit \.A-plaque > \.pack-ice-spill\.is-gear \{\s*opacity:\s*0;/,
   );
   assert.match(css, /\.pack-ice-ring,\s*\.pack-ice-spill,/);
-  const faint = css.indexOf('.hp-coin[aria-expanded="true"] svg');
+  const faint = css.indexOf(".assay-info.is-ice svg");
   const pressed = css.indexOf(".hp-coin:active > .coin-face svg");
   assert.ok(faint > 0 && pressed > faint, "the press filter comes after the fainter on-state shadow");
 });
@@ -230,6 +230,8 @@ test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", 
   const normalize = (selector: string) => selector.replace(/\s+/g, " ").replace(/\s*([>+~])\s*/g, " $1 ").trim();
   const tokens = (selector: string): string[] => selector.match(/[.#][-\w]+|\[[^\]]+\]|::?[-\w]+/g) ?? [];
   const transitionOf = (body: string) => body.match(/(?:^|;)\s*transition\s*:\s*([^;]+)/)?.[1].trim() ?? null;
+  const motionOf = (body: string) =>
+    transitionOf(body) ?? body.match(/(?:^|;)\s*transition-duration\s*:\s*([^;]+)/)?.[1].trim() ?? null;
   const targets = [".pack-ice-ring", ".pack-ice-spill", ".coin-enamel"];
   const subjectOf = (selector: string) => {
     let depth = 0;
@@ -242,6 +244,13 @@ test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", 
     return selector.slice(last).trim();
   };
   const reduced = rules.filter((rule) => rule.reduced);
+  const isCoinSvg = (part: string) => {
+    const subject = subjectOf(part);
+    return (
+      subject === "svg" &&
+      (part.includes(".hp-coin") || part.includes(".stack-download") || part.includes(".assay-info") || part.includes(".hp-settings"))
+    );
+  };
   const live: string[] = [];
   for (const rule of rules) {
     const value = transitionOf(rule.body);
@@ -249,6 +258,13 @@ test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", 
     for (const part of splitCommas(rule.prelude)) {
       const subject = subjectOf(part);
       if (targets.some((name) => subject.includes(name))) live.push(part);
+    }
+  }
+  for (const rule of rules) {
+    const value = motionOf(rule.body);
+    if (!value || /^none\b/.test(value) || rule.reduced) continue;
+    for (const part of splitCommas(rule.prelude)) {
+      if (isCoinSvg(part)) live.push(part);
     }
   }
   assert.ok(live.length >= 6, `expected the ring, spill, and enamel transitions, found ${live.length}`);
@@ -459,7 +475,7 @@ test("a tap on the gear coin toggles aria-pressed and shows the iron face, with 
   assert.equal(gear.includes("setInfoOpen"), false);
   assert.equal(gear.includes("setExportOpen"), false);
   const shown = css.match(
-    /\.hp-coin\[aria-expanded="true"\] \.coin-enamel,\s*\.hp-coin\[aria-pressed="true"\] \.coin-enamel,\s*\.stack-download\.is-ice \.coin-enamel \{[^}]*\}/,
+    /\.hp-coin\[aria-pressed="true"\] \.coin-enamel,\s*\.assay-info\.is-ice \.coin-enamel,\s*\.stack-download\.is-ice \.coin-enamel \{[^}]*\}/,
   )?.[0] ?? "";
   assert.match(shown, /opacity:\s*1/);
   assert.match(shown, /transition:\s*opacity 350ms ease-out/);

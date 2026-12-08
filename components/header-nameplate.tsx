@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 import { CoinFace } from "@/components/coin-face";
-import { prefersReducedMotion } from "@/lib/coin-press";
+import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
@@ -57,19 +57,60 @@ function afterPaint(run: () => void) {
   window.requestAnimationFrame(() => window.requestAnimationFrame(run));
 }
 
+/** The underglow opacity fade. Settings keeps its raised rim until this ends. */
+const GLOW_FADE_MS = 350;
+/** If opacity never reports transitionend, the raised rim still comes off. */
+const GLOW_FALLBACK_MS = GLOW_FADE_MS + 600;
+
+/** Run `done` on the opacity fade, on the matching timeout, and always on the fallback. */
+function afterOpacity(el: Element | null, done: () => void): () => void {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    el?.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(match);
+    window.clearTimeout(fallback);
+    done();
+  };
+  const onEnd = (event: Event) => {
+    const transition = event as TransitionEvent;
+    if (transition.target === el && transition.propertyName === "opacity") finish();
+  };
+  el?.addEventListener("transitionend", onEnd);
+  const match = window.setTimeout(finish, GLOW_FADE_MS);
+  const fallback = window.setTimeout(finish, GLOW_FALLBACK_MS);
+  return () => {
+    finished = true;
+    el?.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(match);
+    window.clearTimeout(fallback);
+  };
+}
+
 export function HeaderNameplate() {
   /** The plate is mounted (on screen, sliding up, or sliding down). */
   const [infoOpen, setInfoOpen] = useState(false);
   /** The plate has finished sliding up and is docked against the nameplate contour. */
   const [plateDocked, setPlateDocked] = useState(false);
+  /** The lower plate glow. Stays off while the plate is sliding, then fades in. */
+  const [infoGlow, setInfoGlow] = useState(false);
   /** The gear coin is down behind the plate (or on its way there). */
   const [gearStowed, setGearStowed] = useState(false);
-  /** Locked down from the tap until the plate finishes its slide. */
-  const [infoPressed, setInfoPressed] = useState(false);
-  /** Locked down while the gear coin itself is sliding. */
+  /** Sunk face while the gear coin itself is sliding behind the plate. Not the Settings press. */
   const [gearPressed, setGearPressed] = useState(false);
-  /** Visual toggle only. No Settings tray yet. */
+  /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
+  const [infoPointer, setInfoPointer] = useState(false);
+  /** Wide spill, ring, shadow, gap, and rim tint. On from the open tap until the press bottoms out. */
+  const [infoRaised, setInfoRaised] = useState(false);
+  /** Near-rim ring and spill. Separate from aria-expanded, so they leave with the press, not the plate. */
+  const [infoIce, setInfoIce] = useState(false);
+  /** Pointer is on the Settings coin. Separate from the gear's slide behind the plate. */
+  const [settingsPointer, setSettingsPointer] = useState(false);
+  /** Visual toggle only. No Settings tray yet. The face stays put; is-raised is the floating rim. */
   const [gearOpen, setGearOpen] = useState(false);
+  /** Stays through the underglow fade so the rim and the glow leave together. */
+  const [settingsRaised, setSettingsRaised] = useState(false);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
@@ -79,6 +120,32 @@ export function HeaderNameplate() {
   const [infoGlint, setInfoGlint] = useState(false);
   const plateRef = useRef<HTMLDivElement | null>(null);
   const infoId = useId();
+  const infoRaiseGen = useRef(0);
+  const infoSnap = useRef(0);
+  const infoSnapGen = useRef(0);
+  const settingsRaiseGen = useRef(0);
+  const settingsOpened = useRef(false);
+
+  useEffect(() => {
+    if (gearOpen) {
+      settingsOpened.current = true;
+      settingsRaiseGen.current += 1;
+      setSettingsRaised(true);
+      return;
+    }
+    if (!settingsOpened.current) return;
+    const gen = settingsRaiseGen.current + 1;
+    settingsRaiseGen.current = gen;
+    if (prefersReducedMotion()) {
+      setSettingsRaised(false);
+      return;
+    }
+    const spill = crestRef.current?.querySelector(".pack-ice-spill.is-gear") ?? null;
+    return afterOpacity(spill, () => {
+      if (settingsRaiseGen.current !== gen) return;
+      setSettingsRaised(false);
+    });
+  }, [gearOpen]);
 
   /** While the manual is open the page behind stays put; only the plate's reading well scrolls. */
   useEffect(() => {
@@ -87,7 +154,13 @@ export function HeaderNameplate() {
     return () => resumePageScroll();
   }, [infoOpen]);
 
-  useEffect(() => () => window.clearTimeout(glintTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(glintTimer.current);
+      window.clearTimeout(infoSnap.current);
+    },
+    [],
+  );
 
   function pulseInfo() {
     armCoinGlint(setInfoGlint, glintTimer);
@@ -100,38 +173,101 @@ export function HeaderNameplate() {
     scrollPageTo(logoScrollTop(root.scrollTop, logo.getBoundingClientRect().top), ms);
   }
 
+  const infoPress = coinPressProps(setInfoPointer);
+
+  function showInfoLook() {
+    setInfoRaised(true);
+    setInfoIce(true);
+  }
+  function hideInfoLook() {
+    setInfoRaised(false);
+    setInfoIce(false);
+  }
+  function endInfoSnap() {
+    window.clearTimeout(infoSnap.current);
+    infoSnap.current = 0;
+    infoSnapGen.current += 1;
+  }
+  /** Effects stay through the sink, then vanish at the pressed spot. Reduced motion skips the wait. */
+  function armInfoSnap() {
+    endInfoSnap();
+    if (!openRef.current || infoBusy.current) return;
+    if (prefersReducedMotion()) {
+      hideInfoLook();
+      return;
+    }
+    const gen = infoSnapGen.current;
+    infoSnap.current = window.setTimeout(() => {
+      infoSnap.current = 0;
+      if (gen !== infoSnapGen.current || !openRef.current) return;
+      hideInfoLook();
+    }, COIN_PRESS_BOTTOM_MS);
+  }
+  function sinkInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerDown(event);
+    if (event.button !== 0) return;
+    armInfoSnap();
+  }
+  function rejoinInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerEnter(event);
+    if ((event.buttons & 1) === 0) return;
+    armInfoSnap();
+  }
+  function restoreInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerLeave(event);
+    endInfoSnap();
+    if (!openRef.current) return;
+    showInfoLook();
+  }
+  function cancelInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerCancel(event);
+    endInfoSnap();
+    if (!openRef.current) return;
+    showInfoLook();
+  }
+  function releaseInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    infoPress.onPointerUp(event);
+    endInfoSnap();
+    if (!openRef.current || infoBusy.current || event.button !== 0) return;
+    hideInfoLook();
+  }
+
   /**
-   * The slide starts on the press. The Info coin stays down until the gear has finished sinking,
-   * then pops, because taps stay ignored until then. On close it stays down until the plate
-   * has retracted. The gear coin stays down only for its own slide. Reduced motion snaps, with no press lock.
+   * The slide starts on the click. The Info coin's face follows the pointer and springs
+   * back when that press ends; it does not wait for the plate or the gear. The ring, spill,
+   * and raised look snap off at the bottom of a closing press, so the spring lands on the
+   * resting coin. Taps stay ignored until both slides finish. The gear coin stays sunk only
+   * for its own slide. Reduced motion snaps the plate.
    */
   function toggleInfo() {
     if (infoBusy.current) return;
     infoBusy.current = true;
     const reduce = prefersReducedMotion();
     const ms = reduce ? 0 : PLATE_SLIDE_MS;
-    if (!reduce) setInfoPressed(true);
     if (!openRef.current) {
       openRef.current = true;
+      infoRaiseGen.current += 1;
+      showInfoLook();
       savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
       setInfoOpen(true);
       if (reduce) {
         setPlateDocked(true);
+        setInfoGlow(true);
         setGearStowed(true);
-        setInfoPressed(false);
         infoBusy.current = false;
         scrollLogo(0);
         return;
       }
+      const openGen = infoRaiseGen.current;
       afterPaint(() => {
         setPlateDocked(true);
         scrollLogo(ms);
         afterPlateSlide(plateRef.current, () => {
+          if (openRef.current && infoRaiseGen.current === openGen) setInfoGlow(true);
           setGearPressed(true);
           setGearStowed(true);
           afterGearSlide(gearRef.current, () => {
             setGearPressed(false);
-            setInfoPressed(false);
             infoBusy.current = false;
           });
         });
@@ -139,12 +275,16 @@ export function HeaderNameplate() {
       return;
     }
     openRef.current = false;
+    const closeGen = infoRaiseGen.current + 1;
+    infoRaiseGen.current = closeGen;
+    endInfoSnap();
+    hideInfoLook();
+    setInfoGlow(false);
     setGearStowed(false);
     scrollPageTo(savedScroll.current, ms);
     if (reduce) {
       setPlateDocked(false);
       setInfoOpen(false);
-      setInfoPressed(false);
       infoBusy.current = false;
       return;
     }
@@ -153,8 +293,8 @@ export function HeaderNameplate() {
       setGearPressed(false);
       setPlateDocked(false);
       afterPlateSlide(plateRef.current, () => {
+        if (infoRaiseGen.current !== closeGen || openRef.current) return;
         setInfoOpen(false);
-        setInfoPressed(false);
         infoBusy.current = false;
       });
     });
@@ -190,12 +330,18 @@ export function HeaderNameplate() {
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
-              className={`hp-coin assay-info${infoPressed ? " is-pressing" : ""}`}
+              className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}${infoIce ? " is-ice" : ""}${infoRaised ? " is-raised" : ""}`}
               data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
               aria-controls={infoOpen ? infoId : undefined}
+              {...infoPress}
+              onPointerDown={sinkInfoRaised}
+              onPointerEnter={rejoinInfoRaised}
+              onPointerUp={releaseInfoRaised}
+              onPointerLeave={restoreInfoRaised}
+              onPointerCancel={cancelInfoRaised}
               onClick={toggleInfo}
               style={{
                 left: INFO_COIN.left,
@@ -213,11 +359,12 @@ export function HeaderNameplate() {
             <button
               type="button"
               ref={gearRef}
-              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed ? " is-pressing" : ""}`}
+              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${settingsRaised ? " is-raised" : ""}`}
               aria-label="Settings"
               aria-hidden={infoOpen || undefined}
               disabled={infoOpen}
               aria-pressed={gearOpen}
+              {...coinPressProps(setSettingsPointer)}
               onClick={() => setGearOpen((open) => !open)}
               style={{
                 right: GEAR_COIN.right,
@@ -231,7 +378,7 @@ export function HeaderNameplate() {
                 <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
               </span>
             </button>
-            {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} plateRef={plateRef} /> : null}
+            {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} glow={infoGlow} plateRef={plateRef} /> : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
             <span className="pack-ice-spill is-info" aria-hidden="true" />

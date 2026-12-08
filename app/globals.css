@@ -1504,8 +1504,9 @@ html[data-ball="cobalt"] .pull-ball {
   transition: opacity 350ms ease-in;
 }
 
-/* Open panel: the enamel dish and glyph fade in over the emerald face. Exit eases in, entry eases out,
-   on the same 350ms as the plate slide. The gold rim is identical in both faces, so it does not appear to move. */
+/* Open panel: the enamel dish and glyph fade in over the emerald face. Settings eases out
+   on the plate's 350ms. Info and Download snap off at the bottom of a closing press, so the
+   spring lands on the resting emerald. The gold rim is identical in both faces. */
 .coin-enamel {
   position: absolute;
   inset: 0;
@@ -1517,8 +1518,13 @@ html[data-ball="cobalt"] .pull-ball {
   transition: opacity 350ms ease-in;
 }
 
-.hp-coin[aria-expanded="true"] .coin-enamel,
+.assay-info .coin-enamel,
+.stack-download .coin-enamel {
+  transition: opacity 0s;
+}
+
 .hp-coin[aria-pressed="true"] .coin-enamel,
+.assay-info.is-ice .coin-enamel,
 .stack-download.is-ice .coin-enamel {
   opacity: 1;
   transition: opacity 350ms ease-out;
@@ -1546,9 +1552,10 @@ html[data-ball="cobalt"] .pull-ball {
   width: 51px;
   height: 51px;
   transform: translateY(-50%);
+  transition: opacity 0s;
 }
 
-.A-stage:has(.assay-info[aria-expanded="true"]) > .pack-ice-ring.is-info,
+.A-stage:has(.assay-info.is-ice) > .pack-ice-ring.is-info,
 .A-stage:has([aria-pressed="true"]) > .pack-ice-ring.is-gear,
 .split-stack-head:has(.stack-download.is-ice) > .pack-ice-ring {
   opacity: 1;
@@ -1561,10 +1568,15 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 /* ===== Info + Gear underglow (replaces the solid Pack Ice ring on those two coins) ===== */
+@property --ug-spill {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 3.5px;
+}
 .hp-fit {
   --ug-rc: calc(22px * var(--hp-coin-k));            /* coin edge, plaque px */
   --ug-r0: calc(var(--hp-side-hole) + 0.55px);       /* plate edge (past the groove, at the chamfer) */
-  --ug-spill: 3.5px;                                 /* A. B uses 6px */
+  --ug-spill: 3.5px;                                 /* A. B uses 6px. Raised Info widens this to --r2-spill. */
 }
 
 /* 1) Gap fill: above the plate, clipped to the socket. Brightest at the coin edge, softer to the plate. */
@@ -1582,7 +1594,10 @@ html[data-ball="cobalt"] .pull-ball {
     rgba(72, 159, 212, 0.85) calc(var(--ug-r0) - 0.3px),
     rgba(72, 159, 212, 0) var(--ug-r0));
 }
-.A-stage > .pack-ice-ring.is-info { left: calc(56px - var(--ug-r0)); }
+.A-stage > .pack-ice-ring.is-info {
+  left: calc(56px - var(--ug-r0));
+  transition: opacity 0s;
+}
 .A-stage > .pack-ice-ring.is-gear { right: calc(56px - var(--ug-r0)); }
 
 /* 2) Spill: lives in the PLATE layer (.A-plaque, under the plate svg), so the plate covers it and it shows only
@@ -1606,9 +1621,12 @@ html[data-ball="cobalt"] .pull-ball {
     rgba(72, 159, 212, 0.17) calc(var(--ug-r0) + var(--ug-spill) * 0.65),
     rgba(72, 159, 212, 0) calc(var(--ug-r0) + var(--ug-spill)));
 }
-.A-plaque > .pack-ice-spill.is-info { left: calc(52px - var(--ug-r0) - var(--ug-spill)); }
+.A-plaque > .pack-ice-spill.is-info {
+  left: calc(52px - var(--ug-r0) - var(--ug-spill));
+  transition: opacity 0s;
+}
 .A-plaque > .pack-ice-spill.is-gear { right: calc(52px - var(--ug-r0) - var(--ug-spill)); }
-.hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
+.hp-fit:has(.assay-info.is-ice) .A-plaque > .pack-ice-spill.is-info,
 .hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear {
   opacity: 1;
   transition: opacity 350ms ease-out;
@@ -1616,7 +1634,7 @@ html[data-ball="cobalt"] .pull-ball {
 
 /* 3) The coin's own drop shadow (.hp-coin svg, 0.7 black) sits ON TOP of the glow and is the darkest part of the
    gap. While the coin is on, let the light through: same shadow, much fainter. */
-.hp-coin[aria-expanded="true"] svg,
+.assay-info.is-ice svg,
 .hp-coin[aria-pressed="true"] svg {
   filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.22));
 }
@@ -1689,6 +1707,301 @@ html[data-ball="cobalt"] .pull-ball {
     inset 1.2px 2.6px 3px rgba(0, 0, 0, 0.78),
     inset 0 0 1.2px rgba(0, 0, 0, 0.6);
   transition-duration: 60ms;
+}
+
+/* A phone's Chromium applies :active after touchend, not while the finger is down.
+   The pointer class is the press. Once it has cleared, that late :active must not
+   sink the coin a second time. A mouse (hover) keeps :active, same transform as the class. */
+@media (hover: none), (pointer: coarse) {
+  .hp-coin:active:not(.is-pressing) > .coin-face svg,
+  .hp-coin:active:not(.is-pressing) > .coin-enamel svg,
+  .stack-download:active:not(.is-pressing) > .coin-face svg {
+    transform: none;
+    filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7));
+    transition-duration: 140ms;
+  }
+
+  .assay-info.is-ice:active:not(.is-pressing) > .coin-face svg,
+  .assay-info.is-ice:active:not(.is-pressing) > .coin-enamel svg,
+  .hp-coin[aria-pressed="true"]:active:not(.is-pressing) > .coin-face svg,
+  .hp-coin[aria-pressed="true"]:active:not(.is-pressing) > .coin-enamel svg {
+    filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.22));
+  }
+
+  .hp-coin:active:not(.is-pressing) .coin-enamel svg {
+    filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.7));
+  }
+
+  .stack-download:active:not(.is-pressing) .coin-enamel svg {
+    transform: none;
+    filter: none;
+    transition-duration: 140ms;
+  }
+
+  .hp-coin:active:not(.is-pressing) .r8-face,
+  .stack-download:active:not(.is-pressing) .r8-face {
+    transform: translateY(calc(-1px * var(--r8dy))) scale(var(--r8k));
+    transition-duration: 140ms;
+  }
+
+  .hp-coin:active:not(.is-pressing)::before,
+  .stack-download:active:not(.is-pressing)::before {
+    box-shadow: inset 0 0 0 rgba(0, 0, 0, 0);
+    transition-duration: 140ms;
+  }
+}
+
+/* ===== Raised coins, round 3: variant C. Info, Settings and Download float LEVEL with their tray =====
+   The coin keeps its resting thickness: no face rise (--r8dy stays 2.74) and no scale. The lift reads as
+   floating: a thin dark gap (the coin's own dark rim line, thickened a little outward) between the coin and its
+   socket, with the pack-ice underglow brightest just outside that gap and fading, plus a short soft hover shadow.
+   Settings has no tray, so it takes the same look at its normal position. */
+:root {
+  --r2-spill: 9px;          /* C's medium spill: how far the spill reaches past the socket edge */
+  --r2-gap: 0.9px;          /* outward width of the dark gap at the coin's rim, svg px */
+  --r2-gap-a: 0.7;
+  --r2-shadow: drop-shadow(0 2px 3.5px rgba(0, 0, 0, 0.45));   /* hover shadow, boosted from round-2 C (0 1.5px 3px at .38) */
+}
+:root {
+  /* Download only: how far the glow reaches above and around the coin onto the My Stack nameplate. */
+  --dl-nameplate-spill: 18px;
+}
+
+/* Spill: Info and Settings. Same colours and shape as v7.5, C's reach.
+   The width snaps. Info's spill opacity snaps off with is-ice; Settings keeps its own fade. */
+.hp-fit:has(.assay-info.is-raised) .A-plaque > .pack-ice-spill.is-info {
+  --ug-spill: var(--r2-spill);
+  transition: opacity 350ms ease-out, --ug-spill 0s;
+}
+.hp-fit:has(.hp-settings.is-raised) .A-plaque > .pack-ice-spill.is-gear {
+  --ug-spill: var(--r2-spill);
+}
+
+/* Socket fill: Info and Settings. */
+.A-stage:has(.assay-info.is-raised) > .pack-ice-ring.is-info,
+.A-stage:has(.hp-settings.is-raised) > .pack-ice-ring.is-gear {
+  background: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.98) 0,
+    rgba(110, 187, 232, 0.98) calc(var(--ug-rc) + var(--r2-gap) + 0.6px),
+    rgba(92, 172, 222, 0.8) calc(var(--ug-rc) + var(--r2-gap) + 2px),
+    rgba(72, 159, 212, 0.5) calc(var(--ug-r0) - 0.6px),
+    rgba(72, 159, 212, 0) var(--ug-r0));
+}
+
+/* The thin dark gap: a stroke on the coin's own side-wall circle, centred on its rim so half of it shows outside.
+   The face group is painted after it, so only the outer half is visible. */
+.assay-info.is-raised:not(.is-pressing):not(:active) .r8-edge,
+.hp-settings.is-raised:not(.is-pressing):not(:active) .r8-edge {
+  stroke: rgba(8, 4, 0, var(--r2-gap-a));
+  stroke-opacity: 1;
+  stroke-width: calc(0.5px + 2 * var(--r2-gap) * 100 / 44);
+}
+
+/* Short, soft hover shadow under the floating coin. The press keeps its own filter.
+   The shadow is only painted while raised, so it is gone before the spring. The face
+   spring stays 140ms. */
+.assay-info.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+.assay-info.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+.hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+.hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+.stack-download.is-raised:not(.is-pressing):not(:active) > .coin-face svg {
+  filter: var(--r2-shadow);
+}
+
+/* Lower gap: the manual plate (z 7) covers the stage's gap fill (z 5) in the lower half of the notch. This copy sits
+   on the plate's own layer, under its casting, centred on the Info notch, so the light shows in the lower gap too. */
+.info-plate::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: calc(52px - var(--ug-r0));
+  top: calc(4px - var(--ug-r0));
+  width: calc(2 * var(--ug-r0));
+  height: calc(2 * var(--ug-r0));
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.98) 0,
+    rgba(110, 187, 232, 0.98) calc(var(--ug-rc) + var(--r2-gap) + 0.6px),
+    rgba(92, 172, 222, 0.8) calc(var(--ug-rc) + var(--r2-gap) + 2px),
+    rgba(72, 159, 212, 0.5) calc(var(--ug-r0) - 0.6px),
+    rgba(72, 159, 212, 0) var(--ug-r0));
+  transition: opacity 0s;
+}
+/* is-docked starts the slide. The glow stays dark until is-glow, which is set when the slide ends. */
+.info-plate:not(.is-docked)::before,
+.info-plate:not(.is-glow)::before {
+  opacity: 0;
+  transition: opacity 0s;
+}
+.hp-fit:has(.assay-info.is-raised) .info-plate.is-glow::before {
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+
+/* ===== Download, round 3: variant C. The solid pack-ice ring becomes the underglow while the export panel is open =====
+   Two copies of one gradient, centred on the Download coin. The upper copy is on the My Stack nameplate, just over its
+   brass, so the light spills up onto the nameplate around and above the coin (--dl-nameplate-spill). The lower copy is
+   on the export panel's layer, under its casting, so the light also shows in the lower half of the notch. */
+.split-stack-head {
+  --dl-r: calc(22px + var(--dl-nameplate-spill));
+  --dl-glow: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.98) 0,
+    rgba(110, 187, 232, 0.98) calc(22px + var(--r2-gap) + 0.6px),
+    rgba(92, 172, 222, 0.8) calc(22px + var(--r2-gap) + 2px),
+    rgba(72, 159, 212, 0.5) 27px,
+    rgba(72, 159, 212, 0.34) calc(27px + (var(--dl-r) - 27px) * 0.3),
+    rgba(72, 159, 212, 0.16) calc(27px + (var(--dl-r) - 27px) * 0.62),
+    rgba(72, 159, 212, 0.05) calc(27px + (var(--dl-r) - 27px) * 0.85),
+    rgba(72, 159, 212, 0) var(--dl-r));
+}
+
+/* Upper copy: above the nameplate brass, under the title (z 2) and the coin (z 5). */
+.split-stack-head > .dl-glow-top {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: calc(var(--stack-cut-from-right) - var(--dl-r));
+  width: calc(2 * var(--dl-r));
+  height: calc(2 * var(--dl-r));
+  transform: translateY(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--dl-glow);
+  transition: opacity 0s;
+}
+.split-stack-head:has(.stack-download.is-raised) > .dl-glow-top {
+  opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* The solid ring is off while the coin is raised; the underglow replaces it.
+   is-ice and is-raised clear together, so the ring never fades out on its own. */
+.split-stack-head:has(.stack-download.is-raised) > .pack-ice-ring {
+  opacity: 0;
+  transition: opacity 0s;
+}
+
+/* Lower copy: on the export panel's layer, under its casting (z 0), centred on the coin's notch. */
+.stack-export::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(0px - var(--dl-r));
+  right: calc(var(--stack-cut-from-right) + 12px - var(--dl-r));
+  width: calc(2 * var(--dl-r));
+  height: calc(2 * var(--dl-r));
+  border-radius: 50%;
+  pointer-events: none;
+  background: var(--dl-glow);
+  opacity: 0;
+  transition: opacity 0s;
+}
+/* is-docked starts the slide. The crescent stays dark until is-glow, which is set when the slide ends. */
+.stack-export:not(.is-docked)::before,
+.stack-export:not(.is-glow)::before {
+  opacity: 0;
+  transition: opacity 0s;
+}
+.split-stack-head:has(.stack-download.is-raised) .stack-export.is-glow::before {
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+
+/* ===== Download, round 3b: raised, the top half of the coin is over the My Stack nameplate brass, not in a hole =====
+   r3 left the nameplate's round coin hole (and its chamfer ring) open behind the raised coin's top half, and the
+   underglow lit that hole with a crisp bright ring, so the top read as a socket all the way round. Now, while the
+   export panel is open:
+   - the nameplate brass is no longer cut away in the upper half of the coin hole, and the chamfer ring is kept only
+     in the lower half, so the brass runs right up to the coin on top;
+   - the Download coin keeps its own thin rim line (no thickened dark gap);
+   - the upper glow copy is a soft diffuse ice spill on the brass (--dl-top-spill 18px, no hard edge);
+   - the lower glow copy (crisp dark gap + bright gap glow) is masked to the bottom half, fading across
+     +/- --dl-fade around the coin's centre line where the panel's notch meets the nameplate edge. */
+.split-stack-head {
+  --dl-top-spill: 18px;
+  --dl-fade: 6px;
+  --dl-glow-soft: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.7) 0,
+    rgba(110, 187, 232, 0.7) 21.5px,
+    rgba(100, 180, 226, 0.58) 26px,
+    rgba(84, 166, 216, 0.4) 31px,
+    rgba(72, 159, 212, 0.22) 36px,
+    rgba(72, 159, 212, 0.07) 39px,
+    rgba(72, 159, 212, 0) calc(22px + var(--dl-top-spill)));
+}
+.split-stack-head > .dl-glow-top {
+  background: var(--dl-glow-soft);
+}
+
+/* Cross-fade for the brass cover and the chamfer: 0 = the v7.5 coin hole, 1 = brass over the top half.
+   Driven by the coin's raised flag (not .is-dropped, which stays until the panel has left).
+   Opening eases in over 350ms. The close snaps back the moment is-raised drops. */
+@property --dl-cover {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.split-stack-head {
+  --dl-cover: 0;
+  transition: --dl-cover 0s;
+}
+.split-stack-head:has(.stack-download.is-raised) {
+  --dl-cover: 1;
+  transition: --dl-cover 350ms ease-out;
+}
+
+/* Nameplate brass: the coin hole's top half fills in with brass as --dl-cover goes 0 -> 1. */
+.split-stack-head.is-dropped::before {
+  -webkit-mask:
+    radial-gradient(
+      circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%),
+      transparent var(--stack-hole),
+      #000 calc(var(--stack-hole) + 0.35px)
+    ),
+    linear-gradient(rgba(0, 0, 0, var(--dl-cover)) calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
+  mask:
+    radial-gradient(
+      circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%),
+      transparent var(--stack-hole),
+      #000 calc(var(--stack-hole) + 0.35px)
+    ),
+    linear-gradient(rgba(0, 0, 0, var(--dl-cover)) calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
+}
+
+/* Chamfer ring round the coin hole: the top half fades out as --dl-cover goes 0 -> 1; the bottom half stays. */
+.split-stack-head.is-dropped::after {
+  -webkit-mask:
+    radial-gradient(
+      circle,
+      transparent calc(var(--stack-hole) - 0.15px),
+      #000 var(--stack-hole),
+      #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+      transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+    ),
+    linear-gradient(rgba(0, 0, 0, calc(1 - var(--dl-cover))) calc(50% - 0.5px), #000 calc(50% - 0.5px));
+  mask:
+    radial-gradient(
+      circle,
+      transparent calc(var(--stack-hole) - 0.15px),
+      #000 var(--stack-hole),
+      #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+      transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+    ),
+    linear-gradient(rgba(0, 0, 0, calc(1 - var(--dl-cover))) calc(50% - 0.5px), #000 calc(50% - 0.5px));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+/* Lower glow copy: bottom half only, with a soft +/-6px fade across the coin's centre line. The copy is centred on
+   the coin and its top is the panel's top edge, so 50% of the copy is the centre line. */
+.stack-export::before {
+  -webkit-mask: linear-gradient(to bottom, transparent calc(50% - var(--dl-fade)), #000 calc(50% + var(--dl-fade)));
+  mask: linear-gradient(to bottom, transparent calc(50% - var(--dl-fade)), #000 calc(50% + var(--dl-fade)));
 }
 
 .melt-stack {
@@ -3671,7 +3984,8 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   }
 
   .info-plate,
-  .info-plate.is-docked {
+  .info-plate.is-docked,
+  .info-plate::before {
     transition: none;
   }
 
@@ -5526,20 +5840,145 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   }
 
   .coin-enamel,
-  .hp-coin[aria-expanded="true"] .coin-enamel,
+  .assay-info.is-ice .coin-enamel,
   .hp-coin[aria-pressed="true"] .coin-enamel,
   .stack-download.is-ice .coin-enamel,
   .pack-ice-ring,
   .pack-ice-spill,
   .A-stage > .pack-ice-ring,
-  .A-stage:has(.assay-info[aria-expanded="true"]) > .pack-ice-ring.is-info,
+  .A-stage:has(.assay-info.is-ice) > .pack-ice-ring.is-info,
   .A-stage:has([aria-pressed="true"]) > .pack-ice-ring.is-gear,
   .split-stack-head:has(.stack-download.is-ice) > .pack-ice-ring,
   .hp-crest.is-info-open .A-stage > .pack-ice-ring.is-gear,
   .A-plaque > .pack-ice-spill,
-  .hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
+  .hp-fit:has(.assay-info.is-ice) .A-plaque > .pack-ice-spill.is-info,
   .hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear,
-  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear {
+  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear,
+  .info-plate::before,
+  .info-plate.is-glow::before,
+  .hp-fit:has(.assay-info.is-raised) .info-plate.is-glow::before,
+  .stack-export::before,
+  .stack-export.is-glow::before,
+  .split-stack-head:has(.stack-download.is-raised) .stack-export.is-glow::before,
+  .dl-glow-top,
+  .split-stack-head > .dl-glow-top,
+  .split-stack-head:has(.stack-download.is-raised) > .dl-glow-top,
+  .split-stack-head,
+  .split-stack-head:has(.stack-download.is-raised),
+  .assay-info[aria-expanded="true"]:not(.is-raised):not(.is-pressing):not(:active) > .coin-face svg,
+  .assay-info[aria-expanded="true"]:not(.is-raised):not(.is-pressing):not(:active) > .coin-enamel svg,
+  .stack-download.is-ice:not(.is-raised):not(.is-pressing):not(:active) > .coin-face svg,
+  /* Every coin-SVG state. The 140ms transform/filter spring, the 60ms press, the phone's
+     late :active, and the raised shadow all sit on these elements. One !important none
+     beats each of them, so reduced motion does not keep transition: transform, filter 0.14s. */
+  .hp-coin svg,
+  .hp-coin > .coin-face svg,
+  .hp-coin > .coin-enamel svg,
+  .hp-coin:active > .coin-face svg,
+  .hp-coin.is-pressing > .coin-face svg,
+  .hp-coin:active > .coin-enamel svg,
+  .hp-coin.is-pressing > .coin-enamel svg,
+  .hp-coin:active:not(.is-pressing) > .coin-face svg,
+  .hp-coin:active:not(.is-pressing) > .coin-enamel svg,
+  .stack-download svg,
+  .stack-download:active svg,
+  .stack-download.is-pressing svg,
+  .stack-download:active:not(.is-pressing) > .coin-face svg,
+  .stack-download:active:not(.is-pressing) .coin-enamel svg,
+  .assay-info svg,
+  .assay-info.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+  .assay-info.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+  .hp-settings svg,
+  .hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+  .hp-settings.is-raised:not(.is-pressing):not(:active) > .coin-enamel svg,
+  .stack-download.is-raised:not(.is-pressing):not(:active) > .coin-face svg,
+  .hp-fit:has(.assay-info.is-ice):not(:has(.assay-info.is-raised)) .A-plaque > .pack-ice-spill.is-info,
+  .hp-fit:has(.assay-info.is-raised) .A-plaque > .pack-ice-spill.is-info {
     transition: none !important;
   }
+}
+
+/* ===== Coin rim tint: C-tint on Info and Download, raised only ============================
+   Recolours the coin's own rim gradient stops (rim band, beads, side wall) toward the plate's
+   light band #f6e2a6 by lifting lightness in HSL and nudging hue toward 45deg, so the bead
+   highlights, shadows and shading stay. The new stop colours apply only while the coin is raised.
+   Opening eases in over 350ms. The close snaps off with the rest of the raised look, and is
+   not tied to the plate. At rest no rule applies, so rest is untouched. Settings has no
+   plate, so it is left alone. Info also drops its raised dark gap back to the coin's own 0.5px
+   rim line (same timing). Download has no dark gap, so its 0.5px rim line is left as it is.
+   Face height is the resting --r8dy (2.74 on the header coins, 2.841 on Download). Nothing
+   raised overrides it, so a close that drops is-raised before the spring lands on that height. */
+
+/* Info: rim band */
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(1) { stop-color: #fae9b2; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(2) { stop-color: #f3e1b1; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(3) { stop-color: #ecc56f; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(4) { stop-color: #f7e7bd; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(5) { stop-color: #eeb640; }
+/* Info: beads */
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop:nth-of-type(1) { stop-color: #fbe7a4; }
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop:nth-of-type(2) { stop-color: #efd797; }
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop:nth-of-type(3) { stop-color: #b17f1a; }
+/* Info: side wall */
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(1) { stop-color: #4a3508; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(2) { stop-color: #9a7014; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(3) { stop-color: #f5dfa2; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(4) { stop-color: #e9d196; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(5) { stop-color: #e6b751; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(6) { stop-color: #855e0d; }
+/* Info: dark gap removed while raised */
+.assay-info.is-raised:not(.is-pressing):not(:active) .r8-edge { stroke: #2a1a06; stroke-opacity: 0.55; stroke-width: 0.5px; }
+
+/* Download: rim band */
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(1) { stop-color: #fae9b2; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(2) { stop-color: #f3e1b1; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(3) { stop-color: #ecc56f; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(4) { stop-color: #f7e7bd; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(5) { stop-color: #eeb640; }
+/* Download: beads */
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop:nth-of-type(1) { stop-color: #fbe7a4; }
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop:nth-of-type(2) { stop-color: #efd797; }
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop:nth-of-type(3) { stop-color: #b17f1a; }
+/* Download: side wall */
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(1) { stop-color: #4a3508; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(2) { stop-color: #9a7014; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(3) { stop-color: #f5dfa2; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(4) { stop-color: #e9d196; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(5) { stop-color: #e6b751; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(6) { stop-color: #855e0d; }
+
+/* Fade timing: 350ms ease-out on the way in. The way out is instant, at the press bottom. */
+.assay-info linearGradient[id^="hp-info"][id$="rim"] stop,
+.assay-info radialGradient[id^="hp-info"][id$="bead"] stop,
+.assay-info linearGradient[id^="hp-info"][id$="r8edge"] stop,
+.assay-info .r8-edge,
+.stack-download linearGradient[id^="stack-down"][id$="rim"] stop,
+.stack-download radialGradient[id^="stack-down"][id$="bead"] stop,
+.stack-download linearGradient[id^="stack-down"][id$="r8edge"] stop {
+  transition: stop-color 0s, stroke-width 0s, stroke-opacity 0s;
+}
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop,
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop,
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop,
+.assay-info.is-raised .r8-edge,
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop,
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop,
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop {
+  transition: stop-color 350ms ease-out, stroke-width 350ms ease-out, stroke-opacity 350ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .assay-info linearGradient[id^="hp-info"][id$="rim"] stop,
+  .assay-info radialGradient[id^="hp-info"][id$="bead"] stop,
+  .assay-info linearGradient[id^="hp-info"][id$="r8edge"] stop,
+  .assay-info .r8-edge,
+  .stack-download linearGradient[id^="stack-down"][id$="rim"] stop,
+  .stack-download radialGradient[id^="stack-down"][id$="bead"] stop,
+  .stack-download linearGradient[id^="stack-down"][id$="r8edge"] stop,
+  .assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop,
+  .assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop,
+  .assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop,
+  .assay-info.is-raised .r8-edge,
+  .stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop,
+  .stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop,
+  .stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop { transition: none; }
 }

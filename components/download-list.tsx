@@ -91,11 +91,14 @@ function QuillCrystal() {
 export function DownloadList({
   onPick,
   docked,
+  glow,
   panelRef,
 }: {
   onPick: (kind: StackExportKind, name: string) => void;
   /** The panel has slid up and sits on the nameplate. Before that it waits below the screen. */
   docked: boolean;
+  /** The slide has finished. The notch crescent fades in only then. */
+  glow: boolean;
   panelRef: RefObject<HTMLDivElement | null>;
 }) {
   const [name, setName] = useState(() => defaultExportName(new Date()));
@@ -158,7 +161,7 @@ export function DownloadList({
   return (
     <div
       ref={panelRef}
-      className={`stack-export drop-panel${docked ? " is-docked" : ""}`}
+      className={`stack-export drop-panel${docked ? " is-docked" : ""}${glow ? " is-glow" : ""}`}
       role="dialog"
       aria-label="Download My Stack"
     >
