@@ -9,15 +9,12 @@ const pol = (cx: number, cy: number, r: number, a: number): [number, number] => 
 ];
 
 export const COIN_COLORS = {
-  /** Deep emerald crystal, shared by Info, Settings, and a lit Download. */
-  amber: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
+  /** Deep emerald crystal. Info, Settings, and Download rest on this one key. */
+  emerald: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
   yellow: { hi: "#ffe066", mid: "#ffd43b", deep: "#b08400", dark: "#5e4600", hot: "#fffef2" },
-  orange: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
-  ice: { hi: "#3f9f7a", mid: "#2a8f68", deep: "#1f7a56", dark: "#0c3a28", hot: "#a9dcc6" },
   /**
-   * Pack-ice crystal, the Download coin's open state. It reads the shared `--pack-ice`
-   * ramp in globals.css (the hex is only the fallback), so one swap there recolors all of them. The green
-   * `ice` palette above is untouched: Info, Settings and the resting Download coin keep their emerald.
+   * Pack-ice ramp for callers that still read the shared `--pack-ice` tokens.
+   * The resting coins do not use it. An open Download coin paints its own ink dish and ice arrow.
    */
   packIce: {
     hi: "var(--pack-ice, #6ebbe8)",
@@ -28,8 +25,8 @@ export const COIN_COLORS = {
   },
 } as const;
 
-/** The Info and gear glyphs share this emerald as the crystal face (C.hi). */
-export const CRYSTAL_TEAL = COIN_COLORS.amber.hi;
+/** The resting Info, gear, and Download glyphs share this emerald as the crystal face (C.hi). */
+export const CRYSTAL_TEAL = COIN_COLORS.emerald.hi;
 
 /** The dish's own smoky brown, lifted in lightness only (the dark cast stops are hue 26 to 28), so a lit dish never shifts hue. */
 export const DISH_GLOW = "#a06c3c";
@@ -163,9 +160,149 @@ export type CoinOptions = {
   px?: number;
   /** "pale" keeps the original brass rim. The default rim is the locked 24k bullion gold. */
   rim?: "pale" | "24k";
+  /**
+   * Open-panel dish and glyph. The beaded gold rim is unchanged.
+   * cobalt: Info. iron: Settings. ink: Download.
+   */
+  enamel?: CoinEnamel;
 };
 
-function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: CoinOptions) {
+/** Inner dish and glyph while that coin's panel is open. The rim is not part of this. */
+export type CoinEnamel = "cobalt" | "iron" | "ink";
+
+type EnamelLook = {
+  cast: readonly [string, string, string];
+  castMid: string;
+  bodyStops: string;
+  rimStroke: string;
+  coreFlood: string;
+  coreOpacity: number;
+  skelStroke: string;
+  skelOpacity: string;
+  facets: string;
+  facetGroupOpacity: number;
+  hammer: string;
+  wallHi: string;
+  wallHot: string;
+  spark: "none" | "keep";
+  /** Drawn inside the glyph clip, after the skeleton. */
+  insideClip: string;
+  /** Drawn after the dish fill. Download's ice halo lives here. */
+  mid: string;
+  /** Drawn last, on top of the lip. Info's quartz star lives here. */
+  end: string;
+  extraDefs: string;
+};
+
+function enamelLook(enamel: CoinEnamel, _g: CoinGlyph, id: string, gd: string): EnamelLook {
+  const P = (s: string) => `${id}${s}`;
+  if (enamel === "cobalt") {
+    return {
+      cast: ["#3f70d8", "#1e4fb8", "#0d2a6a"],
+      castMid: ".5",
+      bodyStops: `<stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f8f8f7"/><stop offset="1" stop-color="#efefec"/>`,
+      rimStroke: "#d2d2cd",
+      coreFlood: "#ffffff",
+      coreOpacity: 0.85,
+      skelStroke: "#ffffff",
+      skelOpacity: ".85",
+      facets:
+        `<g transform="${INFO_FACET_XF}"><path d="M42 41H50V71H42Z" fill="#fff" opacity=".45"/><path d="M50 41H58V71H50Z" fill="#1a1d22" opacity=".17"/>` +
+        `<path d="M42 41H58V45.6H42Z" fill="#fff" opacity=".4"/><path d="M42 66.6H58V71H42Z" fill="#1a1d22" opacity=".2"/>` +
+        `<g opacity="1">${wedges(50, 31, 8, 9, "rgba(255,255,255,.45)", "rgba(20,22,26,.24)", 0.39)}</g></g>`,
+      facetGroupOpacity: 0.66,
+      hammer: ".07",
+      wallHi: "#f8f8f7",
+      wallHot: "#ffffff",
+      spark: "none",
+      insideClip: `<line x1="47.2" y1="42" x2="47.2" y2="81" stroke="url(#${P("qxsh")})" stroke-width="3"/>`,
+      mid: "",
+      end:
+        `<g transform="translate(44.6 45.6)"><circle r="4" fill="url(#${P("qxhalo")})"/>` +
+        `<path d="M0 -3.25Q0.4375 -0.4375 3.25 0Q0.4375 0.4375 0 3.25Q-0.4375 0.4375 -3.25 0Q-0.4375 -0.4375 0 -3.25Z" fill="#fff"/></g>`,
+      extraDefs:
+        `<linearGradient id="${P("qxsh")}" gradientUnits="userSpaceOnUse" x1="45.4" y1="0" x2="49.2" y2="0">` +
+        `<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="0.6"/>` +
+        `<stop offset=".58" stop-color="#fff" stop-opacity="0.6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+        `<radialGradient id="${P("qxhalo")}"><stop offset="0" stop-color="#fff" stop-opacity=".75"/>` +
+        `<stop offset=".45" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`,
+    };
+  }
+  if (enamel === "iron") {
+    const star = quartzStar(P, 34.44, 36.08);
+    return {
+      cast: ["#ffb366", "#ff8e25", "#b85406"],
+      castMid: ".5",
+      bodyStops: QUARTZ_BODY,
+      rimStroke: "#d2d2cd",
+      coreFlood: "#ffffff",
+      coreOpacity: 0.85,
+      skelStroke: "#ffffff",
+      skelOpacity: ".85",
+      facets:
+        `<g>${wedges(50, 50, 16, 40, "rgba(255,255,255,.45)", "rgba(20,22,26,.24)", -Math.PI / 2 + 0.2)}</g>` +
+        `<circle cx="50" cy="50" r="${f(10.5 * GEAR_K)}" fill="none" stroke="#1a1d22" stroke-opacity=".35" stroke-width="1.4"/>`,
+      facetGroupOpacity: 1,
+      hammer: ".16",
+      wallHi: "#f8f8f7",
+      wallHot: "#ffffff",
+      spark: "none",
+      insideClip: "",
+      mid: "",
+      end:
+        `<g transform="translate(0 1.4)"><path class="hq-gear-outline" d="${gd}" fill="none" fill-rule="evenodd" stroke="#2a1a10" stroke-width="2.18" stroke-linejoin="round"/></g>` +
+        star,
+      extraDefs: quartzHalo(P),
+    };
+  }
+  const star = quartzStar(P, 44.6, 26.2);
+  return {
+    cast: ["#4a7a50", "#355e3b", "#1f3d24"],
+    castMid: ".5",
+    bodyStops: QUARTZ_BODY,
+    rimStroke: "#d2d2cd",
+    coreFlood: "#ffffff",
+    coreOpacity: 0.85,
+    skelStroke: "#ffffff",
+    skelOpacity: ".85",
+    facets:
+      `<path d="M42 21H50V41H30V62H50V21Z" fill="#fff" opacity=".0"/>` +
+      `<path d="M43 21H50V41H33L50 61Z" fill="#fff" opacity=".45"/><path d="M50 21H57V41H67L50 61Z" fill="#1a1d22" opacity=".17"/>` +
+      `<path d="M33 41L50 61L35 41Z" fill="#000" opacity=".16"/>` +
+      `<path d="M28 66H72V70.2H28Z" fill="#fff" opacity=".4"/><path d="M28 70.2H72V77H28Z" fill="#1a1d22" opacity=".2"/>`,
+    facetGroupOpacity: 0.66,
+    hammer: ".07",
+    wallHi: "#f8f8f7",
+    wallHot: "#ffffff",
+    spark: "none",
+    insideClip: `<line x1="47.2" y1="22" x2="47.2" y2="62" stroke="url(#${P("qxsh")})" stroke-width="3"/>`,
+    mid: "",
+    end: star,
+    extraDefs:
+      `<linearGradient id="${P("qxsh")}" gradientUnits="userSpaceOnUse" x1="45.4" y1="0" x2="49.2" y2="0">` +
+      `<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="0.6"/>` +
+      `<stop offset=".58" stop-color="#fff" stop-opacity="0.6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+      quartzHalo(P),
+  };
+}
+
+const QUARTZ_BODY = `<stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f8f8f7"/><stop offset="1" stop-color="#efefec"/>`;
+
+function quartzHalo(P: (suffix: string) => string) {
+  return (
+    `<radialGradient id="${P("qxhalo")}"><stop offset="0" stop-color="#fff" stop-opacity=".75"/>` +
+    `<stop offset=".45" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`
+  );
+}
+
+function quartzStar(P: (suffix: string) => string, x: number, y: number) {
+  return (
+    `<g transform="translate(${x} ${y})"><circle r="4" fill="url(#${P("qxhalo")})"/>` +
+    `<path d="M0 -3.25Q0.4375 -0.4375 3.25 0Q0.4375 0.4375 0 3.25Q-0.4375 0.4375 -3.25 0Q-0.4375 -0.4375 0 -3.25Z" fill="#fff"/></g>`
+  );
+}
+
+function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel }: CoinOptions) {
   const C = COIN_COLORS[color];
   const G = GLYPH[g];
   const A = v === "A";
@@ -175,6 +312,7 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
   const round = !(A || D);
   const gd = G.d(round);
   const P = (s: string) => `${id}${s}`;
+  const look = enamel ? enamelLook(enamel, g, id, gd) : null;
   const rimOuter = B ? 47.2 : 46.6;
   const stepR = B ? 37.2 : 36.4;
   const dishR = A ? 34.6 : B ? 33.6 : 35.6;
@@ -198,7 +336,7 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
   <filter id="${P("blur1")}" x="-20" y="-20" width="140" height="140" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="1"/></filter>
   <filter id="${P("blur3")}" x="-20" y="-20" width="140" height="140" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="3.2"/></filter>
   <filter id="${P("blur6")}" x="-20" y="-20" width="140" height="140" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="${B ? 6.5 : 5.2}"/></filter>
-  <filter id="${P("core")}" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse"><feMorphology in="SourceAlpha" operator="erode" radius="${B ? 2.3 : 2.7}" result="e"/><feGaussianBlur in="e" stdDeviation="${B ? 2.0 : 1.2}" result="b"/><feFlood flood-color="${C.hot}"/><feComposite in2="b" operator="in"/></filter>
+  <filter id="${P("core")}" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse"><feMorphology in="SourceAlpha" operator="erode" radius="${B ? 2.3 : 2.7}" result="e"/><feGaussianBlur in="e" stdDeviation="${B ? 2.0 : 1.2}" result="b"/><feFlood flood-color="${look?.coreFlood ?? C.hot}"/><feComposite in2="b" operator="in"/></filter>
   <filter id="${P("bev")}" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
     <feGaussianBlur in="SourceAlpha" stdDeviation="${A || D ? 0.7 : B ? 1.5 : 0.85}" result="bl"/>
     <feSpecularLighting in="bl" surfaceScale="${A || D ? 3.6 : B ? 4.2 : 3.2}" specularConstant="${A || D ? 1.25 : 1.1}" specularExponent="${A || D ? 20 : 14}" lighting-color="#ffffff" result="sp"><feDistantLight azimuth="225" elevation="${A || D ? 42 : 50}"/></feSpecularLighting>
@@ -213,11 +351,14 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
   <clipPath id="${P("clipD")}"><circle cx="50" cy="50" r="${dishR}"/></clipPath>
   <linearGradient id="${P("body")}" x1="28" y1="24" x2="72" y2="76" gradientUnits="userSpaceOnUse">
     ${
-      lit
-        ? `<stop offset="0" stop-color="${C.hi}"/><stop offset=".5" stop-color="${C.mid}"/><stop offset="1" stop-color="${C.deep}"/>`
-        : `<stop offset="0" stop-color="#8f877a"/><stop offset=".45" stop-color="#4a443c"/><stop offset="1" stop-color="#241f1a"/>`
+      look
+        ? look.bodyStops
+        : lit
+          ? `<stop offset="0" stop-color="${C.hi}"/><stop offset=".5" stop-color="${C.mid}"/><stop offset="1" stop-color="${C.deep}"/>`
+          : `<stop offset="0" stop-color="#8f877a"/><stop offset=".45" stop-color="#4a443c"/><stop offset="1" stop-color="#241f1a"/>`
     }
   </linearGradient>
+  ${look?.extraDefs ?? ""}
   <radialGradient id="${P("halo")}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${C.mid}" stop-opacity="${B ? 0.8 : 0.62}"/><stop offset=".55" stop-color="${C.deep}" stop-opacity=".4"/><stop offset="1" stop-color="${C.deep}" stop-opacity=".16"/></radialGradient>
   <linearGradient id="${P("sheen")}" x1="26" y1="22" x2="74" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e9efff" stop-opacity=".0"/><stop offset=".28" stop-color="#dfe8ff" stop-opacity=".42"/><stop offset=".42" stop-color="#dfe8ff" stop-opacity=".0"/><stop offset=".66" stop-color="#ffe9c0" stop-opacity=".26"/><stop offset=".8" stop-color="#ffe9c0" stop-opacity="0"/></linearGradient>
   <linearGradient id="${P("edgeS")}" x1="26" y1="22" x2="74" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
@@ -244,14 +385,15 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
     <g clip-path="url(#${P("clipG")})">
       <rect width="100" height="100" fill="url(#${P("body")})"/>
       <path d="${gd}" fill="${C.mid}" fill-rule="evenodd" opacity=".0"/>
-      <path d="${gd}" fill-rule="evenodd" filter="url(#${P("core")})" opacity="${A ? 0.95 : 0.85}"/>
-      ${A || D ? `<g opacity="${g === "gear" ? 0.48 : 0.66}">${G.facets()}</g>` : ""}
-      ${A || B || D ? `<path d="${gd}" fill="none" fill-rule="evenodd" stroke="${C.deep}" stroke-width="${A || D ? 3.2 : 4}" stroke-linejoin="round" opacity="${A || D ? 0.5 : 0.4}"/>` : ""}
-      ${A || D ? `<path d="${G.skel}" stroke="${C.hot}" stroke-width=".9" fill="none" opacity=".85" filter="url(#${P("blur1")})"/>` : ""}
+      <path d="${gd}" fill-rule="evenodd" filter="url(#${P("core")})" opacity="${look?.coreOpacity ?? (A ? 0.95 : 0.85)}"/>
+      ${A || D ? `<g opacity="${look?.facetGroupOpacity ?? (g === "gear" ? 0.48 : 0.66)}">${look?.facets ?? G.facets()}</g>` : ""}
+      ${A || B || D ? `<path d="${gd}" fill="none" fill-rule="evenodd" stroke="${look?.rimStroke ?? C.deep}" stroke-width="${A || D ? 3.2 : 4}" stroke-linejoin="round" opacity="${A || D ? 0.5 : 0.4}"/>` : ""}
+      ${A || D ? `<path d="${G.skel}" stroke="${look?.skelStroke ?? C.hot}" stroke-width=".9" fill="none" opacity="${look?.skelOpacity ?? ".85"}" filter="url(#${P("blur1")})"/>` : ""}
+      ${look?.insideClip ?? ""}
     </g>
     <path d="${gd}" fill-rule="evenodd" fill="#000" filter="url(#${P("bev")})"/>
     <path d="${gd}" fill-rule="evenodd" fill="none" stroke="url(#${P("edgeS")})" stroke-width=".5"/>
-    ${A || D ? spark(G.spark, "#fff", 0.95) : ""}`;
+    ${A || D ? (look?.spark === "none" ? "" : spark(G.spark, "#fff", 0.95)) : ""}`;
   const glyphOff = () => `
     <g clip-path="url(#${P("clipG")})">
       <rect width="100" height="100" fill="url(#${P("body")})"/>
@@ -306,11 +448,11 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
         <mask id="${P("hole")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="${R}" fill="#fff"/><path d="${gd}" fill="#000" fill-rule="evenodd"/></mask>
         <clipPath id="${P("slit")}"><path d="${gd}" clip-rule="evenodd"/></clipPath>
         <mask id="${P("lipSh")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><path d="${gd}" fill="#fff" fill-rule="evenodd"/><path d="${gd}" fill="#000" fill-rule="evenodd" transform="translate(0.22 ${lip})"/></mask>
-        <radialGradient id="${P("cast")}" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="#5a402a"/><stop offset=".45" stop-color="#2d1d11"/><stop offset="1" stop-color="#150b05"/></radialGradient>
+        <radialGradient id="${P("cast")}" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="${look?.cast[0] ?? "#5a402a"}"/><stop offset="${look?.castMid ?? ".45"}" stop-color="${look?.cast[1] ?? "#2d1d11"}"/><stop offset="1" stop-color="${look?.cast[2] ?? "#150b05"}"/></radialGradient>
         <filter id="${P("hammer")}" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".32" numOctaves="3" seed="3"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 .8  0 0 0 0 .5  0 0 0 .9 -.38"/><feComposite in2="SourceAlpha" operator="in"/></filter>
         <radialGradient id="${P("dishglow")}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${DISH_GLOW}" stop-opacity=".5"/><stop offset=".7" stop-color="${DISH_GLOW}" stop-opacity=".34"/><stop offset="1" stop-color="${DISH_GLOW}" stop-opacity=".46"/></radialGradient>
         <linearGradient id="${P("wall")}" x1="30" y1="18" x2="78" y2="86" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0a0604"/><stop offset=".55" stop-color="#1a1008"/><stop offset="1" stop-color="#2a1c10"/></linearGradient>
-        <linearGradient id="${P("wallL")}" x1="24" y1="16" x2="82" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000" stop-opacity=".8"/><stop offset=".45" stop-color="#000" stop-opacity=".05"/><stop offset=".74" stop-color="${lit ? C.hi : "#d9c9a8"}" stop-opacity="${lit ? 0.85 : 0.4}"/><stop offset="1" stop-color="${lit ? C.hot : "#efe6d4"}" stop-opacity="${lit ? 1 : 0.6}"/></linearGradient>
+        <linearGradient id="${P("wallL")}" x1="24" y1="16" x2="82" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000" stop-opacity=".8"/><stop offset=".45" stop-color="#000" stop-opacity=".05"/><stop offset=".74" stop-color="${look?.wallHi ?? (lit ? C.hi : "#d9c9a8")}" stop-opacity="${lit ? 0.85 : 0.4}"/><stop offset="1" stop-color="${look?.wallHot ?? (lit ? C.hot : "#efe6d4")}" stop-opacity="${lit ? 1 : 0.6}"/></linearGradient>
       </defs>
       <g clip-path="url(#${P("slit")})"><rect width="100" height="100" fill="url(#${P("wall")})"/></g>
       <g clip-path="url(#${P("slit")})">
@@ -319,18 +461,24 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px }: Coin
       <g mask="url(#${P("lipSh")})"><rect width="100" height="100" fill="#000" opacity=".58"/></g>
       <g mask="url(#${P("hole")})">
         <circle cx="50" cy="50" r="${R}" fill="url(#${P("cast")})"/>
-        <circle cx="50" cy="50" r="${R}" fill="#fff" filter="url(#${P("hammer")})" opacity=".16"/>
+        <circle cx="50" cy="50" r="${R}" fill="#fff" filter="url(#${P("hammer")})" opacity="${look?.hammer ?? ".16"}"/>
       </g>
-      <g class="dish-lit" mask="url(#${P("hole")})" opacity="0">
+      ${look?.mid ?? ""}
+      ${
+        look
+          ? ""
+          : `<g class="dish-lit" mask="url(#${P("hole")})" opacity="0">
         <circle cx="50" cy="50" r="${R}" fill="url(#${P("dishglow")})"/>
         <path d="${gd}" fill="none" fill-rule="evenodd" stroke="${DISH_GLOW}" stroke-width="7" stroke-linejoin="round" filter="url(#${P("blur3")})" opacity=".8"/>
         <circle cx="50" cy="50" r="${R - 1.4}" fill="none" stroke="${DISH_GLOW}" stroke-width="3" filter="url(#${P("blur1")})" opacity=".55"/>
-      </g>
+      </g>`
+      }
       <path d="${gd}" fill="none" fill-rule="evenodd" stroke="#0a0603" stroke-width=".45" stroke-linejoin="round"/>
       <g clip-path="url(#${P("slit")})">
         <path d="${gd}" fill="none" fill-rule="evenodd" stroke="url(#${P("wallL")})" stroke-width="0.95" stroke-linejoin="round"/>
       </g>
-      <circle cx="50" cy="50" r="${R + 0.5}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.2"/>`;
+      <circle cx="50" cy="50" r="${R + 0.5}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.2"/>
+      ${look?.end ?? ""}`;
   } else {
     const R = dishR;
     const plate = lit

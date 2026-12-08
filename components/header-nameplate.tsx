@@ -68,6 +68,8 @@ export function HeaderNameplate() {
   const [infoPressed, setInfoPressed] = useState(false);
   /** Locked down while the gear coin itself is sliding. */
   const [gearPressed, setGearPressed] = useState(false);
+  /** Visual toggle only. No Settings tray yet. */
+  const [gearOpen, setGearOpen] = useState(false);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
@@ -184,6 +186,8 @@ export function HeaderNameplate() {
                 draggable={false}
               />
             </span>
+            <span className="pack-ice-ring is-info" aria-hidden="true" />
+            <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
               className={`hp-coin assay-info${infoPressed ? " is-pressing" : ""}`}
@@ -200,8 +204,12 @@ export function HeaderNameplate() {
                 height: COIN_PX,
               }}
             >
-              <CoinFace v="D" g="info" color="amber" lit id="hp-info" px={COIN_PX} />
+              <CoinFace v="D" g="info" color="emerald" lit id="hp-info" px={COIN_PX} />
+              <span className="coin-enamel" aria-hidden="true">
+                <CoinFace v="D" g="info" color="emerald" enamel="cobalt" lit id="hp-info-open" px={COIN_PX} />
+              </span>
             </button>
+            {/* Switch back to aria-expanded when the Settings tray lands. */}
             <button
               type="button"
               ref={gearRef}
@@ -209,6 +217,8 @@ export function HeaderNameplate() {
               aria-label="Settings"
               aria-hidden={infoOpen || undefined}
               disabled={infoOpen}
+              aria-pressed={gearOpen}
+              onClick={() => setGearOpen((open) => !open)}
               style={{
                 right: GEAR_COIN.right,
                 top: GEAR_COIN.top,
@@ -216,11 +226,16 @@ export function HeaderNameplate() {
                 height: COIN_PX,
               }}
             >
-              <CoinFace v="D" g="gear" color="orange" lit id="hp-gear" px={COIN_PX} />
+              <CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px={COIN_PX} />
+              <span className="coin-enamel" aria-hidden="true">
+                <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
+              </span>
             </button>
             {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} plateRef={plateRef} /> : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
+            <span className="pack-ice-spill is-info" aria-hidden="true" />
+            <span className="pack-ice-spill is-gear" aria-hidden="true" />
             <span className="hp-plaque" dangerouslySetInnerHTML={{ __html: headerPlaqueSvg() }} />
             <div className="hp-title">{HEADER_TITLE}</div>
             <div className="A-row">

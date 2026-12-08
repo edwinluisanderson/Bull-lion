@@ -28,13 +28,13 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
-const info = coinButtonSvg({ v: "D", g: "info", color: "amber", lit: true, id: "hp-info", px: 44 });
-const gear = coinButtonSvg({ v: "D", g: "gear", color: "orange", lit: true, id: "hp-gear", px: 44 });
-const down = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: true, id: "stack-down", px: 44 });
-const downOff = coinButtonSvg({ v: "D", g: "down", color: "ice", lit: false, id: "stack-down", px: 44 });
+const info = coinButtonSvg({ v: "D", g: "info", color: "emerald", lit: true, id: "hp-info", px: 44 });
+const gear = coinButtonSvg({ v: "D", g: "gear", color: "emerald", lit: true, id: "hp-gear", px: 44 });
+const down = coinButtonSvg({ v: "D", g: "down", color: "emerald", lit: true, id: "stack-down", px: 44 });
+const downOff = coinButtonSvg({ v: "D", g: "down", color: "emerald", lit: false, id: "stack-down", px: 44 });
 
 test("Wave 2 ships as v6.9 with the notched Bull-lion.app nameplate", () => {
-  assert.equal(APP_VERSION, "v7.4");
+  assert.equal(APP_VERSION, "v7.5");
   assert.equal(HEADER_TITLE, "Bull-lion.app");
   assert.equal(HEADER_TAGLINE, "The whimsical bullion spot calculator");
   assert.match(header, /\{HEADER_TITLE\}/);
@@ -94,10 +94,10 @@ test("Info and Settings sit in the nameplate and Download stays on My Stack", ()
   assert.deepEqual(GEAR_COIN, { right: 34, top: 116 });
   assert.match(header, /aria-label="Operator's Manual"/);
   assert.match(header, /className=\{`hp-coin assay-info\$\{infoPressed \? " is-pressing" : ""\}`\}/);
-  assert.match(header, /<CoinFace v="D" g="info" color="amber" lit id="hp-info" px=\{COIN_PX\} \/>/);
+  assert.match(header, /<CoinFace v="D" g="info" color="emerald" lit id="hp-info" px=\{COIN_PX\} \/>/);
   assert.match(header, /aria-label="Settings"/);
   assert.match(header, /className=\{`hp-coin hp-settings\$\{gearStowed \? " is-stowed" : ""\}\$\{gearPressed \? " is-pressing" : ""\}`\}/);
-  assert.match(header, /<CoinFace v="D" g="gear" color="orange" lit id="hp-gear" px=\{COIN_PX\} \/>/);
+  assert.match(header, /<CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px=\{COIN_PX\} \/>/);
   assert.match(header, /type="button"/);
   assert.equal(machine.includes("assay-info"), false);
   assert.equal(machine.includes("Operator's Manual"), false);
@@ -107,7 +107,7 @@ test("Info and Settings sit in the nameplate and Download stays on My Stack", ()
   assert.equal(panel.includes("hp-coin"), false);
 
   assert.match(table, /aria-label="Download My Stack"/);
-  assert.match(table, /<CoinFace v="D" g="down" color="ice" lit=\{downloadLines\.length > 0\} id="stack-down" px=\{44\} \/>/);
+  assert.match(table, /<CoinFace v="D" g="down" color="emerald" lit=\{downloadLines\.length > 0\} id="stack-down" px=\{44\} \/>/);
   assert.match(table, /disabled=\{downloadLines\.length === 0\}/);
   assert.match(css, /\.hp-coin:focus-visible,\s*\.stack-download:focus-visible \{[^}]*outline:\s*2px solid #f0d78c/);
   assert.match(css, /\.stack-download \{[^}]*width:\s*44px/);

@@ -38,6 +38,7 @@ import {
   type SlotBox,
 } from "@/lib/board-gesture";
 import { hapticClick } from "@/lib/haptics";
+import { setFlapTalkHeld } from "@/lib/flap-sound";
 import { playReelClick } from "@/lib/reel-click";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
 import { pausePageScroll, resumePageScroll, touchTargetCanScroll } from "@/lib/page-scroll-lock";
@@ -201,6 +202,16 @@ export function StackTable({
   function pulseDownload() {
     armCoinGlint(setDownloadGlint, glintTimer);
   }
+
+  /**
+   * Hold flap ticks for the whole time the panel is mounted.
+   * The flag is also set in the click, before this render, so the drums
+   * that walk on the open frame stay quiet. Clearing waits until after
+   * the close frame's layout effects.
+   */
+  useEffect(() => {
+    if (!exportOpen) setFlapTalkHeld(false);
+  }, [exportOpen]);
 
   /** Same page lock as the Info plate. The dialog keeps its own scroll; the plate behind it does not. */
   useEffect(() => {
@@ -807,6 +818,8 @@ export function StackTable({
     downloadBusy.current = true;
     const opening = !downloadOpen.current;
     const reduce = prefersReducedMotion();
+    // Before the re-render. The stretch and the open both reach the flap drums.
+    setFlapTalkHeld(opening || downloadOpen.current);
     setIceOn(opening);
     if (!reduce) setDownloadPressed(true);
     if (!opening) {
@@ -1006,7 +1019,7 @@ export function StackTable({
   return (
     <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}`} aria-label="My Stack">
       {exportOpen ? (
-        <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[boardRef]} />
+        <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
       <div ref={headRef} className={`split-stack-head push-${PUSH_STYLE}${exportOpen ? " is-dropped" : ""}`}>
         <span className="stack-snap" data-snap="stack" aria-hidden="true" />
@@ -1030,6 +1043,7 @@ export function StackTable({
         <span className="rivet" data-corner="bl" />
         <span className="rivet" data-corner="br" />
         <p className="split-stack-title">My Stack</p>
+        <span className="pack-ice-ring" aria-hidden="true" />
         <button
           ref={downloadCoin}
           type="button"
@@ -1040,9 +1054,9 @@ export function StackTable({
           disabled={downloadLines.length === 0}
           onClick={toggleDownload}
         >
-          <CoinFace v="D" g="down" color="ice" lit={downloadLines.length > 0} id="stack-down" px={44} />
-          <span className="stack-down-ice" aria-hidden="true">
-            <CoinFace v="D" g="down" color="packIce" lit={downloadLines.length > 0} id="stack-down-ice" px={44} />
+          <CoinFace v="D" g="down" color="emerald" lit={downloadLines.length > 0} id="stack-down" px={44} />
+          <span className="coin-enamel" aria-hidden="true">
+            <CoinFace v="D" g="down" color="emerald" enamel="ink" lit={downloadLines.length > 0} id="stack-down-ink" px={44} />
           </span>
         </button>
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} panelRef={exportPanel} /> : null}
@@ -1272,6 +1286,7 @@ export function StackTable({
           />
         ) : null}
       </div>
+      {exportOpen ? <div className={`blur-veil stack-card-veil${exportDocked ? " is-in" : ""}`} aria-hidden="true" /> : null}
     </section>
   );
 }

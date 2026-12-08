@@ -12,11 +12,12 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
-test("the live wire sits under the stack line inside the melt plate", () => {
-  const stack = readout.indexOf('className="tagline"');
+test("the live wire sits in the melt plate, with no ounce line under the wheels", () => {
+  assert.equal(readout.includes('className="tagline"'), false);
+  const figure = readout.indexOf('className="melt-figure"');
   const wire = readout.indexOf('data-testid="price-source"');
-  assert.ok(stack > 0);
-  assert.ok(wire > stack);
+  assert.ok(figure > 0);
+  assert.ok(wire > figure);
   assert.match(readout, /className="lamp"/);
   assert.match(readout, /Live wire/);
   assert.equal(machine.includes('data-testid="price-source"'), false);

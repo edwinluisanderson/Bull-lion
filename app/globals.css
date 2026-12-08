@@ -458,7 +458,7 @@ button,
   width: 150px;
   height: 150px;
   border-radius: 50%;
-  pointer-events: none;
+  pointer-events: auto;
   background: linear-gradient(
     180deg,
     #4a2e08 0,
@@ -500,12 +500,20 @@ button,
   place-items: center;
 }
 
-/* The drawn coin scales with the notch and stays centered in the 44px button. */
-.hp-coin > .coin-face {
+/* The drawn coin scales with the notch and stays centered in the 44px button.
+   The open face is nested (.coin-enamel > .coin-face). That inner span must
+   grid and center the same way as the direct .hp-coin > .coin-face, or the
+   smaller SVG sits at the start and the rest rim shows past it. */
+.hp-coin > .coin-face,
+.hp-coin > .coin-enamel > .coin-face {
+  display: grid;
   place-items: center;
+  width: 44px;
+  height: 44px;
 }
 
-.hp-coin > .coin-face svg {
+.hp-coin > .coin-face svg,
+.hp-coin > .coin-enamel svg {
   width: calc(44px * var(--hp-coin-k));
   height: calc(44px * var(--hp-coin-k));
   --r8k: 1.0056;
@@ -524,6 +532,7 @@ button,
 }
 
 .hp-coin > .coin-face svg,
+.hp-coin > .coin-enamel svg,
 .stack-download svg {
   transition:
     transform 140ms cubic-bezier(0.3, 1.7, 0.5, 1),
@@ -997,17 +1006,18 @@ button,
     0 3px 5px rgba(0, 0, 0, 0.6);
 }
 
-/* Polished chrome rod, 14px at the hub tapering to 9px at the ball. Pivots on the hub axis. */
+/* Polished chrome rod. Narrow at the hub, full 14px at the ball. Pivots on the hub axis.
+   Mid-travel the projected length falls inside the ball and the arm is hidden behind it. */
 .pull-arm {
   position: absolute;
-  /* In front of the flange and the ribbed drum, still under the hub cap. */
+  /* In front of the flange and the ribbed drum, still under the hub cap and the ball. */
   z-index: 3;
   top: 24px;
   left: 50%;
   width: 14px;
   height: var(--pull-gap);
   transform-origin: 50% 100%;
-  clip-path: polygon(16% 0, 84% 0, 100% 100%, 0 100%);
+  clip-path: polygon(21% 0, 79% 0, 100% 100%, 0 100%);
   background: linear-gradient(90deg, #2f3438 0%, #8d979e 16%, #e4eaee 32%, #fff 42%, #c9d1d6 56%, #7d868c 76%, #24282b 100%);
 }
 
@@ -1467,29 +1477,36 @@ html[data-ball="cobalt"] .pull-ball {
   height: 1.7rem;
 }
 
+/* iOS 18 tap-tick. Clipped, not display:none, so a programmatic label click still ticks. */
+.haptic-ios-switch {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0.02;
+  pointer-events: none;
+}
+
 .hp-coin:focus-visible,
 .stack-download:focus-visible {
   outline: 2px solid #f0d78c;
   outline-offset: 2px;
 }
 
-/* Smoky dish: normally off. While its panel is open (aria-expanded) the dish shows the faintest light
-   from below, in its own brown. Closing is unchanged (tap the coin again or the list). */
+/* Smoky dish: stays off. An open panel crossfades the inner dish to enamel instead of lighting this brown glow.
+   The beaded rim is the resting coin's, so it never fades. */
 .dish-lit {
   opacity: 0;
-  transition: opacity 220ms ease-out;
+  transition: opacity 350ms ease-in;
 }
 
-.hp-coin[aria-expanded="true"] .dish-lit,
-.hp-coin.is-open .dish-lit,
-.stack-download.is-ice .dish-lit {
-  opacity: var(--dish-glow, 0.5);
-}
-
-/* Download coin: emerald at rest. While its panel is open the same coin shows an ice-blue crystal, a second
-   face (the packIce palette) that fades in over the green one in 200ms from the press, so it is fully blue before
-   the panel docks. Closing fades it back. The dish brightens on the same beat through .dish-lit above. */
-.stack-down-ice {
+/* Open panel: the enamel dish and glyph fade in over the emerald face. Exit eases in, entry eases out,
+   on the same 350ms as the plate slide. The gold rim is identical in both faces, so it does not appear to move. */
+.coin-enamel {
   position: absolute;
   inset: 0;
   display: grid;
@@ -1497,19 +1514,128 @@ html[data-ball="cobalt"] .pull-ball {
   isolation: isolate;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms ease-out;
+  transition: opacity 350ms ease-in;
 }
 
-.stack-download.is-ice .stack-down-ice {
+.hp-coin[aria-expanded="true"] .coin-enamel,
+.hp-coin[aria-pressed="true"] .coin-enamel,
+.stack-download.is-ice .coin-enamel {
   opacity: 1;
+  transition: opacity 350ms ease-out;
 }
 
-.stack-download .stack-down-ice svg {
+/* Download keeps the name-field pack-ice ring, clipped to the hole so it does not paint the brass.
+   Info and Gear override this below with the soft underglow. */
+.pack-ice-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  clip-path: circle(50% at 50% 50%);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--pack-ice) 90%, transparent),
+    inset 0 0 8px 2px color-mix(in srgb, var(--pack-ice) 55%, transparent),
+    inset 0 0 16px 5px color-mix(in srgb, var(--pack-ice-soft) 30%, transparent);
+  opacity: 0;
+  transition: opacity 350ms ease-in;
+}
+
+.split-stack-head > .pack-ice-ring {
+  z-index: 4;
+  top: 50%;
+  right: calc(var(--stack-cut-from-right) - 25.5px);
+  width: 51px;
+  height: 51px;
+  transform: translateY(-50%);
+}
+
+.A-stage:has(.assay-info[aria-expanded="true"]) > .pack-ice-ring.is-info,
+.A-stage:has([aria-pressed="true"]) > .pack-ice-ring.is-gear,
+.split-stack-head:has(.stack-download.is-ice) > .pack-ice-ring {
+  opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* Under the coin (z-index 6), above the plate. The underglow replaces the old hole ring. */
+.A-stage > .pack-ice-ring {
+  z-index: 5;
+}
+
+/* ===== Info + Gear underglow (replaces the solid Pack Ice ring on those two coins) ===== */
+.hp-fit {
+  --ug-rc: calc(22px * var(--hp-coin-k));            /* coin edge, plaque px */
+  --ug-r0: calc(var(--hp-side-hole) + 0.55px);       /* plate edge (past the groove, at the chamfer) */
+  --ug-spill: 3.5px;                                 /* A. B uses 6px */
+}
+
+/* 1) Gap fill: above the plate, clipped to the socket. Brightest at the coin edge, softer to the plate. */
+.A-stage > .pack-ice-ring {
+  width: calc(2 * var(--ug-r0));
+  height: calc(2 * var(--ug-r0));
+  top: calc(138px - var(--ug-r0));
+  clip-path: none;
+  box-shadow: none;
+  background: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.96) 0,
+    rgba(110, 187, 232, 0.96) calc(var(--ug-rc) - 1px),
+    rgba(110, 187, 232, 0.93) calc(var(--ug-rc) + (var(--ug-r0) - var(--ug-rc)) * 0.35),
+    rgba(72, 159, 212, 0.88) calc(var(--ug-rc) + (var(--ug-r0) - var(--ug-rc)) * 0.75),
+    rgba(72, 159, 212, 0.85) calc(var(--ug-r0) - 0.3px),
+    rgba(72, 159, 212, 0) var(--ug-r0));
+}
+.A-stage > .pack-ice-ring.is-info { left: calc(56px - var(--ug-r0)); }
+.A-stage > .pack-ice-ring.is-gear { right: calc(56px - var(--ug-r0)); }
+
+/* 2) Spill: lives in the PLATE layer (.A-plaque, under the plate svg), so the plate covers it and it shows only
+   past the plate edge. Same colour and strength as the gap fill at r0, then fades over --ug-spill. */
+.A-plaque > .pack-ice-spill {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 350ms ease-in;
+  width: calc(2 * (var(--ug-r0) + var(--ug-spill)));
+  height: calc(2 * (var(--ug-r0) + var(--ug-spill)));
+  top: calc(0px - var(--ug-r0) - var(--ug-spill));
+  background: radial-gradient(circle closest-side,
+    rgba(72, 159, 212, 0) 0,
+    rgba(72, 159, 212, 0) calc(var(--ug-r0) - 1.2px),
+    rgba(72, 159, 212, 0.85) calc(var(--ug-r0) - 0.2px),
+    rgba(72, 159, 212, 0.85) var(--ug-r0),
+    rgba(72, 159, 212, 0.45) calc(var(--ug-r0) + var(--ug-spill) * 0.3),
+    rgba(72, 159, 212, 0.17) calc(var(--ug-r0) + var(--ug-spill) * 0.65),
+    rgba(72, 159, 212, 0) calc(var(--ug-r0) + var(--ug-spill)));
+}
+.A-plaque > .pack-ice-spill.is-info { left: calc(52px - var(--ug-r0) - var(--ug-spill)); }
+.A-plaque > .pack-ice-spill.is-gear { right: calc(52px - var(--ug-r0) - var(--ug-spill)); }
+.hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
+.hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear {
+  opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* 3) The coin's own drop shadow (.hp-coin svg, 0.7 black) sits ON TOP of the glow and is the darkest part of the
+   gap. While the coin is on, let the light through: same shadow, much fainter. */
+.hp-coin[aria-expanded="true"] svg,
+.hp-coin[aria-pressed="true"] svg {
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.22));
+}
+
+/* 4) While the Info panel is open the gear coin is stowed behind the plate. Its glow goes with it
+   (r6 leaves the gear ring floating over the blur with no coin). */
+.hp-crest.is-info-open .A-stage > .pack-ice-ring.is-gear,
+.hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear {
+  opacity: 0;
+}
+
+.stack-download .coin-enamel svg {
   filter: none;
 }
 
-.stack-download:active .stack-down-ice svg,
-.stack-download.is-pressing .stack-down-ice svg {
+.stack-download:active .coin-enamel svg,
+.stack-download.is-pressing .coin-enamel svg,
+.hp-coin:active .coin-enamel svg,
+.hp-coin.is-pressing .coin-enamel svg {
   filter: brightness(0.8);
 }
 
@@ -1530,6 +1656,8 @@ html[data-ball="cobalt"] .pull-ball {
 
 .hp-coin:active > .coin-face svg,
 .hp-coin.is-pressing > .coin-face svg,
+.hp-coin:active > .coin-enamel svg,
+.hp-coin.is-pressing > .coin-enamel svg,
 .stack-download:active svg,
 .stack-download.is-pressing svg {
   transform: translateY(1.5px) scale(0.955);
@@ -1579,7 +1707,7 @@ html[data-ball="cobalt"] .pull-ball {
 
 .melt-plate {
   display: grid;
-  grid-template-rows: auto auto auto;
+  grid-template-rows: auto auto;
   align-items: center;
   justify-items: center;
   width: 100%;
@@ -3166,11 +3294,25 @@ html[data-ball="cobalt"] .pull-ball {
   pointer-events: auto;
   touch-action: none;
   will-change: opacity;
-  transition: opacity 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  transition: opacity 350ms ease-in;
 }
 
 .blur-veil.is-in {
   opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
+/* Cards and the hoard sit in the stack's own stacking context, above the page veil.
+   This second veil uses the same blur and only covers that pile, under the nameplate. */
+.split-stack > .stack-card-veil {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--nameplate-h) + 8px);
+  right: -24px;
+  bottom: 0;
+  left: -24px;
+  width: auto;
+  height: auto;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -3188,7 +3330,7 @@ html[data-blur-veil] .machine-wrap {
 }
 
 html[data-blur-veil] .hp-crest[data-above-veil],
-html[data-blur-veil] .split-stack[data-above-veil] {
+html[data-blur-veil] .split-stack-head[data-above-veil] {
   position: relative;
   z-index: 70;
 }
@@ -3205,8 +3347,8 @@ html[data-blur-veil] .split-stack[data-above-veil] {
 }
 
 /* The panel waits below the screen, then slides up onto the nameplate and docks with its top edge on the coin's
-   centre line, so the coin sits half in the notch. 200ms, the Info plate's ease-out with its tiny settle.
-   Closing runs it back down. Taps pass through it until it has docked. */
+   centre line, so the coin sits half in the notch. 350ms: ease-out on the way up, ease-in on the way down.
+   Taps pass through it until it has docked. */
 .stack-export {
   position: absolute;
   z-index: 8;
@@ -3216,13 +3358,14 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   margin: 0;
   pointer-events: none;
   transform: translateY(var(--dl-from, 100vh));
-  transition: transform 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  transition: transform 350ms ease-in;
   overscroll-behavior: contain;
 }
 
 .stack-export.is-docked {
   pointer-events: auto;
   transform: translateY(0);
+  transition: transform 350ms ease-out;
 }
 
 /* Name slot: one continuous countersunk dark field. The locked "Bull-lion -" is gold and flows straight
@@ -3494,12 +3637,13 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   pointer-events: auto;
   /* Off the bottom of the screen until it docks. 110% clears the 10px bottom gap. */
   transform: translateY(110%);
-  /* 200ms ease-out with a tiny overshoot so it settles against the nameplate contour. */
-  transition: transform 200ms cubic-bezier(0.22, 0.78, 0.32, 1.07);
+  /* Closing eases in (slow start). Opening overrides this with ease-out. */
+  transition: transform 350ms ease-in;
 }
 
 .info-plate.is-docked {
   transform: translateY(0);
+  transition: transform 350ms ease-out;
 }
 
 .hp-crest.is-info-open .assay-info {
@@ -3526,11 +3670,13 @@ html[data-blur-veil] .split-stack[data-above-veil] {
     transition: none;
   }
 
-  .info-plate {
+  .info-plate,
+  .info-plate.is-docked {
     transition: none;
   }
 
   .blur-veil,
+  .blur-veil.is-in,
   .hp-coin[data-glint] > .coin-face svg,
   .stack-download[data-glint] svg {
     transition: none;
@@ -3594,15 +3740,47 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   bottom: 78px;
   left: 15px;
   border-radius: 12px;
-  background: #dfb757;
+  /* The base is the reel drum's own floor color #120e0a (.reel-drum), with the warm
+     center glow from .melt-wheels-bezel. The glass sheen moved to .manual-sheen so it can fade out. */
+  background:
+    radial-gradient(ellipse 58% 46% at 50% 52%, rgba(255, 170, 70, 0.075), transparent 72%),
+    #120e0a;
   box-shadow:
+    /* brass rim, unchanged */
     0 0 0 1.5px rgba(255, 240, 190, 0.8),
     0 0 0 4px #b98b30,
-    inset 0 0 0 1.5px #4e3209,
-    inset 0 0 9px 2px rgba(74, 46, 8, 0.55);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 6px 10px rgba(0, 0, 0, 0.55);
+}
+
+/* Soft shadow at the inner top and bottom so the copy slides into the recessed frame. */
+.info-plate-well::before,
+.info-plate-well::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  left: 0;
+  height: 28px;
+  pointer-events: none;
+}
+
+.info-plate-well::before {
+  top: 0;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+}
+
+.info-plate-well::after {
+  bottom: 0;
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
 }
 
 .info-plate-scroll {
+  position: relative;
+  z-index: 1;
   box-sizing: border-box;
   height: 100%;
   padding: 12px 14px 18px;
@@ -3610,7 +3788,8 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   overscroll-behavior: contain;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
-  color: #1c1005;
+  /* Warm cream, the app's --foreground. */
+  color: var(--foreground);
   font-family: var(--font-body), Palatino, serif;
   font-size: calc(18px / var(--hp-s));
   line-height: 1.45;
@@ -3626,6 +3805,8 @@ html[data-blur-veil] .split-stack[data-above-veil] {
 }
 
 .info-plate-scroll .assay-copy h3 {
+  /* Richer brass gold, the lit rounded-lamp gold (melt-figure lamp). */
+  color: #ffc24a;
   margin: 8px 0 0;
   font-family: var(--font-display), Palatino, serif;
   font-size: calc(20px / var(--hp-s));
@@ -3637,6 +3818,29 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   margin: 0;
   font-size: calc(18px / var(--hp-s));
   line-height: 1.45;
+}
+
+/* "Final warning:" in the same brass gold as the step headings. */
+.info-plate-scroll .assay-copy strong {
+  color: #ffc24a;
+}
+
+/* Glass sheen from .nixie-glass on its own layer under the copy (z 0; the scroll is
+   z 1; the well's fades are z 2). Same gradients, same -16px offset and 141px pane.
+   A vertical mask fades the layer to nothing by 125px (where the 141px pane ended,
+   16px above the well top), so the pane's cut edge is gone and the sheen dissolves
+   smoothly into the well. */
+.manual-sheen {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.06) 16%, transparent 34%) -16px -16px / calc(100% + 32px) 141px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 46%, rgba(255, 255, 255, 0.05)) -16px -16px / calc(100% + 32px) 141px no-repeat;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 20px, rgba(0, 0, 0, 0.55) 70px, transparent 125px);
+  mask-image: linear-gradient(to bottom, #000 0, #000 20px, rgba(0, 0, 0, 0.55) 70px, transparent 125px);
 }
 
 /* The gold shelf under the well. The credit sits on it, the way the heading sits above the well. */
@@ -4364,6 +4568,8 @@ html[data-blur-veil] .split-stack[data-above-veil] {
   padding-top: 8px;
   padding-left: calc(0.6rem - 5px);
   padding-right: calc(0.6rem - 5px);
+  /* The ounce line is gone and the lamp is absolute, so this is the room under the glass. */
+  padding-bottom: 30px;
 }
 
 .nameplate {
@@ -5306,15 +5512,34 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   );
 }
 
-/* Reduced motion: the ice crystal, the dish light, the Download panel and the name field's light all swap at once. */
+/* Reduced motion: the enamel face, the dish light, the Download panel and the name field's light all swap at once.
+   !important keeps the snap after Lightning CSS merges the on-state spill rules into one :is(). */
 @media (prefers-reduced-motion: reduce) {
-  .stack-down-ice,
   .stack-download .dish-lit,
   .stack-export,
+  .stack-export.is-docked,
   .name-quill,
   .name-quill-ice,
   .name-slot::after,
   .name-slot::before {
-    transition: none;
+    transition: none !important;
+  }
+
+  .coin-enamel,
+  .hp-coin[aria-expanded="true"] .coin-enamel,
+  .hp-coin[aria-pressed="true"] .coin-enamel,
+  .stack-download.is-ice .coin-enamel,
+  .pack-ice-ring,
+  .pack-ice-spill,
+  .A-stage > .pack-ice-ring,
+  .A-stage:has(.assay-info[aria-expanded="true"]) > .pack-ice-ring.is-info,
+  .A-stage:has([aria-pressed="true"]) > .pack-ice-ring.is-gear,
+  .split-stack-head:has(.stack-download.is-ice) > .pack-ice-ring,
+  .hp-crest.is-info-open .A-stage > .pack-ice-ring.is-gear,
+  .A-plaque > .pack-ice-spill,
+  .hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
+  .hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear,
+  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear {
+    transition: none !important;
   }
 }

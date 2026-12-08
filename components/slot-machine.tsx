@@ -33,7 +33,7 @@ import {
   WEIGHTS,
 } from "@/lib/metals";
 import { LIVE_SPOT_NOTE, parsePriceBook, type PriceBook } from "@/lib/price-book";
-import { settleReels } from "@/lib/haptics";
+import { installDirectTapHaptics, settleReels } from "@/lib/haptics";
 import { pullStartsSpin } from "@/lib/pull-stack";
 import { TEMP_PULL_SAME } from "@/lib/pull-spin";
 import { installAppAudioUnlock, preloadAppSounds, prewarmAppAudio } from "@/lib/sound-preload";
@@ -191,6 +191,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     preloadAppSounds();
     prewarmAppAudio();
     installAppAudioUnlock();
+    return installDirectTapHaptics();
   }, []);
 
   useEffect(() => {
@@ -479,10 +480,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         </div>
         <div className="gear-panel">
           <span className="settings-snap" data-snap="floor" aria-hidden="true" />
-          <span className="rivet" data-corner="tl" />
-          <span className="rivet" data-corner="tr" />
-          <span className="rivet" data-corner="bl" />
-          <span className="rivet" data-corner="br" />
           <div className="scrap-dock">
             {/* TEMP_CLEAR_ALL: testing control on the scrap plate. Remove with the flag. */}
             {TEMP_CLEAR_ALL ? (

@@ -32,7 +32,8 @@ test("the melt plate and My Stack share one nameplate height", () => {
   );
   assert.match(css, /\.split-stack-head \{[^}]*min-height:\s*var\(--nameplate-h\)/);
   assert.match(css, /\.nameplate\.melt-plate \{[^}]*padding-top:\s*8px/);
-  assert.match(css, /\.melt-plate \{[^}]*grid-template-rows:\s*auto auto auto;/);
+  assert.match(css, /\.nameplate\.melt-plate \{[^}]*padding-bottom:\s*30px/);
+  assert.match(css, /\.melt-plate \{[^}]*grid-template-rows:\s*auto auto;/);
   assert.match(css, /\.melt-heading \{[^}]*min-height:\s*calc\(var\(--nameplate-h\) - 8px\)/);
   assert.match(css, /\.melt-heading \{[^}]*padding-bottom:\s*8px/);
   assert.match(css, /\.melt-plate \.plate-title \{[^}]*margin:\s*0/);
@@ -50,10 +51,10 @@ test("the melt plate and My Stack share one nameplate height", () => {
   }
 });
 
-test("the melt tag sits on the glass overlap and the ounce line stays clear of the lamp", () => {
+test("the melt tag sits on the glass overlap and the ounce line is gone", () => {
   assert.match(css, /\.melt-figure > \.melt-price-tag \{[^}]*position:\s*absolute/);
-  assert.match(css, /\.melt-plate \.tagline \{[^}]*min-height:\s*0/);
-  assert.match(css, /\.melt-plate \.tagline \{[^}]*padding-bottom:\s*20px/);
-  assert.match(css, /\.melt-plate \.tagline \{[^}]*margin-top:\s*8px/);
+  const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
+  assert.equal(readout.includes('className="tagline"'), false);
+  assert.equal(readout.includes("formatStackPhrase"), false);
   assert.match(css, /\.melt-plate \.lamp \{[^}]*bottom:\s*6px/);
 });

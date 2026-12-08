@@ -75,7 +75,7 @@ async function fetchMetal(spec: MetalSpec): Promise<MetalQuote> {
   const response = await fetch(`${GOLD_API}/${spec.symbol}`, {
     headers: {
       Accept: "application/json",
-      "User-Agent": "BullionBandit/1.0",
+      "User-Agent": "Bull-lion/1.0",
     },
     signal: AbortSignal.timeout(8000),
   });

@@ -12,7 +12,6 @@ import { LIVE_WIRE_TICK_MS, liveWireState } from "@/lib/live-wire";
 import type { WeightSpec } from "@/lib/metals";
 import type { MetalQuote, PriceBook } from "@/lib/price-book";
 import { meltValue } from "@/lib/value";
-import { formatStackPhrase } from "@/lib/weight-label";
 
 export function Readout({
   metal,
@@ -77,7 +76,6 @@ export function Readout({
           ) : null}
           <SilverNameTag className="melt-price-tag" label="Melt Price" />
         </div>
-        <p className="tagline">{formatStackPhrase(weight, pieces)}</p>
         <p className="lamp" data-state={wire} data-testid="price-source">
           <i />
           Live wire

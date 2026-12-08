@@ -62,7 +62,7 @@ test("an empty stack is a header and a zero Total, and the button stays disabled
   const rows = csv.slice(1).trim().split("\r\n");
   assert.deepEqual(rows, [[...STACK_CSV_COLUMNS].join(","), "Total,,0,,,,0"]);
   assert.match(table, /aria-label="Download My Stack"/);
-  assert.match(table, /<CoinFace v="D" g="down" color="ice" lit=\{downloadLines\.length > 0\} id="stack-down" px=\{44\} \/>/);
+  assert.match(table, /<CoinFace v="D" g="down" color="emerald" lit=\{downloadLines\.length > 0\} id="stack-down" px=\{44\} \/>/);
   assert.equal(table.includes('stroke="#40e0d0"'), false);
   assert.match(table, /disabled=\{downloadLines\.length === 0\}/);
   assert.match(css, /\.stack-download \{[^}]*width:\s*44px/);

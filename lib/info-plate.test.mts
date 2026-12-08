@@ -33,13 +33,14 @@ test("the rim is the same bands all the way round", () => {
 });
 
 test("the plate slides up from the bottom and docks, then the gear slides down behind it", () => {
-  assert.equal(PLATE_SLIDE_MS, 200);
+  assert.equal(PLATE_SLIDE_MS, 350);
   assert.equal(GEAR_SLIDE_MS, 250);
   assert.match(css, /\.info-plate \{[^}]*z-index:\s*7/);
   assert.match(css, /\.info-plate \{[^}]*transform:\s*translateY\(110%\)/);
-  assert.match(css, /\.info-plate \{[^}]*transition:\s*transform 200ms cubic-bezier/);
+  assert.match(css, /\.info-plate \{[^}]*transition:\s*transform 350ms ease-in/);
+  assert.match(css, /\.info-plate\.is-docked \{[^}]*transition:\s*transform 350ms ease-out/);
   assert.match(css, /\.info-plate\.is-docked \{[^}]*transform:\s*translateY\(0\)/);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.info-plate \{[^}]*transition:\s*none/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.info-plate,[\s\S]*?transition:\s*none/);
   assert.match(css, /\.hp-coin \{[^}]*z-index:\s*6/);
   assert.match(css, /\.hp-crest \.hp-coin\.hp-settings \{[^}]*transition:\s*transform 250ms cubic-bezier/);
   assert.match(css, /\.hp-crest \.hp-coin\.hp-settings\.is-stowed \{[^}]*transform:\s*translateY\(46px\)/);
