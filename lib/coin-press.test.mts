@@ -7,6 +7,7 @@ import {
   COIN_PRESS_CLASS,
   COIN_PRESS_RELEASES,
   INSTANT_POP_COINS,
+  coinActivates,
   coinFaceSunk,
   coinPressProps,
   type CoinPointerEventLike,
@@ -29,39 +30,43 @@ function between(source: string, start: string, end: string): string {
   return source.slice(from, to);
 }
 
-function pointerTarget() {
-  let captured: number | null = null;
-  return {
-    get captured() {
-      return captured;
-    },
-    setPointerCapture(id: number) {
-      captured = id;
-    },
-    hasPointerCapture(id: number) {
-      return captured === id;
-    },
-    releasePointerCapture(id: number) {
-      if (captured === id) captured = null;
-    },
-  };
-}
-
 function pressHarness() {
   let down = false;
-  const target = pointerTarget();
+  let captureCalls = 0;
+  const target = {
+    contains(node: unknown) {
+      return node === face;
+    },
+    setPointerCapture() {
+      captureCalls += 1;
+    },
+  };
+  const face = { parent: target };
   const props = coinPressProps((value) => {
     down = value;
   });
-  const fire = (type: keyof typeof props, button = 0) => {
-    const event: CoinPointerEventLike = { button, pointerId: 4, currentTarget: target };
+  const fire = (
+    type: keyof typeof props,
+    button = 0,
+    extra: Partial<CoinPointerEventLike> = {},
+  ) => {
+    const event: CoinPointerEventLike = {
+      button,
+      buttons: extra.buttons ?? (button === 0 ? 1 : 0),
+      pointerId: 4,
+      currentTarget: target,
+      ...extra,
+    };
     props[type](event);
   };
   return {
     fire,
-    target,
+    face,
     get down() {
       return down;
+    },
+    get captureCalls() {
+      return captureCalls;
     },
   };
 }
@@ -78,11 +83,11 @@ test("Info, Download, and Settings release on press end, not when the panel fini
 
 test("pointerdown sinks Info, Download, and Settings, and release clears them at once", () => {
   assert.equal(COIN_PRESS_CLASS, "is-pressing");
-  assert.deepEqual([...COIN_PRESS_RELEASES], ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"]);
+  assert.deepEqual([...COIN_PRESS_RELEASES], ["pointerup", "pointercancel", "pointerleave", "pointerout"]);
   const harness = pressHarness();
   harness.fire("onPointerDown");
   assert.equal(harness.down, true);
-  assert.equal(harness.target.captured, 4);
+  assert.equal(harness.captureCalls, 0);
   for (const coin of INSTANT_POP_COINS) {
     assert.equal(coinFaceSunk(coin, "panel"), false);
     assert.equal(coinFaceSunk(coin, "dialog"), false);
@@ -91,21 +96,49 @@ test("pointerdown sinks Info, Download, and Settings, and release clears them at
   assert.equal(harness.down, true, "a panel phase does not clear the pointer press");
   harness.fire("onPointerUp");
   assert.equal(harness.down, false);
-  assert.equal(harness.target.captured, null);
 
-  for (const release of ["onPointerCancel", "onPointerLeave", "onLostPointerCapture"] as const) {
+  for (const release of ["onPointerCancel", "onPointerLeave", "onPointerOut"] as const) {
     const next = pressHarness();
     next.fire("onPointerDown");
     assert.equal(next.down, true, release);
     next.fire(release);
     assert.equal(next.down, false, release);
-    assert.equal(next.target.captured, null, release);
+    assert.equal(next.captureCalls, 0, release);
   }
 
   const right = pressHarness();
   right.fire("onPointerDown", 2);
   assert.equal(right.down, false, "a right click does not sink the coin");
-  assert.equal(right.target.captured, null);
+  assert.equal(right.captureCalls, 0);
+});
+
+test("a mouse drag off and release outside does not activate the coin or leave it pressed", () => {
+  const harness = pressHarness();
+  harness.fire("onPointerDown");
+  assert.equal(harness.down, true);
+  harness.fire("onPointerLeave");
+  harness.fire("onPointerOut");
+  assert.equal(harness.down, false, "dragging off lets the coin spring back");
+  assert.equal(coinActivates(false), false, "release outside is not a click");
+  assert.equal(harness.captureCalls, 0);
+  assert.equal(pressSource.includes("setPointerCapture"), false);
+  assert.equal(pressSource.includes("releasePointerCapture"), false);
+
+  const back = pressHarness();
+  back.fire("onPointerDown");
+  back.fire("onPointerLeave");
+  back.fire("onPointerEnter", 0, { buttons: 1 });
+  assert.equal(back.down, true, "a held pointer that returns may sink the coin again");
+  back.fire("onPointerLeave");
+  assert.equal(back.down, false, "leaving again does not stick");
+  back.fire("onPointerEnter", 0, { buttons: 0 });
+  assert.equal(back.down, false, "a hover without the button does not sink the coin");
+  assert.equal(coinActivates(true), true, "release back on the coin is still a click");
+
+  const inside = pressHarness();
+  inside.fire("onPointerDown");
+  inside.fire("onPointerOut", 0, { relatedTarget: inside.face });
+  assert.equal(inside.down, true, "moving onto the coin's own face is not a drag off");
 });
 
 test("the pointer press does not wait on a panel, and mouse :active shares one transform", () => {

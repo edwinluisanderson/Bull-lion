@@ -1,12 +1,16 @@
 /**
  * Press depth for Info, Download, and Settings.
  * The face sinks on pointerdown and the spring starts the moment that press
- * ends: pointerup, pointercancel, the pointer leaving the coin, or capture
- * being lost. A mouse also matches `:active` with the same transform, so the
- * two do not add. Chromium on a phone does not apply `:active` while a finger
- * is down, and only pulses it after touchend; the pointer class is the press
- * those phones show, and a coarse pointer keeps that late `:active` from
- * sinking the coin again.
+ * ends: pointerup, pointercancel, pointerleave, or pointerout. These coins do
+ * not capture the pointer. A drag that leaves the coin and releases outside
+ * is not a click, same as a button on main. Coming back onto the coin while
+ * the button is still held may sink it again.
+ *
+ * A mouse also matches `:active` with the same transform, so the two do not
+ * add. Chromium on a phone does not apply `:active` while a finger is down,
+ * and only pulses it after touchend; the pointer class is the press those
+ * phones show, and a coarse pointer keeps that late `:active` from sinking
+ * the coin again.
  *
  * Plate slides, dialogs, and downloads keep their own clocks. None of them
  * hold this class, and the coin's pop must not delay them.
@@ -37,19 +41,16 @@ export function coinFaceSunk(_coin: InstantPopCoin, phase: CoinPressPhase): bool
 }
 
 /** Events that end the press immediately. None of them wait on a panel. */
-export const COIN_PRESS_RELEASES = ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"] as const;
+export const COIN_PRESS_RELEASES = ["pointerup", "pointercancel", "pointerleave", "pointerout"] as const;
 export type CoinPressRelease = (typeof COIN_PRESS_RELEASES)[number];
-
-type CoinPointerTarget = {
-  setPointerCapture?: (pointerId: number) => void;
-  releasePointerCapture?: (pointerId: number) => void;
-  hasPointerCapture?: (pointerId: number) => boolean;
-};
 
 export type CoinPointerEventLike = {
   button?: number;
-  pointerId: number;
-  currentTarget: CoinPointerTarget;
+  /** Buttons still held. Pointer enter uses this so a plain hover does not sink the coin. */
+  buttons?: number;
+  pointerId?: number;
+  currentTarget?: { contains?: (node: Node | null) => boolean };
+  relatedTarget?: unknown;
 };
 
 /** Primary button only. Touch and pen report button 0. A right click does not sink the coin. */
@@ -57,50 +58,56 @@ export function beginCoinPress(event: { button?: number }): boolean {
   return (event.button ?? 0) === 0;
 }
 
-function captureCoin(event: CoinPointerEventLike): void {
-  try {
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  } catch {
-    /* The pointer can already be gone. The class still tracks the press. */
-  }
+/**
+ * The coin's click runs only when the pointer comes up on the coin.
+ * Dragging off and releasing outside does not activate it.
+ */
+export function coinActivates(pointerUpOnCoin: boolean): boolean {
+  return pointerUpOnCoin;
 }
 
-function releaseCoinCapture(event: CoinPointerEventLike): void {
-  const el = event.currentTarget;
-  if (!el.hasPointerCapture || !el.releasePointerCapture) return;
+/** Moving from the coin onto its own face is not leaving. */
+function pointerStillInside(event: CoinPointerEventLike): boolean {
+  const related = event.relatedTarget;
+  const contains = event.currentTarget?.contains;
+  if (related == null || typeof contains !== "function") return false;
   try {
-    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    return contains(related as Node);
   } catch {
-    /* Capture can already be gone. */
+    return false;
   }
 }
 
 /**
  * Pointer handlers for Info, Download, and Settings.
- * `setDown(true)` runs on pointerdown. Every release path calls `setDown(false)`
- * in that same turn: no timer, no transitionend, no panel.
+ * `setDown(true)` runs on pointerdown. Release, cancel, leave, and out call
+ * `setDown(false)` in that same turn. There is no pointer capture, so a drag
+ * off does not route the click back to the coin.
  */
 export function coinPressProps(setDown: (down: boolean) => void): {
   onPointerDown: (event: CoinPointerEventLike) => void;
   onPointerUp: (event: CoinPointerEventLike) => void;
   onPointerCancel: (event: CoinPointerEventLike) => void;
   onPointerLeave: (event: CoinPointerEventLike) => void;
-  onLostPointerCapture: (event: CoinPointerEventLike) => void;
+  onPointerOut: (event: CoinPointerEventLike) => void;
+  onPointerEnter: (event: CoinPointerEventLike) => void;
 } {
   const release = (event: CoinPointerEventLike) => {
+    if (pointerStillInside(event)) return;
     setDown(false);
-    releaseCoinCapture(event);
   };
   return {
     onPointerDown(event) {
       if (!beginCoinPress(event)) return;
       setDown(true);
-      captureCoin(event);
     },
     onPointerUp: release,
     onPointerCancel: release,
     onPointerLeave: release,
-    onLostPointerCapture: release,
+    onPointerOut: release,
+    onPointerEnter(event) {
+      if ((event.buttons ?? 0) & 1) setDown(true);
+    },
   };
 }
 
