@@ -5512,7 +5512,8 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   );
 }
 
-/* Reduced motion: the enamel face, the dish light, the Download panel and the name field's light all swap at once. */
+/* Reduced motion: the enamel face, the dish light, the Download panel and the name field's light all swap at once.
+   The ring and spill selectors repeat the off, on, and Info-stow rules. The plain classes lose to those. */
 @media (prefers-reduced-motion: reduce) {
   .coin-enamel,
   .hp-coin[aria-expanded="true"] .coin-enamel,
@@ -5520,6 +5521,15 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .stack-download.is-ice .coin-enamel,
   .pack-ice-ring,
   .pack-ice-spill,
+  .A-stage > .pack-ice-ring,
+  .A-stage:has(.assay-info[aria-expanded="true"]) > .pack-ice-ring.is-info,
+  .A-stage:has([aria-pressed="true"]) > .pack-ice-ring.is-gear,
+  .split-stack-head:has(.stack-download.is-ice) > .pack-ice-ring,
+  .hp-crest.is-info-open .A-stage > .pack-ice-ring.is-gear,
+  .A-plaque > .pack-ice-spill,
+  .hp-fit:has(.assay-info[aria-expanded="true"]) .A-plaque > .pack-ice-spill.is-info,
+  .hp-fit:has([aria-pressed="true"]) .A-plaque > .pack-ice-spill.is-gear,
+  .hp-crest.is-info-open .hp-fit .A-plaque > .pack-ice-spill.is-gear,
   .stack-download .dish-lit,
   .stack-export,
   .stack-export.is-docked,

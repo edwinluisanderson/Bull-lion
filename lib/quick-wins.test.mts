@@ -147,6 +147,171 @@ test("Info and Gear wear a soft underglow, and the gear glow hides while Info is
   assert.ok(faint > 0 && pressed > faint, "the press filter comes after the fainter on-state shadow");
 });
 
+test("reduced motion kills every pack-ice ring and spill transition", () => {
+  const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules: { prelude: string; body: string; reduced: boolean }[] = [];
+  const walk = (start: number, end: number, reduced: boolean) => {
+    let i = start;
+    while (i < end) {
+      while (i < end && /\s/.test(sheet[i])) i += 1;
+      if (i >= end || sheet[i] === "}") break;
+      let j = i;
+      let paren = 0;
+      while (j < end && !(sheet[j] === "{" && paren === 0)) {
+        if (sheet[j] === "(") paren += 1;
+        else if (sheet[j] === ")") paren -= 1;
+        j += 1;
+      }
+      const prelude = sheet.slice(i, j).trim();
+      let depth = 1;
+      let k = j + 1;
+      while (k < end && depth > 0) {
+        if (sheet[k] === "{") depth += 1;
+        else if (sheet[k] === "}") depth -= 1;
+        k += 1;
+      }
+      const body = sheet.slice(j + 1, k - 1);
+      if (prelude.startsWith("@media") || prelude.startsWith("@supports")) {
+        walk(j + 1, k - 1, reduced || /prefers-reduced-motion\s*:\s*reduce/.test(prelude));
+      } else if (prelude && !prelude.startsWith("@")) {
+        rules.push({ prelude, body, reduced });
+      }
+      i = k;
+    }
+  };
+  walk(0, sheet.length, false);
+
+  const splitCommas = (selector: string) => {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < selector.length; i += 1) {
+      if (selector[i] === "(") depth += 1;
+      else if (selector[i] === ")") depth -= 1;
+      else if (selector[i] === "," && depth === 0) {
+        parts.push(selector.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(selector.slice(start).trim());
+    return parts.filter(Boolean);
+  };
+  const normalize = (selector: string) => selector.replace(/\s+/g, " ").replace(/\s*([>+~])\s*/g, " $1 ").trim();
+  const closeParen = (selector: string, open: number) => {
+    let depth = 0;
+    for (let i = open; i < selector.length; i += 1) {
+      if (selector[i] === "(") depth += 1;
+      else if (selector[i] === ")") {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return selector.length - 1;
+  };
+  const specificity = (selector: string): [number, number, number] => {
+    let ids = 0;
+    let classes = 0;
+    let elements = 0;
+    let i = 0;
+    while (i < selector.length) {
+      const ch = selector[i];
+      if (ch === " " || ch === ">" || ch === "+" || ch === "~") {
+        i += 1;
+        continue;
+      }
+      if (selector.startsWith(":where(", i)) {
+        i = closeParen(selector, i + 6) + 1;
+        continue;
+      }
+      if (selector.startsWith(":has(", i) || selector.startsWith(":is(", i) || selector.startsWith(":not(", i)) {
+        const open = selector.indexOf("(", i);
+        const close = closeParen(selector, open);
+        let best = [0, 0, 0];
+        for (const part of splitCommas(selector.slice(open + 1, close))) {
+          const next = specificity(part);
+          if (next[0] > best[0] || (next[0] === best[0] && (next[1] > best[1] || (next[1] === best[1] && next[2] > best[2])))) best = next;
+        }
+        ids += best[0];
+        classes += best[1];
+        elements += best[2];
+        i = close + 1;
+        continue;
+      }
+      if (ch === "#") {
+        ids += 1;
+        i += 1;
+        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
+        continue;
+      }
+      if (ch === ".") {
+        classes += 1;
+        i += 1;
+        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
+        continue;
+      }
+      if (ch === "[") {
+        classes += 1;
+        i = selector.indexOf("]", i) + 1;
+        continue;
+      }
+      if (ch === ":") {
+        if (selector[i + 1] === ":") elements += 1;
+        else classes += 1;
+        i += selector[i + 1] === ":" ? 2 : 1;
+        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
+        if (selector[i] === "(") i = closeParen(selector, i) + 1;
+        continue;
+      }
+      if (/[a-zA-Z*]/.test(ch)) {
+        if (ch !== "*") elements += 1;
+        while (i < selector.length && /[-\w]/.test(selector[i])) i += 1;
+        continue;
+      }
+      i += 1;
+    }
+    return [ids, classes, elements];
+  };
+  const atLeast = (left: number[], right: number[]) => left[0] > right[0] || (left[0] === right[0] && (left[1] > right[1] || (left[1] === right[1] && left[2] >= right[2])));
+  const tokens = (selector: string): string[] => selector.match(/[.#][-\w]+|\[[^\]]+\]|::?[-\w]+/g) ?? [];
+  const transitionOf = (body: string) => body.match(/(?:^|;)\s*transition\s*:\s*([^;]+)/)?.[1].trim() ?? null;
+  const targets = [".pack-ice-ring", ".pack-ice-spill", ".coin-enamel"];
+  const subjectOf = (selector: string) => {
+    let depth = 0;
+    let last = 0;
+    for (let i = 0; i < selector.length; i += 1) {
+      if (selector[i] === "(") depth += 1;
+      else if (selector[i] === ")") depth -= 1;
+      else if (depth === 0 && (selector[i] === ">" || selector[i] === "+" || selector[i] === "~" || selector[i] === " ")) last = i + 1;
+    }
+    return selector.slice(last).trim();
+  };
+  const reduced = rules.filter((rule) => rule.reduced);
+  const live: string[] = [];
+  for (const rule of rules) {
+    const value = transitionOf(rule.body);
+    if (!value || /^none\b/.test(value) || rule.reduced) continue;
+    for (const part of splitCommas(rule.prelude)) {
+      const subject = subjectOf(part);
+      if (targets.some((name) => subject.includes(name))) live.push(part);
+    }
+  }
+  assert.ok(live.length >= 6, `expected the ring, spill, and enamel transitions, found ${live.length}`);
+  for (const source of live) {
+    const covered = reduced.some((rule) => {
+      const value = transitionOf(rule.body);
+      if (!value || !/^none\b/.test(value)) return false;
+      const important = /!important/.test(value);
+      return splitCommas(rule.prelude).some((part) => {
+        if (normalize(part) === normalize(source)) return atLeast(specificity(part), specificity(source));
+        if (!important) return false;
+        const broad = tokens(part);
+        return broad.length > 0 && broad.every((token: string) => tokens(source).includes(token));
+      });
+    });
+    assert.equal(covered, true, source);
+  }
+});
+
 test("the pull ball scale follows position and the arm hides behind the ball", () => {
   assert.equal(pullBallScale(0), 1);
   assert.ok(Math.abs(pullBallScale(0.5) - 1.12) < 1e-9);
