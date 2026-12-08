@@ -1842,7 +1842,7 @@ html[data-ball="cobalt"] .pull-ball {
   background: var(--dl-glow);
   transition: opacity 350ms ease-in;
 }
-.split-stack-head.is-dropped > .dl-glow-top {
+.split-stack-head:has(.stack-download.is-raised) > .dl-glow-top {
   opacity: 1;
   transition: opacity 350ms ease-out;
 }
@@ -1888,11 +1888,28 @@ html[data-ball="cobalt"] .pull-ball {
     rgba(72, 159, 212, 0.07) 39px,
     rgba(72, 159, 212, 0) calc(22px + var(--dl-top-spill)));
 }
-.split-stack-head.is-dropped > .dl-glow-top {
+.split-stack-head > .dl-glow-top {
   background: var(--dl-glow-soft);
 }
 
-/* Nameplate brass: keep the coin hole only in its lower half (under the panel's notch). */
+/* Cross-fade for the brass cover and the chamfer: 0 = the v7.5 coin hole, 1 = brass over the top half.
+   Driven by the coin's raised flag (not .is-dropped, which stays until the panel has left), so it fades back in
+   step with the crystal and the glow. */
+@property --dl-cover {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.split-stack-head {
+  --dl-cover: 0;
+  transition: --dl-cover 350ms ease-in;
+}
+.split-stack-head:has(.stack-download.is-raised) {
+  --dl-cover: 1;
+  transition: --dl-cover 350ms ease-out;
+}
+
+/* Nameplate brass: the coin hole's top half fills in with brass as --dl-cover goes 0 -> 1. */
 .split-stack-head.is-dropped::before {
   -webkit-mask:
     radial-gradient(
@@ -1900,19 +1917,19 @@ html[data-ball="cobalt"] .pull-ball {
       transparent var(--stack-hole),
       #000 calc(var(--stack-hole) + 0.35px)
     ),
-    linear-gradient(#000 calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
+    linear-gradient(rgba(0, 0, 0, var(--dl-cover)) calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
   mask:
     radial-gradient(
       circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%),
       transparent var(--stack-hole),
       #000 calc(var(--stack-hole) + 0.35px)
     ),
-    linear-gradient(#000 calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
+    linear-gradient(rgba(0, 0, 0, var(--dl-cover)) calc(var(--plate-hole-y, 50%) - 0.5px), transparent calc(var(--plate-hole-y, 50%) - 0.5px));
   -webkit-mask-composite: source-over;
   mask-composite: add;
 }
 
-/* Chamfer ring round the coin hole: lower half only. */
+/* Chamfer ring round the coin hole: the top half fades out as --dl-cover goes 0 -> 1; the bottom half stays. */
 .split-stack-head.is-dropped::after {
   -webkit-mask:
     radial-gradient(
@@ -1922,7 +1939,7 @@ html[data-ball="cobalt"] .pull-ball {
       #000 calc(var(--stack-hole) + var(--stack-chamfer)),
       transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
     ),
-    linear-gradient(transparent calc(50% - 0.5px), #000 calc(50% - 0.5px));
+    linear-gradient(rgba(0, 0, 0, calc(1 - var(--dl-cover))) calc(50% - 0.5px), #000 calc(50% - 0.5px));
   mask:
     radial-gradient(
       circle,
@@ -1931,7 +1948,7 @@ html[data-ball="cobalt"] .pull-ball {
       #000 calc(var(--stack-hole) + var(--stack-chamfer)),
       transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
     ),
-    linear-gradient(transparent calc(50% - 0.5px), #000 calc(50% - 0.5px));
+    linear-gradient(rgba(0, 0, 0, calc(1 - var(--dl-cover))) calc(50% - 0.5px), #000 calc(50% - 0.5px));
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
@@ -5797,7 +5814,93 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .hp-fit:has(.assay-info.is-raised) .info-plate::before,
   .dl-glow-top,
   .split-stack-head > .dl-glow-top,
-  .split-stack-head.is-dropped > .dl-glow-top {
+  .split-stack-head:has(.stack-download.is-raised) > .dl-glow-top,
+  .split-stack-head,
+  .split-stack-head:has(.stack-download.is-raised) {
     transition: none !important;
   }
+}
+
+/* ===== Coin rim tint: C-tint on Info and Download, raised only ============================
+   Recolours the coin's own rim gradient stops (rim band, beads, side wall) toward the plate's
+   light band #f6e2a6 by lifting lightness in HSL and nudging hue toward 45deg, so the bead
+   highlights, shadows and shading stay. The new stop colours apply only while the coin is raised
+   (.is-raised: Info plate open, Download panel open), and stop-color transitions on the plate's
+   350ms timing (ease-out in, ease-in out), so the tint arrives and leaves with the plate.
+   At rest no rule applies, so rest is untouched. Settings has no plate, so it is left alone.
+   Info also drops its raised dark gap back to the coin's own 0.5px rim line (fading on the same
+   timing). Download has no dark gap, so its 0.5px rim line is left as it is. */
+
+/* Info: rim band */
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(1) { stop-color: #fae9b2; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(2) { stop-color: #f3e1b1; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(3) { stop-color: #ecc56f; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(4) { stop-color: #f7e7bd; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop:nth-of-type(5) { stop-color: #eeb640; }
+/* Info: beads */
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop:nth-of-type(1) { stop-color: #fbe7a4; }
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop:nth-of-type(2) { stop-color: #efd797; }
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop:nth-of-type(3) { stop-color: #b17f1a; }
+/* Info: side wall */
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(1) { stop-color: #4a3508; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(2) { stop-color: #9a7014; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(3) { stop-color: #f5dfa2; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(4) { stop-color: #e9d196; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(5) { stop-color: #e6b751; }
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop:nth-of-type(6) { stop-color: #855e0d; }
+/* Info: dark gap removed while raised */
+.assay-info.is-raised:not(.is-pressing):not(:active) .r8-edge { stroke: #2a1a06; stroke-opacity: 0.55; stroke-width: 0.5px; }
+
+/* Download: rim band */
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(1) { stop-color: #fae9b2; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(2) { stop-color: #f3e1b1; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(3) { stop-color: #ecc56f; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(4) { stop-color: #f7e7bd; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop:nth-of-type(5) { stop-color: #eeb640; }
+/* Download: beads */
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop:nth-of-type(1) { stop-color: #fbe7a4; }
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop:nth-of-type(2) { stop-color: #efd797; }
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop:nth-of-type(3) { stop-color: #b17f1a; }
+/* Download: side wall */
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(1) { stop-color: #4a3508; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(2) { stop-color: #9a7014; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(3) { stop-color: #f5dfa2; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(4) { stop-color: #e9d196; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(5) { stop-color: #e6b751; }
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop:nth-of-type(6) { stop-color: #855e0d; }
+
+/* Fade timing: ease-in on the way out, ease-out on the way in (same as the plate slide). */
+.assay-info linearGradient[id^="hp-info"][id$="rim"] stop,
+.assay-info radialGradient[id^="hp-info"][id$="bead"] stop,
+.assay-info linearGradient[id^="hp-info"][id$="r8edge"] stop,
+.assay-info .r8-edge,
+.stack-download linearGradient[id^="stack-down"][id$="rim"] stop,
+.stack-download radialGradient[id^="stack-down"][id$="bead"] stop,
+.stack-download linearGradient[id^="stack-down"][id$="r8edge"] stop {
+  transition: stop-color 350ms ease-in, stroke-width 350ms ease-in, stroke-opacity 350ms ease-in;
+}
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop,
+.assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop,
+.assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop,
+.assay-info.is-raised .r8-edge,
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop,
+.stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop,
+.stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop {
+  transition: stop-color 350ms ease-out, stroke-width 350ms ease-out, stroke-opacity 350ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .assay-info linearGradient[id^="hp-info"][id$="rim"] stop,
+  .assay-info radialGradient[id^="hp-info"][id$="bead"] stop,
+  .assay-info linearGradient[id^="hp-info"][id$="r8edge"] stop,
+  .assay-info .r8-edge,
+  .stack-download linearGradient[id^="stack-down"][id$="rim"] stop,
+  .stack-download radialGradient[id^="stack-down"][id$="bead"] stop,
+  .stack-download linearGradient[id^="stack-down"][id$="r8edge"] stop,
+  .assay-info.is-raised linearGradient[id^="hp-info"][id$="rim"] stop,
+  .assay-info.is-raised radialGradient[id^="hp-info"][id$="bead"] stop,
+  .assay-info.is-raised linearGradient[id^="hp-info"][id$="r8edge"] stop,
+  .assay-info.is-raised .r8-edge,
+  .stack-download.is-raised linearGradient[id^="stack-down"][id$="rim"] stop,
+  .stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop,
+  .stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop { transition: none; }
 }

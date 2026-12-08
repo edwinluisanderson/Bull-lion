@@ -76,6 +76,43 @@ test("the plate slides up from the bottom and docks, then the gear slides down b
   assert.equal(header.includes("infoPlate"), false);
 });
 
+test("Info keeps is-raised until the plate close ends, and Settings until the glow fade ends", () => {
+  const close = header.slice(header.indexOf("openRef.current = false"));
+  const animated = close.slice(close.indexOf("setGearPressed(true)"));
+  assert.ok(animated.indexOf("afterPlateSlide") < animated.indexOf("setInfoRaised(false)"), "the rim stays through the plate close");
+  const plateDone = animated.slice(animated.indexOf("afterPlateSlide"));
+  assert.ok(plateDone.indexOf("setInfoOpen(false)") < plateDone.indexOf("setInfoRaised(false)"));
+  assert.match(plateDone, /infoRaiseGen\.current !== closeGen \|\| openRef\.current/);
+  const reduce = close.slice(close.indexOf("if (reduce)"), close.indexOf("setGearPressed(true)"));
+  assert.ok(reduce.indexOf("setInfoRaised(false)") < reduce.indexOf("setInfoOpen(false)"), "reduced motion snaps the rim off");
+  assert.match(header, /const GLOW_FADE_MS = 350/);
+  assert.match(header, /const GLOW_FALLBACK_MS = GLOW_FADE_MS \+ 600/);
+  assert.match(header, /transition\.propertyName === "opacity"/);
+  assert.match(header, /addEventListener\("transitionend"/);
+  assert.match(header, /settingsRaiseGen\.current !== gen/);
+  assert.match(header, /\$\{settingsRaised \? " is-raised" : ""\}/);
+  assert.equal(header.includes('gearOpen ? " is-raised"'), false);
+});
+
+test("the Download close crossfades the socket and the raised rims tint toward the plate", () => {
+  assert.match(css, /@property --dl-cover \{[^}]*syntax:\s*"<number>"/);
+  assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) \{\s*--dl-cover:\s*1;\s*transition:\s*--dl-cover 350ms ease-out;/);
+  assert.match(css, /\.split-stack-head:has\(\.stack-download\.is-raised\) > \.dl-glow-top \{\s*opacity:\s*1;/);
+  assert.match(css, /\.split-stack-head > \.dl-glow-top \{\s*background:\s*var\(--dl-glow-soft\)/);
+  assert.match(css, /\.split-stack-head\.is-dropped::before \{[^}]*rgba\(0, 0, 0, var\(--dl-cover\)\)/);
+  assert.match(css, /\.split-stack-head\.is-dropped::after \{[^}]*calc\(1 - var\(--dl-cover\)\)/);
+  assert.equal(/\.split-stack-head::before \{[^}]*--dl-cover/.test(css), false, "the brass cover stays on the open plate");
+  assert.match(css, /\.assay-info\.is-raised:not\(\.is-pressing\):not\(:active\) \.r8-edge \{ stroke: #2a1a06; stroke-opacity: 0\.55; stroke-width: 0\.5px; \}/);
+  assert.match(css, /\.assay-info\.is-raised linearGradient\[id\^="hp-info"\]\[id\$="rim"\] stop:nth-of-type\(1\) \{ stop-color: #fae9b2; \}/);
+  assert.match(css, /\.stack-download\.is-raised linearGradient\[id\^="stack-down"\]\[id\$="r8edge"\] stop:nth-of-type\(3\) \{ stop-color: #f5dfa2; \}/);
+  assert.equal(css.includes('.hp-settings.is-raised linearGradient'), false, "Settings keeps its own rim");
+  assert.match(
+    css,
+    /prefers-reduced-motion: reduce\) \{\s*\.assay-info linearGradient\[id\^="hp-info"\]\[id\$="rim"\] stop,[\s\S]*?transition:\s*none;\s*\}/,
+  );
+  assert.match(css, /\.split-stack-head,\s*\.split-stack-head:has\(\.stack-download\.is-raised\) \{\s*transition:\s*none !important;/);
+});
+
 test("only the Info coin closes the manual; it sits above the plate and the gear can't be pressed", () => {
   assert.match(css, /\.hp-crest\.is-info-open \.assay-info \{[^}]*z-index:\s*8/);
   assert.match(header, /disabled=\{infoOpen\}/);

@@ -57,6 +57,37 @@ function afterPaint(run: () => void) {
   window.requestAnimationFrame(() => window.requestAnimationFrame(run));
 }
 
+/** The underglow opacity fade. Settings keeps its raised rim until this ends. */
+const GLOW_FADE_MS = 350;
+/** If opacity never reports transitionend, the raised rim still comes off. */
+const GLOW_FALLBACK_MS = GLOW_FADE_MS + 600;
+
+/** Run `done` on the opacity fade, on the matching timeout, and always on the fallback. */
+function afterOpacity(el: Element | null, done: () => void): () => void {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    el?.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(match);
+    window.clearTimeout(fallback);
+    done();
+  };
+  const onEnd = (event: Event) => {
+    const transition = event as TransitionEvent;
+    if (transition.target === el && transition.propertyName === "opacity") finish();
+  };
+  el?.addEventListener("transitionend", onEnd);
+  const match = window.setTimeout(finish, GLOW_FADE_MS);
+  const fallback = window.setTimeout(finish, GLOW_FALLBACK_MS);
+  return () => {
+    finished = true;
+    el?.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(match);
+    window.clearTimeout(fallback);
+  };
+}
+
 export function HeaderNameplate() {
   /** The plate is mounted (on screen, sliding up, or sliding down). */
   const [infoOpen, setInfoOpen] = useState(false);
@@ -72,8 +103,10 @@ export function HeaderNameplate() {
   const [infoRaised, setInfoRaised] = useState(false);
   /** Pointer is on the Settings coin. Separate from the gear's slide behind the plate. */
   const [settingsPointer, setSettingsPointer] = useState(false);
-  /** Visual toggle only. No Settings tray yet. */
+  /** Visual toggle only. No Settings tray yet. The face stays put; is-raised is the floating rim. */
   const [gearOpen, setGearOpen] = useState(false);
+  /** Stays through the underglow fade so the rim and the glow leave together. */
+  const [settingsRaised, setSettingsRaised] = useState(false);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
@@ -83,6 +116,30 @@ export function HeaderNameplate() {
   const [infoGlint, setInfoGlint] = useState(false);
   const plateRef = useRef<HTMLDivElement | null>(null);
   const infoId = useId();
+  const infoRaiseGen = useRef(0);
+  const settingsRaiseGen = useRef(0);
+  const settingsOpened = useRef(false);
+
+  useEffect(() => {
+    if (gearOpen) {
+      settingsOpened.current = true;
+      settingsRaiseGen.current += 1;
+      setSettingsRaised(true);
+      return;
+    }
+    if (!settingsOpened.current) return;
+    const gen = settingsRaiseGen.current + 1;
+    settingsRaiseGen.current = gen;
+    if (prefersReducedMotion()) {
+      setSettingsRaised(false);
+      return;
+    }
+    const spill = crestRef.current?.querySelector(".pack-ice-spill.is-gear") ?? null;
+    return afterOpacity(spill, () => {
+      if (settingsRaiseGen.current !== gen) return;
+      setSettingsRaised(false);
+    });
+  }, [gearOpen]);
 
   /** While the manual is open the page behind stays put; only the plate's reading well scrolls. */
   useEffect(() => {
@@ -117,6 +174,7 @@ export function HeaderNameplate() {
     const ms = reduce ? 0 : PLATE_SLIDE_MS;
     if (!openRef.current) {
       openRef.current = true;
+      infoRaiseGen.current += 1;
       setInfoRaised(true);
       savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
       setInfoOpen(true);
@@ -142,10 +200,12 @@ export function HeaderNameplate() {
       return;
     }
     openRef.current = false;
-    setInfoRaised(false);
+    const closeGen = infoRaiseGen.current + 1;
+    infoRaiseGen.current = closeGen;
     setGearStowed(false);
     scrollPageTo(savedScroll.current, ms);
     if (reduce) {
+      setInfoRaised(false);
       setPlateDocked(false);
       setInfoOpen(false);
       infoBusy.current = false;
@@ -156,7 +216,9 @@ export function HeaderNameplate() {
       setGearPressed(false);
       setPlateDocked(false);
       afterPlateSlide(plateRef.current, () => {
+        if (infoRaiseGen.current !== closeGen || openRef.current) return;
         setInfoOpen(false);
+        setInfoRaised(false);
         infoBusy.current = false;
       });
     });
@@ -216,7 +278,7 @@ export function HeaderNameplate() {
             <button
               type="button"
               ref={gearRef}
-              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${gearOpen ? " is-raised" : ""}`}
+              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${settingsRaised ? " is-raised" : ""}`}
               aria-label="Settings"
               aria-hidden={infoOpen || undefined}
               disabled={infoOpen}
