@@ -93,6 +93,8 @@ export function AssayPanel({
         <span className="info-plate-sub">{"Operator's Manual"}</span>
       </h2>
       <div className="info-plate-well">
+        {/* Glass sheen layer, masked to fade out (see .manual-sheen). */}
+        <span className="manual-sheen" aria-hidden="true" />
         <div className="info-plate-scroll overflow-y-auto overscroll-contain touch-pan-y">
           <p className="assay-sub">
             <em>{"Est. 2026. No refunds on gold you don't actually own."}</em>

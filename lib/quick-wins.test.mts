@@ -351,6 +351,31 @@ test("a tap on the gear coin toggles aria-pressed and shows the iron face, with 
   );
 });
 
+test("the operator manual is a dark well with brass headings and a masked glass sheen", () => {
+  const dialog = readFileSync(new URL("../components/assay-dialog.tsx", import.meta.url), "utf8");
+  const well = css.match(/\.info-plate-well \{[^}]*\}/)?.[0] ?? "";
+  assert.match(well, /#120e0a/);
+  assert.match(well, /radial-gradient\(ellipse 58% 46% at 50% 52%, rgba\(255, 170, 70, 0\.075\), transparent 72%\)/);
+  assert.match(well, /0 0 0 1\.5px rgba\(255, 240, 190, 0\.8\)/);
+  assert.match(well, /0 0 0 4px #b98b30/);
+  const scroll = css.match(/\.info-plate-scroll \{[^}]*\}/)?.[0] ?? "";
+  assert.match(scroll, /position:\s*relative/);
+  assert.match(scroll, /z-index:\s*1/);
+  assert.match(scroll, /color:\s*var\(--foreground\)/);
+  assert.match(scroll, /overscroll-behavior:\s*contain/);
+  assert.match(css, /\.info-plate-scroll \.assay-copy h3 \{[^}]*color:\s*#ffc24a/);
+  assert.match(css, /\.info-plate-scroll \.assay-copy strong \{[^}]*color:\s*#ffc24a/);
+  assert.match(css, /\.info-plate-well::before,\s*\.info-plate-well::after \{[^}]*z-index:\s*2/);
+  assert.match(css, /\.info-plate-well::before \{[^}]*rgba\(0, 0, 0, 0\.7\)/);
+  assert.match(css, /\.info-plate-well::after \{[^}]*rgba\(0, 0, 0, 0\.7\)/);
+  const sheen = css.match(/\.manual-sheen \{[^}]*\}/)?.[0] ?? "";
+  assert.match(sheen, /z-index:\s*0/);
+  assert.match(sheen, /-webkit-mask-image:\s*linear-gradient\(to bottom, #000 0, #000 20px, rgba\(0, 0, 0, 0\.55\) 70px, transparent 125px\)/);
+  assert.match(sheen, /mask-image:\s*linear-gradient\(to bottom, #000 0, #000 20px, rgba\(0, 0, 0, 0\.55\) 70px, transparent 125px\)/);
+  const wellMarkup = dialog.slice(dialog.indexOf('className="info-plate-well"'), dialog.indexOf("info-plate-scroll"));
+  assert.match(wellMarkup, /className="manual-sheen" aria-hidden="true"/);
+});
+
 test("the info well fades at both inner edges and the scrap plate has no rivets", () => {
   assert.match(css, /\.info-plate-well::before,\s*\.info-plate-well::after \{[^}]*pointer-events:\s*none/);
   assert.match(css, /\.info-plate-scroll \{[^}]*overscroll-behavior:\s*contain/);

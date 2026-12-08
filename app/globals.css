@@ -3740,12 +3740,18 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   bottom: 78px;
   left: 15px;
   border-radius: 12px;
-  background: #dfb757;
+  /* The base is the reel drum's own floor color #120e0a (.reel-drum), with the warm
+     center glow from .melt-wheels-bezel. The glass sheen moved to .manual-sheen so it can fade out. */
+  background:
+    radial-gradient(ellipse 58% 46% at 50% 52%, rgba(255, 170, 70, 0.075), transparent 72%),
+    #120e0a;
   box-shadow:
+    /* brass rim, unchanged */
     0 0 0 1.5px rgba(255, 240, 190, 0.8),
     0 0 0 4px #b98b30,
-    inset 0 0 0 1.5px #4e3209,
-    inset 0 0 9px 2px rgba(74, 46, 8, 0.55);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 6px 10px rgba(0, 0, 0, 0.55);
 }
 
 /* Soft shadow at the inner top and bottom so the copy slides into the recessed frame. */
@@ -3763,16 +3769,18 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .info-plate-well::before {
   top: 0;
   border-radius: 12px 12px 0 0;
-  background: linear-gradient(to bottom, rgba(78, 50, 9, 0.42), rgba(78, 50, 9, 0));
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
 }
 
 .info-plate-well::after {
   bottom: 0;
   border-radius: 0 0 12px 12px;
-  background: linear-gradient(to top, rgba(78, 50, 9, 0.42), rgba(78, 50, 9, 0));
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
 }
 
 .info-plate-scroll {
+  position: relative;
+  z-index: 1;
   box-sizing: border-box;
   height: 100%;
   padding: 12px 14px 18px;
@@ -3780,7 +3788,8 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   overscroll-behavior: contain;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
-  color: #1c1005;
+  /* Warm cream, the app's --foreground. */
+  color: var(--foreground);
   font-family: var(--font-body), Palatino, serif;
   font-size: calc(18px / var(--hp-s));
   line-height: 1.45;
@@ -3796,6 +3805,8 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 .info-plate-scroll .assay-copy h3 {
+  /* Richer brass gold, the lit rounded-lamp gold (melt-figure lamp). */
+  color: #ffc24a;
   margin: 8px 0 0;
   font-family: var(--font-display), Palatino, serif;
   font-size: calc(20px / var(--hp-s));
@@ -3807,6 +3818,29 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   margin: 0;
   font-size: calc(18px / var(--hp-s));
   line-height: 1.45;
+}
+
+/* "Final warning:" in the same brass gold as the step headings. */
+.info-plate-scroll .assay-copy strong {
+  color: #ffc24a;
+}
+
+/* Glass sheen from .nixie-glass on its own layer under the copy (z 0; the scroll is
+   z 1; the well's fades are z 2). Same gradients, same -16px offset and 141px pane.
+   A vertical mask fades the layer to nothing by 125px (where the 141px pane ended,
+   16px above the well top), so the pane's cut edge is gone and the sheen dissolves
+   smoothly into the well. */
+.manual-sheen {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.06) 16%, transparent 34%) -16px -16px / calc(100% + 32px) 141px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 46%, rgba(255, 255, 255, 0.05)) -16px -16px / calc(100% + 32px) 141px no-repeat;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 20px, rgba(0, 0, 0, 0.55) 70px, transparent 125px);
+  mask-image: linear-gradient(to bottom, #000 0, #000 20px, rgba(0, 0, 0, 0.55) 70px, transparent 125px);
 }
 
 /* The gold shelf under the well. The credit sits on it, the way the heading sits above the well. */

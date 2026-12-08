@@ -9,7 +9,7 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 
 test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
-  assert.equal(APP_VERSION, "v7.5-r7");
+  assert.equal(APP_VERSION, "v7.5-r8");
   assert.equal(dialog.includes("Assay notes"), false);
   assert.equal(machine.includes("Assay notes"), false);
   assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);
