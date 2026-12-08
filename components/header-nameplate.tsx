@@ -186,6 +186,8 @@ export function HeaderNameplate() {
                 draggable={false}
               />
             </span>
+            <span className="pack-ice-ring is-info" aria-hidden="true" />
+            <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
               className={`hp-coin assay-info${infoPressed ? " is-pressing" : ""}`}

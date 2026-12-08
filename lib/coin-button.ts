@@ -194,7 +194,7 @@ type EnamelLook = {
   extraDefs: string;
 };
 
-function enamelLook(enamel: CoinEnamel, g: CoinGlyph, id: string, gd: string): EnamelLook {
+function enamelLook(enamel: CoinEnamel, _g: CoinGlyph, id: string, gd: string): EnamelLook {
   const P = (s: string) => `${id}${s}`;
   if (enamel === "cobalt") {
     return {
@@ -229,60 +229,77 @@ function enamelLook(enamel: CoinEnamel, g: CoinGlyph, id: string, gd: string): E
     };
   }
   if (enamel === "iron") {
+    const star = quartzStar(P, 34.44, 36.08);
     return {
       cast: ["#ffb366", "#ff8e25", "#b85406"],
       castMid: ".5",
-      bodyStops: `<stop offset="0" stop-color="#6a7078"/><stop offset=".5" stop-color="#34383e"/><stop offset="1" stop-color="#1a1d22"/>`,
-      rimStroke: "#1a1d22",
-      coreFlood: "#8d939a",
-      coreOpacity: 0.4,
-      skelStroke: "#d8dce0",
-      skelOpacity: ".4",
+      bodyStops: QUARTZ_BODY,
+      rimStroke: "#d2d2cd",
+      coreFlood: "#ffffff",
+      coreOpacity: 0.85,
+      skelStroke: "#ffffff",
+      skelOpacity: ".85",
       facets:
-        `<g>${wedges(50, 50, 16, 40, "rgba(220,224,228,.28)", "rgba(0,0,0,.5)", -Math.PI / 2 + 0.2)}</g>` +
-        `<circle cx="50" cy="50" r="${f(10.5 * GEAR_K)}" fill="none" stroke="#1a1d22" stroke-width="1.4"/>`,
+        `<g>${wedges(50, 50, 16, 40, "rgba(255,255,255,.45)", "rgba(20,22,26,.24)", -Math.PI / 2 + 0.2)}</g>` +
+        `<circle cx="50" cy="50" r="${f(10.5 * GEAR_K)}" fill="none" stroke="#1a1d22" stroke-opacity=".35" stroke-width="1.4"/>`,
       facetGroupOpacity: 1,
       hammer: ".16",
-      wallHi: "#9aa0a8",
-      wallHot: "#e8eaed",
-      spark: "keep",
+      wallHi: "#f8f8f7",
+      wallHot: "#ffffff",
+      spark: "none",
       insideClip: "",
       mid: "",
-      end: "",
-      extraDefs: "",
+      end:
+        `<g transform="translate(0 1.4)"><path class="hq-gear-outline" d="${gd}" fill="none" fill-rule="evenodd" stroke="#2a1a10" stroke-width="2.18" stroke-linejoin="round"/></g>` +
+        star,
+      extraDefs: quartzHalo(P),
     };
   }
+  const star = quartzStar(P, 44.6, 26.2);
   return {
-    cast: ["#1b2c44", "#14233a", "#0e1a2b"],
-    castMid: ".45",
-    bodyStops:
-      `<stop offset="0" stop-color="#f2fbff"/><stop offset=".18" stop-color="#e6f6ff"/>` +
-      `<stop offset=".42" stop-color="#6ebbe8"/><stop offset=".72" stop-color="#489fd4"/><stop offset="1" stop-color="#2283bf"/>`,
-    rimStroke: "#2283bf",
-    coreFlood: "#f4fcff",
-    coreOpacity: 0.95,
+    cast: ["#4a7a50", "#355e3b", "#1f3d24"],
+    castMid: ".5",
+    bodyStops: QUARTZ_BODY,
+    rimStroke: "#d2d2cd",
+    coreFlood: "#ffffff",
+    coreOpacity: 0.85,
     skelStroke: "#ffffff",
-    skelOpacity: "1",
+    skelOpacity: ".85",
     facets:
       `<path d="M42 21H50V41H30V62H50V21Z" fill="#fff" opacity=".0"/>` +
-      `<path d="M43 21H50V41H33L50 61Z" fill="#ffffff" opacity=".5"/><path d="M50 21H57V41H67L50 61Z" fill="#0a2a45" opacity=".42"/>` +
+      `<path d="M43 21H50V41H33L50 61Z" fill="#fff" opacity=".45"/><path d="M50 21H57V41H67L50 61Z" fill="#1a1d22" opacity=".17"/>` +
       `<path d="M33 41L50 61L35 41Z" fill="#000" opacity=".16"/>` +
-      `<path d="M28 66H72V70.2H28Z" fill="#ffffff" opacity=".5"/><path d="M28 70.2H72V77H28Z" fill="#000" opacity=".38"/>`,
-    facetGroupOpacity: g === "gear" ? 0.48 : 0.66,
-    hammer: ".06",
-    wallHi: "#cfeeff",
+      `<path d="M28 66H72V70.2H28Z" fill="#fff" opacity=".4"/><path d="M28 70.2H72V77H28Z" fill="#1a1d22" opacity=".2"/>`,
+    facetGroupOpacity: 0.66,
+    hammer: ".07",
+    wallHi: "#f8f8f7",
     wallHot: "#ffffff",
-    spark: "keep",
-    insideClip: "",
-    mid:
-      `<g mask="url(#${P("hole")})" style="mix-blend-mode:screen">` +
-      `<path d="${gd}" fill="none" stroke="#6ebbe8" stroke-width="4.5" stroke-linejoin="round" opacity=".6" filter="url(#${P("haloA")})"/>` +
-      `<path d="${gd}" fill="none" stroke="#bfe6fa" stroke-width="1.8" stroke-linejoin="round" opacity=".55" filter="url(#${P("haloB")})"/></g>`,
-    end: "",
+    spark: "none",
+    insideClip: `<line x1="47.2" y1="22" x2="47.2" y2="62" stroke="url(#${P("qxsh")})" stroke-width="3"/>`,
+    mid: "",
+    end: star,
     extraDefs:
-      `<filter id="${P("haloA")}" x="-30" y="-30" width="160" height="160" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="2.6"/></filter>` +
-      `<filter id="${P("haloB")}" x="-30" y="-30" width="160" height="160" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="1"/></filter>`,
+      `<linearGradient id="${P("qxsh")}" gradientUnits="userSpaceOnUse" x1="45.4" y1="0" x2="49.2" y2="0">` +
+      `<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="0.6"/>` +
+      `<stop offset=".58" stop-color="#fff" stop-opacity="0.6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+      quartzHalo(P),
   };
+}
+
+const QUARTZ_BODY = `<stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f8f8f7"/><stop offset="1" stop-color="#efefec"/>`;
+
+function quartzHalo(P: (suffix: string) => string) {
+  return (
+    `<radialGradient id="${P("qxhalo")}"><stop offset="0" stop-color="#fff" stop-opacity=".75"/>` +
+    `<stop offset=".45" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`
+  );
+}
+
+function quartzStar(P: (suffix: string) => string, x: number, y: number) {
+  return (
+    `<g transform="translate(${x} ${y})"><circle r="4" fill="url(#${P("qxhalo")})"/>` +
+    `<path d="M0 -3.25Q0.4375 -0.4375 3.25 0Q0.4375 0.4375 0 3.25Q-0.4375 0.4375 -3.25 0Q-0.4375 -0.4375 0 -3.25Z" fill="#fff"/></g>`
+  );
 }
 
 function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel }: CoinOptions) {

@@ -1043,6 +1043,7 @@ export function StackTable({
         <span className="rivet" data-corner="bl" />
         <span className="rivet" data-corner="br" />
         <p className="split-stack-title">My Stack</p>
+        <span className="pack-ice-ring" aria-hidden="true" />
         <button
           ref={downloadCoin}
           type="button"

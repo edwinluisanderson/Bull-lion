@@ -37,7 +37,7 @@ test("resting coins stay emerald and keep the gold rim", () => {
     assert.match(svg, /#f7dc82/);
     assert.equal(svg.includes("#3f70d8"), false);
     assert.equal(svg.includes("#ff8e25"), false);
-    assert.equal(svg.includes("#1b2c44"), false);
+    assert.equal(svg.includes("#4a7a50"), false);
   }
   assert.match(header, /enamel="cobalt"/);
   assert.match(header, /enamel="iron"/);
@@ -62,39 +62,67 @@ test("an open Info coin is a quartz i on a cobalt dish, without the old sparkle"
   assert.match(open.info, /#f7dc82/, "the gold rim stays");
 });
 
-test("an open gear is a dark iron glyph on construction orange", () => {
+test("an open gear is a quartz gear on the construction-orange dish", () => {
   assert.match(open.gear, /#ffb366/);
   assert.match(open.gear, /#ff8e25/);
   assert.match(open.gear, /#b85406/);
-  assert.match(open.gear, /#1a1d22/);
-  assert.match(open.gear, /#6a7078/);
+  assert.match(open.gear, /#ffffff/);
+  assert.match(open.gear, /#f8f8f7/);
+  assert.match(open.gear, /#efefec/);
+  assert.match(open.gear, /stroke="#d2d2cd"/);
+  assert.match(open.gear, /rgba\(255,255,255,\.45\)/);
+  assert.match(open.gear, /rgba\(20,22,26,\.24\)/);
+  assert.match(open.gear, /stroke-opacity="\.35"/);
+  assert.match(open.gear, /class="hq-gear-outline"/);
+  assert.match(open.gear, /stroke="#2a1a10"/);
+  assert.match(open.gear, /stroke-width="2\.18"/);
+  assert.match(open.gear, /translate\(34\.44 36\.08\)/);
+  assert.match(open.gear, /M0 -3\.25Q/);
+  assert.equal(open.gear.includes("M34.44 32.08Q") || open.gear.includes('opacity="0.95"'), false);
   assert.match(open.gear, /#f7dc82/);
 });
 
-test("an open Download coin is a bright ice arrow on an ink dish, with the warm light off", () => {
-  assert.match(open.down, /#1b2c44/);
-  assert.match(open.down, /#14233a/);
-  assert.match(open.down, /#0e1a2b/);
-  assert.match(open.down, /#f2fbff/);
-  assert.match(open.down, /#e6f6ff/);
-  assert.match(open.down, /#6ebbe8/);
-  assert.match(open.down, /#489fd4/);
-  assert.match(open.down, /#2283bf/);
-  assert.match(open.down, /flood-color="#f4fcff"/);
-  assert.match(open.down, /opacity="0\.95"/);
-  assert.match(open.down, /#0a2a45/);
-  assert.match(open.down, /opacity="\.42"/);
-  assert.match(open.down, /opacity="\.38"/);
-  assert.match(open.down, /opacity="1"/);
-  assert.match(open.down, /#cfeeff/);
-  assert.match(open.down, /opacity="\.06"/);
-  assert.match(open.down, /mix-blend-mode:screen/);
-  assert.match(open.down, /stroke="#6ebbe8" stroke-width="4\.5"/);
-  assert.match(open.down, /stroke="#bfe6fa" stroke-width="1\.8"/);
-  assert.match(open.down, /stdDeviation="2\.6"/);
-  assert.match(open.down, /stdDeviation="1"/);
+test("an open Download coin is a quartz arrow on a hunter-green dish", () => {
+  assert.match(open.down, /#4a7a50/);
+  assert.match(open.down, /#355e3b/);
+  assert.match(open.down, /#1f3d24/);
+  assert.match(open.down, /offset="\.5" stop-color="#355e3b"/);
+  assert.match(open.down, /#ffffff/);
+  assert.match(open.down, /#f8f8f7/);
+  assert.match(open.down, /#efefec/);
+  assert.match(open.down, /flood-color="#ffffff"/);
+  assert.match(open.down, /opacity="0\.85"/);
+  assert.match(open.down, /stroke="#d2d2cd"/);
+  assert.match(open.down, /fill="#fff" opacity="\.45"/);
+  assert.match(open.down, /fill="#1a1d22" opacity="\.17"/);
+  assert.match(open.down, /fill="#fff" opacity="\.4"/);
+  assert.match(open.down, /fill="#1a1d22" opacity="\.2"/);
+  assert.match(open.down, /opacity="\.07"/);
+  assert.match(open.down, /translate\(44\.6 26\.2\)/);
+  assert.match(open.down, /r="4"/);
+  assert.equal(open.down.includes("mix-blend-mode:screen"), false);
+  assert.equal(open.down.includes("#1b2c44"), false);
+  assert.equal(open.down.includes("M44.6 22.2Q"), false);
   assert.equal(open.down.includes("dish-lit"), false);
   assert.match(open.down, /#f7dc82/);
+});
+
+test("each open coin grows a pack-ice ring clipped to its socket", () => {
+  assert.match(header, /className="pack-ice-ring is-info"/);
+  assert.match(header, /className="pack-ice-ring is-gear"/);
+  const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
+  assert.match(table, /className="pack-ice-ring"/);
+  const ring = css.match(/\.pack-ice-ring \{[^}]*\}/)?.[0] ?? "";
+  assert.match(ring, /opacity:\s*0/);
+  assert.match(ring, /transition:\s*opacity 350ms ease-in/);
+  assert.match(ring, /clip-path:\s*circle\(50% at 50% 50%\)/);
+  assert.match(ring, /color-mix\(in srgb, var\(--pack-ice\) 90%, transparent\)/);
+  assert.match(ring, /color-mix\(in srgb, var\(--pack-ice\) 55%, transparent\)/);
+  assert.match(ring, /color-mix\(in srgb, var\(--pack-ice-soft\) 30%, transparent\)/);
+  assert.match(
+    css,
+    /\.A-stage:has\(\.assay-info\[aria-expanded="true"\]\) > \.pack-ice-ring\.is-info,\s*\.A-stage:has\(\[aria-pressed="true"\]\) > \.pack-ice-ring\.is-gear,\s*\.split-stack-head:has\(\.stack-download\.is-ice\) > \.pack-ice-ring \{[^}]*opacity:\s*1[^}]*350ms ease-out/,
+  );
 });
 
 test("the pull ball scale follows position and the arm hides behind the ball", () => {

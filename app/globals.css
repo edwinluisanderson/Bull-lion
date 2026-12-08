@@ -1524,6 +1524,52 @@ html[data-ball="cobalt"] .pull-ball {
   transition: opacity 350ms ease-out;
 }
 
+/* Pack-ice ring in the gap between the coin and the socket. Same glow as the name field.
+   Clipped to the hole so it does not paint the brass. Fades with the open face. */
+.pack-ice-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  clip-path: circle(50% at 50% 50%);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--pack-ice) 90%, transparent),
+    inset 0 0 8px 2px color-mix(in srgb, var(--pack-ice) 55%, transparent),
+    inset 0 0 16px 5px color-mix(in srgb, var(--pack-ice-soft) 30%, transparent);
+  opacity: 0;
+  transition: opacity 350ms ease-in;
+}
+
+.A-stage > .pack-ice-ring {
+  z-index: 5;
+  width: calc(2 * var(--hp-side-hole));
+  height: calc(2 * var(--hp-side-hole));
+  top: calc(138px - var(--hp-side-hole));
+}
+
+.A-stage > .pack-ice-ring.is-info {
+  left: calc(56px - var(--hp-side-hole));
+}
+
+.A-stage > .pack-ice-ring.is-gear {
+  right: calc(56px - var(--hp-side-hole));
+}
+
+.split-stack-head > .pack-ice-ring {
+  z-index: 4;
+  top: 50%;
+  right: calc(var(--stack-cut-from-right) - 25.5px);
+  width: 51px;
+  height: 51px;
+  transform: translateY(-50%);
+}
+
+.A-stage:has(.assay-info[aria-expanded="true"]) > .pack-ice-ring.is-info,
+.A-stage:has([aria-pressed="true"]) > .pack-ice-ring.is-gear,
+.split-stack-head:has(.stack-download.is-ice) > .pack-ice-ring {
+  opacity: 1;
+  transition: opacity 350ms ease-out;
+}
+
 .stack-download .coin-enamel svg {
   filter: none;
 }
@@ -5380,6 +5426,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .hp-coin[aria-expanded="true"] .coin-enamel,
   .hp-coin[aria-pressed="true"] .coin-enamel,
   .stack-download.is-ice .coin-enamel,
+  .pack-ice-ring,
   .stack-download .dish-lit,
   .stack-export,
   .stack-export.is-docked,
