@@ -5522,7 +5522,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .name-quill-ice,
   .name-slot::after,
   .name-slot::before {
-    transition: none;
+    transition: none !important;
   }
 
   .coin-enamel,

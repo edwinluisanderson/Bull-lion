@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -149,8 +149,12 @@ test("Info and Gear wear a soft underglow, and the gear glow hides while Info is
   assert.ok(faint > 0 && pressed > faint, "the press filter comes after the fainter on-state shadow");
 });
 
-test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", () => {
+test("built CSS snaps pack-ice rings, spills, and enamel under reduced motion", (t) => {
   const nextStatic = join(fileURLToPath(new URL("..", import.meta.url)), ".next", "static");
+  if (!existsSync(nextStatic)) {
+    t.skip(".next/static is not present; run npm run build to check the emitted CSS");
+    return;
+  }
   const files: string[] = [];
   const walkDir = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
