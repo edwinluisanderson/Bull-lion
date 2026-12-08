@@ -1,19 +1,40 @@
 /**
- * Press rhythm for the header and Download coins: press (the coin goes down), release (it pops up),
- * then the dish lights and the panel opens. Closing runs the same beat in reverse order of effect:
- * down, pop up, the light goes off. The state only flips after the pop, so the panel never opens or
- * closes under a coin that is still sunk.
+ * Press depth for Info, Download, and Settings is the CSS `:active` rule.
+ * The face sinks while the pointer or key is down and the spring starts the
+ * moment that press ends. Plate slides, dialogs, and downloads keep their own
+ * clocks: none of them may add `.is-pressing` to hold the coin down, and the
+ * coin's pop must not delay them.
+ *
+ * `afterCoinPop` is an older "wait, then run" beat. Those three coins do not
+ * use it.
  */
 export const COIN_HOLD_MS = 90;
 export const COIN_POP_MS = 150;
+
+/** Info, Download, and Settings. The logo coin is not in this set. */
+export const INSTANT_POP_COINS = ["info", "download", "settings"] as const;
+export type InstantPopCoin = (typeof INSTANT_POP_COINS)[number];
+
+/**
+ * What can be happening when we ask whether the face is still sunk.
+ * Only the pointer (or key) being down holds it. Releasing, a panel slide,
+ * a dialog, or a download in flight all leave the coin free to spring back.
+ */
+export type CoinPressPhase = "pointerdown" | "pointerup" | "panel" | "dialog" | "download";
+
+/** True only while the press itself is in progress. The panel never keeps the face down. */
+export function coinFaceSunk(_coin: InstantPopCoin, phase: CoinPressPhase): boolean {
+  return phase === "pointerdown";
+}
 
 export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
 /**
- * A tap on the coin itself already pressed it, so only wait for the pop. A close that comes from somewhere else
- * (a choice in the list) first sinks the coin with `.is-pressing` for a beat.
+ * Older beat: sink a coin, then run `run` after the pop. Info, Download, and
+ * Settings do not call this. Their panels start immediately, and their faces
+ * follow `:active` instead of a timer.
  */
 export function afterCoinPop(run: () => void, opts: { coin?: HTMLElement | null; press?: boolean } = {}): number {
   if (prefersReducedMotion()) {

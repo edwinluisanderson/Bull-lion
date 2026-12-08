@@ -51,12 +51,11 @@ test("the plate slides up from the bottom and docks, then the gear slides down b
   assert.ok(open.indexOf("setPlateDocked(true)") < open.indexOf("setGearStowed(true)"), "it docks, then the gear sinks");
   const docked = open.slice(open.indexOf("afterPlateSlide"));
   assert.ok(docked.startsWith("afterPlateSlide"), "the plate docks, then the gear sinks");
-  assert.ok(docked.indexOf("setGearPressed(true)") < docked.indexOf("setInfoPressed(false)"));
   assert.ok(docked.indexOf("setGearPressed(true)") < docked.indexOf("setGearStowed(true)"));
   const gearDone = docked.slice(docked.indexOf("afterGearSlide"));
-  assert.ok(gearDone.indexOf("setGearPressed(false)") < gearDone.indexOf("setInfoPressed(false)"), "Info stays down until the gear finishes");
-  assert.ok(gearDone.indexOf("setInfoPressed(false)") < gearDone.indexOf("infoBusy.current = false"));
+  assert.ok(gearDone.indexOf("setGearPressed(false)") < gearDone.indexOf("infoBusy.current = false"));
   assert.ok(docked.indexOf("afterGearSlide") < docked.indexOf("setGearPressed(false)"), "the gear pops when its slide ends");
+  assert.equal(open.includes("setInfoPressed"), false, "the Info coin is not held for the plate or the gear");
   const close = header.slice(header.indexOf("openRef.current = false"));
   assert.ok(close.indexOf("setGearStowed(false)") < close.indexOf("setPlateDocked(false)"), "the gear comes back first");
   assert.ok(
@@ -65,11 +64,12 @@ test("the plate slides up from the bottom and docks, then the gear slides down b
   );
   const gearBack = close.slice(close.indexOf("afterGearSlide"));
   assert.ok(gearBack.indexOf("setGearPressed(false)") < gearBack.indexOf("setPlateDocked(false)"));
-  assert.ok(gearBack.indexOf("afterPlateSlide") < gearBack.indexOf("setInfoPressed(false)"), "Info pops when the plate retracts");
   assert.ok(
-    header.indexOf("setInfoPressed(true)") < header.indexOf("setInfoOpen(true)"),
-    "the press locks as the slide starts",
+    gearBack.indexOf("afterPlateSlide") < gearBack.indexOf("infoBusy.current = false"),
+    "taps return after the plate retracts",
   );
+  assert.equal(close.includes("setInfoPressed"), false, "closing does not hold the Info coin");
+  assert.equal(header.includes("infoPressed"), false, "the Info coin has no pressed state tied to the plate");
   assert.equal(header.includes("afterCoinPop("), false);
   assert.match(header, /if \(infoBusy\.current\) return;/);
   assert.equal(header.includes("data-info-plate"), false);

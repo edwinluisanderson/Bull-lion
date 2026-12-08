@@ -180,8 +180,6 @@ export function StackTable({
   const [exportDocked, setExportDocked] = useState(false);
   /** The coin's crystal is ice blue and its dish is lit. Only while the panel is open. */
   const [iceOn, setIceOn] = useState(false);
-  /** Locked down from the tap until the panel finishes docking or retracting. */
-  const [downloadPressed, setDownloadPressed] = useState(false);
   const [downloadGlint, setDownloadGlint] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
   const glintTimer = useRef(0);
@@ -784,12 +782,11 @@ export function StackTable({
     scrollPageTo(stackScrollTop(root.scrollTop, head.getBoundingClientRect().top, push), ms);
   }
 
-  /** The panel closes: it slides down off the bottom, then unmounts. The coin pops when that slide ends. */
+  /** The panel closes: it slides down off the bottom, then unmounts. The coin does not wait for that slide. */
   function closeExport() {
     downloadOpen.current = false;
     alignStack(false);
     const finish = () => {
-      setDownloadPressed(false);
       downloadBusy.current = false;
     };
     if (prefersReducedMotion()) {
@@ -809,9 +806,9 @@ export function StackTable({
   }
 
   /**
-   * The slide starts on the press. The crystal shifts to ice blue from the click, and the coin stays down
-   * until the panel finishes docking or retracting, then pops. A press during either slide is ignored.
-   * Reduced motion swaps the panel at once, with no press lock.
+   * The slide starts on the press. The crystal shifts to ice blue from the click. The coin springs
+   * back with the pointer (`:active`); it does not wait for the panel to dock or retract. A press
+   * during either slide is ignored. Reduced motion swaps the panel at once.
    */
   function toggleDownload() {
     if (downloadBusy.current) return;
@@ -821,7 +818,6 @@ export function StackTable({
     // Before the re-render. The stretch and the open both reach the flap drums.
     setFlapTalkHeld(opening || downloadOpen.current);
     setIceOn(opening);
-    if (!reduce) setDownloadPressed(true);
     if (!opening) {
       closeExport();
       return;
@@ -833,7 +829,6 @@ export function StackTable({
       setExportDocked(true);
       settlePush(true);
       alignStack(true);
-      setDownloadPressed(false);
       downloadBusy.current = false;
       return;
     }
@@ -846,14 +841,13 @@ export function StackTable({
         afterPanelSlide(() => {
           settlePush(true);
           syncPageFloor(headRef.current ? pushMax(headRef.current.offsetHeight) : 0);
-          setDownloadPressed(false);
           downloadBusy.current = false;
         });
       }),
     );
   }
 
-  /** A pick starts the file at once. The coin then goes down, pops up, the crystal goes green, and the panel leaves. */
+  /** A pick starts the file at once. The crystal goes green and the panel leaves on its own. The coin is not held for either. */
   function downloadStack(kind: StackExportKind, name: string) {
     if (downloadLines.length === 0) return;
     playSwipeTone("detent");
@@ -868,7 +862,6 @@ export function StackTable({
     if (downloadBusy.current) return;
     downloadBusy.current = true;
     setIceOn(false);
-    if (!prefersReducedMotion()) setDownloadPressed(true);
     closeExport();
   }
 
@@ -1047,7 +1040,7 @@ export function StackTable({
         <button
           ref={downloadCoin}
           type="button"
-          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}${downloadPressed ? " is-pressing" : ""}`}
+          className={`stack-download${downloadLines.length > 0 ? " is-live" : ""}${iceOn ? " is-ice" : ""}`}
           data-glint={downloadGlint ? "" : undefined}
           aria-label="Download My Stack"
           aria-expanded={exportOpen}

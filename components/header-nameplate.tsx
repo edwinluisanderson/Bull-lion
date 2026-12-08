@@ -64,9 +64,7 @@ export function HeaderNameplate() {
   const [plateDocked, setPlateDocked] = useState(false);
   /** The gear coin is down behind the plate (or on its way there). */
   const [gearStowed, setGearStowed] = useState(false);
-  /** Locked down from the tap until the plate finishes its slide. */
-  const [infoPressed, setInfoPressed] = useState(false);
-  /** Locked down while the gear coin itself is sliding. */
+  /** Sunk face while the gear coin itself is sliding behind the plate. Not the Settings press. */
   const [gearPressed, setGearPressed] = useState(false);
   /** Visual toggle only. No Settings tray yet. */
   const [gearOpen, setGearOpen] = useState(false);
@@ -101,16 +99,15 @@ export function HeaderNameplate() {
   }
 
   /**
-   * The slide starts on the press. The Info coin stays down until the gear has finished sinking,
-   * then pops, because taps stay ignored until then. On close it stays down until the plate
-   * has retracted. The gear coin stays down only for its own slide. Reduced motion snaps, with no press lock.
+   * The slide starts on the press. The Info coin springs back with the pointer (`:active`);
+   * it does not wait for the plate or the gear. Taps stay ignored until both slides finish.
+   * The gear coin stays sunk only for its own slide. Reduced motion snaps the plate.
    */
   function toggleInfo() {
     if (infoBusy.current) return;
     infoBusy.current = true;
     const reduce = prefersReducedMotion();
     const ms = reduce ? 0 : PLATE_SLIDE_MS;
-    if (!reduce) setInfoPressed(true);
     if (!openRef.current) {
       openRef.current = true;
       savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
@@ -118,7 +115,6 @@ export function HeaderNameplate() {
       if (reduce) {
         setPlateDocked(true);
         setGearStowed(true);
-        setInfoPressed(false);
         infoBusy.current = false;
         scrollLogo(0);
         return;
@@ -131,7 +127,6 @@ export function HeaderNameplate() {
           setGearStowed(true);
           afterGearSlide(gearRef.current, () => {
             setGearPressed(false);
-            setInfoPressed(false);
             infoBusy.current = false;
           });
         });
@@ -144,7 +139,6 @@ export function HeaderNameplate() {
     if (reduce) {
       setPlateDocked(false);
       setInfoOpen(false);
-      setInfoPressed(false);
       infoBusy.current = false;
       return;
     }
@@ -154,7 +148,6 @@ export function HeaderNameplate() {
       setPlateDocked(false);
       afterPlateSlide(plateRef.current, () => {
         setInfoOpen(false);
-        setInfoPressed(false);
         infoBusy.current = false;
       });
     });
@@ -190,7 +183,7 @@ export function HeaderNameplate() {
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
-              className={`hp-coin assay-info${infoPressed ? " is-pressing" : ""}`}
+              className="hp-coin assay-info"
               data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
