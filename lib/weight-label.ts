@@ -22,17 +22,7 @@ export function weightWords(weight: WeightSpec): { amount: string; unit: string 
       };
     }
   }
-  if (weight.grams >= 1000) {
-    const kg = weight.grams / 1000;
-    const tenth = Math.round(kg * 10) / 10;
-    if (Math.abs(kg - tenth) < 1e-8 && tenth >= 1 && tenth <= 10) {
-      if (Math.abs(tenth - Math.round(tenth)) < 1e-8) {
-        const whole = Math.round(tenth);
-        return { amount: String(whole), unit: whole === 1 ? "kilogram" : "kilograms" };
-      }
-      return { amount: tenth.toFixed(1), unit: "kilograms" };
-    }
-  }
+  if (Math.abs(weight.grams - 1000) < 1e-6) return { amount: "1", unit: "kilogram" };
   if (Math.abs(weight.grams - 1) < 1e-6) return { amount: "1", unit: "gram" };
   const extraTroy = [
     { ounces: 1 / 25, amount: "1/25" },
@@ -46,6 +36,9 @@ export function weightWords(weight: WeightSpec): { amount: string; unit: string 
   if (Math.abs(ounces - Math.round(ounces)) < 1e-8 && ounces >= 1 && ounces <= 10) {
     const whole = Math.round(ounces);
     return { amount: String(whole), unit: whole === 1 ? "ounce troy" : "ounces troy" };
+  }
+  if (weight.grams > 1000 && Math.abs(weight.grams / 1000 - Math.round(weight.grams / 1000)) < 1e-8) {
+    return { amount: String(Math.round(weight.grams / 1000)), unit: "kilograms" };
   }
   return { amount: String(weight.grams), unit: "grams" };
 }

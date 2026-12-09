@@ -183,25 +183,42 @@ test("regular weight stops are not grayed, so temporary ones are not either", ()
   assert.match(machine, /weightShowsDollars\(metal\.usdPerTroyOz, weight\.grams, count\)/);
 });
 
-test("gram fineness steps both ways, and a kilogram steps down by 100 g", () => {
+test("kilos step in whole kilograms, and grams below 1 kg keep fineness", () => {
+  assert.deepEqual(weightStretchBetween(3000, 1000, "down"), [2000]);
+  assert.deepEqual(weightStretchBetween(2000, 1000, "down"), []);
+  assert.equal(weightStretchLabel(2000).mark, "2 kg");
+  assert.equal(weightStretchLabel(1000).mark, "1 kg");
+  assert.deepEqual(weightStretchBetween(4000, 1000, "down"), [3000, 2000]);
+  const fromOneKilo = weightStretchBetween(1000, 100, "down");
+  assert.deepEqual(fromOneKilo.slice(0, 2), [900, 800]);
+  assert.ok(fromOneKilo.every((value) => value < 1000));
+  assert.deepEqual(weightStretchBetween(300, 100, "down").slice(0, 3), [290, 289, 288]);
   assert.deepEqual(weightStretchBetween(60, 100, "up").slice(0, 2), [70, 80]);
-  assert.deepEqual(weightStretchBetween(100, 50, "down").slice(0, 2), [90, 80]);
+  assert.deepEqual(weightStretchBetween(100, 50, "down").slice(0, 2), [90, 89]);
   assert.equal(weightStretchBetween(280, 100, "down")[0], 279);
   assert.deepEqual(weightStretchBetween(280, 1000, "up").slice(0, 2), [290, 300]);
-  assert.deepEqual(weightStretchBetween(300, 100, "down").slice(0, 2), [290, 280]);
-  const down = weightStretchBetween(2000, 1000, "down");
-  assert.deepEqual(down.slice(0, 2), [1900, 1800]);
-  assert.equal(weightStretchLabel(1900).mark, "1.9 kg");
-  assert.equal(weightStretchLabel(1800).mark, "1.8 kg");
-  assert.equal(down.at(-1), 1100);
-  assert.equal(weightStretchBetween(1000, 100, "down")[0], 900);
-  const price = 3200;
-  assert.equal(meltValue(price, down[0] ?? 0, 2), meltValue(price, 1900, 2));
-  assert.notEqual(meltValue(price, down[0] ?? 0, 2), meltValue(price, 1.9, 2));
-  assert.equal(
-    formatWeightPhrase({ id: "1.9kg", face: "1.9 kg", detail: "kilograms", grams: 1900 }),
-    "1.9 kilograms",
+  assert.deepEqual(
+    weightStretchBetween(100, 1000, "up").slice(-2),
+    [800, 900],
   );
+  const price = 3200;
+  assert.equal(meltValue(price, 2000, 1), meltValue(price, weightStretchBetween(3000, 1000, "down")[0] ?? 0, 1));
+  assert.equal(weightStretchLabel(1900).mark, "1900 g");
+  assert.equal(formatWeightPhrase({ id: "1900g", face: "1900 g", detail: "grams", grams: 1900 }), "1900 grams");
+  const produced = [
+    ...weightStretchBetween(100, 1000, "up"),
+    ...weightStretchBetween(1000, 100, "down"),
+    ...weightStretchBetween(1000, grams("1/10"), "up"),
+    ...weightStretchBetween(300, 100, "down"),
+  ];
+  for (let kg = 2; kg <= 10; kg += 1) {
+    produced.push(...weightStretchBetween(kg * 1000, 1000, "down"));
+    produced.push(...weightStretchBetween(kg * 1000, grams("1/10"), "up"));
+  }
+  for (const value of produced) {
+    if (value < 1000) continue;
+    assert.equal(value % 1000, 0, `${value} is not a whole kilogram`);
+  }
 });
 
 test("10 kg is the highest weight a stretch can make, and reaching it hands off like a printed stop", () => {

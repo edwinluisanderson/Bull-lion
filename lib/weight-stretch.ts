@@ -1,5 +1,5 @@
 import { WEIGHTS } from "@/lib/metals";
-import { ascendToCap, gapIntegers, originFor, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
+import { gapIntegers, originFor, stretchStep, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 
 /** Pulling up from 1 kg offers 2 kg through 10 kg, and nothing above. */
@@ -61,9 +61,43 @@ function wholeOunces(from: number, to: number): number[] {
   return values;
 }
 
-/** Pulling up off 1 kg, or off a gram above it, steps until 10 kg and then stops. */
+/** Pulling up off 1 kg, or off a gram above it, steps in whole kilos until 10 kg. */
 function gramsUpToCap(anchor: number, toward: number): boolean {
   return anchor >= 1000 && anchor <= WEIGHT_KG_MAX * 1000 && sameGrams(toward, OZ / 10);
+}
+
+function wholeKilosUp(anchor: number): number[] {
+  const start = Math.floor(anchor / 1000);
+  const values: number[] = [];
+  for (let kg = start + 1; kg <= WEIGHT_KG_MAX; kg += 1) values.push(kg * 1000);
+  return values;
+}
+
+/** Whole kilograms strictly between two kilo weights. 3 kg toward 1 kg is 2 kg. */
+function wholeKilosDown(from: number, to: number): number[] {
+  const fromKg = Math.round(from / 1000);
+  const floorKg = to / 1000;
+  const values: number[] = [];
+  for (let kg = fromKg - 1; kg > floorKg + 1e-9 && kg >= 1; kg -= 1) values.push(kg * 1000);
+  return values;
+}
+
+/**
+ * Below 1 kg, each downward step uses one place finer than the value it leaves.
+ * 300 g goes to 290 g, then 289 g. Ones stay ones.
+ */
+function descendGrams(from: number, to: number): number[] {
+  const values: number[] = [];
+  let current = from;
+  for (let guard = 0; guard < 2000; guard += 1) {
+    const step = stretchStep(current, false);
+    if (!(step > 0)) break;
+    const next = current - step;
+    if (!(next > to)) break;
+    values.push(next);
+    current = next;
+  }
+  return values;
 }
 
 /** Temporary weights between the pressed stop and the neighbor, in pull order. */
@@ -72,7 +106,7 @@ export function weightStretchBetween(
   toward: number,
   _direction: StretchDirection,
 ): number[] {
-  if (gramsUpToCap(anchor, toward)) return ascendToCap(anchor, WEIGHT_KG_MAX * 1000);
+  if (gramsUpToCap(anchor, toward)) return wholeKilosUp(anchor);
   if (sameGrams(anchor, OZ / 10) && sameGrams(toward, 1000)) return [OZ / 20, OZ / 25];
   if (sameGrams(anchor, OZ / 20) && sameGrams(toward, 1000)) return [OZ / 25];
   if (sameGrams(anchor, OZ / 25) && sameGrams(toward, OZ / 10)) return [OZ / 20];
@@ -99,6 +133,8 @@ export function weightStretchBetween(
   if (isTroyFamily(anchor) && isTroyFamily(toward)) return wholeOunces(anchor, toward);
   if (isGramFamily(anchor) && isGramFamily(toward)) {
     if (!Number.isInteger(anchor) || !Number.isInteger(toward)) return wholeGrams(anchor, toward);
+    if (toward < anchor && isKg(anchor) && anchor > 1000) return wholeKilosDown(anchor, toward);
+    if (toward < anchor && anchor < 1000) return descendGrams(anchor, toward);
     return gapIntegers(anchor, toward);
   }
   return [];
@@ -184,16 +220,9 @@ export function weightStretchOrigin(stops: readonly number[], value: number): St
 export function weightStretchLabel(grams: number): { mark: string; detail: string } {
   const listed = WEIGHTS.find((weight) => sameGrams(weight.grams, grams));
   if (listed) return { mark: listed.face, detail: listed.detail };
-  if (grams >= 1000) {
-    const kg = grams / 1000;
-    const tenth = Math.round(kg * 10) / 10;
-    if (Math.abs(kg - tenth) < 1e-8 && tenth >= 1 && tenth <= WEIGHT_KG_MAX) {
-      if (Math.abs(tenth - Math.round(tenth)) < 1e-8) {
-        const whole = Math.round(tenth);
-        return { mark: `${whole} kg`, detail: whole === 1 ? "kilogram" : "kilograms" };
-      }
-      return { mark: `${tenth.toFixed(1)} kg`, detail: "kilograms" };
-    }
+  if (isKg(grams) && grams <= WEIGHT_KG_MAX * 1000) {
+    const kg = Math.round(grams / 1000);
+    return { mark: `${kg} kg`, detail: kg === 1 ? "kilogram" : "kilograms" };
   }
   const ounces = ounceOf(grams);
   const fractions: [number, string][] = [
