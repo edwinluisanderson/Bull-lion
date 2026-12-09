@@ -272,37 +272,47 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   mock.timers.tick(STRETCH_HOLD_MS);
   wrap.engine.pointerMove(y - 90, 1_000 + STRETCH_HOLD_MS + 300);
   wrap.engine.pointerMove(y - 94, 1_000 + STRETCH_HOLD_MS + 320);
-  const wrapHeld = visibleFaces(wrap.read().position, wrap.read().guest);
-  assert.deepEqual(wrapHeld, [100, 1, 2]);
+  const wrapHeld = liftFaces(wrap.read());
+  assert.equal(wrapHeld.includes(1), false);
+  assert.equal(wrapHeld.includes(200), true);
+  assert.equal(wrapHeld.includes(100), true);
   wrap.engine.pointerUp();
   settle(wrap.read);
-  assert.deepEqual(visibleFaces(wrap.read().position, wrap.read().guest), [100, 1, 2]);
+  const wrapRested = visibleFaces(wrap.read().position, wrap.read().guest);
+  assert.equal(wrapRested.includes(1), false);
+  assert.equal(wrapRested.includes(200), true);
+  assert.equal(wrap.read().guest?.value, 200);
   wrap.engine.destroy();
 
-  const mixed = harness(COUNTS.indexOf(20));
+  const mixed = harness(COUNTS.indexOf(50));
   mixed.engine.pointerDown(y, 2_000, 120, 258);
   mock.timers.tick(STRETCH_HOLD_MS);
-  mixed.engine.pointerMove(y + 3 * 86, 2_000 + STRETCH_HOLD_MS + 200);
   mixed.engine.pointerUp();
   settle(mixed.read);
-  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [10, 17, 18]);
+  mixed.engine.pointerDown(y, 3_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  mixed.engine.pointerMove(y + REEL_ITEM_HEIGHT, 3_000 + STRETCH_HOLD_MS + 200);
+  mixed.engine.pointerUp();
+  settle(mixed.read);
+  assert.equal(mixed.read().guest?.value, 49);
+  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [40, 49, 50]);
   const from = mixed.read().position;
   mixed.engine.pointerDown(y, 4_000, 40, 258);
-  mixed.engine.pointerMove(y - 86, 4_400);
-  mixed.engine.pointerMove(y - 90, 4_420);
-  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [17, 18, 20]);
+  mixed.engine.pointerMove(y - 40, 4_300);
+  mixed.engine.pointerMove(y - 80, 4_700);
+  assert.equal(mixed.read().guest?.value, 49);
   assert.ok(Math.abs(mixed.read().position - from) > 0.5);
   mixed.engine.pointerUp();
   settle(mixed.read);
-  assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [17, 18, 20]);
+  assert.equal(mixed.read().guest?.value, 49);
   mixed.engine.destroy();
 });
 
-test("a one-step stretch to 21 can be dragged and flung, and 22 never appears", () => {
+test("a one-step stretch to 200 can be dragged and flung, and 300 never appears", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
   for (const cycle of [1, 2, 3]) {
-    const { engine, read } = harness();
+    const { engine, read } = harness(COUNTS.indexOf(100));
     const time = 1_000;
     const y = 400;
     engine.pointerDown(y, time, 120, 258);
@@ -314,8 +324,9 @@ test("a one-step stretch to 21 can be dragged and flung, and 22 never appears", 
     const guest = restedFaces.guest;
     if (!guest?.run?.length) assert.fail("the one-step face was not kept");
     const faces = guestWindow(COUNTS, restedFaces.position, guest);
-    assert.equal(faces.includes(22), false, `cycle ${cycle} showed 22`);
-    assert.equal(faces.includes(21), true);
+    assert.equal(faces.includes(300), false, `cycle ${cycle} showed 300`);
+    assert.equal(faces.includes(200), true);
+    assert.equal(faces.includes(1), false);
     const rested = read().position;
     engine.pointerDown(y, time + 800, 40, 258);
     engine.pointerMove(y + 80, time + 840);
@@ -335,22 +346,29 @@ test("a one-step stretch to 21 can be dragged and flung, and 22 never appears", 
     assert.equal(spun, true, `fling after one-step stretch ${cycle} settled in place`);
     const after = read();
     if (after.guest) {
-      assert.equal(guestWindow(COUNTS, after.position, after.guest).includes(22), false);
+      assert.equal(guestWindow(COUNTS, after.position, after.guest).includes(300), false);
     }
     engine.destroy();
   }
 });
 
-test("a stretch from rest 20 to x18 keeps the faces that cleared the pin", () => {
+test("a stretch from rest 100 to 200 keeps that custom and does not wrap", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
-  const { engine, read } = harness();
-  stretchCycle(engine, 1_000);
+  const { engine, read } = harness(COUNTS.indexOf(100));
+  const y = 400;
+  engine.pointerDown(y, 1_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  engine.pointerMove(y - REEL_ITEM_HEIGHT, 1_000 + STRETCH_HOLD_MS + 40);
+  engine.pointerUp();
+  settle(read);
   const rested = read();
   const guest = rested.guest;
-  if (!guest?.run?.length) assert.fail("stretch release dropped the visible run");
-  assert.deepEqual(guestWindow(COUNTS, rested.position, guest), [10, 18, 19]);
-  assert.equal(guestWindow(COUNTS, rested.position, guest).includes(17), false);
+  if (!guest?.run?.length) assert.fail("stretch release dropped the custom notch");
+  const faces = guestWindow(COUNTS, rested.position, guest);
+  assert.equal(faces.includes(200), true);
+  assert.equal(faces.includes(1), false);
+  assert.equal(faces.includes(300), false);
   engine.destroy();
 });
 
@@ -414,12 +432,20 @@ test("wrap stretches keep the lift faces and rest on an exact notch", () => {
       time += 16;
       engine.pointerMove(y0 + (travel * step) / moves, time);
     }
-    const held = liftFaces(read());
+    const centered = read().frame?.centered;
     engine.pointerUp();
     settle(read);
     const rested = read();
     const label = `${item.start} ${item.sign < 0 ? "up" : "down"} ${item.steps}${item.extra ? `+${item.extra}px` : ""}`;
-    assert.deepEqual(visibleFaces(rested.position, rested.guest), held, label);
+    const restedFaces = visibleFaces(rested.position, rested.guest);
+    if (COUNTS.includes(centered ?? -1)) {
+      assert.equal(rested.guest, null, label);
+      assert.ok(restedFaces.includes(centered ?? -1), label);
+    } else {
+      assert.equal(rested.guest?.value, centered, label);
+      assert.ok(restedFaces.includes(centered ?? -1), label);
+    }
+    if ((centered ?? 0) > 100) assert.equal(restedFaces.includes(1), false, label);
     assert.ok(Math.abs(centerFaceOffset(rested.position)) < 1e-9, `${label} offset`);
     assert.ok(Math.abs(rested.position - Math.round(rested.position)) < 1e-9, `${label} notch`);
     engine.destroy();
@@ -482,15 +508,16 @@ test("a one-step stretch from 50 to 49 keeps 40 and then sits still", () => {
   mock.timers.tick(STRETCH_HOLD_MS);
   engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
   const held = read().frame?.rows.find((row) => row.centered)?.value;
-  assert.equal(held, 49);
+  assert.equal(held, 40);
   engine.pointerUp();
   settle(read);
   const rested = read();
-  assert.deepEqual(visibleFaces(rested.position, rested.guest), [40, 49, 50]);
+  assert.equal(rested.guest, null);
+  assert.deepEqual(visibleFaces(rested.position, rested.guest), [30, 40, 50]);
   const parked = rested.position;
   settle(read);
   assert.equal(read().position, parked);
-  assert.deepEqual(visibleFaces(read().position, read().guest), [40, 49, 50]);
+  assert.deepEqual(visibleFaces(read().position, read().guest), [30, 40, 50]);
   engine.destroy();
 });
 
@@ -551,140 +578,62 @@ function trackingHarness(start = COUNTS.indexOf(20), reduced = false, same = fal
   };
 }
 
-/** Finger y grows downward, which scrolls the reel toward lower indexes. */
-function scrollUntilGone(
-  engine: ReturnType<typeof createReelEngine>,
-  read: ReturnType<typeof trackingHarness>["read"],
-  direction: 1 | -1,
-) {
-  const y0 = 480;
-  let time = 60_000;
-  let y = y0;
-  const before = read().removals;
-  engine.pointerDown(y0, time, 24, 258);
-  let parked: number | null = null;
-  for (let step = 0; step < 160 && parked === null; step += 1) {
-    y += direction * 8;
-    time += 100;
-    engine.pointerMove(y, time);
-    if (read().removals > before) parked = read().position;
-  }
-  assert.ok(parked !== null, "added stops never left the window");
-  y += direction * 8;
-  time += 100;
-  engine.pointerMove(y, time);
-  const delta = read().position - parked;
-  assert.ok(
-    Math.abs(delta + (direction * 8) / REEL_ITEM_HEIGHT) < 1e-6,
-    `scroll jumped after removal (${delta})`,
-  );
-  assert.equal(read().guest, null);
-  engine.pointerUp();
-  settle(read);
-  assert.equal(read().pending, null);
-  assert.equal(read().guest, null);
-  const faces = visibleCylinderFaces(COUNTS, read().position, null);
-  assert.ok(faces.every((value) => COUNTS.includes(value)));
-  assert.ok(faces.length >= 3);
-}
-
-function stepUntilGone(
-  engine: ReturnType<typeof createReelEngine>,
-  read: ReturnType<typeof trackingHarness>["read"],
-  direction: 1 | -1,
-) {
-  const before = read().removals;
-  for (let step = 0; step < 16 && read().removals === before; step += 1) {
-    engine.step(direction);
-    settle(read);
-  }
-  assert.ok(read().removals > before, `arrow ${direction} left the added stops on the reel`);
-  assert.equal(read().guest, null);
-  assert.equal(read().pending, null);
-  const faces = visibleCylinderFaces(COUNTS, read().position, null);
-  assert.ok(faces.every((value) => COUNTS.includes(value)));
-}
-
-test("added stops leave once they roll out of the window, without a face change", () => {
+test("a custom notch stays through a scroll in either direction until a spin", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
   for (const reduced of [false, true]) {
     for (const direction of [1, -1] as const) {
-      const { engine, read } = trackingHarness(COUNTS.indexOf(20), reduced);
-      stretchCycle(engine, 3_000);
-      const run = read().guest?.run;
-      assert.ok(run && run.length >= 2, `reduced ${reduced} did not keep a multi-stop run`);
-      const held = read().removals;
-      const y0 = 320;
-      engine.pointerDown(y0, 4_000, 24, 258);
-      engine.pointerMove(y0 + 12, 4_100);
+      const { engine, read } = trackingHarness(COUNTS.indexOf(100), reduced);
+      const y = 400;
+      engine.pointerDown(y, 3_000, 120, 258);
+      mock.timers.tick(STRETCH_HOLD_MS);
+      engine.pointerMove(y - REEL_ITEM_HEIGHT, 3_000 + STRETCH_HOLD_MS + 40);
       engine.pointerUp();
       settle(read);
-      assert.equal(read().removals, held, "a short drag dropped the run early");
-      assert.ok(read().guest?.run?.length);
-      scrollUntilGone(engine, read, direction);
+      assert.deepEqual(read().guest?.run, [200], `reduced ${reduced}`);
+      engine.pointerDown(y, 4_000, 24, 258);
+      engine.pointerMove(y + direction * REEL_ITEM_HEIGHT * 6, 5_000);
+      engine.pointerUp();
+      settle(read);
+      assert.equal(read().removals, 0, "a scroll cleared the custom notch");
+      assert.deepEqual(read().guest?.run, [200]);
+      engine.lever(2);
+      pumpPull();
+      assert.ok(read().removals >= 1);
+      assert.equal(read().guest, null);
       engine.destroy();
     }
   }
 });
 
-test("a one-stop run leaves in either direction and a second stretch can leave again", () => {
+test("a place step from 20 rests on a printed stop going down and past 100 going up", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
-  const { engine, read } = trackingHarness(COUNTS.indexOf(50));
+  const down = trackingHarness(COUNTS.indexOf(20));
   const y = 400;
-  let time = 8_000;
-  engine.pointerDown(y, time, 120, 258);
+  const time = 9_000;
+  down.engine.pointerDown(y, time, 120, 258);
   mock.timers.tick(STRETCH_HOLD_MS);
-  engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
-  engine.pointerUp();
-  settle(read);
-  assert.deepEqual(read().guest?.run, [49]);
-  scrollUntilGone(engine, read, 1);
-  engine.jump(COUNTS.indexOf(50));
-  settle(read);
-  time = 20_000;
-  engine.pointerDown(y, time, 120, 258);
+  down.engine.pointerMove(y + REEL_ITEM_HEIGHT * 9 + 12, time + STRETCH_HOLD_MS + 80);
+  down.engine.pointerUp();
+  settle(down.read);
+  assert.equal(down.read().guest, null);
+  const downFaces = visibleCylinderFaces(COUNTS, down.read().position, null);
+  assert.ok(downFaces.includes(10));
+  assert.equal(downFaces.includes(200), false);
+  down.engine.destroy();
+
+  const up = trackingHarness(COUNTS.indexOf(20));
+  up.engine.pointerDown(y, time + 5_000, 120, 258);
   mock.timers.tick(STRETCH_HOLD_MS);
-  engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
-  engine.pointerUp();
-  settle(read);
-  assert.deepEqual(read().guest?.run, [49]);
-  scrollUntilGone(engine, read, -1);
-  assert.ok(read().removals >= 2);
-  engine.destroy();
-});
-
-test("a handoff run of every in-between leaves by drag and by arrow", () => {
-  installFrame();
-  mock.timers.enable({ apis: ["setTimeout"] });
-  for (const direction of [1, -1] as const) {
-    const dragged = trackingHarness(COUNTS.indexOf(20));
-    const y = 400;
-    const time = 9_000;
-    dragged.engine.pointerDown(y, time, 120, 258);
-    mock.timers.tick(STRETCH_HOLD_MS);
-    dragged.engine.pointerMove(y + REEL_ITEM_HEIGHT * 9 + 12, time + STRETCH_HOLD_MS + 80);
-    dragged.engine.pointerUp();
-    settle(dragged.read);
-    assert.equal(dragged.read().removals, 0);
-    assert.ok(
-      (dragged.read().guest?.run?.length ?? 0) >= 4,
-      `handoff did not keep the whole gap: ${JSON.stringify(dragged.read().guest)} pos ${dragged.read().position}`,
-    );
-    scrollUntilGone(dragged.engine, dragged.read, direction);
-    dragged.engine.destroy();
-
-    const stepped = trackingHarness(COUNTS.indexOf(20));
-    stepped.engine.pointerDown(y, time + 5_000, 120, 258);
-    mock.timers.tick(STRETCH_HOLD_MS);
-    stepped.engine.pointerMove(y + REEL_ITEM_HEIGHT * 9 + 12, time + 5_000 + STRETCH_HOLD_MS + 80);
-    stepped.engine.pointerUp();
-    settle(stepped.read);
-    assert.ok((stepped.read().guest?.run?.length ?? 0) >= 4);
-    stepUntilGone(stepped.engine, stepped.read, direction);
-    stepped.engine.destroy();
-  }
+  up.engine.pointerMove(y - (REEL_ITEM_HEIGHT * 9 + 12), time + 5_000 + STRETCH_HOLD_MS + 80);
+  up.engine.pointerUp();
+  settle(up.read);
+  assert.equal(up.read().guest?.value, 200);
+  const upFaces = visibleCylinderFaces(COUNTS, up.read().position, up.read().guest);
+  assert.ok(upFaces.includes(200));
+  assert.equal(upFaces.includes(1), false);
+  up.engine.destroy();
 });
 
 function pumpPull(ms = 16) {
@@ -699,33 +648,49 @@ function pumpPull(ms = 16) {
 test("a stretched number stays through a Same pull and clears on a finger spin", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
-  const same = trackingHarness(COUNTS.indexOf(50), false, true);
+  const same = trackingHarness(COUNTS.indexOf(100), false, true);
   const y = 400;
   const time = 8_000;
   same.engine.pointerDown(y, time, 120, 258);
   mock.timers.tick(STRETCH_HOLD_MS);
-  same.engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
+  same.engine.pointerMove(y - REEL_ITEM_HEIGHT, time + STRETCH_HOLD_MS + 300);
   same.engine.pointerUp();
   settle(same.read);
-  assert.deepEqual(same.read().guest?.run, [49]);
+  assert.deepEqual(same.read().guest?.run, [200]);
   const stretched = visibleCylinderFaces(COUNTS, same.read().position, same.read().guest);
-  assert.ok(stretched.includes(49));
+  assert.ok(stretched.includes(200));
+  assert.equal(stretched.includes(1), false);
   same.engine.lever(2);
   pumpPull();
   assert.equal(same.read().removals, 0);
-  assert.deepEqual(same.read().guest?.run, [49]);
-  assert.ok(visibleCylinderFaces(COUNTS, same.read().position, same.read().guest).includes(49));
-  scrollUntilGone(same.engine, same.read, 1);
-  assert.equal(same.read().guest, null);
+  assert.deepEqual(same.read().guest?.run, [200]);
+  assert.ok(visibleCylinderFaces(COUNTS, same.read().position, same.read().guest).includes(200));
+  same.engine.pointerDown(y, time + 4_000, 24, 258);
+  same.engine.pointerMove(y + REEL_ITEM_HEIGHT * 4, time + 4_600);
+  same.engine.pointerUp();
+  settle(same.read);
+  assert.equal(same.read().guest?.value, 200);
   same.engine.destroy();
 
-  const random = trackingHarness(COUNTS.indexOf(50), false, false);
+  const random = trackingHarness(COUNTS.indexOf(100), false, false);
   random.engine.pointerDown(y, time + 30_000, 120, 258);
   mock.timers.tick(STRETCH_HOLD_MS);
-  random.engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + 30_000 + STRETCH_HOLD_MS + 300);
+  random.engine.pointerMove(y - REEL_ITEM_HEIGHT, time + 30_000 + STRETCH_HOLD_MS + 300);
   random.engine.pointerUp();
   settle(random.read);
-  assert.deepEqual(random.read().guest?.run, [49]);
+  assert.deepEqual(random.read().guest?.run, [200]);
+  let scrollY = y;
+  let scrollT = time + 40_000;
+  random.engine.pointerDown(scrollY, scrollT, 24, 258);
+  for (let step = 0; step < 12; step += 1) {
+    scrollY += 50;
+    scrollT += 200;
+    random.engine.pointerMove(scrollY, scrollT);
+  }
+  random.engine.pointerUp();
+  settle(random.read);
+  assert.equal(random.read().guest?.value, 200);
+  assert.equal(visibleCylinderFaces(COUNTS, random.read().position, random.read().guest).includes(200), false);
   random.engine.lever(2);
   pumpPull();
   assert.ok(random.read().removals >= 1);
@@ -740,11 +705,11 @@ test("a long-press after a Same pull stretches the faces that are already showin
   mock.timers.enable({ apis: ["setTimeout"] });
   const grams = WEIGHTS.map((weight) => weight.grams);
   const reels: { name: string; stops: readonly number[]; start: number; between?: typeof weightStretchBetween; origin?: typeof weightStretchOrigin }[] = [
-    { name: "count", stops: COUNTS, start: COUNTS.indexOf(10) },
+    { name: "count", stops: COUNTS, start: COUNTS.indexOf(100) },
     {
       name: "weight",
       stops: grams,
-      start: grams.findIndex((value) => value === 10),
+      start: grams.findIndex((value) => value === 100),
       between: weightStretchBetween,
       origin: weightStretchOrigin,
     },
@@ -786,15 +751,18 @@ test("a long-press after a Same pull stretches the faces that are already showin
       const time = 12_000;
       engine.pointerDown(y, time, 120, 258);
       mock.timers.tick(STRETCH_HOLD_MS);
-      engine.pointerMove(y + REEL_ITEM_HEIGHT, time + STRETCH_HOLD_MS + 40);
+      engine.pointerMove(y - REEL_ITEM_HEIGHT, time + STRETCH_HOLD_MS + 40);
       engine.pointerUp();
       settle(() => ({ position }));
       pumpPull();
-      const beforePull = guest ? guestWindow(reel.stops, position, guest) : [];
-      assert.ok(beforePull.length === 3, `${reel.name} stretch did not keep a window: ${beforePull.join(",")}`);
+      const current = guest as GuestCount | null;
+      const beforePull = current ? guestWindow(reel.stops, position, current) : [];
+      assert.ok(beforePull.length >= 2, `${reel.name} stretch did not keep a window: ${beforePull.join(",")}`);
+      assert.ok(beforePull.includes(current?.value ?? -1), `${reel.name} dropped the custom`);
       engine.lever(reel.name === "weight" ? 1 : 2);
       pumpPull();
-      const showing = guest ? guestWindow(reel.stops, position, guest) : visibleCylinderFaces(reel.stops, position, null);
+      const after = guest as GuestCount | null;
+      const showing = after ? guestWindow(reel.stops, position, after) : visibleCylinderFaces(reel.stops, position, null);
       assert.deepEqual(showing, beforePull, `${reel.name} pull changed the window`);
       engine.pointerDown(y, time + 20_000, 120, 258);
       mock.timers.tick(STRETCH_HOLD_MS);

@@ -65,9 +65,125 @@ export function gapIntegers(from: number, to: number): number[] {
 }
 
 /**
- * Whole numbers between the pressed stop and the one it is stretching toward.
- * Down walks toward the stop above. Up walks toward the stop below.
- * A wrap, or two adjacent stops, has nothing to slide out.
+ * How many place-value steps one hold can reveal.
+ * Long enough to walk past 100 and on through the kilograms, and finite so a hold cannot run away.
+ */
+export const PLACE_RUN_LIMIT = 36;
+
+/** Ones under 10, tens from 10 to 99, hundreds from 100 to 999, and so on. */
+export function placeUnit(value: number): number {
+  const magnitude = Math.abs(value);
+  if (!Number.isFinite(magnitude) || magnitude < 10) return 1;
+  const exp = Math.floor(Math.log10(magnitude));
+  return 10 ** Math.max(0, exp);
+}
+
+/**
+ * Step for this grab. `fineness` 0 is the number's own place.
+ * Each re-grab divides that place by ten, and the step never drops below one.
+ */
+export function stretchStep(value: number, fineness = 0): number {
+  const unit = placeUnit(value);
+  const levels = Math.max(0, Math.floor(fineness));
+  const step = unit / 10 ** levels;
+  if (!Number.isFinite(step) || step < 1) return 1;
+  return step;
+}
+
+export function sameStretchValue(left: number, right: number): boolean {
+  return Math.abs(left - right) <= 1e-6 * Math.max(1, Math.abs(left), Math.abs(right));
+}
+
+/**
+ * The next place-aligned value in `direction`.
+ * The step is the place of the value being left, made finer by `fineness`.
+ * Nothing below 1, and the walk never folds back to the other end of a stop list.
+ */
+export function nextPlaceValue(
+  value: number,
+  direction: StretchDirection,
+  fineness = 0,
+): number | null {
+  if (!Number.isFinite(value)) return null;
+  const step = stretchStep(value, fineness);
+  if (!(step > 0)) return null;
+  if (direction === "up") {
+    const next = (Math.floor(value / step + 1e-9) + 1) * step;
+    if (!(next > value) || !Number.isFinite(next)) return null;
+    return Math.round(next);
+  }
+  const next = (Math.ceil(value / step - 1e-9) - 1) * step;
+  if (!(next >= 1) || !(next < value)) return null;
+  return Math.round(next);
+}
+
+/** Place-value steps from `anchor`, not including `anchor`, never wrapping. */
+export function placeSequence(
+  anchor: number,
+  direction: StretchDirection,
+  fineness = 0,
+  limit = PLACE_RUN_LIMIT,
+): number[] {
+  const values: number[] = [];
+  let current = anchor;
+  const cap = Math.max(0, Math.floor(limit));
+  for (let i = 0; i < cap; i += 1) {
+    const next = nextPlaceValue(current, direction, fineness);
+    if (next == null) break;
+    values.push(next);
+    current = next;
+  }
+  return values;
+}
+
+/**
+ * Milliseconds from one auto step to the next, once a stretch direction is set.
+ * 280, then 210, 160, 120, 90, and 80 from then on.
+ */
+export const STRETCH_ACCEL_FIRST_MS = 280;
+export const STRETCH_ACCEL_MIN_MS = 80;
+export const STRETCH_ACCEL_RATIO = 0.75;
+
+export function holdAccelDelay(stepIndex: number): number {
+  const index = Math.max(0, Math.floor(stepIndex));
+  const raw = STRETCH_ACCEL_FIRST_MS * STRETCH_ACCEL_RATIO ** index;
+  const rounded = Math.round(raw / 10) * 10;
+  return Math.max(STRETCH_ACCEL_MIN_MS, rounded);
+}
+
+/** How many auto steps a hold of `elapsedMs` has completed. The clock starts when the direction is chosen. */
+export function holdAccelSteps(elapsedMs: number, limit = PLACE_RUN_LIMIT): number {
+  if (!(elapsedMs > 0)) return 0;
+  let steps = 0;
+  let elapsed = 0;
+  const cap = Math.max(0, Math.floor(limit));
+  while (steps < cap) {
+    const delay = holdAccelDelay(steps);
+    if (elapsed + delay > elapsedMs) break;
+    elapsed += delay;
+    steps += 1;
+  }
+  return steps;
+}
+
+/** True when every step sits strictly between the anchor and its real neighbor. An open end does not. */
+export function sequenceHoldsToNeighbor(
+  origin: StretchOrigin,
+  direction: StretchDirection,
+  sequence: readonly number[],
+): boolean {
+  if (sequence.length === 0) return false;
+  const toward = direction === "down" ? origin.lower : origin.upper;
+  if (direction === "down" && !(toward < origin.anchor)) return false;
+  if (direction === "up" && !(toward > origin.anchor)) return false;
+  return sequence.every((value) =>
+    direction === "down" ? value > toward && value < origin.anchor : value < toward && value > origin.anchor,
+  );
+}
+
+/**
+ * The pressed stop and the printed stops on either side, if they exist.
+ * The ends do not wrap: past the last stop there is no neighbor on that side.
  */
 export type StretchOrigin = {
   anchor: number;
@@ -81,20 +197,20 @@ export type StretchOrigin = {
   slot: number | null;
 };
 
-/** The real stops on either side of a pressed value, wrapping at the ends of the list. */
+/** The real stops on either side of a pressed value. The ends stay open and do not wrap. */
 export function originFor(stops: readonly number[], value: number): StretchOrigin {
   const count = stops.length;
   const index = stops.indexOf(value);
   if (index >= 0) {
-    const lowerIndex = (index - 1 + count) % count;
-    const upperIndex = (index + 1) % count;
+    const lowerIndex = index - 1;
+    const upperIndex = index + 1;
     return {
       anchor: value,
       anchorIndex: index,
-      lower: stops[lowerIndex] ?? value,
-      upper: stops[upperIndex] ?? value,
-      lowerIndex,
-      upperIndex,
+      lower: lowerIndex >= 0 ? (stops[lowerIndex] ?? value) : value,
+      upper: upperIndex < count ? (stops[upperIndex] ?? value) : value,
+      lowerIndex: lowerIndex >= 0 ? lowerIndex : index,
+      upperIndex: upperIndex < count ? upperIndex : index,
       slot: null,
     };
   }
@@ -115,29 +231,35 @@ export function originFor(stops: readonly number[], value: number): StretchOrigi
 }
 
 /**
- * Whole numbers from the pressed value toward the stop on that side.
- * A custom `between` replaces the integer walk (the weight reel). Counts omit it.
+ * Place-value steps from the pressed value. Counts use that walk directly.
+ * A custom `between` replaces it (the weight reel's troy gaps).
+ * `fineness` is how many places finer this re-grab is. Zero is the coarse place.
  */
 export function sequenceFrom(
   origin: StretchOrigin,
   direction: StretchDirection,
-  between?: (anchor: number, toward: number, direction: StretchDirection) => number[],
+  between?: (
+    anchor: number,
+    toward: number,
+    direction: StretchDirection,
+    fineness?: number,
+  ) => number[],
+  fineness = 0,
 ): number[] {
   const toward = direction === "down" ? origin.lower : origin.upper;
-  if (between) return between(origin.anchor, toward, direction);
-  if (direction === "down" && toward >= origin.anchor) return [];
-  if (direction === "up" && toward <= origin.anchor) return [];
-  return gapIntegers(origin.anchor, toward);
+  if (between) return between(origin.anchor, toward, direction, fineness);
+  return placeSequence(origin.anchor, direction, fineness);
 }
 
 export function stretchSequence(
   stops: readonly number[],
   index: number,
   direction: StretchDirection,
+  fineness = 0,
 ): number[] {
   const from = stops[index];
   if (from === undefined) return [];
-  return sequenceFrom(originFor(stops, from), direction);
+  return sequenceFrom(originFor(stops, from), direction, undefined, fineness);
 }
 
 /**
@@ -416,17 +538,25 @@ export function releasePlacement(input: {
   };
 }
 
-/** The three cylinder faces around `position` after a guest run is inserted. */
+/** The cylinder faces around `position` after a guest run is inserted. An open high end does not wrap. */
 export function guestWindow(stops: readonly number[], position: number, guest: GuestCount): number[] {
   const items = stops.slice();
   const at = (guest.insertAfter ?? Math.floor(guest.slot)) + 1;
   const run = guest.run?.length ? [...guest.run] : [guest.value];
   items.splice(at, 0, ...run);
-  const center = Math.round(position);
-  return [-1, 0, 1].map((delta) => {
+  const openHigh = guestExtendsPastEnd(stops, guest);
+  let center = Math.round(position);
+  if (openHigh && items.length > 0) {
+    center = ((center % items.length) + items.length) % items.length;
+  }
+  const faces: number[] = [];
+  for (const delta of [-1, 0, 1]) {
     const index = center + delta;
-    return items[((index % items.length) + items.length) % items.length] ?? items[0];
-  });
+    if (openHigh && (index < 0 || index >= items.length)) continue;
+    const value = items[((index % items.length) + items.length) % items.length];
+    if (value !== undefined) faces.push(value);
+  }
+  return faces;
 }
 
 /**
@@ -439,16 +569,27 @@ export function releaseNotch(position: number): number {
 }
 
 /**
- * Main-list index of an unwrapped position.
- * A stretch that crosses 100 → 1 (or 1 → 100) keeps counting past the seam,
- * so three steps up from ×100 sit at index 10. That is the same face as
- * index 2. Folding whole revolutions maps it back; adding the seam again
- * would land two stops further on.
+ * Stretch index of a position. It does not fold around the stop list:
+ * past the last stop stays on the last stop, and below the first stays on the first.
+ * A spinning reel still parks full revolutions on its own, in the reel engine.
  */
 export function canonicalNotch(position: number, count: number): number {
   if (!(count > 0) || !Number.isFinite(position)) return 0;
   const rounded = Math.round(position);
-  return ((rounded % count) + count) % count;
+  if (rounded < 0) return 0;
+  if (rounded >= count) return count - 1;
+  return rounded;
+}
+
+/** True when a guest value sits past the highest printed stop, so the window must not wrap. */
+export function guestExtendsPastEnd(stops: readonly number[], guest: GuestCount | null): boolean {
+  if (!guest || stops.length === 0) return false;
+  let top = Number.NEGATIVE_INFINITY;
+  for (const stop of stops) {
+    if (stop > top) top = stop;
+  }
+  const values = guest.run?.length ? guest.run : [guest.value];
+  return values.some((value) => value > top + 1e-6 * Math.max(1, Math.abs(top)));
 }
 
 /**
@@ -670,12 +811,19 @@ export function visibleCylinderFaces(
   }
   const count = items.length;
   if (!(count > 0) || !Number.isFinite(shown)) return [];
+  const openHigh = guestExtendsPastEnd(stops, guest);
+  if (openHigh) {
+    shown = shown % count;
+    if (shown < 0) shown += count;
+  }
   const base = Math.floor(shown);
   const fraction = shown - base;
   const faces: number[] = [];
   for (const slot of REEL_WINDOW_OFFSETS) {
     if (!faceIntersectsWindow(slot - fraction)) continue;
-    const value = items[modCount(base + slot, count)];
+    const raw = base + slot;
+    if (openHigh && (raw < 0 || raw >= count)) continue;
+    const value = items[modCount(raw, count)];
     if (value !== undefined) faces.push(value);
   }
   return faces;

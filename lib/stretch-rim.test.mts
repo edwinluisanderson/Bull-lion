@@ -53,16 +53,27 @@ test("the stretch rim is gone once the gesture is released", () => {
   assert.equal(activeStretchRim(true, "down", HEIGHT / 2, HEIGHT)?.edge, "bottom");
 });
 
-test("the stretch glow is royal blue and falls off the pin edge", () => {
+test("the stretch glow is pack ice and falls off the pin edge", () => {
   const rim = css.slice(css.indexOf(".stretch-rim {"), css.indexOf(".reel-nudge {"));
   assert.match(rim, /height:\s*96px/);
   assert.match(rim, /filter:\s*blur\(5px\)/);
   assert.match(rim, /mix-blend-mode:\s*screen/);
   assert.doesNotMatch(rim, /rgba\(198,\s*236,\s*255/);
+  assert.doesNotMatch(rim, /rgba\(47,\s*91,\s*255/);
   assert.match(rim, /\.stretch-rim\[data-edge="bottom"\][^}]*top:\s*calc\(100% - 8px\)/);
   assert.match(rim, /\.stretch-rim\[data-edge="top"\][^}]*bottom:\s*calc\(100% - 8px\)/);
-  assert.match(rim, /radial-gradient\(92% 100% at 50% 0%[^;]*rgba\(47,\s*91,\s*255,\s*0\) 100%\)/);
-  assert.match(rim, /radial-gradient\(92% 100% at 50% 100%[^;]*rgba\(47,\s*91,\s*255,\s*0\) 100%\)/);
+  assert.match(rim, /radial-gradient\(92% 100% at 50% 0%[^;]*rgba\(110,\s*187,\s*232,\s*0\) 100%\)/);
+  assert.match(rim, /radial-gradient\(92% 100% at 50% 100%[^;]*rgba\(110,\s*187,\s*232,\s*0\) 100%\)/);
+  assert.match(rim, /rgba\(110,\s*187,\s*232,\s*0\.95\)/);
+});
+
+test("reduced motion does not remove the pack-ice stretch rim", () => {
+  const rim = css.slice(css.indexOf(".stretch-rim {"), css.indexOf(".reel-nudge {"));
+  assert.match(rim, /#6ebbe8|rgba\(110,\s*187,\s*232/);
+  const reduced = css.split("@media (prefers-reduced-motion: reduce)").slice(1).join("\n");
+  assert.doesNotMatch(reduced, /\.stretch-rim[^{]*\{[^}]*display:\s*none/);
+  assert.doesNotMatch(reduced, /\.stretch-rim[^{]*\{[^}]*opacity:\s*0\s*;/);
+  assert.doesNotMatch(reduced, /rgba\(47,\s*91,\s*255/);
 });
 
 test("stretch pops keep their original timing", () => {

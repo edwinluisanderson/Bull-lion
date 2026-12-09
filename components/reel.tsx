@@ -56,12 +56,14 @@ import {
   guestWindow,
   originFromWindow,
   alignDevicePixel,
-  canonicalNotch,
+  guestExtendsPastEnd,
+  holdAccelDelay,
   REEL_WINDOW_OFFSETS,
   releaseNotch,
-  releasePlacement,
   rollGuestWindow,
+  sameStretchValue,
   sequenceFrom,
+  sequenceHoldsToNeighbor,
   STRETCH_SNAP_MS,
   stretchLandingGate,
   stretchSnap,
@@ -101,8 +103,13 @@ export type StretchFace = { mark: string; detail: string };
 export type StretchConfig = {
   stops: readonly number[];
   isValueEnabled: (value: number) => boolean;
-  /** When omitted, the gap is the whole numbers between the stops. */
-  between?: (anchor: number, toward: number, direction: StretchDirection) => number[];
+  /** When omitted, the stretch walks place-value steps and does not wrap. */
+  between?: (
+    anchor: number,
+    toward: number,
+    direction: StretchDirection,
+    fineness?: number,
+  ) => number[];
   /** When omitted, a value that is not a stop is placed by numeric order. */
   origin?: (stops: readonly number[], value: number) => StretchOrigin;
   /** When omitted, faces stay on the count reel's ×N / pieces. */
@@ -210,6 +217,12 @@ export function createReelEngine(options: {
   let stretchOrigin: StretchOrigin | null = null;
   let slideDirection: StretchDirection | null = null;
   let stretchTravel = 0;
+  /** Place divisions already used on this custom. The next grab of the same value is one finer. */
+  let stretchFineness = 0;
+  let refine: { value: number; level: number } | null = null;
+  let accelTimer: ReturnType<typeof setTimeout> | undefined;
+  let accelSteps = 0;
+  let fingerTravel = 0;
   /** This drag began as a stretch that ran out of in-between faces. */
   let handedOff = false;
   let guest: GuestCount | null = null;
@@ -424,7 +437,7 @@ export function createReelEngine(options: {
     for (const stop of stopsCrossed(previous, next)) {
       if (!enabledIndex(stop)) playReelClick(audioSpin, true);
     }
-    if (runLeft && !(pullHoldGuest && pullClock && !pullSettled)) retireExpandedGuest();
+    // A custom notch stays on the strip until a spin. Scrolling it off screen does not retire it.
     const count = reelCount();
     const index = commitIndex(position, count, enabledExpanded);
     const landingNotch =
@@ -502,16 +515,21 @@ export function createReelEngine(options: {
   }
 
   /**
-   * A wrap leaves the index outside the main list (10 is the same face as 2).
-   * Park on that main index once the snap has arrived, without scrolling the
-   * extra revolutions that separate the two numbers.
+   * A finished spin can sit a whole revolution away from the same printed face.
+   * Park on that face once the snap has arrived. Stretch indexes do not use this
+   * fold: a hold past the last stop never comes back as the first one.
    */
+  function revolutionIndex(at: number, count: number): number {
+    if (!(count > 0) || !Number.isFinite(at)) return 0;
+    return ((Math.round(at) % count) + count) % count;
+  }
+
   function parkSettledPosition() {
     const count = reelCount();
     if (!(count > 0)) return;
     const rounded = Math.round(position);
     if (Math.abs(position - rounded) > 1e-4) return;
-    const parked = canonicalNotch(rounded, count);
+    const parked = revolutionIndex(rounded, count);
     if (parked === position) return;
     position = parked;
     options.setKinetics(parked, 0);
@@ -754,10 +772,13 @@ export function createReelEngine(options: {
     gesture = "drag";
     slideDirection = null;
     stretchTravel = 0;
+    fingerTravel = 0;
+    accelSteps = 0;
     stretchOrigin = null;
     drag = null;
     camNotch = null;
     glideTarget = null;
+    clearAccel();
     clearHold();
     publishStretch(null);
   }
@@ -767,7 +788,31 @@ export function createReelEngine(options: {
   }
 
   function sequenceNow(origin: StretchOrigin, direction: StretchDirection) {
-    return sequenceFrom(origin, direction, options.getStretch()?.between);
+    return sequenceFrom(origin, direction, options.getStretch()?.between, stretchFineness);
+  }
+
+  function clearAccel() {
+    if (accelTimer !== undefined) clearTimeout(accelTimer);
+    accelTimer = undefined;
+  }
+
+  function clearRefine() {
+    refine = null;
+    stretchFineness = 0;
+  }
+
+  /** Drop the custom notch and the fine-step memory. A spin does this. A drag does not. */
+  function clearCustomNotch() {
+    clearRefine();
+    clearAccel();
+    if (guest?.run?.length && guest.insertAfter != null) {
+      retireExpandedGuest();
+      return;
+    }
+    if (guest) {
+      guest = null;
+      options.onGuest(null);
+    }
   }
 
   function originNow(stops: readonly number[], value: number) {
@@ -805,9 +850,9 @@ export function createReelEngine(options: {
     if (!drag || !config) return;
     gesture = "stretch";
     const stops = config.stops;
-    // A pull rests on an unwrapped copy of this face. The cylinder mods it,
-    // so the window looks right, but the stretch index does not.
-    const here = canonicalNotch(position, reelCount());
+    // A finished spin can rest a full revolution away from the printed face.
+    // That fold is only for finding the face. The stretch itself does not wrap.
+    const here = revolutionIndex(position, reelCount());
     const fromRun =
       guest?.run?.length && guest.insertAfter != null
         ? guest.run[here - (guest.insertAfter + 1)]
@@ -820,18 +865,24 @@ export function createReelEngine(options: {
       stretchOrigin = originNow(stops, stops[anchorIndex] ?? anchorIndex);
       setPos(anchorIndex);
     } else if (guest) {
-      const [above, center, below] = guestWindow(stops, here, guest);
+      const faces = guestWindow(stops, here, guest);
+      const center =
+        faces.find((value) => sameStretchValue(value, centeredGuest)) ??
+        faces[Math.min(1, Math.max(0, faces.length - 1))] ??
+        centeredGuest;
+      const at = faces.findIndex((value) => sameStretchValue(value, center));
+      const above = at > 0 ? (faces[at - 1] ?? center) : center;
+      const below = at >= 0 && at < faces.length - 1 ? (faces[at + 1] ?? center) : center;
       const insertAfter = guest.insertAfter ?? Math.floor(guest.slot);
-      stretchOrigin =
-        center === centeredGuest
-          ? originFromWindow({
-              above,
-              center,
-              below,
-              insertAfter,
-              upperIndex: insertAfter + 1,
-            })
-          : originNow(stops, centeredGuest);
+      stretchOrigin = sameStretchValue(center, centeredGuest)
+        ? originFromWindow({
+            above,
+            center,
+            below,
+            insertAfter,
+            upperIndex: insertAfter + 1,
+          })
+        : originNow(stops, centeredGuest);
       anchorIndex = stretchOrigin.lowerIndex;
     } else {
       stretchOrigin = originNow(stops, centeredGuest);
@@ -839,6 +890,14 @@ export function createReelEngine(options: {
     }
     slideDirection = null;
     stretchTravel = 0;
+    fingerTravel = 0;
+    accelSteps = 0;
+    clearAccel();
+    const anchorValue =
+      centeredGuest ??
+      stops[anchorIndex] ??
+      anchorIndex;
+    stretchFineness = refine && sameStretchValue(refine.value, anchorValue) ? refine.level : 0;
     velocity = 0;
     popDirection = null;
     popsPlayed = 0;
@@ -847,33 +906,38 @@ export function createReelEngine(options: {
     if (layout) showLayout(layout, "down", 0);
   }
 
-  function moveStretch(y: number, time: number) {
-    const current = drag;
-    if (!current || !options.getStretch()) return;
-    const dy = y - current.originY;
-    if (slideDirection === null) {
-      if (Math.abs(dy) < 2) return;
-      slideDirection = dy > 0 ? "down" : "up";
-    }
-    let along = slideDirection === "down" ? dy : -dy;
-    if (along < 0) {
-      slideDirection = slideDirection === "down" ? "up" : "down";
-      along = -along;
-    }
-    stretchTravel = along;
-    const layout = layoutNow(slideDirection, along);
+  function scheduleAccel() {
+    clearAccel();
+    if (gesture !== "stretch" || slideDirection === null) return;
+    const delay = holdAccelDelay(accelSteps);
+    accelTimer = setTimeout(() => {
+      if (gesture !== "stretch" || slideDirection === null || !stretchOrigin) return;
+      accelSteps += 1;
+      paintStretch(slideDirection, fingerTravel + accelSteps * REEL_ITEM_HEIGHT);
+      scheduleAccel();
+    }, delay);
+  }
+
+  function paintStretch(direction: StretchDirection, travel: number) {
+    const origin = stretchOrigin;
+    if (!origin) return;
+    const sequence = sequenceNow(origin, direction);
+    const capped = sequenceHoldsToNeighbor(origin, direction, sequence)
+      ? travel
+      : Math.min(travel, Math.max(0, sequence.length * REEL_ITEM_HEIGHT - (sequence.length > 0 ? 0.5 : 0)));
+    stretchTravel = capped;
+    const layout = layoutNow(direction, capped);
     if (!layout) return;
-    syncStretchPops(slideDirection, along);
-    if (!layout.handoff || !stretchOrigin) {
-      showLayout(layout, slideDirection, along);
+    syncStretchPops(direction, capped);
+    if (!layout.handoff || !sequenceHoldsToNeighbor(origin, direction, sequence)) {
+      showLayout(layout, direction, capped);
       return;
     }
-    const sequence = sequenceNow(stretchOrigin, slideDirection);
-    if (sequence.length === 0 && guest?.run?.length) {
+    if (sequence.length === 0 && guest?.run?.length && drag) {
       const rolled = rollGuestWindow({
         position,
         guest,
-        direction: slideDirection,
+        direction,
         travel: layout.remainderPx,
         itemHeight: REEL_ITEM_HEIGHT,
       });
@@ -883,17 +947,21 @@ export function createReelEngine(options: {
       gesture = "drag";
       slideDirection = null;
       stretchTravel = 0;
+      fingerTravel = 0;
+      accelSteps = 0;
+      clearAccel();
       publishStretch(null);
-      current.originY = y;
-      current.originPos = nextPos;
-      current.samples = [{ t: time, y }];
+      const sample = drag.samples[drag.samples.length - 1];
+      drag.originY = sample?.y ?? drag.originY;
+      drag.originPos = nextPos;
+      drag.samples = [{ t: sample?.t ?? performance.now(), y: drag.originY }];
       setPos(nextPos);
       return;
     }
     const placed = handoffPlacement({
-      direction: slideDirection,
+      direction,
       anchorIndex,
-      origin: stretchOrigin,
+      origin,
       sequence,
       stops: options.getStretch()?.stops ?? [],
       remainderPx: layout.remainderPx,
@@ -904,19 +972,50 @@ export function createReelEngine(options: {
       options.onGuest(placed.guest);
     }
     const nextPos = placed.position;
-    // The finger is still in the stretch gesture, including a wrap whose
-    // sequence is empty (100 → 1, or 1 → 100). Release snaps to the face
-    // on screen instead of coasting on the stretch speed.
     handedOff = true;
     gesture = "drag";
     slideDirection = null;
     stretchTravel = 0;
+    fingerTravel = 0;
+    accelSteps = 0;
+    clearAccel();
     publishStretch(null);
-    current.originY = y;
-    current.originPos = nextPos;
-    current.samples = [{ t: time, y }];
+    if (drag) {
+      const sample = drag.samples[drag.samples.length - 1];
+      drag.originY = sample?.y ?? drag.originY;
+      drag.originPos = nextPos;
+      drag.samples = [{ t: sample?.t ?? performance.now(), y: drag.originY }];
+    }
     committed = anchorIndex;
     setPos(nextPos);
+  }
+
+  function moveStretch(y: number, time: number) {
+    const current = drag;
+    if (!current || !options.getStretch()) return;
+    const dy = y - current.originY;
+    if (slideDirection === null) {
+      if (Math.abs(dy) < 2) return;
+      slideDirection = dy > 0 ? "down" : "up";
+      accelSteps = 0;
+      scheduleAccel();
+    }
+    let along = slideDirection === "down" ? dy : -dy;
+    if (along < 0) {
+      slideDirection = slideDirection === "down" ? "up" : "down";
+      along = -along;
+      accelSteps = 0;
+      scheduleAccel();
+    }
+    fingerTravel = along;
+    current.samples.push({ t: time, y });
+    const cutoff = time - 100;
+    while (current.samples.length > 2 && current.samples[0].t < cutoff) current.samples.shift();
+    paintStretch(slideDirection, fingerTravel + accelSteps * REEL_ITEM_HEIGHT);
+  }
+
+  function stopIndexOf(stops: readonly number[], value: number): number {
+    return stops.findIndex((stop) => sameStretchValue(stop, value));
   }
 
   function releaseStretch() {
@@ -931,9 +1030,8 @@ export function createReelEngine(options: {
     const enabled = config?.isValueEnabled ?? (() => true);
     if (!enabled(centered)) {
       const fallback = valueAfterRelease(anchor, centered, stops, enabled);
-      const index = stops.indexOf(fallback);
-      guest = null;
-      options.onGuest(null);
+      const index = stopIndexOf(stops, fallback);
+      clearCustomNotch();
       if (index >= 0) {
         committed = index;
         position = index;
@@ -946,45 +1044,41 @@ export function createReelEngine(options: {
       setPhase("idle");
       return;
     }
-    const sequence = origin ? sequenceNow(origin, direction) : [];
-    const placed =
-      origin && layout
-        ? releasePlacement({
-            direction,
-            origin,
-            sequence,
-            stops,
-            travel,
-            itemHeight: REEL_ITEM_HEIGHT,
-            centered,
-          })
-        : null;
-    if (!placed && !sequence.includes(centered)) {
+    refine = { value: centered, level: stretchFineness + 1 };
+    const printed = stopIndexOf(stops, centered);
+    const insertAfter =
+      direction === "down"
+        ? (origin?.lowerIndex ?? anchorIndex)
+        : (origin?.anchorIndex ?? origin?.lowerIndex ?? anchorIndex);
+    if (guest?.run?.length && guest.insertAfter != null) retireExpandedGuest();
+    else if (guest) {
+      guest = null;
+      options.onGuest(null);
+    }
+    let snapTo: number | null = null;
+    if (printed >= 0) {
+      committed = printed;
+      position = printed;
       velocity = 0;
-      if (typeof anchor === "number" && stops.includes(anchor)) {
-        guest = null;
-        options.onGuest(null);
-      }
-      options.onPieces(anchor);
-      handBack();
-      setPhase("idle");
-      return;
-    }
-    if (placed) {
-      guest = placed.guest;
-      position = placed.position;
+      options.setKinetics(printed, 0);
+      options.onPieces(centered);
+      options.onIndex(printed);
     } else {
-      const slot =
-        origin?.slot ??
-        (direction === "down" ? (origin?.lowerIndex ?? anchorIndex) + 0.5 : anchorIndex + 0.5);
-      guest = { value: centered, slot };
-      position = slot;
+      guest = {
+        value: centered,
+        slot: insertAfter + 0.5,
+        run: [centered],
+        insertAfter,
+      };
+      const center = insertAfter + 1;
+      position = center;
+      velocity = 0;
+      committed = center;
+      options.setKinetics(center, 0);
+      options.onPieces(centered);
+      options.onGuest(guest);
+      snapTo = center;
     }
-    velocity = 0;
-    options.setKinetics(position, 0);
-    options.onPieces(centered);
-    options.onGuest(guest);
-    const snapTo = placed ? placed.center : null;
     handBack();
     const cue = stretchLandingGate({ played: false });
     if (cue.play) playSettledLanding();
@@ -1060,6 +1154,7 @@ export function createReelEngine(options: {
     },
     pointerCancel() {
       clearHold();
+      clearAccel();
       const originIndex = drag?.originIndex;
       drag = null;
       handedOff = false;
@@ -1070,7 +1165,8 @@ export function createReelEngine(options: {
       camNotch = null;
       glideTarget = null;
       publishStretch(null);
-      if (guest) {
+      if (guest?.run?.length && guest.insertAfter != null) retireExpandedGuest();
+      else if (guest) {
         guest = null;
         options.onGuest(null);
       }
@@ -1120,6 +1216,7 @@ export function createReelEngine(options: {
       }
       landingWatch = armLandingWatch();
       glideTarget = null;
+      clearCustomNotch();
       velocity = speed;
       setAudioSpin(true);
       cruiseArmed = true;
@@ -1166,8 +1263,7 @@ export function createReelEngine(options: {
       jumping = true;
       pullSpin = false;
       landingWatch = clearLandingWatch();
-      guest = null;
-      options.onGuest(null);
+      clearCustomNotch();
       hapticClick();
       const count = options.getCount();
       const target = enabledIndex(index) ? index : nearestEnabledSlot(index);
@@ -1194,15 +1290,11 @@ export function createReelEngine(options: {
       setAudioSpin(true);
       const core = options.getCount();
       pullHoldGuest = Boolean(options.pullSame?.() && guest);
+      if (!pullHoldGuest) clearCustomNotch();
       pullTargetFace = (pullHoldGuest || options.pullSame?.())
         ? mod(Math.round(position), reelCount())
         : randomLitFace(core, options.isEnabled, roll());
       if (options.isReduced()) {
-        if (!pullHoldGuest && guest?.run?.length) retireExpandedGuest();
-        else if (!pullHoldGuest && guest) {
-          guest = null;
-          options.onGuest(null);
-        }
         const target = pullHoldGuest ? Math.round(position) : (pullTargetFace ?? 0);
         camToNotch(target, 0);
         return;
@@ -1224,6 +1316,7 @@ export function createReelEngine(options: {
       landingWatch = clearLandingWatch();
       setAudioSpin(false);
       clearHold();
+      clearAccel();
       stop();
       drag = null;
       setPhase("idle");
@@ -1411,8 +1504,12 @@ export function Reel({
     publishNameDrum(shown, velocity);
     noteNameDrumMotion(shown);
   }, [driveNameDrum, shown, velocity]);
-  const base = Math.floor(shown);
-  const fraction = shown - base;
+  const opensHigh = guestExtendsPastEnd(stretch?.stops ?? [], drawingGuest ? guestDraw : null);
+  const painted = opensHigh && count > 0
+    ? ((shown % count) + count) % count
+    : shown;
+  const base = Math.floor(painted);
+  const fraction = painted - base;
   const active = mod(Math.round(viewPosition), count);
   const facing = mod(Math.round(shown), count);
   const activeSymbol = viewItems[active];
@@ -1546,7 +1643,9 @@ export function Reel({
               );
             })
           : REEL_WINDOW_OFFSETS.map((offset) => {
-          const index = mod(base + offset, count);
+          const raw = base + offset;
+          if (opensHigh && (raw < 0 || raw >= count)) return null;
+          const index = mod(raw, count);
           const symbol = viewItems[index];
           if (!symbol) return null;
           const pose = cylinderPose(offset - fraction);

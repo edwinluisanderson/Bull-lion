@@ -27,32 +27,30 @@ function between(fromId: string, toId: string) {
   );
 }
 
-test("the quantity stretch still invents only whole counts and nothing past the ends", () => {
-  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(10), "down"), [9, 8, 7, 6]);
-  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(10), "up"), [11, 12, 13, 14, 15, 16, 17, 18, 19]);
+test("the quantity stretch steps by place and does not wrap past 100", () => {
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(10), "down"), []);
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(10), "up").slice(0, 4), [20, 30, 40, 50]);
+  assert.equal(stretchSequence(COUNTS, COUNTS.indexOf(10), "up").includes(1), false);
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(1), "down"), []);
-  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "up"), []);
-  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(2), "down"), []);
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "up").slice(0, 3), [200, 300, 400]);
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(2), "down"), [1]);
 });
 
-test("gram stretches insert every whole gram through 100 g and nothing above it", () => {
-  assert.deepEqual(between("1g", "2.5g"), ["2 g"]);
-  assert.deepEqual(between("2.5g", "5g"), ["3 g", "4 g"]);
-  assert.deepEqual(between("5g", "10g"), ["6 g", "7 g", "8 g", "9 g"]);
-  assert.deepEqual(between("10g", "20g"), ["11 g", "12 g", "13 g", "14 g", "15 g", "16 g", "17 g", "18 g", "19 g"]);
-  assert.deepEqual(between("20g", "25g"), ["21 g", "22 g", "23 g", "24 g"]);
-  assert.deepEqual(
-    between("25g", "50g"),
-    Array.from({ length: 24 }, (_, index) => `${26 + index} g`),
-  );
-  assert.deepEqual(
-    between("50g", "100g"),
-    Array.from({ length: 49 }, (_, index) => `${51 + index} g`),
-  );
-  assert.deepEqual(weightStretchBetween(grams("100g"), grams("1kg"), "up"), []);
+test("gram stretches follow place value and fill the gap from 100 g through kilograms", () => {
+  assert.deepEqual(between("1g", "2.5g").slice(0, 4), ["2 g", "3 g", "4 g", "5 g"]);
+  assert.deepEqual(between("2.5g", "5g").slice(0, 3), ["3 g", "4 g", "5 g"]);
+  assert.deepEqual(between("10g", "20g").slice(0, 4), ["20 g", "30 g", "40 g", "50 g"]);
+  assert.deepEqual(between("50g", "100g").slice(0, 3), ["60 g", "70 g", "80 g"]);
+  const upFrom100 = weightStretchBetween(grams("100g"), grams("1kg"), "up");
+  assert.deepEqual(upFrom100.slice(0, 10), [200, 300, 400, 500, 600, 700, 800, 900, 1000, 2000]);
+  assert.equal(upFrom100.includes(1), false);
   assert.deepEqual(weightStretchBetween(grams("1kg"), grams("100g"), "down"), []);
   assert.deepEqual(weightStretchLabel(2).detail, "grams");
   assert.deepEqual(weightStretchLabel(grams("2.5g")), { mark: "2.5 g", detail: "grams" });
+  assert.equal(weightStretchLabel(200).mark, "200 g");
+  assert.equal(weightStretchLabel(900).mark, "900 g");
+  assert.deepEqual(weightStretchLabel(1000), { mark: "1 kg", detail: "kilogram" });
+  assert.deepEqual(weightStretchLabel(2000), { mark: "2 kg", detail: "kilograms" });
 });
 
 test("whole ounces stretch between 2 and 5 and between 5 and 10 only", () => {
@@ -82,37 +80,41 @@ test("fractional ounces insert 1/20, 1/25, 1/5, and 3/4 only", () => {
   );
 });
 
-test("1 kg stretches upward through 10 kg and not past it or downward", () => {
+test("1 kg stretches upward through 2 kg and onward, and back down the kilogram line", () => {
   const up = weightStretchBetween(grams("1kg"), grams("1/10"), "up");
   assert.equal(WEIGHT_KG_MAX, 10);
   assert.deepEqual(
-    up.map((grams) => weightStretchLabel(grams).mark),
-    ["2 kg", "3 kg", "4 kg", "5 kg", "6 kg", "7 kg", "8 kg", "9 kg", "10 kg"],
+    up.slice(0, 10).map((grams) => weightStretchLabel(grams).mark),
+    ["2 kg", "3 kg", "4 kg", "5 kg", "6 kg", "7 kg", "8 kg", "9 kg", "10 kg", "20 kg"],
   );
-  assert.equal(up.length, 9);
+  assert.ok(up.length > 10);
+  assert.equal(up.includes(1), false);
   assert.deepEqual(weightStretchLabel(10000), { mark: "10 kg", detail: "kilograms" });
   assert.equal(formatWeightPhrase({ id: "2kg", face: "2 kg", detail: "kilograms", grams: 2000 }), "2 kilograms");
   assert.deepEqual(weightStretchBetween(grams("1kg"), grams("100g"), "down"), []);
-  assert.deepEqual(weightStretchBetween(10000, grams("1/10"), "up"), []);
+  const pastTen = weightStretchBetween(10000, grams("1/10"), "up");
+  assert.equal(weightStretchLabel(pastTen[0] ?? 0).mark, "20 kg");
   const fromTwo = weightStretchBetween(2000, grams("1/10"), "up");
   assert.equal(weightStretchLabel(fromTwo[0] ?? 0).mark, "3 kg");
-  assert.equal(weightStretchLabel(fromTwo.at(-1) ?? 0).mark, "10 kg");
-  assert.deepEqual(weightStretchBetween(2000, 1000, "down"), []);
-  assert.deepEqual(weightStretchBetween(3000, 1000, "down"), [2000]);
+  assert.ok((fromTwo.at(-1) ?? 0) > 10000);
+  assert.equal(weightStretchLabel(fromTwo.at(-1) ?? 0).detail, "kilograms");
+  assert.deepEqual(weightStretchBetween(2000, 1000, "down"), [1000]);
+  assert.deepEqual(weightStretchBetween(3000, 1000, "down"), [2000, 1000]);
 });
 
 test("a temporary weight remembers the real stops on either side", () => {
   const three = weightStretchOrigin(stops, 3);
   assert.equal(three.lower, grams("2.5g"));
   assert.equal(three.upper, grams("5g"));
-  assert.deepEqual(weightStretchBetween(3, grams("5g"), "up").map((value) => weightStretchLabel(value).mark), ["4 g"]);
-  assert.deepEqual(weightStretchBetween(3, grams("2.5g"), "down"), []);
+  assert.equal(weightStretchLabel(weightStretchBetween(3, grams("5g"), "up")[0] ?? 0).mark, "4 g");
+  assert.deepEqual(weightStretchBetween(3, grams("2.5g"), "down"), [2, 1]);
   const fifth = weightStretchOrigin(stops, OZ / 5);
   assert.ok(Math.abs(fifth.lower - grams("1/10")) < 1e-8);
   assert.ok(Math.abs(fifth.upper - grams("1/4")) < 1e-8);
   const twoKg = weightStretchOrigin(stops, 2000);
   assert.equal(twoKg.lower, 1000);
-  assert.ok(Math.abs(twoKg.upper - grams("1/10")) < 1e-8);
+  assert.equal(twoKg.upper, 2000);
+  assert.ok(Math.abs(twoKg.upper - grams("1/10")) > 1);
 });
 
 test("releasing 1/10 stretched to 1/20 keeps 1 kg above it", () => {

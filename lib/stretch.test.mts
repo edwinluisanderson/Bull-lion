@@ -11,6 +11,7 @@ import {
   collapseGuestPosition,
   countRows,
   faceTop,
+  gapIntegers,
   guestRunVisible,
   guestStillVisible,
   handoffPlacement,
@@ -56,7 +57,7 @@ test("a long press with little movement engages stretch", () => {
 });
 
 test("dragging down from 10 slides lower counts out while 10 and 20 move down", () => {
-  assert.deepEqual(stretchSequence(COUNTS, TEN, "down"), [9, 8, 7, 6]);
+  assert.deepEqual(stretchSequence(COUNTS, TEN, "down"), []);
   const start = stretchLayout({
     direction: "down",
     anchor: 10,
@@ -92,8 +93,9 @@ test("dragging down from 10 slides lower counts out while 10 and 20 move down", 
 
 test("dragging up from 10 slides higher counts out from behind 20", () => {
   const sequence = stretchSequence(COUNTS, TEN, "up");
-  assert.equal(sequence[0], 11);
-  assert.equal(sequence.at(-1), 19);
+  assert.equal(sequence[0], 20);
+  assert.equal(sequence[1], 30);
+  assert.equal(sequence.includes(1), false);
   const pulled = stretchLayout({
     direction: "up",
     anchor: 10,
@@ -103,7 +105,7 @@ test("dragging up from 10 slides higher counts out from behind 20", () => {
     travel: HEIGHT,
     itemHeight: HEIGHT,
   });
-  assert.equal(pulled.centered, 11);
+  assert.equal(pulled.centered, 20);
   assert.equal(pulled.rows.find((row) => row.role === "pin")?.screenTop, HEIGHT * 2);
   assert.equal(pulled.rows.filter((row) => row.centered).length, 1);
   const further = stretchLayout({
@@ -115,7 +117,7 @@ test("dragging up from 10 slides higher counts out from behind 20", () => {
     travel: HEIGHT * 2,
     itemHeight: HEIGHT,
   });
-  assert.equal(further.centered, 12);
+  assert.equal(further.centered, 30);
 });
 
 test("the single highlight is the value sitting on the center line", () => {
@@ -183,18 +185,18 @@ test("the settled count does not keep the stretch plate fill", () => {
   assert.equal(pinned.clipTop, 0);
 });
 
-test("a settled in-between can stretch down to the next lower count and back up", () => {
+test("a settled in-between stretches by the place of that number", () => {
   const from19 = originFor(COUNTS, 19);
   assert.equal(from19.anchor, 19);
   assert.equal(from19.lower, 10);
   assert.equal(from19.upper, 20);
-  assert.deepEqual(sequenceFrom(from19, "down").slice(0, 2), [18, 17]);
-  assert.deepEqual(sequenceFrom(from19, "up"), []);
+  assert.deepEqual(sequenceFrom(from19, "down"), [10]);
+  assert.deepEqual(sequenceFrom(from19, "up").slice(0, 2), [20, 30]);
   const from15 = originFor(COUNTS, 15);
-  assert.equal(sequenceFrom(from15, "down")[0], 14);
-  assert.equal(sequenceFrom(from15, "up")[0], 16);
-  assert.equal(sequenceFrom(from15, "up").at(-1), 19);
-  assert.deepEqual(sequenceFrom(originFor(COUNTS, 10), "down"), [9, 8, 7, 6]);
+  assert.equal(sequenceFrom(from15, "down")[0], 10);
+  assert.equal(sequenceFrom(from15, "up")[0], 20);
+  assert.equal(sequenceFrom(from15, "up").includes(1), false);
+  assert.deepEqual(sequenceFrom(originFor(COUNTS, 10), "down"), []);
 });
 
 test("after the in-between counts pass center, further dragging is a normal reel move", () => {
@@ -227,7 +229,7 @@ test("after the in-between counts pass center, further dragging is a normal reel
 
 test("handoff parks the centered temporary on its slot, then keeps the remainder", () => {
   const down = originFor(COUNTS, 10);
-  const sequence = sequenceFrom(down, "down");
+  const sequence = gapIntegers(down.anchor, down.lower);
   const atEdge = handoffPlacement({
     direction: "down",
     anchorIndex: TEN,
@@ -253,7 +255,7 @@ test("handoff parks the centered temporary on its slot, then keeps the remainder
   assert.equal(dragged.position, down.lowerIndex + 1 - 0.5);
 
   const up = originFor(COUNTS, 10);
-  const upSequence = sequenceFrom(up, "up");
+  const upSequence = gapIntegers(up.anchor, up.upper);
   const upEdge = handoffPlacement({
     direction: "up",
     anchorIndex: TEN,
@@ -390,7 +392,7 @@ test("the pinned stop stays opaque and the emerging count is clipped behind it",
 
 test("releasing a stretch from 20 keeps 18 centered and 19 beside it", () => {
   const origin = originFor(COUNTS, 20);
-  const sequence = sequenceFrom(origin, "down");
+  const sequence = gapIntegers(origin.anchor, origin.lower);
   const travel = 2 * HEIGHT;
   const layout = stretchLayout({
     direction: "down",
@@ -419,7 +421,7 @@ test("releasing a stretch from 20 keeps 18 centered and 19 beside it", () => {
 
 test("a stretch face that has left the window is not kept on release", () => {
   const origin = originFor(COUNTS, 20);
-  const sequence = sequenceFrom(origin, "down");
+  const sequence = gapIntegers(origin.anchor, origin.lower);
   const travel = 3 * HEIGHT;
   const layout = stretchLayout({
     direction: "down",
@@ -447,7 +449,7 @@ test("a stretch face that has left the window is not kept on release", () => {
 
 test("releasing an upward stretch keeps the in-between that is still beside center", () => {
   const origin = originFor(COUNTS, 20);
-  const sequence = sequenceFrom(origin, "up");
+  const sequence = gapIntegers(origin.anchor, origin.upper);
   const travel = 2 * HEIGHT;
   const layout = stretchLayout({
     direction: "up",
@@ -475,7 +477,7 @@ test("releasing an upward stretch keeps the in-between that is still beside cent
 
 test("releasing 50 stretched to 49 keeps 40 above it", () => {
   const origin = originFor(COUNTS, 50);
-  const sequence = sequenceFrom(origin, "down");
+  const sequence = gapIntegers(origin.anchor, origin.lower);
   for (const travel of [HEIGHT, HEIGHT * 1.2, HEIGHT * 1.5]) {
     const layout = stretchLayout({
       direction: "down",
@@ -505,7 +507,7 @@ test("releasing 50 stretched to 49 keeps 40 above it", () => {
 
 test("releasing 50 stretched up to 51 keeps 60 below it", () => {
   const origin = originFor(COUNTS, 50);
-  const sequence = sequenceFrom(origin, "up");
+  const sequence = gapIntegers(origin.anchor, origin.upper);
   for (const travel of [HEIGHT, HEIGHT * 1.2, HEIGHT * 1.45]) {
     const layout = stretchLayout({
       direction: "up",
@@ -535,7 +537,7 @@ test("releasing 50 stretched up to 51 keeps 60 below it", () => {
 
 test("one step from 20 to 21 does not invent 22 beside it", () => {
   const origin = originFor(COUNTS, 20);
-  const sequence = sequenceFrom(origin, "up");
+  const sequence = gapIntegers(origin.anchor, origin.upper);
   for (const travel of [HEIGHT, HEIGHT * 1.05, HEIGHT * 1.2]) {
     const layout = stretchLayout({
       direction: "up",
@@ -573,7 +575,7 @@ test("a release snap eases past center and settles on it", () => {
   assert.ok(peak > 1.02 && peak < 1.12);
 
   const origin = originFor(COUNTS, 20);
-  const sequence = sequenceFrom(origin, "down");
+  const sequence = gapIntegers(origin.anchor, origin.lower);
   const travel = 2 * HEIGHT + 24;
   const layout = stretchLayout({
     direction: "down",
@@ -609,7 +611,7 @@ test("a release snap eases past center and settles on it", () => {
 
 test("twenty stretch releases each knock once and finish centered", () => {
   const origin = originFor(COUNTS, 20);
-  const sequence = sequenceFrom(origin, "down");
+  const sequence = gapIntegers(origin.anchor, origin.lower);
   let knocks = 0;
   for (let i = 0; i < 20; i += 1) {
     const travel = 1.6 * HEIGHT + i * 3;
@@ -648,7 +650,7 @@ test("twenty stretch releases each knock once and finish centered", () => {
 
 test("a re-press keeps the released neighbor, and three cycles do not restore the main stop", () => {
   const first = originFor(COUNTS, 20);
-  const sequence = sequenceFrom(first, "down");
+  const sequence = gapIntegers(first.anchor, first.lower);
   const opened = stretchLayout({
     direction: "down",
     anchor: 20,
@@ -682,7 +684,7 @@ test("a re-press keeps the released neighbor, and three cycles do not restore th
     const held = visibleStretchFaces({
       direction: "down",
       origin,
-      sequence: sequenceFrom(origin, "down"),
+      sequence: gapIntegers(origin.anchor, origin.lower),
       travel: 0,
       itemHeight: HEIGHT,
     });
@@ -690,7 +692,7 @@ test("a re-press keeps the released neighbor, and three cycles do not restore th
     const again = releasePlacement({
       direction: "down",
       origin,
-      sequence: sequenceFrom(origin, "down"),
+      sequence: gapIntegers(origin.anchor, origin.lower),
       stops: COUNTS,
       travel: 0,
       itemHeight: HEIGHT,
@@ -703,14 +705,14 @@ test("a re-press keeps the released neighbor, and three cycles do not restore th
       anchor: origin.anchor,
       pin: origin.lower,
       pushed: origin.upper,
-      sequence: sequenceFrom(origin, "down"),
+      sequence: gapIntegers(origin.anchor, origin.lower),
       travel: HEIGHT,
       itemHeight: HEIGHT,
     });
     const moved = releasePlacement({
       direction: "down",
       origin,
-      sequence: sequenceFrom(origin, "down"),
+      sequence: gapIntegers(origin.anchor, origin.lower),
       stops: COUNTS,
       travel: HEIGHT,
       itemHeight: HEIGHT,
@@ -737,8 +739,8 @@ test("consecutive faces roll off-screen instead of jumping to the main stops", (
     insertAfter,
     upperIndex: insertAfter + 1,
   });
-  assert.deepEqual(sequenceFrom(origin, "down"), []);
-  assert.deepEqual(sequenceFrom(origin, "up"), []);
+  assert.deepEqual(gapIntegers(origin.anchor, origin.lower), []);
+  assert.deepEqual(gapIntegers(origin.anchor, origin.upper), []);
 
   const down = rollGuestWindow({ position, guest, direction: "down", travel: HEIGHT, itemHeight: HEIGHT });
   assert.deepEqual(guestWindow(COUNTS, Math.round(down.position), down.guest), [10, 17, 18]);
@@ -820,16 +822,15 @@ test("crossing 100 does not swap a face in the middle of the window", () => {
   assert.notEqual(edge[1], 2);
 });
 
-test("a wrap index folds onto the main face and an exact notch has no offset", () => {
-  assert.equal(canonicalNotch(COUNTS.length + 2, COUNTS.length), 2);
-  assert.equal(COUNTS[canonicalNotch(COUNTS.length + 2, COUNTS.length)], COUNTS[2]);
-  assert.equal(canonicalNotch(-1, COUNTS.length), COUNTS.length - 1);
-  assert.equal(COUNTS[canonicalNotch(-1, COUNTS.length)], 100);
-  assert.equal(canonicalNotch(-3, COUNTS.length), COUNTS.indexOf(80));
-  assert.equal(canonicalNotch(COUNTS.length - 1, COUNTS.length), COUNTS.length - 1);
+test("a stretch index does not wrap onto the other end", () => {
+  assert.equal(canonicalNotch(COUNTS.length, COUNTS.length), COUNTS.length - 1);
+  assert.equal(canonicalNotch(COUNTS.length + 2, COUNTS.length), COUNTS.length - 1);
   assert.equal(COUNTS[canonicalNotch(COUNTS.length - 1, COUNTS.length)], 100);
+  assert.equal(canonicalNotch(-1, COUNTS.length), 0);
+  assert.equal(COUNTS[canonicalNotch(0, COUNTS.length)], 1);
+  assert.notEqual(canonicalNotch(COUNTS.length, COUNTS.length), 0);
   assert.notEqual(canonicalNotch(COUNTS.length - 1, COUNTS.length), COUNTS.indexOf(20));
-  assert.ok(Math.abs(centerFaceOffset(canonicalNotch(COUNTS.length + 2, COUNTS.length))) < 1e-9);
+  assert.ok(Math.abs(centerFaceOffset(canonicalNotch(2, COUNTS.length))) < 1e-9);
   assert.ok(Math.abs(centerFaceOffset(8)) < 1e-9);
   assert.ok(Math.abs(centerFaceOffset(8.006)) > 0.3);
   assert.equal(alignDevicePixel(86, 1), 86);
@@ -901,8 +902,10 @@ test("dropping a guest run maps both directions onto the same faces", () => {
   }
 });
 
-test("the ends of the count list have no invented numbers", () => {
+test("the count stretch does not wrap off either end", () => {
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(1), "down"), []);
-  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "up"), []);
-  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(2), "down"), []);
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "down"), []);
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "up").slice(0, 3), [200, 300, 400]);
+  assert.equal(stretchSequence(COUNTS, COUNTS.indexOf(100), "up").includes(1), false);
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(2), "down"), [1]);
 });

@@ -359,7 +359,10 @@ test("each haptic call site keeps the duration that belongs to it", () => {
   assert.match(reel, /lever\(order\) \{\n      hapticClick\(\);/);
   assert.equal(reel.split("if (cue.play) playSettledLanding()").length - 1, 2);
 
-  const crossed = reel.slice(reel.indexOf("for (const stop of stopsCrossed"), reel.indexOf("if (runLeft"));
+  const crossed = reel.slice(
+    reel.indexOf("for (const stop of stopsCrossed"),
+    reel.indexOf("A custom notch stays on the strip"),
+  );
   assert.match(crossed, /playReelClick\(audioSpin, true\)/);
   assert.equal(crossed.includes("haptic"), false);
 
