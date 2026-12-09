@@ -872,11 +872,25 @@ export function createReelEngine(options: {
     if (centeredGuest == null) {
       const showing = guest?.run?.length && guest.insertAfter != null ? guestWindow(stops, here, guest) : null;
       const center = showing?.[1];
-      // A printed ounce keeps main's printed neighbors, so a new custom lands in
-      // the printed gap. Counts and grams still keep the faces already showing.
+      // Counts and grams keep the faces already showing. A printed ounce does too;
+      // its printed neighbors are used only as the slot for a new custom.
       const printedOunce =
         center != null && isOunceGrams(center) && stops.some((stop) => sameGrams(stop, center));
-      if (showing && guest?.insertAfter != null && !printedOunce) {
+      if (showing && printedOunce && center != null) {
+        // Keep the faces on screen. Printed indices are only where a new custom lands.
+        const printed = originNow(stops, center);
+        const [above, , below] = showing;
+        stretchOrigin = {
+          anchor: center,
+          anchorIndex: printed.anchorIndex,
+          lower: above,
+          upper: below,
+          lowerIndex: printed.lowerIndex,
+          upperIndex: printed.upperIndex,
+          slot: null,
+        };
+        anchorIndex = printed.anchorIndex ?? printed.lowerIndex;
+      } else if (showing && guest?.insertAfter != null) {
         const [above, shown, below] = showing;
         stretchOrigin = originFromWindow({
           above,
