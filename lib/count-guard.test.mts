@@ -119,18 +119,18 @@ test("a mercury-disabled stretched count falls back the same way as a gray stop"
     metalSymbol: "HG",
     usdPerTroyOz: COPPER,
     grams,
-    countIndex: COUNTS.indexOf(30),
+    countIndex: COUNTS.indexOf(25),
     customPieces: 29,
     counts: COUNTS,
   });
   assert.equal(settled.customPieces, null);
-  assert.equal(COUNTS[settled.countIndex], 40);
+  assert.equal(COUNTS[settled.countIndex], 50);
   const priced = copperCountAdjustment({
     holding: false,
     metalSymbol: "HG",
     usdPerTroyOz: COPPER,
     grams,
-    countIndex: COUNTS.indexOf(40),
+    countIndex: COUNTS.indexOf(50),
     customPieces: 39,
     counts: COUNTS,
   });
@@ -140,7 +140,7 @@ test("a mercury-disabled stretched count falls back the same way as a gray stop"
     metalSymbol: "AU",
     usdPerTroyOz: COPPER,
     grams,
-    countIndex: COUNTS.indexOf(30),
+    countIndex: COUNTS.indexOf(25),
     customPieces: 29,
     counts: COUNTS,
   });

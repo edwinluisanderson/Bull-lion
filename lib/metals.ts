@@ -84,11 +84,23 @@ export const WEIGHTS: readonly WeightSpec[] = [
 ];
 
 /** How many identical pieces of the weight on reel 2. Purity is assumed fine. */
-export const COUNTS: readonly number[] = [1, 2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+export const COUNTS: readonly number[] = [1, 2, 5, 10, 20, 25, 50, 100, 500];
 
 export const DEFAULT_METAL_INDEX = 0;
 export const DEFAULT_WEIGHT_INDEX = WEIGHTS.findIndex((weight) => weight.id === "1oz");
-export const DEFAULT_COUNT_INDEX = 0;
+/** x1. Kept as the value, not a fixed slot, so a shorter stop list cannot point elsewhere. */
+export const DEFAULT_COUNT_INDEX = Math.max(0, COUNTS.indexOf(1));
+
+/** A saved piece count that is no longer printed stays a custom notch. */
+export function placementForCount(pieces: number): { index: number; custom: number | null } {
+  const printed = COUNTS.indexOf(pieces);
+  if (printed >= 0) return { index: printed, custom: null };
+  let below = 0;
+  for (let i = 0; i < COUNTS.length; i += 1) {
+    if ((COUNTS[i] ?? 0) <= pieces) below = i;
+  }
+  return { index: below, custom: pieces };
+}
 
 export const SAMPLE_STAMP = "2026-11-12T02:15:33.000Z";
 

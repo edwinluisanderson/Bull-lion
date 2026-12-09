@@ -117,7 +117,7 @@ test("the centered nixie fits the largest melt value", () => {
   for (const viewport of [320, 390, 1440]) {
     const glass = nixieTubeWidth(viewport);
     const face = nixieTubeHeight(viewport) * nixieFaceAspect(viewport);
-    assert.equal(nixieTubeCount(), 13);
+    assert.equal(nixieTubeCount(), NIXIE_SLOT_COUNT);
     assert.ok(glass > face, `${viewport}px glass ${glass} is not wider than the digit face ${face}`);
     assert.ok(nixieGap(viewport) >= 3 && nixieGap(viewport) <= 5);
   }

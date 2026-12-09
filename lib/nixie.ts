@@ -136,8 +136,8 @@ export const NIXIE_HEIGHT_OVER_FONT = 2.497;
  * digit stroke, then stretched on x so an 8 stays about 14.6px wide.
  */
 export const NIXIE_TUBE_ASPECT = 0.238;
-/** One spare past the 12-character maximum, at every viewport. */
-export const NIXIE_SLOT_COUNT = 13;
+/** One spare past the widest headroom melt (10 kg × the highest piece count). */
+export const NIXIE_SLOT_COUNT = 15;
 /** USD per troy ounce, about 2.5× the sample gold quote, so the row has headroom. */
 export const NIXIE_SPOT_HEADROOM = 10_000;
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { COUNTS } from "@/lib/metals";
+import { COUNTS, DEFAULT_COUNT_INDEX, placementForCount } from "@/lib/metals";
 import {
   STRETCH_HOLD_MS,
   STRETCH_SLOP_PX,
@@ -157,7 +157,7 @@ test("a locked in-between stays through the neighboring rows and then leaves the
   assert.equal(guestStillVisible(TEN - 2, COUNTS, guest), true);
   assert.equal(guestStillVisible(TEN - 3, COUNTS, guest), false);
   assert.equal(guestStillVisible(TEN + 2, COUNTS, guest), false);
-  assert.deepEqual(visibleTriple(TEN + 1, countRows(COUNTS, null)), [10, 20, 30]);
+  assert.deepEqual(visibleTriple(TEN + 1, countRows(COUNTS, null)), [10, 20, 25]);
 });
 
 test("a released in-between stays on the cylinder and scrolls off the screen", () => {
@@ -481,7 +481,7 @@ test("releasing an upward stretch keeps the in-between that is still beside cent
   assert.deepEqual(guestWindow(COUNTS, placed.position, placed.guest), [6, 7, 10]);
 });
 
-test("releasing 50 stretched to 49 keeps 40 above it", () => {
+test("releasing 50 stretched to 40 keeps 25 above it", () => {
   const origin = originFor(COUNTS, 50);
   const sequence = sequenceFrom(origin, "down");
   for (const travel of [HEIGHT, HEIGHT * 1.2, HEIGHT * 1.5]) {
@@ -494,7 +494,7 @@ test("releasing 50 stretched to 49 keeps 40 above it", () => {
       travel,
       itemHeight: HEIGHT,
     });
-    assert.equal(layout.centered, 49, `centered at ${travel}`);
+    assert.equal(layout.centered, 40, `centered at ${travel}`);
     const placed = releasePlacement({
       direction: "down",
       origin,
@@ -506,8 +506,8 @@ test("releasing 50 stretched to 49 keeps 40 above it", () => {
     });
     assert.ok(placed);
     const window = guestWindow(COUNTS, placed.center, placed.guest);
-    assert.deepEqual(window, [40, 49, 50]);
-    assert.equal(window.includes(48), false);
+    assert.deepEqual(window, [25, 40, 50]);
+    assert.equal(window.includes(30), false);
   }
 });
 
@@ -787,7 +787,7 @@ test("consecutive faces roll off-screen instead of jumping to the main stops", (
     upward.push(guestWindow(COUNTS, Math.round(cursor), guest));
   }
   assert.deepEqual(upward[0], [18, 19, 20]);
-  assert.deepEqual(upward[1], [19, 20, 30]);
+  assert.deepEqual(upward[1], [19, 20, 25]);
   assert.ok(upward[2].includes(20));
 });
 
@@ -829,10 +829,10 @@ test("a wrap index folds onto the main face and an exact notch has no offset", (
   assert.equal(canonicalNotch(COUNTS.length + 2, COUNTS.length), 2);
   assert.equal(COUNTS[canonicalNotch(COUNTS.length + 2, COUNTS.length)], COUNTS[2]);
   assert.equal(canonicalNotch(-1, COUNTS.length), COUNTS.length - 1);
-  assert.equal(COUNTS[canonicalNotch(-1, COUNTS.length)], 100);
-  assert.equal(canonicalNotch(-3, COUNTS.length), COUNTS.indexOf(80));
+  assert.equal(COUNTS[canonicalNotch(-1, COUNTS.length)], 500);
+  assert.equal(COUNTS[canonicalNotch(-3, COUNTS.length)], 50);
   assert.equal(canonicalNotch(COUNTS.length - 1, COUNTS.length), COUNTS.length - 1);
-  assert.equal(COUNTS[canonicalNotch(COUNTS.length - 1, COUNTS.length)], 100);
+  assert.equal(COUNTS[canonicalNotch(COUNTS.length - 1, COUNTS.length)], 500);
   assert.notEqual(canonicalNotch(COUNTS.length - 1, COUNTS.length), COUNTS.indexOf(20));
   assert.ok(Math.abs(centerFaceOffset(canonicalNotch(COUNTS.length + 2, COUNTS.length))) < 1e-9);
   assert.ok(Math.abs(centerFaceOffset(8)) < 1e-9);
@@ -910,9 +910,9 @@ test("the ends of the count list do not invent a downward wrap", () => {
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(1), "down"), []);
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(2), "down"), []);
   const fromHundred = stretchSequence(COUNTS, COUNTS.indexOf(100), "down");
-  assert.deepEqual(fromHundred.slice(0, 2), [99, 98]);
+  assert.deepEqual(fromHundred.slice(0, 2), [90, 80]);
   assert.equal(fromHundred.includes(1), false);
-  assert.equal(fromHundred.at(-1), 91);
+  assert.equal(fromHundred.at(-1), 60);
 });
 
 test("an up-stretch clips a plate that only peeks past the top edge", () => {
@@ -1005,8 +1005,8 @@ test("a count stretch lands on round multiples of the locked step", () => {
     slot: null,
   };
   assert.deepEqual(sequenceFrom(sixty, "up"), [70, 80, 90]);
-  assert.deepEqual(sequenceFrom(originFor(COUNTS, 50), "up").slice(0, 2), [51, 52]);
-  assert.equal(sequenceFrom(originFor(COUNTS, 50), "up").at(-1), 59);
+  assert.deepEqual(sequenceFrom(originFor(COUNTS, 50), "up").slice(0, 2), [60, 70]);
+  assert.equal(sequenceFrom(originFor(COUNTS, 50), "up").at(-1), 90);
   const hundred = {
     anchor: 100,
     anchorIndex: null,
@@ -1020,7 +1020,7 @@ test("a count stretch lands on round multiples of the locked step", () => {
   assert.deepEqual(sequenceFrom(originFor(COUNTS, 60), "down").slice(0, 2), [59, 58]);
   assert.deepEqual(sequenceFrom(originFor(COUNTS, 280), "down"), [200]);
   assert.equal(sequenceFrom(originFor(COUNTS, 59), "down")[0], 58);
-  assert.deepEqual(sequenceFrom(originFor(COUNTS, 59), "up"), []);
+  assert.deepEqual(sequenceFrom(originFor(COUNTS, 59), "up"), [60, 70, 80, 90]);
   const ones = {
     anchor: 59,
     anchorIndex: null,
@@ -1034,13 +1034,48 @@ test("a count stretch lands on round multiples of the locked step", () => {
   assert.deepEqual(sequenceFrom(ones, "down").slice(0, 2), [58, 57]);
 });
 
-test("stretching up from x100 counts by hundreds to x1000 and never wraps to x1", () => {
+test("the default stack stop is x1, and retired printed counts stay customs", () => {
+  assert.equal(COUNTS[DEFAULT_COUNT_INDEX], 1);
+  assert.equal(placementForCount(1).custom, null);
+  assert.equal(placementForCount(1).index, DEFAULT_COUNT_INDEX);
+  for (const retired of [30, 40, 60, 70, 80, 90]) {
+    const placed = placementForCount(retired);
+    assert.equal(placed.custom, retired);
+    assert.equal(COUNTS.includes(retired), false);
+    assert.ok((COUNTS[placed.index] ?? 0) < retired);
+    assert.ok((COUNTS[placed.index + 1] ?? Number.POSITIVE_INFINITY) > retired);
+  }
+  const saved = [30, 40].map((qty, index) => ({
+    id: `old-${index}`,
+    symbol: "XAU",
+    mark: "AU",
+    weightLabel: "1 oz",
+    grams: 31.1034768,
+    qty,
+    description: "Gold 1 oz",
+  }));
+  const loaded = JSON.parse(JSON.stringify(saved)) as typeof saved;
+  assert.deepEqual(loaded.map((line) => line.qty), [30, 40]);
+  assert.equal(new Set(loaded.map((line) => line.qty)).size, loaded.length);
+});
+
+test("stretching down from x25 steps by one across the five-count gap", () => {
+  const sequence = sequenceFrom(originFor(COUNTS, 25), "down");
+  assert.deepEqual(sequence.slice(0, 3), [24, 23, 22]);
+  assert.equal(sequence.at(-1), 21);
+  assert.equal(originFor(COUNTS, 25).lower, 20);
+});
+
+test("stretching up from x100 steps by hundreds to x500, and x500 continues to x1000", () => {
   const origin = originFor(COUNTS, 100);
-  assert.equal(origin.upper, 1);
-  const sequence = sequenceFrom(origin, "up");
-  assert.deepEqual(sequence, [200, 300, 400, 500, 600, 700, 800, 900, 1000]);
+  assert.equal(origin.upper, 500);
+  assert.deepEqual(sequenceFrom(origin, "up"), [200, 300, 400]);
+  const cap = originFor(COUNTS, 500);
+  assert.equal(cap.upper, 1);
+  const sequence = sequenceFrom(cap, "up");
+  assert.deepEqual(sequence, [600, 700, 800, 900, 1000]);
   assert.equal(sequence.includes(1), false);
-  assert.ok(sequence.every((value) => value > 100 && value <= COUNT_STRETCH_CAP));
+  assert.ok(sequence.every((value) => value > 500 && value <= COUNT_STRETCH_CAP));
   assert.equal(sequenceFrom(originFor(COUNTS, 1000), "up").length, 0);
 });
 
@@ -1070,11 +1105,11 @@ test("reaching a printed neighbor hands off, and reaching x1000 hands off the sa
   assert.ok(printedPlace.guest);
   assert.equal(printedPlace.position, printed.lowerIndex + 1 - 0.5);
 
-  const cap = originFor(COUNTS, 100);
+  const cap = originFor(COUNTS, 500);
   const capSequence = sequenceFrom(cap, "up");
   const capEdge = stretchLayout({
     direction: "up",
-    anchor: 100,
+    anchor: 500,
     pin: cap.upper,
     pushed: cap.lower,
     sequence: capSequence,
@@ -1085,7 +1120,7 @@ test("reaching a printed neighbor hands off, and reaching x1000 hands off the sa
   assert.equal(capEdge.centered, 1000);
   const atCap = handoffPlacement({
     direction: "up",
-    anchorIndex: COUNTS.indexOf(100),
+    anchorIndex: COUNTS.indexOf(500),
     origin: cap,
     sequence: capSequence,
     stops: COUNTS,
@@ -1094,10 +1129,10 @@ test("reaching a printed neighbor hands off, and reaching x1000 hands off the sa
   });
   assert.equal(atCap.guest?.value, 1000);
   assert.deepEqual(atCap.guest?.run, capSequence);
-  assert.equal(atCap.position, COUNTS.indexOf(100) + capSequence.length);
+  assert.equal(atCap.position, COUNTS.indexOf(500) + capSequence.length);
   const pastCap = handoffPlacement({
     direction: "up",
-    anchorIndex: COUNTS.indexOf(100),
+    anchorIndex: COUNTS.indexOf(500),
     origin: cap,
     sequence: capSequence,
     stops: COUNTS,
@@ -1111,7 +1146,7 @@ test("reaching a printed neighbor hands off, and reaching x1000 hands off the sa
 test("a custom count above x100 lands in value order, not between x1 and x2", () => {
   const origin = originFor(COUNTS, 100);
   const sequence = sequenceFrom(origin, "up");
-  const index = sequence.indexOf(700);
+  const index = sequence.indexOf(300);
   const travel = (index + 1) * HEIGHT;
   const layout = stretchLayout({
     direction: "up",
@@ -1122,7 +1157,7 @@ test("a custom count above x100 lands in value order, not between x1 and x2", ()
     travel,
     itemHeight: HEIGHT,
   });
-  assert.equal(layout.centered, 700);
+  assert.equal(layout.centered, 300);
   const placed = releasePlacement({
     direction: "up",
     origin,
@@ -1130,18 +1165,18 @@ test("a custom count above x100 lands in value order, not between x1 and x2", ()
     stops: COUNTS,
     travel,
     itemHeight: HEIGHT,
-    centered: 700,
+    centered: 300,
   });
   assert.ok(placed);
   const releasedRun = placed.guest.run;
   assert.ok(releasedRun);
   const strip = COUNTS.slice();
   strip.splice((placed.guest.insertAfter ?? 0) + 1, 0, ...releasedRun);
-  const at = strip.indexOf(700);
+  const at = strip.indexOf(300);
   assert.ok(at > strip.indexOf(100));
-  assert.ok((strip[at - 1] ?? 0) < 700);
+  assert.ok((strip[at - 1] ?? 0) < 300);
   assert.notEqual(strip[at - 1], 1);
-  assert.notDeepEqual(guestWindow(COUNTS, placed.center, placed.guest), [1, 700, 2]);
+  assert.notDeepEqual(guestWindow(COUNTS, placed.center, placed.guest), [1, 300, 2]);
   const full = handoffPlacement({
     direction: "up",
     anchorIndex: COUNTS.indexOf(100),
@@ -1159,9 +1194,9 @@ test("a custom count above x100 lands in value order, not between x1 and x2", ()
     100,
     ...sequence,
   ]);
-  assert.equal(ordered.at(-1), 1000);
-  assert.equal(ordered[(ordered.indexOf(1000) + 1) % ordered.length], 1);
-  assert.equal(ordered[ordered.indexOf(1) + 1], 2);
+  assert.equal(ordered[COUNTS.indexOf(100) + sequence.length], 400);
+  assert.equal(ordered[COUNTS.indexOf(100) + sequence.length + 1], 500);
+  assert.equal(fullRun.includes(1), false);
   assert.equal(ordered.filter((value) => value === 1).length, 1);
 });
 
@@ -1198,12 +1233,12 @@ test("a count pass-through stays in order, meets x1, and never goes blank", () =
     step: gapStep(300 - 280),
   });
   assert.equal(continued[0], 310);
-  assert.equal(continued.at(-1), 1000);
+  assert.equal(continued.at(-1), 490);
   const run = passRun({ anchor: 280, pin: 300, sequence, continued, stops: COUNTS });
   assert.deepEqual(run.slice(0, 4), [280, 290, 300, 310]);
   assert.equal(new Set(run).size, run.length);
   const terminal = countPassFace(COUNTS, 280, "up");
-  assert.equal(terminal, 1);
+  assert.equal(terminal, 500);
   let previous = 0;
   let sawHandoff = false;
   for (let step = 0; step < 800 && !sawHandoff; step += 1) {
@@ -1224,8 +1259,8 @@ test("a count pass-through stays in order, meets x1, and never goes blank", () =
     previous = layout.centered;
     if (!layout.handoff) continue;
     sawHandoff = true;
-    assert.equal(layout.centered, 1000);
-    assert.deepEqual(faces, [990, 1000, 1]);
+    assert.equal(layout.centered, 490);
+    assert.deepEqual(faces, [480, 490, 500]);
   }
   assert.equal(sawHandoff, true);
   const placed = handoffPlacement({
@@ -1239,7 +1274,7 @@ test("a count pass-through stays in order, meets x1, and never goes blank", () =
   });
   assert.ok(placed.guest);
   const landed = guestWindow(COUNTS, placed.position, placed.guest!);
-  assert.deepEqual(landed, [990, 1000, 1]);
+  assert.deepEqual(landed, [480, 490, 500]);
   assert.equal(landed.includes(280), false);
 });
 

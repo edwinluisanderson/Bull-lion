@@ -269,20 +269,20 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   mock.timers.enable({ apis: ["setTimeout"] });
   const y = 400;
 
-  const wrap = harness(COUNTS.indexOf(100));
+  const wrap = harness(COUNTS.indexOf(500));
   wrap.engine.pointerDown(y, 1_000, 120, 258);
   mock.timers.tick(STRETCH_HOLD_MS);
   wrap.engine.pointerMove(y - 90, 1_000 + STRETCH_HOLD_MS + 300);
   wrap.engine.pointerMove(y - 94, 1_000 + STRETCH_HOLD_MS + 320);
-  assert.equal(wrap.read().frame?.centered, 200);
+  assert.equal(wrap.read().frame?.centered, 600);
   assert.equal(wrap.read().frame?.rows.find((row) => row.role === "pin")?.value, 1);
   assert.equal(wrap.read().frame?.rows.some((row) => row.value === 1 && row.role === "between"), false);
   wrap.engine.pointerUp();
   settle(wrap.read);
   const released = visibleFaces(wrap.read().position, wrap.read().guest);
-  assert.equal(released[1], 200);
-  assert.ok((released[0] ?? 0) < 200);
-  assert.notDeepEqual(released, [1, 200, 2]);
+  assert.equal(released[1], 600);
+  assert.ok((released[0] ?? 0) < 600);
+  assert.notDeepEqual(released, [1, 600, 2]);
   wrap.engine.destroy();
 
   const mixed = harness(COUNTS.indexOf(20));
@@ -478,7 +478,7 @@ test("a metal drag release keeps the far outer light dim while the count reel ju
   countEngine.destroy();
 });
 
-test("a one-step stretch from 50 to 49 keeps 40 and then sits still", () => {
+test("a one-step stretch from 50 to 40 keeps 25 and then sits still", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
   const { engine, read } = harness(COUNTS.indexOf(50));
@@ -488,15 +488,15 @@ test("a one-step stretch from 50 to 49 keeps 40 and then sits still", () => {
   mock.timers.tick(STRETCH_HOLD_MS);
   engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
   const held = read().frame?.rows.find((row) => row.centered)?.value;
-  assert.equal(held, 49);
+  assert.equal(held, 40);
   engine.pointerUp();
   settle(read);
   const rested = read();
-  assert.deepEqual(visibleFaces(rested.position, rested.guest), [40, 49, 50]);
+  assert.deepEqual(visibleFaces(rested.position, rested.guest), [25, 40, 50]);
   const parked = rested.position;
   settle(read);
   assert.equal(read().position, parked);
-  assert.deepEqual(visibleFaces(read().position, read().guest), [40, 49, 50]);
+  assert.deepEqual(visibleFaces(read().position, read().guest), [25, 40, 50]);
   engine.destroy();
 });
 
@@ -645,7 +645,7 @@ test("a one-stop run leaves in either direction and a second stretch can leave a
   engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
   engine.pointerUp();
   settle(read);
-  assert.deepEqual(read().guest?.run, [49]);
+  assert.deepEqual(read().guest?.run, [40]);
   scrollUntilGone(engine, read, 1);
   engine.jump(COUNTS.indexOf(50));
   settle(read);
@@ -655,7 +655,7 @@ test("a one-stop run leaves in either direction and a second stretch can leave a
   engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
   engine.pointerUp();
   settle(read);
-  assert.deepEqual(read().guest?.run, [49]);
+  assert.deepEqual(read().guest?.run, [40]);
   scrollUntilGone(engine, read, -1);
   assert.ok(read().removals >= 2);
   engine.destroy();
@@ -713,14 +713,14 @@ test("a stretched number stays through a Same pull and clears on a finger spin",
   same.engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + STRETCH_HOLD_MS + 300);
   same.engine.pointerUp();
   settle(same.read);
-  assert.deepEqual(same.read().guest?.run, [49]);
+  assert.deepEqual(same.read().guest?.run, [40]);
   const stretched = visibleCylinderFaces(COUNTS, same.read().position, same.read().guest);
-  assert.ok(stretched.includes(49));
+  assert.ok(stretched.includes(40));
   same.engine.lever(2);
   pumpPull();
   assert.equal(same.read().removals, 0);
-  assert.deepEqual(same.read().guest?.run, [49]);
-  assert.ok(visibleCylinderFaces(COUNTS, same.read().position, same.read().guest).includes(49));
+  assert.deepEqual(same.read().guest?.run, [40]);
+  assert.ok(visibleCylinderFaces(COUNTS, same.read().position, same.read().guest).includes(40));
   scrollUntilGone(same.engine, same.read, 1);
   assert.equal(same.read().guest, null);
   same.engine.destroy();
@@ -731,7 +731,7 @@ test("a stretched number stays through a Same pull and clears on a finger spin",
   random.engine.pointerMove(y + REEL_ITEM_HEIGHT * 1.5, time + 30_000 + STRETCH_HOLD_MS + 300);
   random.engine.pointerUp();
   settle(random.read);
-  assert.deepEqual(random.read().guest?.run, [49]);
+  assert.deepEqual(random.read().guest?.run, [40]);
   random.engine.lever(2);
   pumpPull();
   assert.ok(random.read().removals >= 1);
@@ -835,8 +835,8 @@ test("a printed neighbor hands off to a drag, and x1000 and 10 kg do too", () =>
   assert.ok(printed.read().position < COUNTS.indexOf(2));
   printed.engine.destroy();
 
-  const cap = harness(COUNTS.indexOf(100));
-  const countSequence = sequenceFrom(originFor(COUNTS, 100), "up");
+  const cap = harness(COUNTS.indexOf(500));
+  const countSequence = sequenceFrom(originFor(COUNTS, 500), "up");
   assert.equal(countSequence.at(-1), 1000);
   assert.equal(countSequence.includes(1), false);
   cap.engine.pointerDown(y, time + 5_000, 120, 258);
@@ -971,7 +971,7 @@ test("a grab, hold, and still release keep the labels that are already showing",
   const count = open(COUNTS, COUNTS.indexOf(100));
   stretchTo(count.engine, 1_000, -2);
   const countHeld = still(count.engine, 8_000, COUNTS, count.state);
-  assert.deepEqual(countHeld, [200, 300, 1]);
+  assert.deepEqual(countHeld, [200, 300, 500]);
   assert.equal(countHeld.includes(100), false);
   count.engine.destroy();
 
@@ -994,7 +994,7 @@ test("a grab, hold, and still release keep the labels that are already showing",
   neighbor.engine.pointerUp();
   settle(() => ({ position: neighbor.state.position }));
   const beside = windowOf(COUNTS, neighbor.state.position, neighbor.state.guest);
-  assert.deepEqual(beside, [90, 100, 200]);
+  assert.deepEqual(beside, [50, 100, 200]);
   const afterNeighbor = still(neighbor.engine, 56_000, COUNTS, neighbor.state);
   assert.deepEqual(afterNeighbor, beside);
   neighbor.engine.destroy();
@@ -1168,9 +1168,9 @@ test("stretching up reuses a saved custom and keeps going past it", () => {
   }
   assert.equal(seen.includes(300), true);
   assert.equal(seen.includes(310), true);
-  assert.equal(seen.includes(990), true);
+  assert.equal(seen.includes(490), true);
   const landed = state.guest ? guestWindow(COUNTS, state.position, state.guest) : [];
-  assert.deepEqual(landed, [990, 1000, 1]);
+  assert.deepEqual(landed, [480, 490, 500]);
   assert.equal(landed.includes(200), false);
   assert.equal(landed.includes(280), false);
   const run = state.guest?.run ?? [];

@@ -184,6 +184,19 @@ test("the stack survives a reload and drops a broken record", () => {
   assert.deepEqual(readStack(store), []);
   store.setItem(STACK_STORAGE_KEY, JSON.stringify([{ id: "x", symbol: "XAU" }]));
   assert.deepEqual(readStack(store), []);
+  const retired = [30, 40, 60, 70, 80, 90].map((qty, index) => ({
+    id: `retired-${index}`,
+    symbol: "XAU",
+    mark: "AU",
+    weightLabel: "1 oz",
+    grams: 31.1034768,
+    qty,
+    description: "Gold 1 oz",
+  }));
+  const kept = parseStack(JSON.stringify(retired));
+  assert.deepEqual(kept.map((line) => line.qty), [30, 40, 60, 70, 80, 90]);
+  assert.equal(new Set(kept.map((line) => line.id)).size, kept.length);
+  assert.ok(kept.every((line) => line.weightLabel === "1 oz" && line.grams > 0));
 });
 
 test("the total amount keeps a fixed field wide enough for cents", () => {
