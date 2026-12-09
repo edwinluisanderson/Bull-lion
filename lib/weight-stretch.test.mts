@@ -18,6 +18,7 @@ import { meltValue, TROY_OUNCE_GRAMS } from "@/lib/value";
 import { formatWeightPhrase } from "@/lib/weight-label";
 import {
   WEIGHT_KG_MAX,
+  ounceContinued,
   stretchBounds,
   stretchFace,
   stretchPassStep,
@@ -484,4 +485,18 @@ test("a gram pass-through ignores troy ounces and does not replay customs", () =
   assert.equal(kiloFaces.length, 3);
   assert.equal(kiloEnd.centered, 10000);
   assert.ok(Math.abs(kiloFaces[2] - grams("1/10")) < 1e-6);
+});
+
+test("an ounce stretch never fills the gap with gram faces", () => {
+  assert.deepEqual(ounceContinued(OZ / 25, OZ / 20, "up", stops), []);
+  assert.deepEqual(ounceContinued(OZ / 20, OZ / 10, "up", stops), []);
+  assert.deepEqual(ounceContinued(OZ / 10, grams("1kg"), "down", stops), []);
+  const pastThree = ounceContinued(OZ * 2, OZ * 3, "up", stops).map((value) => weightStretchLabel(value));
+  assert.deepEqual(pastThree.map((label) => label.mark), ["4 oz"]);
+  assert.ok(pastThree.every((label) => label.detail === "troy"));
+  for (const value of [OZ / 25, OZ / 20, OZ / 5, OZ * 0.75, OZ * 4]) {
+    const label = weightStretchLabel(value);
+    assert.equal(label.detail, "troy");
+    assert.equal(/\d+ g$/.test(label.mark), false);
+  }
 });

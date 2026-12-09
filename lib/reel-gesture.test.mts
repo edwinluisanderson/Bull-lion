@@ -6,7 +6,7 @@ import { DIVIDER_BRIGHT, DIVIDER_DIM, dividerLevels, outerDividerLevels } from "
 import { REEL_SPEED_CAP } from "@/lib/drum";
 import { settleReels } from "@/lib/haptics";
 import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
-import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
+import { weightStretchBetween, weightStretchLabel, weightStretchOrigin } from "@/lib/weight-stretch";
 import {
   LANDING_KNOCK_GAIN,
   LANDING_PAWL_GAIN,
@@ -1176,4 +1176,163 @@ test("stretching up reuses a saved custom and keeps going past it", () => {
   const run = state.guest?.run ?? [];
   assert.equal(run.filter((value) => value === 300).length, 1);
   engine.destroy();
+});
+
+test("an ounce custom lands on the printed side, and an ounce stretch shows no gram faces", () => {
+  installFrame();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const y = 400;
+  const grams = WEIGHTS.map((weight) => weight.grams);
+  const quarter = WEIGHTS.findIndex((weight) => weight.id === "1/4");
+  const state: { position: number; guest: GuestCount | null; frame: StretchFrame | null } = {
+    position: quarter,
+    guest: null,
+    frame: null,
+  };
+  const engine = createReelEngine({
+    initialIndex: quarter,
+    setKinetics(next) {
+      state.position = next;
+    },
+    getCount: () => grams.length,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => ({
+      stops: grams,
+      isValueEnabled: () => true,
+      between: weightStretchBetween,
+      origin: weightStretchOrigin,
+    }),
+    onPieces() {},
+    onStretchFrame(next) {
+      state.frame = next;
+    },
+    onGuest(next) {
+      state.guest = next;
+    },
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+  });
+  const marks = (values: readonly number[]) => values.map((value) => weightStretchLabel(value).mark);
+  const triple = (frame: StretchFrame | null) =>
+    (frame?.rows ?? [])
+      .filter((row) => {
+        const mid = row.screenTop + REEL_ITEM_HEIGHT / 2;
+        return mid >= 0 && mid < REEL_ITEM_HEIGHT * 3;
+      })
+      .sort((a, b) => a.screenTop - b.screenTop)
+      .map((row) => row.value);
+  const windowMarks = () =>
+    marks(state.guest?.run?.length ? guestWindow(grams, state.position, state.guest) : []);
+  const stripMarks = () => {
+    const items = grams.slice();
+    if (state.guest?.run?.length && state.guest.insertAfter != null) {
+      items.splice(state.guest.insertAfter + 1, 0, ...state.guest.run);
+    }
+    return marks(items);
+  };
+  const noGrams = (labels: readonly string[], where: string) => {
+    for (const label of labels) {
+      assert.equal(/\d+ g$/.test(label), false, `${where} showed ${label}`);
+      assert.equal(label.endsWith(" g"), false, `${where} showed ${label}`);
+    }
+  };
+
+  engine.pointerDown(y, 1_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  engine.pointerMove(y + REEL_ITEM_HEIGHT * 0.85, 1_000 + STRETCH_HOLD_MS + 80);
+  assert.deepEqual(marks(triple(state.frame)), ["1/10 oz", "1/5 oz", "1/4 oz"]);
+  engine.pointerUp();
+  settle(() => ({ position: state.position }));
+  assert.deepEqual(windowMarks(), ["1/10 oz", "1/5 oz", "1/4 oz"]);
+
+  engine.pointerDown(y, 8_000, 120, 258);
+  for (let step = 1; step <= 24; step += 1) {
+    engine.pointerMove(y + (REEL_ITEM_HEIGHT * step) / 24, 8_000 + step * 40);
+  }
+  engine.pointerUp();
+  settle(() => ({ position: state.position }));
+  assert.deepEqual(windowMarks(), ["1 kg", "1/10 oz", "1/5 oz"]);
+
+  engine.pointerDown(y, 16_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  engine.pointerMove(y + REEL_ITEM_HEIGHT, 16_000 + STRETCH_HOLD_MS + 80);
+  const held = marks(triple(state.frame));
+  assert.deepEqual(held, ["1 kg", "1/20 oz", "1/10 oz"]);
+  noGrams(held, "1/20 stretch");
+  engine.pointerUp();
+  settle(() => ({ position: state.position }));
+  assert.deepEqual(windowMarks(), ["1 kg", "1/20 oz", "1/10 oz"]);
+  const strip = stripMarks();
+  const kilo = strip.indexOf("1 kg");
+  const twentieth = strip.indexOf("1/20 oz");
+  const tenth = strip.indexOf("1/10 oz");
+  assert.ok(kilo >= 0 && twentieth === kilo + 1 && tenth === twentieth + 1, strip.join(", "));
+  assert.ok(twentieth < tenth);
+  engine.destroy();
+
+  const again: typeof state = {
+    position: WEIGHTS.findIndex((weight) => weight.id === "1/10"),
+    guest: null,
+    frame: null,
+  };
+  const upward = createReelEngine({
+    initialIndex: again.position,
+    setKinetics(next) {
+      again.position = next;
+    },
+    getCount: () => grams.length,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => ({
+      stops: grams,
+      isValueEnabled: () => true,
+      between: weightStretchBetween,
+      origin: weightStretchOrigin,
+    }),
+    onPieces() {},
+    onStretchFrame(next) {
+      again.frame = next;
+    },
+    onGuest(next) {
+      again.guest = next;
+    },
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+  });
+  upward.pointerDown(y, 30_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  upward.pointerMove(y + REEL_ITEM_HEIGHT * 1.85, 30_000 + STRETCH_HOLD_MS + 80);
+  noGrams(marks(triple(again.frame)), "down to 1/25");
+  assert.equal(weightStretchLabel(again.frame?.centered ?? 0).mark, "1/25 oz");
+  upward.pointerUp();
+  settle(() => ({ position: again.position }));
+  upward.pointerDown(y, 40_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  const shown = new Set<string>();
+  for (let step = 1; step <= 12; step += 1) {
+    upward.pointerMove(y - step * REEL_ITEM_HEIGHT, 40_000 + STRETCH_HOLD_MS + step * 30);
+    for (const value of triple(again.frame)) shown.add(weightStretchLabel(value).mark);
+    if (again.guest?.run?.length) {
+      for (const value of guestWindow(grams, again.position, again.guest)) {
+        shown.add(weightStretchLabel(value).mark);
+      }
+      for (const value of again.guest.run) shown.add(weightStretchLabel(value).mark);
+    }
+  }
+  upward.pointerUp();
+  settle(() => ({ position: again.position }));
+  if (again.guest?.run?.length) {
+    for (const value of again.guest.run) shown.add(weightStretchLabel(value).mark);
+    for (const value of guestWindow(grams, again.position, again.guest)) {
+      shown.add(weightStretchLabel(value).mark);
+    }
+  }
+  noGrams([...shown], "back toward 1/10");
+  assert.equal([...shown].some((label) => label === "2 g" || label === "3 g"), false);
+  upward.destroy();
 });

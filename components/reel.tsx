@@ -36,7 +36,7 @@ import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { createReelMotion } from "@/lib/reel-motion";
 import { meltCruise } from "@/lib/melt-wheels";
-import { stretchBounds, stretchFace, stretchPassStep } from "@/lib/weight-stretch";
+import { isOunceGrams, ounceContinued, sameGrams, stretchBounds, stretchFace, stretchPassStep } from "@/lib/weight-stretch";
 import { setWheelLampSpeed } from "@/lib/wheel-lamp";
 import { playStretchPop, unlockStretchPops } from "@/lib/stretch-pop";
 import { stretchPopCount } from "@/lib/stretch-pops";
@@ -796,18 +796,21 @@ export function createReelEngine(options: {
         : countPassFace(stops, origin.anchor, direction)
       : pin;
     const step = origin ? (weight ? stretchPassStep(origin.anchor, pin, sequence) : gapStep(pin - origin.anchor)) : 1;
-    const continued = origin
-      ? passThroughValues({
-          anchor: origin.anchor,
-          pin,
-          sequence,
-          direction,
-          stops,
-          bounds,
-          cap,
-          step,
-        })
-      : [];
+    const ounce = origin != null && weight && isOunceGrams(origin.anchor);
+    const continued = !origin
+      ? []
+      : ounce
+        ? ounceContinued(origin.anchor, pin, direction, stops)
+        : passThroughValues({
+            anchor: origin.anchor,
+            pin,
+            sequence,
+            direction,
+            stops,
+            bounds,
+            cap,
+            step,
+          });
     const run = origin ? passRun({ anchor: origin.anchor, pin, sequence, continued, stops }) : [];
     return { sequence, pin, continued, terminal, run };
   }
@@ -867,11 +870,17 @@ export function createReelEngine(options: {
       fromRun ??
       (guest && visibleTriple(here, countRows(stops, guest))[1] === guest.value ? guest.value : null);
     if (centeredGuest == null) {
-      if (guest?.run?.length && guest.insertAfter != null) {
-        const [above, center, below] = guestWindow(stops, here, guest);
+      const showing = guest?.run?.length && guest.insertAfter != null ? guestWindow(stops, here, guest) : null;
+      const center = showing?.[1];
+      // A printed ounce keeps main's printed neighbors, so a new custom lands in
+      // the printed gap. Counts and grams still keep the faces already showing.
+      const printedOunce =
+        center != null && isOunceGrams(center) && stops.some((stop) => sameGrams(stop, center));
+      if (showing && guest?.insertAfter != null && !printedOunce) {
+        const [above, shown, below] = showing;
         stretchOrigin = originFromWindow({
           above,
-          center,
+          center: shown,
           below,
           insertAfter: guest.insertAfter,
           upperIndex: guest.insertAfter + 1,

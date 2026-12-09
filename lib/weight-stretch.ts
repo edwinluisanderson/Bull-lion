@@ -27,6 +27,10 @@ function ounceOf(value: number): number {
   return value / OZ;
 }
 
+export function isOunceGrams(value: number): boolean {
+  return isTroyFamily(value);
+}
+
 function isTroyFamily(value: number): boolean {
   const ounces = ounceOf(value);
   const known = [1 / 25, 1 / 20, 1 / 10, 1 / 5, 1 / 4, 1 / 2, 3 / 4, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -140,6 +144,22 @@ export function stretchBounds(stops: readonly number[], anchor: number): number[
 export function stretchFace(stops: readonly number[], anchor: number, direction: StretchDirection): number {
   const origin = weightStretchOrigin(stops, anchor);
   return direction === "up" ? origin.upper : origin.lower;
+}
+
+/**
+ * Values past a saved ounce notch. Only the real ounce sizes main would show,
+ * then the next printed ounce. Gram steps never belong in an ounce stretch.
+ */
+export function ounceContinued(
+  anchor: number,
+  pin: number,
+  direction: StretchDirection,
+  stops: readonly number[],
+): number[] {
+  if (stops.some((stop) => sameGrams(stop, pin))) return [];
+  const face = stretchFace(stops, anchor, direction);
+  if (sameGrams(face, pin) || sameGrams(face, anchor)) return [];
+  return weightStretchBetween(pin, face, direction).filter((value) => isTroyFamily(value));
 }
 
 /** The step a weight pass-through keeps. Kilos stay whole kilos, and ounces stay ounces. */
