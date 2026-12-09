@@ -1423,3 +1423,136 @@ test("a long press on 1 oz keeps 3/4 beside it, and a small drag up does not inv
   assert.equal([...seen].some((label) => /\d+ g$/.test(label)), false);
   engine.destroy();
 });
+
+test("a saved gram custom does not pull the next release out of value order", () => {
+  installFrame();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const y = 400;
+  const grams = WEIGHTS.map((weight) => weight.grams);
+  const at = (id: string) => WEIGHTS.findIndex((weight) => weight.id === id);
+  function open(start: number) {
+    const state: { position: number; guest: GuestCount | null; frame: StretchFrame | null } = {
+      position: start,
+      guest: null,
+      frame: null,
+    };
+    const engine = createReelEngine({
+      initialIndex: start,
+      setKinetics(next) {
+        state.position = next;
+      },
+      getCount: () => grams.length,
+      onIndex() {},
+      onMotion() {},
+      isReduced: () => false,
+      isEnabled: () => true,
+      getStretch: () => ({
+        stops: grams,
+        isValueEnabled: () => true,
+        between: weightStretchBetween,
+        origin: weightStretchOrigin,
+      }),
+      onPieces() {},
+      onStretchFrame(next) {
+        state.frame = next;
+      },
+      onGuest(next) {
+        state.guest = next;
+      },
+      alternatePullStops: () => false,
+      speedCap: REEL_SPEED_CAP,
+    });
+    const marks = (values: readonly number[]) => values.map((value) => weightStretchLabel(value).mark);
+    const triple = (frame: StretchFrame | null) =>
+      (frame?.rows ?? [])
+        .filter((row) => {
+          const mid = row.screenTop + REEL_ITEM_HEIGHT / 2;
+          return mid >= 0 && mid < REEL_ITEM_HEIGHT * 3;
+        })
+        .sort((a, b) => a.screenTop - b.screenTop)
+        .map((row) => row.value);
+    const windowMarks = () =>
+      marks(state.guest?.run?.length ? guestWindow(grams, state.position, state.guest) : []);
+    const drag = (time: number, rows: number) => {
+      engine.pointerDown(y, time, 120, 258);
+      const steps = 24;
+      for (let step = 1; step <= steps; step += 1) {
+        engine.pointerMove(y + (rows * REEL_ITEM_HEIGHT * step) / steps, time + step * 40);
+      }
+      engine.pointerUp();
+      settle(() => ({ position: state.position }));
+    };
+    const stretch = (time: number, rows: number, release: boolean) => {
+      engine.pointerDown(y, time, 120, 258);
+      mock.timers.tick(STRETCH_HOLD_MS);
+      engine.pointerMove(y + rows * REEL_ITEM_HEIGHT, time + STRETCH_HOLD_MS + 80);
+      const held = marks(triple(state.frame));
+      if (release) {
+        engine.pointerUp();
+        settle(() => ({ position: state.position }));
+      }
+      return held;
+    };
+    return { engine, state, marks, triple, windowMarks, drag, stretch };
+  }
+
+  const ordered = (labels: readonly string[]) => {
+    const gramsOf = (label: string) => {
+      if (label === "1 kg") return 1000;
+      const match = /^(\d+(?:\.\d+)?) g$/.exec(label);
+      return match ? Number(match[1]) : Number.NaN;
+    };
+    for (let index = 1; index < labels.length; index += 1) {
+      assert.ok(gramsOf(labels[index - 1]) < gramsOf(labels[index]), labels.join(" | "));
+    }
+  };
+
+  const hundred = open(at("100g"));
+  hundred.stretch(1_000, -1.85, true);
+  assert.equal(hundred.windowMarks()[1], "300 g");
+  hundred.drag(8_000, 2);
+  assert.equal(hundred.windowMarks()[1], "100 g");
+  const down = hundred.stretch(16_000, 2.85, true);
+  assert.deepEqual(down, ["50 g", "70 g", "80 g"]);
+  assert.deepEqual(hundred.windowMarks(), ["50 g", "70 g", "80 g"]);
+  ordered(hundred.windowMarks());
+  hundred.engine.destroy();
+
+  const fiftyDown = open(at("50g"));
+  fiftyDown.stretch(1_000, -0.85, true);
+  assert.equal(fiftyDown.windowMarks()[1], "60 g");
+  fiftyDown.drag(8_000, 1);
+  assert.deepEqual(fiftyDown.windowMarks(), ["25 g", "50 g", "60 g"]);
+  const toForty = fiftyDown.stretch(16_000, 0.85, true);
+  assert.deepEqual(toForty, ["25 g", "40 g", "50 g"]);
+  assert.deepEqual(fiftyDown.windowMarks(), ["25 g", "40 g", "50 g"]);
+  ordered(fiftyDown.windowMarks());
+  fiftyDown.engine.destroy();
+
+  const fiftyUp = open(at("50g"));
+  fiftyUp.stretch(1_000, 0.85, true);
+  assert.equal(fiftyUp.windowMarks()[1], "40 g");
+  fiftyUp.drag(8_000, -1);
+  assert.deepEqual(fiftyUp.windowMarks(), ["40 g", "50 g", "100 g"]);
+  const toSixty = fiftyUp.stretch(16_000, -0.85, true);
+  assert.deepEqual(toSixty, ["50 g", "60 g", "100 g"]);
+  assert.deepEqual(fiftyUp.windowMarks(), ["50 g", "60 g", "100 g"]);
+  ordered(fiftyUp.windowMarks());
+  fiftyUp.engine.destroy();
+
+  const ninety = open(at("100g"));
+  ninety.stretch(1_000, 1.85, true);
+  assert.equal(ninety.windowMarks()[1], "80 g");
+  ninety.drag(8_000, -1);
+  assert.deepEqual(ninety.windowMarks(), ["80 g", "90 g", "100 g"]);
+  ninety.engine.pointerDown(y, 16_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  const stepped: string[] = [];
+  for (const rows of [0.95, 1.95, 2.95]) {
+    ninety.engine.pointerMove(y + rows * REEL_ITEM_HEIGHT, 16_000 + STRETCH_HOLD_MS + 40);
+    const mark = weightStretchLabel(ninety.state.frame?.centered ?? 0).mark;
+    if (stepped.at(-1) !== mark) stepped.push(mark);
+  }
+  assert.deepEqual(stepped.slice(0, 3), ["89 g", "88 g", "87 g"]);
+  ninety.engine.destroy();
+});

@@ -470,9 +470,12 @@ export function releasePlacement(input: {
   const centeredTop = topOf(centered) ?? anchorTop;
   // The pin stays the outer face. A number still coming out behind it is not
   // the neighbor yet, so release must not swap the pin for that next face.
+  const anchorPrinted = permanent(origin.anchor);
   const run = painted.filter((value) => {
     if (permanent(value)) return false;
     if (value === centered) return true;
+    // A saved face on the far side of a printed stop belongs to the other gap.
+    if (anchorPrinted && value === pushedValue) return false;
     const top = topOf(value);
     if (top == null) return false;
     return direction === "down" ? top >= centeredTop - 0.5 : top <= centeredTop + 0.5;

@@ -872,11 +872,15 @@ export function createReelEngine(options: {
     if (centeredGuest == null) {
       const showing = guest?.run?.length && guest.insertAfter != null ? guestWindow(stops, here, guest) : null;
       const center = showing?.[1];
-      // Counts and grams keep the faces already showing. A printed ounce does too;
-      // its printed neighbors are used only as the slot for a new custom.
-      const printedOunce =
-        center != null && isOunceGrams(center) && stops.some((stop) => sameGrams(stop, center));
-      if (showing && printedOunce && center != null) {
+      // Keep the faces already showing. A printed weight's own neighbors are used
+      // only as the slot where a new custom lands, so a saved notch elsewhere
+      // cannot pull the release onto the wrong side. Counts keep their run slot.
+      const printedWeight =
+        showing != null &&
+        center != null &&
+        Boolean(config.between) &&
+        stops.some((stop) => sameGrams(stop, center));
+      if (printedWeight && center != null) {
         // Keep the faces on screen. Printed indices are only where a new custom lands.
         const printed = originNow(stops, center);
         const [above, , below] = showing;
