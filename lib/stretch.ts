@@ -1,4 +1,5 @@
 import { cylinderPose } from "@/lib/drum";
+import { HOUSING_GAP } from "@/lib/drum-housing";
 import { REEL_ITEM_HEIGHT } from "@/lib/metals";
 
 /** Long-press a count, then pull. The near stop stays pinned; the pressed number moves with the finger. */
@@ -423,6 +424,46 @@ export function originFromWindow(input: {
  * The run is pin-side first, and `position` leaves the centered value centered.
  * Faces that have already left the window are not kept.
  */
+/** Release lands on the three faces that were in the window, in that order. */
+export function releaseWindowPlacement(input: {
+  window: readonly [number, number, number];
+  stops: readonly number[];
+  origin: StretchOrigin;
+  centerTop: number;
+  itemHeight: number;
+}): { position: number; center: number; guest: GuestCount | null } | null {
+  const [above, center, below] = input.window;
+  const printed = (value: number) => input.stops.some((stop) => sameStop(stop, value));
+  const run: number[] = [];
+  for (const value of [above, center, below]) {
+    if (printed(value) || run.some((kept) => sameStop(kept, value))) continue;
+    run.push(value);
+  }
+  const delta = (input.centerTop + input.itemHeight / 2 - input.itemHeight * 1.5) / input.itemHeight;
+  if (run.length === 0) {
+    const index = input.stops.findIndex((stop) => sameStop(stop, center));
+    if (index < 0) return null;
+    return { position: index - delta, center: index, guest: null };
+  }
+  const at = run.findIndex((value) => sameStop(value, center));
+  if (at < 0) return null;
+  const insertAfter = printed(above)
+    ? input.stops.findIndex((stop) => sameStop(stop, above))
+    : (input.origin.anchorIndex ?? input.origin.lowerIndex);
+  if (insertAfter < 0) return null;
+  const centerIndex = insertAfter + 1 + at;
+  return {
+    position: centerIndex - delta,
+    center: centerIndex,
+    guest: {
+      value: center,
+      slot: input.origin.slot ?? insertAfter + 0.5,
+      run,
+      insertAfter,
+    },
+  };
+}
+
 export function releasePlacement(input: {
   direction: StretchDirection;
   origin: StretchOrigin;
@@ -543,12 +584,21 @@ export function handoffShift(direction: StretchDirection, remainderPx: number, i
  * An emerging count is clipped to the area outside that row, so the part
  * still behind the pin is hidden and the part in the center slot is solid.
  */
+/**
+ * A plate that has left through the top and only crosses the housing edge
+ * is clipped away. The faces still in the window keep their size and place.
+ */
+export const TOP_EDGE_SLIVER = HOUSING_GAP + 6;
+
 export function stretchRowClip(
   screenTop: number,
   itemHeight: number,
   direction: StretchDirection,
   role: StretchRole = "between",
 ): { opacity: 1; clipTop: number; clipBottom: number } {
+  if (direction === "up" && screenTop < 0 && screenTop + itemHeight <= TOP_EDGE_SLIVER) {
+    return { opacity: 1, clipTop: itemHeight, clipBottom: 0 };
+  }
   if (role !== "between") return { opacity: 1, clipTop: 0, clipBottom: 0 };
   const pinTop = direction === "down" ? 0 : itemHeight * 2;
   const pinBottom = pinTop + itemHeight;
@@ -556,6 +606,132 @@ export function stretchRowClip(
     return { opacity: 1, clipTop: Math.max(0, pinBottom - screenTop), clipBottom: 0 };
   }
   return { opacity: 1, clipTop: 0, clipBottom: Math.max(0, screenTop + itemHeight - pinTop) };
+}
+
+/** The three faces whose centers sit in the reel window, top to bottom. */
+export function stretchWindow(layout: StretchLayout, itemHeight: number): [number, number, number] | null {
+  const rows = layout.rows
+    .filter((row) => {
+      const mid = row.screenTop + itemHeight / 2;
+      return mid >= 0 && mid < itemHeight * 3;
+    })
+    .sort((a, b) => a.screenTop - b.screenTop || a.value - b.value);
+  const center = rows.findIndex((row) => row.centered);
+  if (center <= 0 || center >= rows.length - 1) return null;
+  return [rows[center - 1].value, rows[center].value, rows[center + 1].value];
+}
+
+function sameStop(left: number, right: number): boolean {
+  return Math.abs(left - right) <= 1e-6 * Math.max(1, Math.abs(left), Math.abs(right));
+}
+
+/**
+ * After the gap to a saved custom opens, further travel slides through that
+ * custom and the locked steps beyond it. The saved value is not drawn twice.
+ */
+export function stretchPassLayout(input: {
+  direction: StretchDirection;
+  anchor: number;
+  pin: number;
+  pushed: number;
+  sequence: readonly number[];
+  continued: readonly number[];
+  travel: number;
+  itemHeight: number;
+}): StretchLayout {
+  const gap = input.sequence.length * input.itemHeight;
+  if (input.continued.length === 0 || input.travel < gap) return stretchLayout(input);
+  const atGap = stretchLayout({ ...input, travel: gap });
+  const boundary = stretchWindow(atGap, input.itemHeight);
+  if (!boundary) return stretchLayout(input);
+  const chain: number[] = [];
+  const push = (value: number) => {
+    if (chain.length === 0 || !sameStop(chain[chain.length - 1], value)) chain.push(value);
+  };
+  if (input.direction === "down") {
+    for (const value of [...input.continued].reverse()) push(value);
+  }
+  for (const value of boundary) push(value);
+  if (input.direction === "up") {
+    for (const value of input.continued) push(value);
+  }
+  const base = chain.findIndex((value) => sameStop(value, boundary[1]));
+  if (base < 0) return stretchLayout(input);
+  const extra = input.travel - gap;
+  const shift = extra / input.itemHeight;
+  const endShift = input.direction === "up" ? chain.length - 1 - base : base;
+  const used = Math.min(shift, Math.max(0, endShift));
+  const centerIndex = input.direction === "up" ? base + used : base - used;
+  const handoff = shift >= endShift && endShift >= 0;
+  const remainderPx = handoff ? (shift - endShift) * input.itemHeight : 0;
+  const rows: StretchRow[] = [];
+  for (let index = 0; index < chain.length; index += 1) {
+    const screenTop = (index - centerIndex + 1) * input.itemHeight;
+    if (screenTop >= input.itemHeight * 3 || screenTop + input.itemHeight <= 0) continue;
+    const leading = input.direction === "up" ? index === Math.ceil(centerIndex) + 1 : index === Math.floor(centerIndex) - 1;
+    rows.push({
+      value: chain[index],
+      screenTop,
+      role: leading ? "pin" : Math.abs(index - centerIndex) < 0.5 ? "anchor" : "between",
+      centered: false,
+    });
+  }
+  const payline = input.itemHeight * 1.5;
+  let centeredIndex = 0;
+  let best = Number.POSITIVE_INFINITY;
+  rows.forEach((row, index) => {
+    const mid = row.screenTop + input.itemHeight / 2;
+    const distance = Math.abs(mid - payline);
+    const contains = row.screenTop <= payline && payline < row.screenTop + input.itemHeight;
+    const score = contains ? distance : distance + input.itemHeight;
+    if (score < best) {
+      best = score;
+      centeredIndex = index;
+    }
+  });
+  const laid = rows.map((row, index) => ({ ...row, centered: index === centeredIndex }));
+  return {
+    rows: laid,
+    centered: laid[centeredIndex]?.value ?? boundary[1],
+    handoff,
+    remainderPx,
+  };
+}
+
+/** Steps past a saved custom, at the step the stretch already locked, until a printed stop or the cap. */
+export function passThroughValues(input: {
+  anchor: number;
+  pin: number;
+  sequence: readonly number[];
+  direction: StretchDirection;
+  stops: readonly number[];
+  cap: number;
+}): number[] {
+  const { anchor, pin, sequence, direction, stops, cap } = input;
+  if (stops.some((stop) => sameStop(stop, pin))) return [];
+  const step = sequence.length >= 2
+    ? Math.abs(sequence[1] - sequence[0])
+    : sequence.length === 1
+      ? Math.abs(sequence[0] - anchor)
+      : Math.abs(pin - anchor);
+  if (!(step > 0)) return [];
+  let end: number | null = null;
+  for (const stop of stops) {
+    if (direction === "up" && stop > anchor && (end == null || stop < end)) end = stop;
+    if (direction === "down" && stop < anchor && (end == null || stop > end)) end = stop;
+  }
+  const includeCap = end == null && direction === "up";
+  const limit = end ?? (direction === "up" ? cap : 0);
+  const sign = direction === "up" ? 1 : -1;
+  const values: number[] = [];
+  for (let index = 1; index <= 2000; index += 1) {
+    const value = pin + sign * index * step;
+    if (direction === "up" ? value > limit + step * 1e-8 : value < limit - step * 1e-8) break;
+    if (end != null && sameStop(value, end)) break;
+    values.push(value);
+    if (includeCap && sameStop(value, limit)) break;
+  }
+  return values;
 }
 
 /** Lowest the stretch glow gets after the finger has started to move. */

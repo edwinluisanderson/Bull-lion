@@ -34,6 +34,7 @@ import {
   stretchLandingGate,
   stretchLayout,
   stretchSnap,
+  TOP_EDGE_SLIVER,
   stretchRowClip,
   stretchSequence,
   valueAfterRelease,
@@ -904,6 +905,19 @@ test("the ends of the count list do not invent a downward wrap", () => {
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(1), "down"), []);
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(2), "down"), []);
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "down"), []);
+});
+
+test("an up-stretch clips a plate that only peeks past the top edge", () => {
+  const sliver = stretchRowClip(-HEIGHT + 8, HEIGHT, "up", "pushed");
+  assert.ok(8 <= TOP_EDGE_SLIVER);
+  assert.equal(sliver.clipTop, HEIGHT);
+  assert.equal(sliver.clipBottom, 0);
+  const sliding = stretchRowClip(-10, HEIGHT, "up", "anchor");
+  assert.equal(sliding.clipTop, 0);
+  const resting = stretchRowClip(0, HEIGHT, "up", "anchor");
+  assert.equal(resting.clipTop, 0);
+  const downward = stretchRowClip(-HEIGHT + 8, HEIGHT, "down", "pushed");
+  assert.equal(downward.clipTop, 0);
 });
 
 test("fineness stays locked to the value the stretch began on", () => {

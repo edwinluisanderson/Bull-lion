@@ -58,10 +58,14 @@ import {
   alignDevicePixel,
   canonicalNotch,
   REEL_WINDOW_OFFSETS,
+  passThroughValues,
   releaseNotch,
   releasePlacement,
+  releaseWindowPlacement,
   rollGuestWindow,
   sequenceFrom,
+  stretchPassLayout,
+  stretchWindow,
   STRETCH_SNAP_MS,
   stretchLandingGate,
   stretchSnap,
@@ -779,12 +783,35 @@ export function createReelEngine(options: {
     if (!origin) return null;
     const pin = direction === "down" ? origin.lower : origin.upper;
     const pushed = direction === "down" ? origin.upper : origin.lower;
-    return stretchLayout({
+    const sequence = sequenceNow(origin, direction);
+    const stops = options.getStretch()?.stops ?? [];
+    const cap = stops.some((stop) => Math.abs(stop - 1000) <= 1e-4) ? 10000 : 1000;
+    const continued = passThroughValues({
+      anchor: origin.anchor,
+      pin,
+      sequence,
+      direction,
+      stops,
+      cap,
+    });
+    if (continued.length === 0) {
+      return stretchLayout({
+        direction,
+        anchor: origin.anchor,
+        pin,
+        pushed,
+        sequence,
+        travel,
+        itemHeight: REEL_ITEM_HEIGHT,
+      });
+    }
+    return stretchPassLayout({
       direction,
       anchor: origin.anchor,
       pin,
       pushed,
-      sequence: sequenceNow(origin, direction),
+      sequence,
+      continued,
       travel,
       itemHeight: REEL_ITEM_HEIGHT,
     });
@@ -968,7 +995,33 @@ export function createReelEngine(options: {
       return;
     }
     const sequence = origin ? sequenceNow(origin, direction) : [];
-    const placed =
+    const cap = stops.some((stop) => Math.abs(stop - 1000) <= 1e-4) ? 10000 : 1000;
+    const pinValue = origin ? (direction === "down" ? origin.lower : origin.upper) : null;
+    const continued =
+      origin && pinValue != null
+        ? passThroughValues({
+            anchor: origin.anchor,
+            pin: pinValue,
+            sequence,
+            direction,
+            stops,
+            cap,
+          })
+        : [];
+    const passing = continued.length > 0 && travel >= sequence.length * REEL_ITEM_HEIGHT;
+    const seen = passing && layout ? stretchWindow(layout, REEL_ITEM_HEIGHT) : null;
+    const centerRow = layout?.rows.find((row) => row.centered);
+    const fromWindow =
+      seen && origin && centerRow
+        ? releaseWindowPlacement({
+            window: seen,
+            stops,
+            origin,
+            centerTop: centerRow.screenTop,
+            itemHeight: REEL_ITEM_HEIGHT,
+          })
+        : null;
+    const basePlacement =
       origin && layout
         ? releasePlacement({
             direction,
@@ -980,6 +1033,32 @@ export function createReelEngine(options: {
             centered,
           })
         : null;
+    const pin = pinValue;
+    const pinIsCustom =
+      pin != null && !stops.some((stop) => Math.abs(stop - pin) <= 1e-6 * Math.max(1, Math.abs(stop), Math.abs(pin)));
+    let placed = fromWindow ?? basePlacement;
+    const keptRun = placed?.guest?.run;
+    if (
+      !fromWindow &&
+      placed?.guest &&
+      keptRun &&
+      pinIsCustom &&
+      pin != null &&
+      placed.guest.insertAfter != null &&
+      !keptRun.some((value) => Math.abs(value - pin) <= 1e-6 * Math.max(1, Math.abs(value), Math.abs(pin)))
+    ) {
+      const run = direction === "down" ? [pin, ...keptRun] : [...keptRun, pin];
+      const at = run.findIndex((value) => Math.abs(value - centered) <= 1e-6 * Math.max(1, Math.abs(value), Math.abs(centered)));
+      if (at >= 0) {
+        const centerIndex = placed.guest.insertAfter + 1 + at;
+        const delta = placed.center - placed.position;
+        placed = {
+          position: centerIndex - delta,
+          center: centerIndex,
+          guest: { ...placed.guest, run, value: centered },
+        };
+      }
+    }
     if (!placed && !sequence.includes(centered)) {
       velocity = 0;
       if (typeof anchor === "number" && stops.includes(anchor)) {
