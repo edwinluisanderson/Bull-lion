@@ -1,5 +1,5 @@
 import { WEIGHTS } from "@/lib/metals";
-import { gapIntegers, originFor, stretchStep, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
+import { gapIntegers, originFor, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 
 /** Pulling up from 1 kg offers 2 kg through 10 kg, and nothing above. */
@@ -82,24 +82,6 @@ function wholeKilosDown(from: number, to: number): number[] {
   return values;
 }
 
-/**
- * Below 1 kg, each downward step uses one place finer than the value it leaves.
- * 300 g goes to 290 g, then 289 g. Ones stay ones.
- */
-function descendGrams(from: number, to: number): number[] {
-  const values: number[] = [];
-  let current = from;
-  for (let guard = 0; guard < 2000; guard += 1) {
-    const step = stretchStep(current, false);
-    if (!(step > 0)) break;
-    const next = current - step;
-    if (!(next > to)) break;
-    values.push(next);
-    current = next;
-  }
-  return values;
-}
-
 /** Temporary weights between the pressed stop and the neighbor, in pull order. */
 export function weightStretchBetween(
   anchor: number,
@@ -134,7 +116,6 @@ export function weightStretchBetween(
   if (isGramFamily(anchor) && isGramFamily(toward)) {
     if (!Number.isInteger(anchor) || !Number.isInteger(toward)) return wholeGrams(anchor, toward);
     if (toward < anchor && isKg(anchor) && anchor > 1000) return wholeKilosDown(anchor, toward);
-    if (toward < anchor && anchor < 1000) return descendGrams(anchor, toward);
     return gapIntegers(anchor, toward);
   }
   return [];

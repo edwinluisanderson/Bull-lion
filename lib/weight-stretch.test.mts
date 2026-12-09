@@ -183,6 +183,20 @@ test("regular weight stops are not grayed, so temporary ones are not either", ()
   assert.match(machine, /weightShowsDollars\(metal\.usdPerTroyOz, weight\.grams, count\)/);
 });
 
+test("weight fineness stays locked to the value the stretch began on", () => {
+  assert.deepEqual(weightStretchBetween(100, 50, "down").slice(0, 3), [90, 80, 70]);
+  assert.deepEqual(weightStretchBetween(300, 100, "down").slice(0, 3), [290, 280, 270]);
+  assert.deepEqual(weightStretchBetween(60, 50, "down").slice(0, 3), [59, 58, 57]);
+  assert.deepEqual(weightStretchBetween(100, 1000, "up").slice(0, 2), [200, 300]);
+  assert.equal(weightStretchBetween(100, 1000, "up").at(-1), 900);
+  assert.deepEqual(weightStretchBetween(280, 1000, "up").slice(0, 3), [290, 300, 310]);
+  assert.deepEqual(weightStretchBetween(90, 50, "down").slice(0, 2), [89, 88]);
+  assert.deepEqual(weightStretchBetween(3000, 1000, "down"), [2000]);
+  assert.deepEqual(weightStretchBetween(2000, 1000, "down"), []);
+  assert.deepEqual(weightStretchBetween(1000, grams("1/10"), "up").slice(0, 2), [2000, 3000]);
+  assert.equal(weightStretchBetween(1000, grams("1/10"), "up").at(-1), 10000);
+});
+
 test("kilos step in whole kilograms, and grams below 1 kg keep fineness", () => {
   assert.deepEqual(weightStretchBetween(3000, 1000, "down"), [2000]);
   assert.deepEqual(weightStretchBetween(2000, 1000, "down"), []);
@@ -192,9 +206,10 @@ test("kilos step in whole kilograms, and grams below 1 kg keep fineness", () => 
   const fromOneKilo = weightStretchBetween(1000, 100, "down");
   assert.deepEqual(fromOneKilo.slice(0, 2), [900, 800]);
   assert.ok(fromOneKilo.every((value) => value < 1000));
-  assert.deepEqual(weightStretchBetween(300, 100, "down").slice(0, 3), [290, 289, 288]);
+  assert.deepEqual(weightStretchBetween(300, 100, "down").slice(0, 3), [290, 280, 270]);
   assert.deepEqual(weightStretchBetween(60, 100, "up").slice(0, 2), [70, 80]);
-  assert.deepEqual(weightStretchBetween(100, 50, "down").slice(0, 2), [90, 89]);
+  assert.deepEqual(weightStretchBetween(100, 50, "down").slice(0, 3), [90, 80, 70]);
+  assert.deepEqual(weightStretchBetween(90, 50, "down").slice(0, 2), [89, 88]);
   assert.equal(weightStretchBetween(280, 100, "down")[0], 279);
   assert.deepEqual(weightStretchBetween(280, 1000, "up").slice(0, 2), [290, 300]);
   assert.deepEqual(

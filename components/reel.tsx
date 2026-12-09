@@ -816,9 +816,21 @@ export function createReelEngine(options: {
       fromRun ??
       (guest && visibleTriple(here, countRows(stops, guest))[1] === guest.value ? guest.value : null);
     if (centeredGuest == null) {
-      anchorIndex = mod(here, stops.length);
-      stretchOrigin = originNow(stops, stops[anchorIndex] ?? anchorIndex);
-      setPos(anchorIndex);
+      if (guest?.run?.length && guest.insertAfter != null) {
+        const [above, center, below] = guestWindow(stops, here, guest);
+        stretchOrigin = originFromWindow({
+          above,
+          center,
+          below,
+          insertAfter: guest.insertAfter,
+          upperIndex: guest.insertAfter + 1,
+        });
+        anchorIndex = guest.insertAfter;
+      } else {
+        anchorIndex = mod(here, stops.length);
+        stretchOrigin = originNow(stops, stops[anchorIndex] ?? anchorIndex);
+        setPos(anchorIndex);
+      }
     } else if (guest) {
       const [above, center, below] = guestWindow(stops, here, guest);
       const insertAfter = guest.insertAfter ?? Math.floor(guest.slot);
@@ -920,6 +932,15 @@ export function createReelEngine(options: {
   }
 
   function releaseStretch() {
+    if (slideDirection === null || stretchTravel === 0) {
+      velocity = 0;
+      const kept = stretchOrigin?.anchor;
+      if (kept !== undefined) options.onPieces(kept);
+      options.setKinetics(position, 0);
+      handBack();
+      setPhase("idle");
+      return;
+    }
     const config = options.getStretch();
     const stops = config?.stops ?? [];
     const origin = stretchOrigin;

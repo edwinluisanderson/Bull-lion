@@ -906,6 +906,24 @@ test("the ends of the count list do not invent a downward wrap", () => {
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "down"), []);
 });
 
+test("fineness stays locked to the value the stretch began on", () => {
+  const between = (anchor: number, lower: number, upper: number) => ({
+    anchor,
+    anchorIndex: null,
+    lower,
+    upper,
+    lowerIndex: 0,
+    upperIndex: 1,
+    slot: null,
+  });
+  assert.deepEqual(sequenceFrom(between(100, 50, 200), "down").slice(0, 3), [90, 80, 70]);
+  assert.deepEqual(sequenceFrom(between(300, 100, 400), "down").slice(0, 3), [290, 280, 270]);
+  assert.deepEqual(sequenceFrom(between(60, 50, 70), "down").slice(0, 3), [59, 58, 57]);
+  assert.deepEqual(sequenceFrom(originFor(COUNTS, 100), "up").slice(0, 2), [200, 300]);
+  assert.deepEqual(sequenceFrom(between(280, 100, 1000), "up").slice(0, 3), [290, 300, 310]);
+  assert.deepEqual(sequenceFrom(between(90, 50, 100), "down").slice(0, 2), [89, 88]);
+});
+
 test("fineness is the smallest nonzero place", () => {
   assert.equal(fineness(100), 100);
   assert.equal(fineness(300), 100);
