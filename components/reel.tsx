@@ -36,6 +36,7 @@ import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { createReelMotion } from "@/lib/reel-motion";
 import { meltCruise } from "@/lib/melt-wheels";
+import { stretchBounds, stretchFace, stretchPassStep } from "@/lib/weight-stretch";
 import { setWheelLampSpeed } from "@/lib/wheel-lamp";
 import { playStretchPop, unlockStretchPops } from "@/lib/stretch-pop";
 import { stretchPopCount } from "@/lib/stretch-pops";
@@ -58,6 +59,9 @@ import {
   alignDevicePixel,
   canonicalNotch,
   REEL_WINDOW_OFFSETS,
+  countPassFace,
+  gapStep,
+  passRun,
   passThroughValues,
   releaseNotch,
   releasePlacement,
@@ -778,29 +782,48 @@ export function createReelEngine(options: {
     return options.getStretch()?.origin?.(stops, value) ?? originFor(stops, value);
   }
 
+  function passState(direction: StretchDirection) {
+    const origin = stretchOrigin;
+    const stops = options.getStretch()?.stops ?? [];
+    const sequence = origin ? sequenceNow(origin, direction) : [];
+    const pin = origin ? (direction === "down" ? origin.lower : origin.upper) : 0;
+    const cap = stops.some((stop) => Math.abs(stop - 1000) <= 1e-4) ? 10000 : 1000;
+    const weight = Boolean(options.getStretch()?.between);
+    const bounds = origin && weight ? stretchBounds(stops, origin.anchor) : stops;
+    const terminal = origin
+      ? weight
+        ? stretchFace(stops, origin.anchor, direction)
+        : countPassFace(stops, origin.anchor, direction)
+      : pin;
+    const step = origin ? (weight ? stretchPassStep(origin.anchor, pin, sequence) : gapStep(pin - origin.anchor)) : 1;
+    const continued = origin
+      ? passThroughValues({
+          anchor: origin.anchor,
+          pin,
+          sequence,
+          direction,
+          stops,
+          bounds,
+          cap,
+          step,
+        })
+      : [];
+    const run = origin ? passRun({ anchor: origin.anchor, pin, sequence, continued, stops }) : [];
+    return { sequence, pin, continued, terminal, run };
+  }
+
   function layoutNow(direction: StretchDirection, travel: number): StretchLayout | null {
     const origin = stretchOrigin;
     if (!origin) return null;
-    const pin = direction === "down" ? origin.lower : origin.upper;
+    const plan = passState(direction);
     const pushed = direction === "down" ? origin.upper : origin.lower;
-    const sequence = sequenceNow(origin, direction);
-    const stops = options.getStretch()?.stops ?? [];
-    const cap = stops.some((stop) => Math.abs(stop - 1000) <= 1e-4) ? 10000 : 1000;
-    const continued = passThroughValues({
-      anchor: origin.anchor,
-      pin,
-      sequence,
-      direction,
-      stops,
-      cap,
-    });
-    if (continued.length === 0) {
+    if (plan.continued.length === 0) {
       return stretchLayout({
         direction,
         anchor: origin.anchor,
-        pin,
+        pin: plan.pin,
         pushed,
-        sequence,
+        sequence: plan.sequence,
         travel,
         itemHeight: REEL_ITEM_HEIGHT,
       });
@@ -808,10 +831,11 @@ export function createReelEngine(options: {
     return stretchPassLayout({
       direction,
       anchor: origin.anchor,
-      pin,
+      pin: plan.pin,
       pushed,
-      sequence,
-      continued,
+      sequence: plan.sequence,
+      continued: plan.continued,
+      terminal: plan.terminal,
       travel,
       itemHeight: REEL_ITEM_HEIGHT,
     });
@@ -907,7 +931,10 @@ export function createReelEngine(options: {
       showLayout(layout, slideDirection, along);
       return;
     }
-    const sequence = sequenceNow(stretchOrigin, slideDirection);
+    const plan = passState(slideDirection);
+    // A pass-through keeps every custom it crossed, in order, and lands on the last one.
+    // The short gap back to the pin would replay those customs before the real stop.
+    const sequence = plan.continued.length > 0 ? plan.run : plan.sequence;
     if (sequence.length === 0 && guest?.run?.length) {
       const rolled = rollGuestWindow({
         position,
@@ -994,20 +1021,10 @@ export function createReelEngine(options: {
       setPhase("idle");
       return;
     }
-    const sequence = origin ? sequenceNow(origin, direction) : [];
-    const cap = stops.some((stop) => Math.abs(stop - 1000) <= 1e-4) ? 10000 : 1000;
-    const pinValue = origin ? (direction === "down" ? origin.lower : origin.upper) : null;
-    const continued =
-      origin && pinValue != null
-        ? passThroughValues({
-            anchor: origin.anchor,
-            pin: pinValue,
-            sequence,
-            direction,
-            stops,
-            cap,
-          })
-        : [];
+    const plan = passState(direction);
+    const sequence = plan.sequence;
+    const pinValue = origin ? plan.pin : null;
+    const continued = plan.continued;
     const passing = continued.length > 0 && travel >= sequence.length * REEL_ITEM_HEIGHT;
     const seen = passing && layout ? stretchWindow(layout, REEL_ITEM_HEIGHT) : null;
     const centerRow = layout?.rows.find((row) => row.centered);

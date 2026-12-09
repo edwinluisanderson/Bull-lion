@@ -57,74 +57,50 @@ export function pressHitsCenter(localY: number, height: number): boolean {
 export const COUNT_STRETCH_CAP = 1000;
 
 /**
- * Smallest nonzero place of `value`.
- * 100 and 300 are hundreds, 60 and 280 are tens, 59 is ones.
+ * Step locked from the gap to the next face on the reel.
+ * Over 100 → 100, over 10 → 10, and 10 or less → 1.
  */
-export function fineness(value: number): number {
-  const abs = Math.abs(value);
-  if (!Number.isFinite(abs) || abs === 0) return 1;
-  let scaled = abs;
-  let scale = 1;
-  for (let guard = 0; guard < 8 && Math.abs(scaled - Math.round(scaled)) > 1e-6 * Math.max(1, scaled); guard += 1) {
-    scaled *= 10;
-    scale *= 10;
-  }
-  let whole = Math.abs(Math.round(scaled));
-  if (whole === 0) return 1;
-  let place = 1;
-  while (whole % 10 === 0 && place < 1e15) {
-    whole /= 10;
-    place *= 10;
-  }
-  const result = place / scale;
-  return result > 0 ? result : 1;
+export function gapStep(gap: number): number {
+  const size = Math.abs(gap);
+  if (!(size > 0) || !Number.isFinite(size)) return 1;
+  if (size > 100) return 100;
+  if (size > 10) return 10;
+  return 1;
 }
 
-/** Toward bigger numbers the step stays at this fineness. Toward smaller it drops one place. Ones stay ones. */
-export function stretchStep(value: number, towardBigger: boolean): number {
-  const place = fineness(value);
-  if (towardBigger || place <= 1) return place;
-  return place / 10;
-}
-
-function snapToStep(value: number, step: number): number {
-  if (!(step > 0) || !Number.isFinite(value)) return value;
-  if (step >= 1 && Number.isInteger(step)) return Math.round(value / step) * step;
-  const places = Math.min(8, Math.max(0, Math.round(-Math.log10(step))));
-  const factor = 10 ** places;
-  return Math.round(value * factor) / factor;
-}
-
-function walkSteps(from: number, to: number, includeEnd: boolean): number[] {
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) return [];
-  const towardBigger = to > from;
-  const step = stretchStep(from, towardBigger);
-  if (!(step > 0) || !Number.isFinite(step)) return [];
+/** Round multiples of `step` from `from` toward `to`. `from` itself is not included. */
+function roundWalk(from: number, to: number, step: number, includeEnd: boolean): number[] {
+  if (!Number.isFinite(from) || !Number.isFinite(to) || !(step > 0) || to === from) return [];
+  const up = to > from;
+  const eps = Math.max(1e-6, step * 1e-8);
+  let value = up
+    ? Math.floor(from / step + 1e-9) * step + step
+    : Math.ceil(from / step - 1e-9) * step - step;
   const values: number[] = [];
-  for (let i = 1; i <= 2000; i += 1) {
-    const value = snapToStep(towardBigger ? from + i * step : from - i * step, step);
-    const past = towardBigger ? value > to + step * 1e-8 : value < to - step * 1e-8;
-    if (past) break;
-    const landed = Math.abs(value - to) <= step * 1e-8;
+  for (let guard = 0; guard < 5000; guard += 1) {
+    if (up ? value > to + eps : value < to - eps) break;
+    const landed = Math.abs(value - to) <= eps;
     if (landed && !includeEnd) break;
     values.push(value);
     if (landed) break;
+    value += up ? step : -step;
   }
   return values;
 }
 
 /**
- * Fineness steps strictly between two stops, walking from `from` toward `to`.
- * A printed neighbor one step away leaves nothing to slide out.
+ * Round multiples of the gap step, strictly between two stops.
+ * The step is chosen once from the size of this gap and does not change along the walk.
+ * A neighbor with nothing on that grid leaves nothing to slide out.
  */
 export function gapIntegers(from: number, to: number): number[] {
-  return walkSteps(from, to, false);
+  return roundWalk(from, to, gapStep(to - from), false);
 }
 
 /** Steps from `from` up through `cap`. Nothing past the cap, and nothing when `from` is already there. */
 export function ascendToCap(from: number, cap: number): number[] {
   if (!Number.isFinite(from) || !Number.isFinite(cap) || from >= cap) return [];
-  return walkSteps(from, cap, true);
+  return roundWalk(from, cap, gapStep(cap - from), true);
 }
 
 /**
@@ -178,7 +154,7 @@ export function originFor(stops: readonly number[], value: number): StretchOrigi
 }
 
 /**
- * Fineness steps from the pressed value toward the stop on that side.
+ * Gap steps from the pressed value toward the stop on that side.
  * A custom `between` replaces the walk (the weight reel). Counts omit it.
  * Pulling up past the last printed stop keeps stepping to the cap. It does not wrap.
  */
@@ -636,6 +612,8 @@ export function stretchPassLayout(input: {
   pushed: number;
   sequence: readonly number[];
   continued: readonly number[];
+  /** The printed stop the stretch is heading for. It fills the leading slot. */
+  terminal: number;
   travel: number;
   itemHeight: number;
 }): StretchLayout {
@@ -648,18 +626,25 @@ export function stretchPassLayout(input: {
   const push = (value: number) => {
     if (chain.length === 0 || !sameStop(chain[chain.length - 1], value)) chain.push(value);
   };
+  // The real next stop sits in the leading slot, so the last row is never empty.
   if (input.direction === "down") {
+    push(input.terminal);
     for (const value of [...input.continued].reverse()) push(value);
   }
   for (const value of boundary) push(value);
   if (input.direction === "up") {
     for (const value of input.continued) push(value);
+    push(input.terminal);
   }
   const base = chain.findIndex((value) => sameStop(value, boundary[1]));
   if (base < 0) return stretchLayout(input);
+  const terminalIndex = chain.findIndex((value) => sameStop(value, input.terminal));
+  const lastGenerated = input.direction === "up" ? terminalIndex - 1 : terminalIndex + 1;
+  if (terminalIndex < 0 || lastGenerated < 0 || lastGenerated >= chain.length) return stretchLayout(input);
   const extra = input.travel - gap;
   const shift = extra / input.itemHeight;
-  const endShift = input.direction === "up" ? chain.length - 1 - base : base;
+  // Stop with the last generated value centered and the real stop already beside it.
+  const endShift = Math.max(0, input.direction === "up" ? lastGenerated - base : base - lastGenerated);
   const used = Math.min(shift, Math.max(0, endShift));
   const centerIndex = input.direction === "up" ? base + used : base - used;
   const handoff = shift >= endShift && endShift >= 0;
@@ -698,40 +683,71 @@ export function stretchPassLayout(input: {
   };
 }
 
-/** Steps past a saved custom, at the step the stretch already locked, until a printed stop or the cap. */
+/** The face a count stretch meets after the generated values. A wrap past x100 is x1. */
+export function countPassFace(stops: readonly number[], anchor: number, direction: StretchDirection): number {
+  const origin = originFor(stops, anchor);
+  const toward = direction === "down" ? origin.lower : origin.upper;
+  if (direction === "up" && toward <= anchor) return stops[0] ?? anchor;
+  return toward;
+}
+
+function nearestBound(bounds: readonly number[], anchor: number, direction: StretchDirection): number | null {
+  let end: number | null = null;
+  for (const stop of bounds) {
+    if (direction === "up" && stop > anchor && (end == null || stop < end)) end = stop;
+    if (direction === "down" && stop < anchor && (end == null || stop > end)) end = stop;
+  }
+  return end;
+}
+
+/**
+ * Values past a saved custom, on the step this stretch already locked, until a printed stop or the cap.
+ * `bounds` are the printed stops that belong to this stretch. A gram stretch does not treat a troy ounce as one.
+ */
 export function passThroughValues(input: {
   anchor: number;
   pin: number;
   sequence: readonly number[];
   direction: StretchDirection;
   stops: readonly number[];
+  bounds: readonly number[];
   cap: number;
+  step: number;
 }): number[] {
-  const { anchor, pin, sequence, direction, stops, cap } = input;
+  const { anchor, pin, direction, stops, bounds, cap, step } = input;
+  if (!(step > 0) || !Number.isFinite(step)) return [];
   if (stops.some((stop) => sameStop(stop, pin))) return [];
-  const step = sequence.length >= 2
-    ? Math.abs(sequence[1] - sequence[0])
-    : sequence.length === 1
-      ? Math.abs(sequence[0] - anchor)
-      : Math.abs(pin - anchor);
-  if (!(step > 0)) return [];
-  let end: number | null = null;
-  for (const stop of stops) {
-    if (direction === "up" && stop > anchor && (end == null || stop < end)) end = stop;
-    if (direction === "down" && stop < anchor && (end == null || stop > end)) end = stop;
-  }
+  const end = nearestBound(bounds, anchor, direction);
   const includeCap = end == null && direction === "up";
-  const limit = end ?? (direction === "up" ? cap : 0);
-  const sign = direction === "up" ? 1 : -1;
-  const values: number[] = [];
-  for (let index = 1; index <= 2000; index += 1) {
-    const value = pin + sign * index * step;
-    if (direction === "up" ? value > limit + step * 1e-8 : value < limit - step * 1e-8) break;
-    if (end != null && sameStop(value, end)) break;
-    values.push(value);
-    if (includeCap && sameStop(value, limit)) break;
-  }
-  return values;
+  if (end == null && !includeCap) return [];
+  const limit = end ?? cap;
+  const up = direction === "up";
+  if (up ? pin >= limit : pin <= limit) return [];
+  return roundWalk(pin, limit, step, includeCap);
+}
+
+/**
+ * Every custom this stretch has crossed, in pull order, with nothing repeated.
+ * The printed stop at the end is not included; it is the next face after the run.
+ */
+export function passRun(input: {
+  anchor: number;
+  pin: number;
+  sequence: readonly number[];
+  continued: readonly number[];
+  stops: readonly number[];
+}): number[] {
+  const printed = (value: number) => input.stops.some((stop) => sameStop(stop, value));
+  const run: number[] = [];
+  const push = (value: number) => {
+    if (printed(value) || run.some((kept) => sameStop(kept, value))) return;
+    run.push(value);
+  };
+  push(input.anchor);
+  for (const value of input.sequence) push(value);
+  push(input.pin);
+  for (const value of input.continued) push(value);
+  return run;
 }
 
 /** Lowest the stretch glow gets after the finger has started to move. */

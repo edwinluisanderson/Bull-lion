@@ -826,13 +826,13 @@ test("a printed neighbor hands off to a drag, and x1000 and 10 kg do too", () =>
   const y = 400;
   const time = 30_000;
 
-  const printed = harness(COUNTS.indexOf(50));
+  const printed = harness(COUNTS.indexOf(2));
   printed.engine.pointerDown(y, time, 120, 258);
   mock.timers.tick(STRETCH_HOLD_MS);
-  printed.engine.pointerMove(y - 40, time + STRETCH_HOLD_MS + 80);
+  printed.engine.pointerMove(y + 40, time + STRETCH_HOLD_MS + 80);
   assert.equal(printed.read().frame, null);
   assert.equal(printed.read().guest, null);
-  assert.ok(printed.read().position > COUNTS.indexOf(50));
+  assert.ok(printed.read().position < COUNTS.indexOf(2));
   printed.engine.destroy();
 
   const cap = harness(COUNTS.indexOf(100));
@@ -1133,14 +1133,47 @@ test("stretching up reuses a saved custom and keeps going past it", () => {
     return held;
   };
   pull(1_000, -2, true);
-  pull(8_000, 2, true);
-  const passed = pull(16_000, -2, false);
-  assert.deepEqual(passed, [290, 300, 310]);
-  assert.equal(passed.filter((value) => value === 300).length, 1);
+  engine.pointerDown(y, 12_000, 120, 258);
+  for (let step = 1; step <= 24; step += 1) {
+    engine.pointerMove(y + (REEL_ITEM_HEIGHT * step) / 24, 12_000 + step * 40);
+  }
   engine.pointerUp();
   settle(() => ({ position: state.position }));
+  const seen: number[] = [];
+  engine.pointerDown(y, 20_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  let blank = false;
+  let handed = false;
+  for (let step = 1; step <= 900 && !handed; step += 1) {
+    engine.pointerMove(y - step * 12, 20_000 + STRETCH_HOLD_MS + step * 16);
+    const frame = state.frame;
+    if (!frame) {
+      handed = true;
+      break;
+    }
+    const faces = frame.rows
+      .filter((row) => {
+        const mid = row.screenTop + REEL_ITEM_HEIGHT / 2;
+        return mid >= 0 && mid < REEL_ITEM_HEIGHT * 3;
+      })
+      .sort((a, b) => a.screenTop - b.screenTop)
+      .map((row) => row.value);
+    if (faces.length < 3) blank = true;
+    if (seen.length === 0 || seen[seen.length - 1] !== frame.centered) seen.push(frame.centered);
+  }
+  assert.equal(blank, false);
+  assert.equal(handed, true);
+  for (let index = 1; index < seen.length; index += 1) {
+    assert.ok(seen[index] > seen[index - 1], `${seen[index - 1]} then ${seen[index]}`);
+  }
+  assert.equal(seen.includes(300), true);
+  assert.equal(seen.includes(310), true);
+  assert.equal(seen.includes(990), true);
+  const landed = state.guest ? guestWindow(COUNTS, state.position, state.guest) : [];
+  assert.deepEqual(landed, [990, 1000, 1]);
+  assert.equal(landed.includes(200), false);
+  assert.equal(landed.includes(280), false);
   const run = state.guest?.run ?? [];
   assert.equal(run.filter((value) => value === 300).length, 1);
-  assert.equal(run.includes(310), true);
   engine.destroy();
 });

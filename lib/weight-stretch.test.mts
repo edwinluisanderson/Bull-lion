@@ -3,11 +3,24 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
-import { guestWindow, handoffPlacement, releasePlacement, stretchLayout, stretchSequence } from "@/lib/stretch";
+import {
+  gapStep,
+  guestWindow,
+  handoffPlacement,
+  passRun,
+  passThroughValues,
+  releasePlacement,
+  stretchLayout,
+  stretchPassLayout,
+  stretchSequence,
+} from "@/lib/stretch";
 import { meltValue, TROY_OUNCE_GRAMS } from "@/lib/value";
 import { formatWeightPhrase } from "@/lib/weight-label";
 import {
   WEIGHT_KG_MAX,
+  stretchBounds,
+  stretchFace,
+  stretchPassStep,
   weightStretchBetween,
   weightStretchLabel,
   weightStretchOrigin,
@@ -29,7 +42,7 @@ function between(fromId: string, toId: string) {
 
 test("the quantity stretch still steps by fineness and does not wrap past the ends", () => {
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(10), "down"), [9, 8, 7, 6]);
-  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(10), "up"), []);
+  assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(10), "up"), [11, 12, 13, 14, 15, 16, 17, 18, 19]);
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(5), "up"), [6, 7, 8, 9]);
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(1), "down"), []);
   assert.deepEqual(stretchSequence(COUNTS, COUNTS.indexOf(100), "up").slice(0, 2), [200, 300]);
@@ -41,12 +54,9 @@ test("gram stretches follow fineness, and fractional gram stops keep their whole
   assert.deepEqual(between("1g", "2.5g"), ["2 g"]);
   assert.deepEqual(between("2.5g", "5g"), ["3 g", "4 g"]);
   assert.deepEqual(between("5g", "10g"), ["6 g", "7 g", "8 g", "9 g"]);
-  assert.deepEqual(between("10g", "20g"), []);
-  assert.deepEqual(between("20g", "25g"), []);
-  assert.deepEqual(
-    between("25g", "50g"),
-    Array.from({ length: 24 }, (_, index) => `${26 + index} g`),
-  );
+  assert.deepEqual(between("10g", "20g"), ["11 g", "12 g", "13 g", "14 g", "15 g", "16 g", "17 g", "18 g", "19 g"]);
+  assert.deepEqual(between("20g", "25g"), ["21 g", "22 g", "23 g", "24 g"]);
+  assert.deepEqual(between("25g", "50g"), ["30 g", "40 g"]);
   assert.deepEqual(between("50g", "100g"), ["60 g", "70 g", "80 g", "90 g"]);
   assert.deepEqual(
     weightStretchBetween(grams("100g"), grams("1kg"), "up").map((value) => weightStretchLabel(value).mark),
@@ -183,14 +193,17 @@ test("regular weight stops are not grayed, so temporary ones are not either", ()
   assert.match(machine, /weightShowsDollars\(metal\.usdPerTroyOz, weight\.grams, count\)/);
 });
 
-test("weight fineness stays locked to the value the stretch began on", () => {
-  assert.deepEqual(weightStretchBetween(100, 50, "down").slice(0, 3), [90, 80, 70]);
-  assert.deepEqual(weightStretchBetween(300, 100, "down").slice(0, 3), [290, 280, 270]);
-  assert.deepEqual(weightStretchBetween(60, 50, "down").slice(0, 3), [59, 58, 57]);
+test("the weight gap step stays locked to the distance this stretch began with", () => {
+  assert.deepEqual(weightStretchBetween(25, 50, "up"), [30, 40]);
+  assert.deepEqual(weightStretchBetween(100, 50, "down"), [90, 80, 70, 60]);
+  assert.deepEqual(weightStretchBetween(60, 50, "down").slice(0, 2), [59, 58]);
+  assert.deepEqual(weightStretchBetween(1000, 500, "down").slice(0, 3), [900, 800, 700]);
+  assert.equal(weightStretchBetween(1000, 500, "down").at(-1), 600);
   assert.deepEqual(weightStretchBetween(100, 1000, "up").slice(0, 2), [200, 300]);
   assert.equal(weightStretchBetween(100, 1000, "up").at(-1), 900);
-  assert.deepEqual(weightStretchBetween(280, 1000, "up").slice(0, 3), [290, 300, 310]);
-  assert.deepEqual(weightStretchBetween(90, 50, "down").slice(0, 2), [89, 88]);
+  assert.deepEqual(weightStretchBetween(280, 1000, "up").slice(0, 3), [300, 400, 500]);
+  assert.deepEqual(weightStretchBetween(90, 50, "down"), [80, 70, 60]);
+  assert.deepEqual(weightStretchBetween(300, 100, "down"), [200]);
   assert.deepEqual(weightStretchBetween(3000, 1000, "down"), [2000]);
   assert.deepEqual(weightStretchBetween(2000, 1000, "down"), []);
   assert.deepEqual(weightStretchBetween(1000, grams("1/10"), "up").slice(0, 2), [2000, 3000]);
@@ -206,12 +219,15 @@ test("kilos step in whole kilograms, and grams below 1 kg keep fineness", () => 
   const fromOneKilo = weightStretchBetween(1000, 100, "down");
   assert.deepEqual(fromOneKilo.slice(0, 2), [900, 800]);
   assert.ok(fromOneKilo.every((value) => value < 1000));
-  assert.deepEqual(weightStretchBetween(300, 100, "down").slice(0, 3), [290, 280, 270]);
+  assert.deepEqual(weightStretchBetween(1000, 500, "down").slice(0, 3), [900, 800, 700]);
+  assert.deepEqual(weightStretchBetween(300, 100, "down"), [200]);
   assert.deepEqual(weightStretchBetween(60, 100, "up").slice(0, 2), [70, 80]);
   assert.deepEqual(weightStretchBetween(100, 50, "down").slice(0, 3), [90, 80, 70]);
-  assert.deepEqual(weightStretchBetween(90, 50, "down").slice(0, 2), [89, 88]);
-  assert.equal(weightStretchBetween(280, 100, "down")[0], 279);
-  assert.deepEqual(weightStretchBetween(280, 1000, "up").slice(0, 2), [290, 300]);
+  assert.deepEqual(weightStretchBetween(25, 50, "up"), [30, 40]);
+  assert.deepEqual(weightStretchBetween(60, 50, "down").slice(0, 2), [59, 58]);
+  assert.deepEqual(weightStretchBetween(90, 50, "down"), [80, 70, 60]);
+  assert.deepEqual(weightStretchBetween(280, 100, "down"), [200]);
+  assert.deepEqual(weightStretchBetween(280, 1000, "up").slice(0, 2), [300, 400]);
   assert.deepEqual(
     weightStretchBetween(100, 1000, "up").slice(-2),
     [800, 900],
@@ -305,7 +321,7 @@ test("280 g sits between 100 g and 1 kg, in value order", () => {
     travel,
     itemHeight: REEL_ITEM_HEIGHT,
   });
-  assert.equal(layout.centered, 290);
+  assert.equal(layout.centered, 300);
   const placed = releasePlacement({
     direction: "up",
     origin,
@@ -318,5 +334,154 @@ test("280 g sits between 100 g and 1 kg, in value order", () => {
   assert.ok(placed);
   const window = guestWindow(stops, placed.center, placed.guest);
   assert.ok(window[0] < window[1] && window[1] < window[2]);
-  assert.equal(window[1], 290);
+  assert.equal(window[1], 300);
+});
+
+function weightWindow(layout: { rows: { value: number; screenTop: number }[] }): number[] {
+  return layout.rows
+    .filter((row) => {
+      const mid = row.screenTop + REEL_ITEM_HEIGHT / 2;
+      return mid >= 0 && mid < REEL_ITEM_HEIGHT * 3;
+    })
+    .sort((a, b) => a.screenTop - b.screenTop)
+    .map((row) => row.value);
+}
+
+test("a gram pass-through ignores troy ounces and does not replay customs", () => {
+  const ounce = grams("10oz");
+  const up = passThroughValues({
+    anchor: 280,
+    pin: 300,
+    sequence: [290],
+    direction: "up",
+    stops,
+    bounds: stretchBounds(stops, 280),
+    cap: 10000,
+    step: stretchPassStep(280, 300, [290]),
+  });
+  assert.equal(gapStep(20), 10);
+  assert.equal(up[0], 310);
+  assert.equal(up.at(-1), 990);
+  assert.equal(up.some((value) => Math.abs(value - ounce) < 1), false);
+  assert.equal(stretchFace(stops, 280, "up"), 1000);
+  const upRun = passRun({ anchor: 280, pin: 300, sequence: [290], continued: up, stops });
+  assert.equal(upRun.at(-1), 990);
+  assert.equal(new Set(upRun).size, upRun.length);
+
+  const from480 = passThroughValues({
+    anchor: 480,
+    pin: 500,
+    sequence: [490],
+    direction: "up",
+    stops,
+    bounds: stretchBounds(stops, 480),
+    cap: 10000,
+    step: stretchPassStep(480, 500, [490]),
+  });
+  assert.equal(from480.at(-1), 990);
+  const run480 = passRun({ anchor: 480, pin: 500, sequence: [490], continued: from480, stops });
+  const origin480 = weightStretchOrigin(stops, 480);
+  const placed480 = handoffPlacement({
+    direction: "up",
+    anchorIndex: origin480.lowerIndex,
+    origin: { ...origin480, anchor: 480, lower: 100, upper: 500 },
+    sequence: run480,
+    stops,
+    remainderPx: 0,
+    itemHeight: REEL_ITEM_HEIGHT,
+  });
+  const landed = guestWindow(stops, placed480.position, placed480.guest!);
+  assert.deepEqual(landed, [980, 990, 1000]);
+  assert.equal(landed.includes(480), false);
+  assert.equal(landed.includes(490), false);
+  assert.equal(landed.includes(500), false);
+
+  const down = passThroughValues({
+    anchor: 300,
+    pin: 210,
+    sequence: weightStretchBetween(300, 210, "down"),
+    direction: "down",
+    stops,
+    bounds: stretchBounds(stops, 300),
+    cap: 10000,
+    step: stretchPassStep(300, 210, weightStretchBetween(300, 210, "down")),
+  });
+  assert.equal(down.at(-1), 110);
+  assert.ok(down.includes(160));
+  const downRun = passRun({
+    anchor: 300,
+    pin: 210,
+    sequence: weightStretchBetween(300, 210, "down"),
+    continued: down,
+    stops,
+  });
+  const origin300 = weightStretchOrigin(stops, 300);
+  const placedDown = handoffPlacement({
+    direction: "down",
+    anchorIndex: origin300.lowerIndex,
+    origin: origin300,
+    sequence: downRun,
+    stops,
+    remainderPx: 0,
+    itemHeight: REEL_ITEM_HEIGHT,
+  });
+  const downWindow = guestWindow(stops, placedDown.position, placedDown.guest!);
+  assert.deepEqual(downWindow, [100, 110, 120]);
+  assert.equal(downWindow.includes(210), false);
+
+  const sequence = [290];
+  const terminal = stretchFace(stops, 280, "up");
+  let sawHandoff = false;
+  for (let step = 0; step < 900 && !sawHandoff; step += 1) {
+    const layout = stretchPassLayout({
+      direction: "up",
+      anchor: 280,
+      pin: 300,
+      pushed: 100,
+      sequence,
+      continued: up,
+      terminal,
+      travel: sequence.length * REEL_ITEM_HEIGHT + step * 10,
+      itemHeight: REEL_ITEM_HEIGHT,
+    });
+    const faces = weightWindow(layout);
+    assert.equal(faces.length, 3, `blank row at ${layout.centered}: ${faces.join(",")}`);
+    if (!layout.handoff) continue;
+    sawHandoff = true;
+    assert.equal(layout.centered, 990);
+    assert.deepEqual(faces, [980, 990, 1000]);
+  }
+  assert.equal(sawHandoff, true);
+
+  const kiloSequence = weightStretchBetween(2000, 4000, "up");
+  assert.deepEqual(kiloSequence, [3000]);
+  const kiloContinued = passThroughValues({
+    anchor: 2000,
+    pin: 4000,
+    sequence: kiloSequence,
+    direction: "up",
+    stops,
+    bounds: stretchBounds(stops, 2000),
+    cap: 10000,
+    step: stretchPassStep(2000, 4000, kiloSequence),
+  });
+  assert.equal(kiloContinued.at(-1), 10000);
+  assert.equal(kiloContinued.includes(4100), false);
+  const kiloFace = stretchFace(stops, 2000, "up");
+  assert.ok(Math.abs(kiloFace - grams("1/10")) < 1e-6);
+  const kiloEnd = stretchPassLayout({
+    direction: "up",
+    anchor: 2000,
+    pin: 4000,
+    pushed: 1000,
+    sequence: kiloSequence,
+    continued: kiloContinued,
+    terminal: kiloFace,
+    travel: 40 * REEL_ITEM_HEIGHT,
+    itemHeight: REEL_ITEM_HEIGHT,
+  });
+  const kiloFaces = weightWindow(kiloEnd);
+  assert.equal(kiloFaces.length, 3);
+  assert.equal(kiloEnd.centered, 10000);
+  assert.ok(Math.abs(kiloFaces[2] - grams("1/10")) < 1e-6);
 });

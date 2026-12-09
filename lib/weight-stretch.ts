@@ -1,5 +1,5 @@
 import { WEIGHTS } from "@/lib/metals";
-import { gapIntegers, originFor, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
+import { gapIntegers, gapStep, originFor, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 
 /** Pulling up from 1 kg offers 2 kg through 10 kg, and nothing above. */
@@ -115,10 +115,42 @@ export function weightStretchBetween(
   if (isTroyFamily(anchor) && isTroyFamily(toward)) return wholeOunces(anchor, toward);
   if (isGramFamily(anchor) && isGramFamily(toward)) {
     if (!Number.isInteger(anchor) || !Number.isInteger(toward)) return wholeGrams(anchor, toward);
-    if (toward < anchor && isKg(anchor) && anchor > 1000) return wholeKilosDown(anchor, toward);
+    if (anchor >= 1000 && toward >= 1000) {
+      if (toward > anchor) {
+        const values: number[] = [];
+        for (let kg = Math.floor(anchor / 1000) + 1; kg < toward / 1000 - 1e-9; kg += 1) values.push(kg * 1000);
+        return values;
+      }
+      if (anchor > 1000) return wholeKilosDown(anchor, toward);
+      return [];
+    }
     return gapIntegers(anchor, toward);
   }
   return [];
+}
+
+/** Printed stops that can end a stretch. A gram stretch ignores troy ounces. */
+export function stretchBounds(stops: readonly number[], anchor: number): number[] {
+  if (isTroyFamily(anchor)) return stops.filter((stop) => isTroyFamily(stop));
+  if (isGramFamily(anchor)) return stops.filter((stop) => isGramFamily(stop) && !isTroyFamily(stop));
+  return [...stops];
+}
+
+/** The printed face this weight stretch is heading toward, in strip order. */
+export function stretchFace(stops: readonly number[], anchor: number, direction: StretchDirection): number {
+  const origin = weightStretchOrigin(stops, anchor);
+  return direction === "up" ? origin.upper : origin.lower;
+}
+
+/** The step a weight pass-through keeps. Kilos stay whole kilos, and ounces stay ounces. */
+export function stretchPassStep(anchor: number, pin: number, sequence: readonly number[]): number {
+  if (anchor >= 1000 && pin >= 1000) return 1000;
+  if (isTroyFamily(anchor) || isTroyFamily(pin) || sequence.some((value) => isTroyFamily(value))) {
+    if (sequence.length >= 2) return Math.abs(sequence[1] - sequence[0]);
+    if (sequence.length === 1) return Math.abs(sequence[0] - anchor);
+    return Math.abs(pin - anchor);
+  }
+  return gapStep(pin - anchor);
 }
 
 function stopIndex(stops: readonly number[], grams: number): number {
