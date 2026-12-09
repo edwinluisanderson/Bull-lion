@@ -920,12 +920,54 @@ test("an up-stretch clips a plate that only peeks past the top edge", () => {
   assert.ok(8 <= TOP_EDGE_SLIVER);
   assert.equal(sliver.clipTop, HEIGHT);
   assert.equal(sliver.clipBottom, 0);
+  const stillInBand = stretchRowClip(-HEIGHT + TOP_EDGE_SLIVER + 6, HEIGHT, "up", "pushed");
+  assert.equal(stillInBand.clipTop, 0);
   const sliding = stretchRowClip(-10, HEIGHT, "up", "anchor");
   assert.equal(sliding.clipTop, 0);
   const resting = stretchRowClip(0, HEIGHT, "up", "anchor");
   assert.equal(resting.clipTop, 0);
   const downward = stretchRowClip(-HEIGHT + 8, HEIGHT, "down", "pushed");
   assert.equal(downward.clipTop, 0);
+});
+
+function topOfWindowCovered(
+  rows: { screenTop: number; role: "pin" | "anchor" | "pushed" | "between" }[],
+  direction: "up" | "down",
+): boolean {
+  for (const row of rows) {
+    const clip = stretchRowClip(row.screenTop, HEIGHT, direction, row.role);
+    if (clip.clipTop >= HEIGHT) continue;
+    const visibleTop = row.screenTop + clip.clipTop;
+    const visibleBottom = row.screenTop + HEIGHT - clip.clipBottom;
+    if (visibleTop <= TOP_EDGE_SLIVER && visibleBottom > TOP_EDGE_SLIVER) return true;
+  }
+  return false;
+}
+
+test("a held stretch never leaves the top of the window empty", () => {
+  const upSequence = Array.from({ length: 9 }, (_, index) => 710 + index * 10);
+  for (let travel = 0; travel <= HEIGHT * 4; travel += 1) {
+    const up = stretchLayout({
+      direction: "up",
+      anchor: 700,
+      pin: 800,
+      pushed: 100,
+      sequence: upSequence,
+      travel,
+      itemHeight: HEIGHT,
+    });
+    assert.equal(topOfWindowCovered(up.rows, "up"), true, `blank top pulling up at ${travel}px`);
+    const down = stretchLayout({
+      direction: "down",
+      anchor: 1000,
+      pin: 100,
+      pushed: 1000,
+      sequence: [900, 800, 700],
+      travel,
+      itemHeight: HEIGHT,
+    });
+    assert.equal(topOfWindowCovered(down.rows, "down"), true, `blank top pulling down at ${travel}px`);
+  }
 });
 
 test("the gap step is locked from the distance to the next face", () => {

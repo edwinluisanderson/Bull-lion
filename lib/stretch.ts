@@ -564,10 +564,11 @@ export function handoffShift(direction: StretchDirection, remainderPx: number, i
  * still behind the pin is hidden and the part in the center slot is solid.
  */
 /**
- * A plate that has left through the top and only crosses the housing edge
- * is clipped away. The faces still in the window keep their size and place.
+ * A plate that has cleared the housing band and only remains above it
+ * is clipped away. A plate still inside the band stays, partly clipped by
+ * the window, until the next face reaches the top.
  */
-export const TOP_EDGE_SLIVER = HOUSING_GAP + 6;
+export const TOP_EDGE_SLIVER = HOUSING_GAP;
 
 export function stretchRowClip(
   screenTop: number,
