@@ -9,6 +9,7 @@ import {
   notePullStarted,
   type CountGuardHold,
 } from "@/lib/count-guard";
+import { weightShowsDollars } from "@/lib/affordable-weight";
 import { COUNTS, DEFAULT_WEIGHT_INDEX, WEIGHTS } from "@/lib/metals";
 import { stillAtMs } from "@/lib/pull-spin";
 import { usdPerTroyOunce } from "@/lib/value";
@@ -107,6 +108,43 @@ test("a pull that never moves has already landed", () => {
   const hold = notePullStarted(holdForPull(IDLE_COUNT_GUARD), [false, false, false]);
   assert.equal(hold.holding, false);
   assert.equal(adjust(hold.holding, 0).guard, true);
+});
+
+test("a mercury-disabled stretched count falls back the same way as a gray stop", () => {
+  const grams = WEIGHTS.find((weight) => weight.id === "1g")?.grams ?? 0;
+  assert.equal(weightShowsDollars(COPPER, grams, 29), false);
+  assert.equal(weightShowsDollars(COPPER, grams, 39), true);
+  const settled = copperCountAdjustment({
+    holding: false,
+    metalSymbol: "HG",
+    usdPerTroyOz: COPPER,
+    grams,
+    countIndex: COUNTS.indexOf(30),
+    customPieces: 29,
+    counts: COUNTS,
+  });
+  assert.equal(settled.customPieces, null);
+  assert.equal(COUNTS[settled.countIndex], 40);
+  const priced = copperCountAdjustment({
+    holding: false,
+    metalSymbol: "HG",
+    usdPerTroyOz: COPPER,
+    grams,
+    countIndex: COUNTS.indexOf(40),
+    customPieces: 39,
+    counts: COUNTS,
+  });
+  assert.equal(priced.customPieces, 39);
+  const otherMetal = copperCountAdjustment({
+    holding: false,
+    metalSymbol: "AU",
+    usdPerTroyOz: COPPER,
+    grams,
+    countIndex: COUNTS.indexOf(30),
+    customPieces: 29,
+    counts: COUNTS,
+  });
+  assert.equal(otherMetal.customPieces, 29);
 });
 
 test("a re-pull keeps the hold until the new spin lands", () => {

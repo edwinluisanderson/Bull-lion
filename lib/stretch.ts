@@ -52,22 +52,84 @@ export function pressHitsCenter(localY: number, height: number): boolean {
   return localY >= band && localY < band * 2;
 }
 
-/** Integers strictly between two stops, walking from `from` toward `to`. */
-export function gapIntegers(from: number, to: number): number[] {
-  if (to === from) return [];
-  const step = to > from ? 1 : -1;
+/** Highest count a stretch may generate. Reaching it hands off like any printed stop. */
+export const COUNT_STRETCH_CAP = 1000;
+
+/**
+ * Smallest nonzero place of `value`.
+ * 100 and 300 are hundreds, 60 and 280 are tens, 59 is ones.
+ */
+export function fineness(value: number): number {
+  const abs = Math.abs(value);
+  if (!Number.isFinite(abs) || abs === 0) return 1;
+  let scaled = abs;
+  let scale = 1;
+  for (let guard = 0; guard < 8 && Math.abs(scaled - Math.round(scaled)) > 1e-6 * Math.max(1, scaled); guard += 1) {
+    scaled *= 10;
+    scale *= 10;
+  }
+  let whole = Math.abs(Math.round(scaled));
+  if (whole === 0) return 1;
+  let place = 1;
+  while (whole % 10 === 0 && place < 1e15) {
+    whole /= 10;
+    place *= 10;
+  }
+  const result = place / scale;
+  return result > 0 ? result : 1;
+}
+
+/** Toward bigger numbers the step stays at this fineness. Toward smaller it drops one place. Ones stay ones. */
+export function stretchStep(value: number, towardBigger: boolean): number {
+  const place = fineness(value);
+  if (towardBigger || place <= 1) return place;
+  return place / 10;
+}
+
+function snapToStep(value: number, step: number): number {
+  if (!(step > 0) || !Number.isFinite(value)) return value;
+  if (step >= 1 && Number.isInteger(step)) return Math.round(value / step) * step;
+  const places = Math.min(8, Math.max(0, Math.round(-Math.log10(step))));
+  const factor = 10 ** places;
+  return Math.round(value * factor) / factor;
+}
+
+function walkSteps(from: number, to: number, includeEnd: boolean): number[] {
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to === from) return [];
+  const towardBigger = to > from;
+  const step = stretchStep(from, towardBigger);
+  if (!(step > 0) || !Number.isFinite(step)) return [];
   const values: number[] = [];
-  for (let value = from + step; value !== to; value += step) {
+  for (let i = 1; i <= 2000; i += 1) {
+    const value = snapToStep(towardBigger ? from + i * step : from - i * step, step);
+    const past = towardBigger ? value > to + step * 1e-8 : value < to - step * 1e-8;
+    if (past) break;
+    const landed = Math.abs(value - to) <= step * 1e-8;
+    if (landed && !includeEnd) break;
     values.push(value);
-    if (values.length > 400) break;
+    if (landed) break;
   }
   return values;
 }
 
 /**
- * Whole numbers between the pressed stop and the one it is stretching toward.
+ * Fineness steps strictly between two stops, walking from `from` toward `to`.
+ * A printed neighbor one step away leaves nothing to slide out.
+ */
+export function gapIntegers(from: number, to: number): number[] {
+  return walkSteps(from, to, false);
+}
+
+/** Steps from `from` up through `cap`. Nothing past the cap, and nothing when `from` is already there. */
+export function ascendToCap(from: number, cap: number): number[] {
+  if (!Number.isFinite(from) || !Number.isFinite(cap) || from >= cap) return [];
+  return walkSteps(from, cap, true);
+}
+
+/**
+ * The pressed stop and the real stops on either side.
  * Down walks toward the stop above. Up walks toward the stop below.
- * A wrap, or two adjacent stops, has nothing to slide out.
+ * Pulling down off the bottom still has nothing to slide out.
  */
 export type StretchOrigin = {
   anchor: number;
@@ -115,8 +177,9 @@ export function originFor(stops: readonly number[], value: number): StretchOrigi
 }
 
 /**
- * Whole numbers from the pressed value toward the stop on that side.
- * A custom `between` replaces the integer walk (the weight reel). Counts omit it.
+ * Fineness steps from the pressed value toward the stop on that side.
+ * A custom `between` replaces the walk (the weight reel). Counts omit it.
+ * Pulling up past the last printed stop keeps stepping to the cap. It does not wrap.
  */
 export function sequenceFrom(
   origin: StretchOrigin,
@@ -125,8 +188,8 @@ export function sequenceFrom(
 ): number[] {
   const toward = direction === "down" ? origin.lower : origin.upper;
   if (between) return between(origin.anchor, toward, direction);
+  if (direction === "up" && toward <= origin.anchor) return ascendToCap(origin.anchor, COUNT_STRETCH_CAP);
   if (direction === "down" && toward >= origin.anchor) return [];
-  if (direction === "up" && toward <= origin.anchor) return [];
   return gapIntegers(origin.anchor, toward);
 }
 

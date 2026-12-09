@@ -17,6 +17,8 @@ import {
   betweenFaceVisible,
   centerFaceOffset,
   guestWindow,
+  originFor,
+  sequenceFrom,
   STRETCH_HOLD_MS,
   visibleCylinderFaces,
   type GuestCount,
@@ -272,11 +274,15 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   mock.timers.tick(STRETCH_HOLD_MS);
   wrap.engine.pointerMove(y - 90, 1_000 + STRETCH_HOLD_MS + 300);
   wrap.engine.pointerMove(y - 94, 1_000 + STRETCH_HOLD_MS + 320);
-  const wrapHeld = visibleFaces(wrap.read().position, wrap.read().guest);
-  assert.deepEqual(wrapHeld, [100, 1, 2]);
+  assert.equal(wrap.read().frame?.centered, 200);
+  assert.equal(wrap.read().frame?.rows.find((row) => row.role === "pin")?.value, 1);
+  assert.equal(wrap.read().frame?.rows.some((row) => row.value === 1 && row.role === "between"), false);
   wrap.engine.pointerUp();
   settle(wrap.read);
-  assert.deepEqual(visibleFaces(wrap.read().position, wrap.read().guest), [100, 1, 2]);
+  const released = visibleFaces(wrap.read().position, wrap.read().guest);
+  assert.equal(released[1], 200);
+  assert.ok((released[0] ?? 0) < 200);
+  assert.notDeepEqual(released, [1, 200, 2]);
   wrap.engine.destroy();
 
   const mixed = harness(COUNTS.indexOf(20));
@@ -298,11 +304,11 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   mixed.engine.destroy();
 });
 
-test("a one-step stretch to 21 can be dragged and flung, and 22 never appears", () => {
+test("a one-step stretch to 6 can be dragged and flung, and 7 never appears", () => {
   installFrame();
   mock.timers.enable({ apis: ["setTimeout"] });
   for (const cycle of [1, 2, 3]) {
-    const { engine, read } = harness();
+    const { engine, read } = harness(COUNTS.indexOf(5));
     const time = 1_000;
     const y = 400;
     engine.pointerDown(y, time, 120, 258);
@@ -314,8 +320,8 @@ test("a one-step stretch to 21 can be dragged and flung, and 22 never appears", 
     const guest = restedFaces.guest;
     if (!guest?.run?.length) assert.fail("the one-step face was not kept");
     const faces = guestWindow(COUNTS, restedFaces.position, guest);
-    assert.equal(faces.includes(22), false, `cycle ${cycle} showed 22`);
-    assert.equal(faces.includes(21), true);
+    assert.equal(faces.includes(7), false, `cycle ${cycle} showed 7`);
+    assert.equal(faces.includes(6), true);
     const rested = read().position;
     engine.pointerDown(y, time + 800, 40, 258);
     engine.pointerMove(y + 80, time + 840);
@@ -335,7 +341,7 @@ test("a one-step stretch to 21 can be dragged and flung, and 22 never appears", 
     assert.equal(spun, true, `fling after one-step stretch ${cycle} settled in place`);
     const after = read();
     if (after.guest) {
-      assert.equal(guestWindow(COUNTS, after.position, after.guest).includes(22), false);
+      assert.equal(guestWindow(COUNTS, after.position, after.guest).includes(7), false);
     }
     engine.destroy();
   }
@@ -812,4 +818,82 @@ test("a long-press after a Same pull stretches the faces that are already showin
   } finally {
     mock.timers.reset();
   }
+});
+
+test("a printed neighbor hands off to a drag, and x1000 and 10 kg do too", () => {
+  installFrame();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const y = 400;
+  const time = 30_000;
+
+  const printed = harness(COUNTS.indexOf(50));
+  printed.engine.pointerDown(y, time, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  printed.engine.pointerMove(y - 40, time + STRETCH_HOLD_MS + 80);
+  assert.equal(printed.read().frame, null);
+  assert.equal(printed.read().guest, null);
+  assert.ok(printed.read().position > COUNTS.indexOf(50));
+  printed.engine.destroy();
+
+  const cap = harness(COUNTS.indexOf(100));
+  const countSequence = sequenceFrom(originFor(COUNTS, 100), "up");
+  assert.equal(countSequence.at(-1), 1000);
+  assert.equal(countSequence.includes(1), false);
+  cap.engine.pointerDown(y, time + 5_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  cap.engine.pointerMove(y - 30, time + 5_000 + STRETCH_HOLD_MS + 40);
+  assert.notEqual(cap.read().frame, null);
+  assert.notEqual(cap.read().frame?.centered, 1);
+  const capTravel = countSequence.length * REEL_ITEM_HEIGHT + 24;
+  cap.engine.pointerMove(y - capTravel, time + 5_000 + STRETCH_HOLD_MS + 200);
+  assert.equal(cap.read().frame, null);
+  assert.equal(cap.read().guest?.run?.at(-1), 1000);
+  assert.equal(cap.read().guest?.run?.includes(1), false);
+  assert.ok((cap.read().guest?.run ?? []).every((value) => value <= 1000));
+  cap.engine.destroy();
+
+  const grams = WEIGHTS.map((weight) => weight.grams);
+  const kilo = grams.findIndex((value) => value === 1000);
+  const state: { position: number; guest: GuestCount | null; frame: StretchFrame | null } = {
+    position: kilo,
+    guest: null,
+    frame: null,
+  };
+  const weight = createReelEngine({
+    initialIndex: kilo,
+    setKinetics(next) {
+      state.position = next;
+    },
+    getCount: () => grams.length,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => ({
+      stops: grams,
+      isValueEnabled: () => true,
+      between: weightStretchBetween,
+      origin: weightStretchOrigin,
+    }),
+    onPieces() {},
+    onStretchFrame(next) {
+      state.frame = next;
+    },
+    onGuest(next) {
+      state.guest = next;
+    },
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+  });
+  const weightSequence = weightStretchBetween(1000, weightStretchOrigin(grams, 1000).upper, "up");
+  assert.equal(weightSequence.at(-1), 10000);
+  assert.ok(weightSequence.every((value) => value <= 10000));
+  weight.pointerDown(y, time + 10_000, 120, 258);
+  mock.timers.tick(STRETCH_HOLD_MS);
+  weight.pointerMove(y - (weightSequence.length * REEL_ITEM_HEIGHT + 24), time + 10_000 + STRETCH_HOLD_MS + 200);
+  assert.equal(state.frame, null);
+  assert.equal(state.guest?.run?.at(-1), 10000);
+  assert.ok((state.guest?.run ?? []).every((value) => value <= 10000 && value >= 2000));
+  assert.ok(state.position > kilo);
+  weight.destroy();
 });
