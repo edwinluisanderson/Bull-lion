@@ -25,11 +25,11 @@ const swipe = readFileSync(new URL("../components/swipe-card.tsx", import.meta.u
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
 test("the shipped app version is v6.9", () => {
-  assert.equal(APP_VERSION, "v7.6");
+  assert.equal(APP_VERSION, "v7.7");
 });
 
-test("the stack reel has thirteen stops and the gauge ticks match", () => {
-  assert.deepEqual([...COUNTS], [1, 2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+test("the stack reel stops match the gauge ticks", () => {
+  assert.deepEqual([...COUNTS], [1, 2, 5, 10, 20, 25, 50, 100, 500]);
   assert.match(machine, /stops=\{COUNTS\.length\}/);
   assert.match(machine, /index=\{countIndex\}/);
   const stack = machine.slice(machine.indexOf('label="STACK"'), machine.indexOf('className="playfield"'));

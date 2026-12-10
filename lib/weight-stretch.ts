@@ -1,5 +1,5 @@
 import { WEIGHTS } from "@/lib/metals";
-import { originFor, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
+import { gapIntegers, gapStep, originFor, type StretchDirection, type StretchOrigin } from "@/lib/stretch";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 
 /** Pulling up from 1 kg offers 2 kg through 10 kg, and nothing above. */
@@ -17,13 +17,18 @@ function isKg(value: number): boolean {
 }
 
 function isGramFamily(value: number): boolean {
+  if (isTroyFamily(value)) return false;
   if (GRAM_STOPS.some((stop) => sameGrams(stop, value))) return true;
-  if (Number.isInteger(value) && value >= 1 && value <= 100) return true;
-  return isKg(value);
+  if (isKg(value)) return true;
+  return value >= 1 && value <= WEIGHT_KG_MAX * 1000;
 }
 
 function ounceOf(value: number): number {
   return value / OZ;
+}
+
+export function isOunceGrams(value: number): boolean {
+  return isTroyFamily(value);
 }
 
 function isTroyFamily(value: number): boolean {
@@ -60,19 +65,24 @@ function wholeOunces(from: number, to: number): number[] {
   return values;
 }
 
-function kilogramsAbove(fromKg: number): number[] {
+/** Pulling up off 1 kg, or off a gram above it, steps in whole kilos until 10 kg. */
+function gramsUpToCap(anchor: number, toward: number): boolean {
+  return anchor >= 1000 && anchor <= WEIGHT_KG_MAX * 1000 && sameGrams(toward, OZ / 10);
+}
+
+function wholeKilosUp(anchor: number): number[] {
+  const start = Math.floor(anchor / 1000);
   const values: number[] = [];
-  for (let kg = fromKg + 1; kg <= WEIGHT_KG_MAX; kg += 1) {
-    values.push(kg * 1000);
-  }
+  for (let kg = start + 1; kg <= WEIGHT_KG_MAX; kg += 1) values.push(kg * 1000);
   return values;
 }
 
-function kilogramsDownToOne(fromKg: number): number[] {
+/** Whole kilograms strictly between two kilo weights. 3 kg toward 1 kg is 2 kg. */
+function wholeKilosDown(from: number, to: number): number[] {
+  const fromKg = Math.round(from / 1000);
+  const floorKg = to / 1000;
   const values: number[] = [];
-  for (let kg = fromKg - 1; kg > 1; kg -= 1) {
-    values.push(kg * 1000);
-  }
+  for (let kg = fromKg - 1; kg > floorKg + 1e-9 && kg >= 1; kg -= 1) values.push(kg * 1000);
   return values;
 }
 
@@ -82,8 +92,7 @@ export function weightStretchBetween(
   toward: number,
   _direction: StretchDirection,
 ): number[] {
-  if (isKg(anchor) && sameGrams(toward, OZ / 10)) return kilogramsAbove(Math.round(anchor / 1000));
-  if (isKg(anchor) && anchor > 1000 && sameGrams(toward, 1000)) return kilogramsDownToOne(Math.round(anchor / 1000));
+  if (gramsUpToCap(anchor, toward)) return wholeKilosUp(anchor);
   if (sameGrams(anchor, OZ / 10) && sameGrams(toward, 1000)) return [OZ / 20, OZ / 25];
   if (sameGrams(anchor, OZ / 20) && sameGrams(toward, 1000)) return [OZ / 25];
   if (sameGrams(anchor, OZ / 25) && sameGrams(toward, OZ / 10)) return [OZ / 20];
@@ -108,8 +117,60 @@ export function weightStretchBetween(
   if (sameGrams(anchor, threeQuarter) && (sameGrams(toward, OZ / 2) || sameGrams(toward, OZ))) return [];
 
   if (isTroyFamily(anchor) && isTroyFamily(toward)) return wholeOunces(anchor, toward);
-  if (isGramFamily(anchor) && isGramFamily(toward)) return wholeGrams(anchor, toward);
+  if (isGramFamily(anchor) && isGramFamily(toward)) {
+    if (!Number.isInteger(anchor) || !Number.isInteger(toward)) return wholeGrams(anchor, toward);
+    if (anchor >= 1000 && toward >= 1000) {
+      if (toward > anchor) {
+        const values: number[] = [];
+        for (let kg = Math.floor(anchor / 1000) + 1; kg < toward / 1000 - 1e-9; kg += 1) values.push(kg * 1000);
+        return values;
+      }
+      if (anchor > 1000) return wholeKilosDown(anchor, toward);
+      return [];
+    }
+    return gapIntegers(anchor, toward);
+  }
   return [];
+}
+
+/** Printed stops that can end a stretch. A gram stretch ignores troy ounces. */
+export function stretchBounds(stops: readonly number[], anchor: number): number[] {
+  if (isTroyFamily(anchor)) return stops.filter((stop) => isTroyFamily(stop));
+  if (isGramFamily(anchor)) return stops.filter((stop) => isGramFamily(stop) && !isTroyFamily(stop));
+  return [...stops];
+}
+
+/** The printed face this weight stretch is heading toward, in strip order. */
+export function stretchFace(stops: readonly number[], anchor: number, direction: StretchDirection): number {
+  const origin = weightStretchOrigin(stops, anchor);
+  return direction === "up" ? origin.upper : origin.lower;
+}
+
+/**
+ * Values past a saved ounce notch. Only the real ounce sizes main would show,
+ * then the next printed ounce. Gram steps never belong in an ounce stretch.
+ */
+export function ounceContinued(
+  anchor: number,
+  pin: number,
+  direction: StretchDirection,
+  stops: readonly number[],
+): number[] {
+  if (stops.some((stop) => sameGrams(stop, pin))) return [];
+  const face = stretchFace(stops, anchor, direction);
+  if (sameGrams(face, pin) || sameGrams(face, anchor)) return [];
+  return weightStretchBetween(pin, face, direction).filter((value) => isTroyFamily(value));
+}
+
+/** The step a weight pass-through keeps. Kilos stay whole kilos, and ounces stay ounces. */
+export function stretchPassStep(anchor: number, pin: number, sequence: readonly number[]): number {
+  if (anchor >= 1000 && pin >= 1000) return 1000;
+  if (isTroyFamily(anchor) || isTroyFamily(pin) || sequence.some((value) => isTroyFamily(value))) {
+    if (sequence.length >= 2) return Math.abs(sequence[1] - sequence[0]);
+    if (sequence.length === 1) return Math.abs(sequence[0] - anchor);
+    return Math.abs(pin - anchor);
+  }
+  return gapStep(pin - anchor);
 }
 
 function stopIndex(stops: readonly number[], grams: number): number {
@@ -125,6 +186,7 @@ function gapFor(stops: readonly number[], value: number): { lower: number; upper
     [20, 25],
     [25, 50],
     [50, 100],
+    [100, 1000],
     [1000, OZ / 10],
     [OZ / 10, OZ / 4],
     [OZ / 2, OZ],
@@ -138,6 +200,18 @@ function gapFor(stops: readonly number[], value: number): { lower: number; upper
       value > lowerGrams &&
       value < upperGrams &&
       upperGrams <= 100;
+    const inHundreds =
+      !isTroyFamily(value) &&
+      value > 100 &&
+      value < 1000 &&
+      sameGrams(lowerGrams, 100) &&
+      sameGrams(upperGrams, 1000);
+    const inPartialKilo =
+      !isTroyFamily(value) &&
+      value > 1000 &&
+      value <= WEIGHT_KG_MAX * 1000 &&
+      sameGrams(lowerGrams, 1000) &&
+      sameGrams(upperGrams, OZ / 10);
     const inTroy =
       (sameGrams(lowerGrams, 1000) &&
         sameGrams(upperGrams, OZ / 10) &&
@@ -151,7 +225,7 @@ function gapFor(stops: readonly number[], value: number): { lower: number; upper
       ounceOf(value) > ounceOf(lowerGrams) &&
       ounceOf(value) < ounceOf(upperGrams);
     const inKg = isKg(value) && value > 1000 && sameGrams(lowerGrams, 1000);
-    if (!inGrams && !inTroy && !inOunces && !inKg) continue;
+    if (!inGrams && !inHundreds && !inPartialKilo && !inTroy && !inOunces && !inKg) continue;
     const lower = stopIndex(stops, lowerGrams);
     const upper = stopIndex(stops, upperGrams);
     if (lower < 0 || upper < 0) return null;
@@ -179,7 +253,7 @@ export function weightStretchOrigin(stops: readonly number[], value: number): St
 export function weightStretchLabel(grams: number): { mark: string; detail: string } {
   const listed = WEIGHTS.find((weight) => sameGrams(weight.grams, grams));
   if (listed) return { mark: listed.face, detail: listed.detail };
-  if (isKg(grams)) {
+  if (isKg(grams) && grams <= WEIGHT_KG_MAX * 1000) {
     const kg = Math.round(grams / 1000);
     return { mark: `${kg} kg`, detail: kg === 1 ? "kilogram" : "kilograms" };
   }
