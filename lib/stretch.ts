@@ -661,7 +661,7 @@ export function stretchPassLayout(input: {
     rows.push({
       value: chain[index],
       screenTop,
-      role: leading ? "pin" : Math.abs(index - centerIndex) < 0.5 ? "anchor" : "between",
+      role: leading ? "pin" : Math.abs(index - centerIndex) < 0.5 ? "anchor" : "pushed",
       centered: false,
     });
   }
