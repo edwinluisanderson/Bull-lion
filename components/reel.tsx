@@ -75,10 +75,14 @@ import {
   stretchLandingGate,
   stretchSnap,
   settledPlateStyle,
-  stretchCountGlow,
+  clearStretchGlowMemory,
+  closeStretchGlow,
+  createStretchGlowMemory,
+  noteStretchGlow,
   stretchLayout,
   stretchRowClip,
   stepStretchGlow,
+  type StretchGlowMemory,
   valueAfterRelease,
   visibleTriple,
   type GuestCount,
@@ -295,6 +299,8 @@ export function createReelEngine(options: {
   let gestureAnnounced = false;
   /** Metal-switch roll. Cleared when the finger, a pull, or a guard takes the reel. */
   let autoRolling = false;
+  /** Custom counts already pulled out. A spin that drops them clears this too. */
+  let glowMemory: StretchGlowMemory = createStretchGlowMemory();
   let rollTimer: ReturnType<typeof setTimeout> | undefined;
 
   function emitGesture(moving: boolean) {
@@ -404,7 +410,12 @@ export function createReelEngine(options: {
     else committed = mod(collapseGuestPosition(at, current, expanded), core);
     guest = null;
     options.onGuest(null);
+    glowMemory = clearStretchGlowMemory();
     options.setKinetics(position, velocity);
+  }
+
+  function forgetPulledCounts() {
+    glowMemory = clearStretchGlowMemory();
   }
 
   function setPos(next: number) {
@@ -428,6 +439,7 @@ export function createReelEngine(options: {
       if (!guestStillVisible(position, stops, guest)) {
         guest = null;
         options.onGuest(null);
+        forgetPulledCounts();
         const landed = commitIndex(position, options.getCount(), options.isEnabled);
         if (landed !== null) {
           const value = stops[mod(landed, stops.length)];
@@ -794,6 +806,7 @@ export function createReelEngine(options: {
   }
 
   function publishStretch(frame: StretchFrame | null) {
+    if (frame == null) glowMemory = closeStretchGlow(glowMemory, options.getStretch()?.stops ?? []);
     options.onStretchFrame(frame);
   }
 
@@ -868,17 +881,22 @@ export function createReelEngine(options: {
   }
 
   function showLayout(layout: StretchLayout, direction: StretchDirection, travel: number) {
+    const stops = options.getStretch()?.stops ?? [];
+    const sequence = stretchOrigin ? sequenceNow(stretchOrigin, direction) : [];
+    const noted = noteStretchGlow(glowMemory, {
+      direction,
+      travel,
+      itemHeight: REEL_ITEM_HEIGHT,
+      centered: layout.centered,
+      stops,
+      sequence,
+    });
+    glowMemory = noted.memory;
     publishStretch({
       direction,
       rows: layout.rows,
       centered: layout.centered,
-      rim: stretchCountGlow({
-        direction,
-        travel,
-        itemHeight: REEL_ITEM_HEIGHT,
-        centered: layout.centered,
-        stops: options.getStretch()?.stops ?? [],
-      }),
+      rim: noted.rim,
     });
     options.onPieces(layout.centered);
   }
@@ -1065,6 +1083,7 @@ export function createReelEngine(options: {
       const index = stops.indexOf(fallback);
       guest = null;
       options.onGuest(null);
+      forgetPulledCounts();
       if (index >= 0) {
         committed = index;
         position = index;
@@ -1137,6 +1156,7 @@ export function createReelEngine(options: {
       if (typeof anchor === "number" && stops.includes(anchor)) {
         guest = null;
         options.onGuest(null);
+        forgetPulledCounts();
       }
       options.onPieces(anchor);
       handBack();
@@ -1249,6 +1269,7 @@ export function createReelEngine(options: {
       if (guest) {
         guest = null;
         options.onGuest(null);
+        forgetPulledCounts();
       }
       velocity = 0;
       const count = reelCount();
@@ -1347,6 +1368,7 @@ export function createReelEngine(options: {
       landingWatch = clearLandingWatch();
       guest = null;
       options.onGuest(null);
+      forgetPulledCounts();
       hapticClick();
       const count = options.getCount();
       const target = enabledIndex(index) ? index : nearestEnabledSlot(index);
@@ -1382,6 +1404,7 @@ export function createReelEngine(options: {
         else if (!pullHoldGuest && guest) {
           guest = null;
           options.onGuest(null);
+          forgetPulledCounts();
         }
         const target = pullHoldGuest ? Math.round(position) : (pullTargetFace ?? 0);
         camToNotch(target, 0);

@@ -802,10 +802,87 @@ export function stretchCountGlow(input: {
   itemHeight: number;
   centered: number;
   stops: readonly number[];
+  /** Counts already pulled out on an earlier visit. They glow only the first time. */
+  seen?: readonly number[];
 }): StretchRim {
   const rim = stretchRim(input.direction, input.travel, input.itemHeight);
-  if (isPrintedReelStop(input.stops, input.centered)) return { ...rim, opacity: 0 };
+  const seenBefore = input.seen?.some((value) => sameStop(value, input.centered)) ?? false;
+  if (isPrintedReelStop(input.stops, input.centered) || seenBefore) return { ...rim, opacity: 0 };
   return rim;
+}
+
+/**
+ * Counts this drag has already moved past, not including the one still centered.
+ * A jump that skips faces still counts those faces as pulled out.
+ */
+export function countsRevealedBeforeCenter(input: {
+  sequence: readonly number[];
+  centered: number;
+  stops: readonly number[];
+  travel: number;
+  itemHeight: number;
+}): number[] {
+  const index = input.sequence.findIndex((value) => sameStop(value, input.centered));
+  const prior =
+    index >= 0
+      ? input.sequence.slice(0, index)
+      : input.itemHeight > 0 && input.travel + 1e-6 >= input.sequence.length * input.itemHeight
+        ? input.sequence
+        : [];
+  return prior.filter((value) => !isPrintedReelStop(input.stops, value));
+}
+
+/** Numbers already pulled onto this reel, plus the face the current visit is still on. */
+export type StretchGlowMemory = {
+  seen: number[];
+  current: number | null;
+};
+
+export function createStretchGlowMemory(): StretchGlowMemory {
+  return { seen: [], current: null };
+}
+
+export function clearStretchGlowMemory(): StretchGlowMemory {
+  return createStretchGlowMemory();
+}
+
+function rememberPulled(seen: number[], value: number, stops: readonly number[]): number[] {
+  if (!Number.isFinite(value) || isPrintedReelStop(stops, value)) return seen;
+  if (seen.some((kept) => sameStop(kept, value))) return seen;
+  return [...seen, value];
+}
+
+/**
+ * Glow for this frame, then remember faces already left behind.
+ * The centered face stays out of `seen` until the visit moves on or closes,
+ * so the first time it is pulled out it still glows.
+ */
+export function noteStretchGlow(
+  memory: StretchGlowMemory,
+  input: {
+    direction: StretchDirection;
+    travel: number;
+    itemHeight: number;
+    centered: number;
+    stops: readonly number[];
+    sequence: readonly number[];
+  },
+): { rim: StretchRim; memory: StretchGlowMemory } {
+  let seen = memory.seen;
+  for (const value of countsRevealedBeforeCenter(input)) seen = rememberPulled(seen, value, input.stops);
+  if (memory.current != null && !sameStop(memory.current, input.centered)) {
+    seen = rememberPulled(seen, memory.current, input.stops);
+  }
+  const rim = stretchCountGlow({ ...input, seen });
+  return { rim, memory: { seen, current: input.centered } };
+}
+
+/** The finger let go. The face it landed on has been pulled out. */
+export function closeStretchGlow(memory: StretchGlowMemory, stops: readonly number[]): StretchGlowMemory {
+  return {
+    seen: memory.current == null ? memory.seen : rememberPulled(memory.seen, memory.current, stops),
+    current: null,
+  };
 }
 
 /** How long the glow takes to leave once a printed stop is centered again. */
