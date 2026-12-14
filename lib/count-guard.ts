@@ -13,7 +13,7 @@ export const IDLE_COUNT_GUARD: CountGuardHold = { holding: false, armed: false }
 export type CopperCountAdjustment = {
   countIndex: number;
   customPieces: number | null;
-  /** True when the count reel should jump to the adjusted stop. */
+  /** True when the printed count has to change. A pull snaps; a metal change rolls. */
   guard: boolean;
 };
 
