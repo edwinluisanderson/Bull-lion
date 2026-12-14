@@ -1343,3 +1343,68 @@ test("a count pass-through going down does not jump back over a saved custom", (
   });
   assert.deepEqual(guestWindow(COUNTS, placed.position, placed.guest!), [100, 110, 120]);
 });
+
+
+function blankRows(layout: ReturnType<typeof stretchPassLayout>, direction: "up" | "down"): number[] {
+  const slots = [0, 0, 0];
+  for (let slot = 0; slot < 3; slot += 1) {
+    for (let y = slot * HEIGHT; y < (slot + 1) * HEIGHT; y += 1) {
+      const covered = layout.rows.some((row) => {
+        const clip = stretchRowClip(row.screenTop, HEIGHT, direction, row.role);
+        return y >= row.screenTop + clip.clipTop && y < row.screenTop + HEIGHT - clip.clipBottom;
+      });
+      if (!covered) slots[slot] += 1;
+    }
+  }
+  return slots;
+}
+
+test("a held stretch whose neighbor is already beside it keeps that neighbor painted while sliding", () => {
+  const origin = originFromWindow({ above: 317, center: 318, below: 319, insertAfter: COUNTS.indexOf(100), upperIndex: COUNTS.indexOf(100) + 1 });
+  for (const direction of ["down", "up"] as const) {
+    const sequence = sequenceFrom(origin, direction);
+    assert.deepEqual(sequence, []);
+    const pin = direction === "down" ? origin.lower : origin.upper;
+    const pushed = direction === "down" ? origin.upper : origin.lower;
+    const continued = passThroughValues({
+      anchor: 318,
+      pin,
+      sequence,
+      direction,
+      stops: COUNTS,
+      bounds: COUNTS,
+      cap: COUNT_STRETCH_CAP,
+      step: gapStep(pin - 318),
+    });
+    assert.ok(continued.length > 0);
+    const terminal = countPassFace(COUNTS, 318, direction);
+    for (let travel = 1; travel <= HEIGHT * 4; travel += 1) {
+      const layout = stretchPassLayout({ direction, anchor: 318, pin, pushed, sequence, continued, terminal, travel, itemHeight: HEIGHT });
+      const blank = blankRows(layout, direction);
+      // The top edge keeps its one-band sliver rule; nothing else may go blank.
+      assert.ok(Math.max(...blank) <= TOP_EDGE_SLIVER, direction + " travel " + travel + " blank " + blank.join(","));
+    }
+  }
+});
+
+test("a pass-through after the gap keeps every window painted as it slides", () => {
+  const cases = [
+    { direction: "down" as const, anchor: 300, lower: 200, upper: 400 },
+    { direction: "up" as const, anchor: 280, lower: 200, upper: 300 },
+  ];
+  for (const { direction, anchor, lower, upper } of cases) {
+    const origin = { anchor, anchorIndex: null, lower, upper, lowerIndex: COUNTS.indexOf(100), upperIndex: COUNTS.indexOf(100) + 1, slot: COUNTS.indexOf(100) + 0.5 };
+    const sequence = sequenceFrom(origin, direction);
+    const pin = direction === "down" ? lower : upper;
+    const pushed = direction === "down" ? upper : lower;
+    const continued = passThroughValues({ anchor, pin, sequence, direction, stops: COUNTS, bounds: COUNTS, cap: COUNT_STRETCH_CAP, step: gapStep(pin - anchor) });
+    const terminal = countPassFace(COUNTS, anchor, direction);
+    for (let extra = 1; extra <= HEIGHT * 3; extra += 1) {
+      const travel = sequence.length * HEIGHT + extra;
+      const layout = stretchPassLayout({ direction, anchor, pin, pushed, sequence, continued, terminal, travel, itemHeight: HEIGHT });
+      const blank = blankRows(layout, direction);
+      assert.ok(Math.max(...blank) <= TOP_EDGE_SLIVER, direction + " travel " + travel + " blank " + blank.join(","));
+    }
+  }
+});
+
