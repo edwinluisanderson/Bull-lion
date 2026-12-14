@@ -32,6 +32,14 @@ import {
   DEFAULT_WEIGHT_INDEX,
   WEIGHTS,
 } from "@/lib/metals";
+import { feedStatusForFailures, nextFeedFailures } from "@/lib/live-wire";
+import {
+  bookAfterCheck,
+  browserPriceStore,
+  isCompletePriceBook,
+  readPriceBackup,
+  savePriceBackup,
+} from "@/lib/price-backup";
 import { LIVE_SPOT_NOTE, parsePriceBook, type PriceBook } from "@/lib/price-book";
 import { installDirectTapHaptics, settleReels } from "@/lib/haptics";
 import { pullStartsSpin } from "@/lib/pull-stack";
@@ -61,6 +69,11 @@ const METAL_SEGMENT_FILL: Record<string, string> = {
 
 export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [book, setBook] = useState(initialBook);
+  const [feedFailures, setFeedFailures] = useState(() => (initialBook.source === "sample" ? 1 : 0));
+  const bookRef = useRef(book);
+  useEffect(() => {
+    bookRef.current = book;
+  }, [book]);
   const [metalIndex, setMetalIndex] = useState(DEFAULT_METAL_INDEX);
   const [weightIndex, setWeightIndex] = useState(DEFAULT_WEIGHT_INDEX);
   const [countIndex, setCountIndex] = useState(DEFAULT_COUNT_INDEX);
@@ -201,18 +214,37 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   }, []);
 
   useEffect(() => {
+    const store = browserPriceStore();
+    if (!store) return;
+    if (isCompletePriceBook(initialBook)) {
+      savePriceBackup(store, initialBook);
+      return;
+    }
+    const saved = readPriceBackup(store);
+    if (saved) setBook(saved); // eslint-disable-line react-hooks/set-state-in-effect -- the saved book is on the device, which the server render cannot see
+  }, [initialBook]);
+
+  useEffect(() => {
     let stopped = false;
 
     async function refresh() {
       if (document.visibilityState === "hidden") return;
+      const store = browserPriceStore();
+      let incoming: PriceBook | null = null;
       try {
         const response = await fetch("/api/prices", { cache: "no-store" });
-        if (!response.ok) return;
-        const next = parsePriceBook(await response.json());
-        if (next && !stopped) setBook(next);
+        if (response.ok) incoming = parsePriceBook(await response.json());
       } catch {
-        /* Keep the book already on the glass. */
+        incoming = null;
       }
+      if (stopped) return;
+      const saved = store ? readPriceBackup(store) : null;
+      const next = bookAfterCheck(bookRef.current, incoming, saved);
+      if (next.gotPrice && store && isCompletePriceBook(next.book)) {
+        savePriceBackup(store, next.book);
+      }
+      setFeedFailures((count) => nextFeedFailures(count, next.gotPrice));
+      setBook(next.book);
     }
 
     const id = window.setInterval(() => void refresh(), 60_000);
@@ -284,6 +316,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               motion={meltMotion}
               source={book.source}
               fetchedAt={book.fetchedAt}
+              feed={feedStatusForFailures(feedFailures)}
             />
           ) : null}
 

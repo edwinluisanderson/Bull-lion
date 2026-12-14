@@ -1,12 +1,14 @@
 import { cacheLife } from "next/cache";
 
+import { backupChartUrl, BACKUP_FEED_NAME, readChartQuote } from "@/lib/backup-feed";
 import { METAL_CATALOG, SAMPLE_STAMP, type MetalSpec } from "@/lib/metals";
 import {
-  LIVE_SPOT_NOTE,
   metalQuote,
+  priceBookNote,
   samplePriceBook,
   type MetalQuote,
   type PriceBook,
+  type QuoteOrigin,
 } from "@/lib/price-book";
 
 const GOLD_API = "https://api.gold-api.com/price";
@@ -33,42 +35,66 @@ export async function getPriceBook(): Promise<PriceBook> {
 }
 
 async function loadPriceBook(): Promise<PriceBook> {
-  const settled = await Promise.all(
-    METAL_CATALOG.map(async (spec) => {
-      try {
-        return await fetchMetal(spec);
-      } catch (error) {
-        console.error(`Gold API ${spec.symbol} failed.`, error);
-        return null;
-      }
-    }),
-  );
+  const settled = await Promise.all(METAL_CATALOG.map((spec) => fetchMetalOrBackup(spec)));
 
-  const metals = settled.map((quote, index) => {
-    if (quote) return quote;
-    const spec = METAL_CATALOG[index];
-    return metalQuote(spec, spec.sampleQuotedPrice, SAMPLE_STAMP, true);
-  });
-
-  const liveCount = metals.filter((metal) => !metal.fallback).length;
+  const liveCount = settled.filter((row) => row.origin !== "sample").length;
   if (liveCount === 0) return samplePriceBook();
 
+  const metals = settled.map((row) => row.quote);
   const fetchedAt = latestStamp(metals);
-  if (liveCount === metals.length) {
-    return { source: "live", fetchedAt, note: LIVE_SPOT_NOTE, metals };
-  }
-
-  const missing = metals
-    .filter((metal) => metal.fallback)
-    .map((metal) => metal.name)
-    .join(", ");
-
   return {
-    source: "partial",
+    source: liveCount === metals.length ? "live" : "partial",
     fetchedAt,
-    note: `Some quotes failed to arrive (${missing}) and were filled from the workshop sample card. The rest are live from Gold API.`,
+    note: priceBookNote(
+      settled.map((row) => ({ name: row.quote.name, origin: row.origin })),
+      BACKUP_FEED_NAME,
+    ),
     metals,
   };
+}
+
+async function fetchMetalOrBackup(spec: MetalSpec): Promise<{ quote: MetalQuote; origin: QuoteOrigin }> {
+  try {
+    return { quote: await fetchMetal(spec), origin: "gold" };
+  } catch (error) {
+    console.error(`Gold API ${spec.symbol} failed.`, error);
+  }
+
+  try {
+    return { quote: await fetchBackupMetal(spec), origin: "backup" };
+  } catch (error) {
+    console.error(`Backup feed ${spec.symbol} failed.`, error);
+  }
+
+  return {
+    quote: metalQuote(spec, spec.sampleQuotedPrice, SAMPLE_STAMP, true),
+    origin: "sample",
+  };
+}
+
+async function fetchBackupMetal(spec: MetalSpec): Promise<MetalQuote> {
+  const url = backupChartUrl(spec);
+  if (!url) throw new Error(`No backup symbol for ${spec.symbol}`);
+
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "Bull-lion/1.0",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Backup feed ${spec.symbol} responded ${response.status}`);
+  }
+
+  const quote = readChartQuote(await response.json());
+  if (!quote) {
+    throw new Error(`Backup feed ${spec.symbol} did not return a price`);
+  }
+
+  return metalQuote(spec, quote.price, quote.updatedAt, false);
 }
 
 async function fetchMetal(spec: MetalSpec): Promise<MetalQuote> {

@@ -9,7 +9,7 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 
 test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
-  assert.equal(APP_VERSION, "v7.8");
+  assert.equal(APP_VERSION, "v7.9");
   assert.equal(dialog.includes("Assay notes"), false);
   assert.equal(machine.includes("Assay notes"), false);
   assert.match(dialog, /aria-label="The Bull-lion Operator's Manual"/);
@@ -37,7 +37,10 @@ test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
       "6. Manage My Stack.",
       "Every pull drops a flop board onto the pile. Swipe right to toss one, swipe left to rewrite history, or press and hold to lift and reorder your hoard.",
     ],
-    ["7. Mind the Live Wire.", "Green means fresh, yellow is getting stale, red means the prices took a nap."],
+    [
+      "7. Mind the Live Wire.",
+      "The light shows how old the price is. Green means 30 minutes or less, amber means from 30 minutes up to 2 hours, and red means older than 2 hours. The words are separate and show the feed. Live Wire means the last check got a price. Live Wire Lag means that check failed and the machine is trying again. Live Wire Down means three checks in a row failed, so you are seeing the last price saved on this device. If Gold API is quiet, a second free feed is asked before that saved price. The old workshop card is only used when nothing has been saved.",
+    ],
   ];
   for (const [title, body] of steps) {
     assert.match(dialog, new RegExp(`<h3>${title}</h3>`));

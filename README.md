@@ -8,7 +8,7 @@ Bull-lion is a steampunk one-armed bandit that prices a stack of bullion. Three 
 
 Gold, silver, platinum, and palladium are USD per troy ounce (31.1034768 g). Copper is the COMEX HG quote, USD per avoirdupois pound. The server converts copper to USD per troy ounce before the reels multiply (1 lb = 14.5833 troy oz). The readout shows both figures.
 
-If the feed fails, or a single metal fails, the cabinet keeps a labeled sample card stamped 12 Nov 2026. Sample chips are marked. The machine still spins.
+If Gold API fails for a metal, the server asks Yahoo Finance for that metal's front-month contract (GC=F, SI=F, PL=F, PA=F, and HG=F for copper). Those quotes need no key. Precious metals stay USD per troy ounce and copper stays USD per pound. The device also stores the last complete book in localStorage and shows that, with the time it was fetched, when both feeds fail. The 12 Nov 2026 sample card is only used when nothing has been saved. The machine still spins.
 
 **Reel 3 is a piece count**, not purity. People stack whole coins and bars (“ten 1 oz coins”, “one kilo bar”). The stops are 1, 2, 5, 10, 20, 25, 50, and 100. Purity stays at fine metal (.999 and better), which is what spot times weight means. A karat reel would hide that answer under jewelry math.
 
@@ -35,7 +35,10 @@ components/
   gauge.tsx gear.tsx
   ui/                   shadcn button and dialog
 lib/
-  prices.ts             Gold API fetch, cache, sample fallback
+  prices.ts             Gold API fetch, Yahoo Finance backup, cache, sample fallback
+  price-backup.ts       last good price kept on the device
+  backup-feed.ts        Yahoo Finance chart quotes
+  live-wire.ts          bulb age, feed words, local stamp
   price-book.ts         quote types and payload parsing
   metals.ts             catalog, weights, piece counts
   value.ts              troy-ounce math

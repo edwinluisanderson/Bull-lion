@@ -180,7 +180,7 @@ test("the melt-plate nixie follows the same melt state as the main plate", () =>
   assert.match(readout, /const face = meltWheelFace\(total\)/);
   assert.match(readout, /<WheelReadout value=\{face\.text\} motion=\{motion\} \/>/);
   assert.equal(readout.includes("RollingPrice"), false);
-  assert.match(readout, /Live wire/);
+  assert.match(readout, /liveWireLabel\(feed\)/);
   assert.equal(NIXIE_IGNITE_MS, 620);
   assert.equal(NIXIE_STAGGER_MS, 50);
   assert.equal(NIXIE_CYCLE_MS, 60);

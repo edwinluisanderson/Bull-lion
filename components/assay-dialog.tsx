@@ -126,7 +126,14 @@ export function AssayPanel({
               press and hold to lift and reorder your hoard.
             </p>
             <h3>7. Mind the Live Wire.</h3>
-            <p>Green means fresh, yellow is getting stale, red means the prices took a nap.</p>
+            <p>
+              The light shows how old the price is. Green means 30 minutes or less, amber means from 30 minutes up to
+              2 hours, and red means older than 2 hours. The words are separate and show the feed. Live Wire means the
+              last check got a price. Live Wire Lag means that check failed and the machine is trying again. Live Wire
+              Down means three checks in a row failed, so you are seeing the last price saved on this device. If Gold
+              API is quiet, a second free feed is asked before that saved price. The old workshop card is only used
+              when nothing has been saved.
+            </p>
             <h3>The fine print</h3>
             <p>
               {

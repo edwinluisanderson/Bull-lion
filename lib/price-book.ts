@@ -4,6 +4,31 @@ import { usdPerTroyOunce, type QuotedUnit } from "@/lib/value";
 export const LIVE_SPOT_NOTE =
   "Live spot from Gold API, cached on the server and refreshed about every 30 seconds. Precious metals are quoted per troy ounce. Copper is quoted per pound and converted before the math.";
 
+export type QuoteOrigin = "gold" | "backup" | "sample";
+
+/** Note for a book that mixed Gold API, the backup feed, and the workshop card. */
+export function priceBookNote(rows: { name: string; origin: QuoteOrigin }[], backupName: string): string {
+  const backup = rows.filter((row) => row.origin === "backup").map((row) => row.name);
+  const sample = rows.filter((row) => row.origin === "sample").map((row) => row.name);
+  if (backup.length === 0 && sample.length === 0) return LIVE_SPOT_NOTE;
+  const sentences: string[] = [];
+  if (backup.length > 0) {
+    const who = backup.length === rows.length ? "every metal" : backup.join(", ");
+    sentences.push(
+      `Gold API did not answer for ${who}. Those quotes are the latest front-month prices from ${backupName}.`,
+    );
+  }
+  if (sample.length > 0) {
+    sentences.push(
+      `${sample.join(", ")} fell back to the 12 Nov 2026 workshop card because neither live feed answered.`,
+    );
+  }
+  if (rows.some((row) => row.origin === "gold")) {
+    sentences.push("The rest are live from Gold API.");
+  }
+  return sentences.join(" ");
+}
+
 export type PriceSource = "live" | "sample" | "partial";
 
 export type MetalQuote = {
