@@ -5982,3 +5982,97 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .stack-download.is-raised radialGradient[id^="stack-down"][id$="bead"] stop,
   .stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop { transition: none; }
 }
+
+/* Live Wire sits on the melt glass frame's bottom rail, between the lower screws.
+   The plate's own corner screws stay, and the strip under the glass stays empty.
+   26px is 4px shorter than the old 30px row, so the plate drops by 4px. */
+.melt-figure > .lamp {
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  top: calc(100% - var(--nixie-glass-overlap) / 2);
+  transform: translate(-50%, -50%);
+  z-index: 7;
+  text-transform: none;
+}
+
+.nameplate.melt-plate {
+  padding-bottom: 26px;
+}
+
+/* Glass bulb in a drilled hole. The 1.25px chamfer sits outside the 11px layout box
+   (13.5px painted, -1.25px margin). No raised rim and no drop shadow, only the
+   soft glow in the state color. */
+.melt-figure > .lamp i {
+  position: relative;
+  box-sizing: border-box;
+  width: 13.5px;
+  height: 13.5px;
+  margin: -1.25px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #5a3a12 0%, #7a5420 30%, #b98a42 55%, #cfa75e 82%, #dcbb74 100%);
+  box-shadow: 0 0 3.5px 0.5px rgba(214, 255, 106, 0.55);
+}
+
+.melt-figure > .lamp i::before {
+  content: "";
+  position: absolute;
+  inset: 1.25px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #120a04 0 70%, #1e1208 100%);
+  box-shadow: inset 0.4px 0.5px 0.8px rgba(0, 0, 0, 0.9);
+}
+
+.melt-figure > .lamp i::after {
+  content: "";
+  position: absolute;
+  inset: 2.1px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.95) 0 0.55px, rgba(255, 255, 255, 0) 1.05px),
+    radial-gradient(circle at 36% 30%, #f6ffd2 0%, #d6ff6a 30%, #8fd62e 64%, #3f7d12 100%);
+  box-shadow: inset -0.5px -0.6px 0.8px rgba(0, 0, 0, 0.3);
+}
+
+.melt-figure > .lamp[data-state="yellow"] i {
+  background: linear-gradient(135deg, #5a3a12 0%, #7a5420 30%, #b98a42 55%, #cfa75e 82%, #dcbb74 100%);
+  box-shadow: 0 0 3.5px 0.5px rgba(255, 157, 0, 0.55);
+}
+
+.melt-figure > .lamp[data-state="yellow"] i::before {
+  background: radial-gradient(circle at 50% 50%, #120a04 0 70%, #1e1208 100%);
+}
+
+.melt-figure > .lamp[data-state="yellow"] i::after {
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.95) 0 0.55px, rgba(255, 255, 255, 0) 1.05px),
+    radial-gradient(circle at 36% 30%, #ffd98a 0%, #ff9d00 34%, #e07300 68%, #8a4200 100%);
+}
+
+.melt-figure > .lamp[data-state="red"] i {
+  box-shadow: 0 0 3.5px 0.5px rgba(255, 77, 58, 0.6);
+}
+
+.melt-figure > .lamp[data-state="red"] i::before {
+  background: radial-gradient(circle at 50% 50%, #120a04 0 70%, #1e1208 100%);
+}
+
+.melt-figure > .lamp[data-state="red"] i::after {
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.95) 0 0.55px, rgba(255, 255, 255, 0) 1.05px),
+    radial-gradient(circle at 36% 30%, #ffc9c0 0%, #ff4d3a 34%, #d81f12 68%, #7a0c06 100%);
+}
+
+@media (max-width: 360px) {
+  .melt-figure > .lamp .lamp-year {
+    display: none;
+  }
+}
+
+/* Words and the time share one inline group, in the lamp's own Cinzel.
+   A plain span would match `.lamp span` and fall back to the body serif. */
+.melt-figure > .lamp > .lamp-text,
+.melt-figure > .lamp > .lamp-text span {
+  font-family: inherit;
+  letter-spacing: inherit;
+}

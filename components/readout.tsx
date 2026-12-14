@@ -6,9 +6,14 @@ import { NameDrum } from "@/components/name-drum";
 import { RoundedLight } from "@/components/rounded-light";
 import { SilverNameTag } from "@/components/silver-name-tag";
 import { WheelReadout } from "@/components/wheel-readout";
-import { formatStamp } from "@/lib/format";
 import { meltWheelFace, type MeltWheelPhase } from "@/lib/melt-wheels";
-import { LIVE_WIRE_TICK_MS, liveWireState } from "@/lib/live-wire";
+import {
+  LIVE_WIRE_TICK_MS,
+  liveWireLabel,
+  liveWireStampParts,
+  liveWireState,
+  type FeedStatus,
+} from "@/lib/live-wire";
 import type { WeightSpec } from "@/lib/metals";
 import type { MetalQuote, PriceBook } from "@/lib/price-book";
 import { meltValue } from "@/lib/value";
@@ -22,6 +27,7 @@ export function Readout({
   motion = "idle",
   source,
   fetchedAt,
+  feed,
 }: {
   metal: MetalQuote;
   /** METAL reel order. The drum rolls through these names. */
@@ -33,6 +39,8 @@ export function Readout({
   motion?: MeltWheelPhase;
   source: PriceBook["source"];
   fetchedAt: string;
+  /** Feed words. Separate from the bulb, which follows the age of `fetchedAt`. */
+  feed: FeedStatus;
 }) {
   const total = meltValue(metal.usdPerTroyOz, weight.grams, pieces);
   const face = meltWheelFace(total);
@@ -57,6 +65,7 @@ export function Readout({
         ? "red"
         : "green"
       : liveWireState(fetchedAt, now, false);
+  const stamp = now == null ? null : liveWireStampParts(fetchedAt, navigator.language);
 
   return (
     <div className="melt-stack">
@@ -75,12 +84,24 @@ export function Readout({
             <button type="button" className="melt-exact-hit" aria-label={`Exact amount ${face.exact}`} aria-expanded={exactOpen} onClick={toggleExact} />
           ) : null}
           <SilverNameTag className="melt-price-tag" label="Melt Price" />
+          <p className="lamp" data-state={wire} data-testid="price-source">
+            <i />
+            <span className="lamp-text">
+              {liveWireLabel(feed)}
+              <span suppressHydrationWarning>
+                {stamp ? (
+                  <>
+                    {" · "}
+                    {stamp.time}
+                    {" · "}
+                    {stamp.date}
+                    <span className="lamp-year">{stamp.year}</span>
+                  </>
+                ) : null}
+              </span>
+            </span>
+          </p>
         </div>
-        <p className="lamp" data-state={wire} data-testid="price-source">
-          <i />
-          Live wire
-          <span> · {formatStamp(fetchedAt)}</span>
-        </p>
       </div>
     </div>
   );
