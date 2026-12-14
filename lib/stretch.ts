@@ -787,6 +787,55 @@ export function activeStretchRim(
   return stretchRim(direction, travel, itemHeight);
 }
 
+/** A count this reel already prints. Stretch-made numbers are not stops. */
+export function isPrintedReelStop(stops: readonly number[], value: number): boolean {
+  return stops.some((stop) => sameStop(stop, value));
+}
+
+/**
+ * Pack-ice glow for the count the stretch is showing.
+ * A new in-between count keeps today's rim. A printed stop has none.
+ */
+export function stretchCountGlow(input: {
+  direction: StretchDirection;
+  travel: number;
+  itemHeight: number;
+  centered: number;
+  stops: readonly number[];
+}): StretchRim {
+  const rim = stretchRim(input.direction, input.travel, input.itemHeight);
+  if (isPrintedReelStop(input.stops, input.centered)) return { ...rim, opacity: 0 };
+  return rim;
+}
+
+/** How long the glow takes to leave once a printed stop is centered again. */
+export const STRETCH_GLOW_FADE_MS = 200;
+
+export type StretchGlowFade = { from: number; startedAt: number };
+
+/**
+ * Follow the live glow. An in-between count takes today's opacity at once.
+ * A printed stop eases whatever is already showing down to zero.
+ */
+export function stepStretchGlow(input: {
+  shown: number;
+  target: number;
+  fade: StretchGlowFade | null;
+  now: number;
+  fadeMs?: number;
+}): { opacity: number; fade: StretchGlowFade | null } {
+  const fadeMs = input.fadeMs ?? STRETCH_GLOW_FADE_MS;
+  if (input.target > 0) return { opacity: input.target, fade: null };
+  const from = input.fade?.from ?? input.shown;
+  if (!(from > 0)) return { opacity: 0, fade: null };
+  const startedAt = input.fade?.startedAt ?? input.now;
+  const fade = { from, startedAt };
+  const t = fadeMs <= 0 ? 1 : Math.min(1, Math.max(0, (input.now - startedAt) / fadeMs));
+  const opacity = from * (1 - t);
+  if (t >= 1) return { opacity: 0, fade: null };
+  return { opacity, fade };
+}
+
 export type CountRow = { slot: number; value: number };
 export type GuestCount = {
   value: number;

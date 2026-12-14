@@ -3,7 +3,14 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { STRETCH_POP_FRACTIONS, stretchPopCount } from "@/lib/stretch-pops";
-import { STRETCH_RIM_FLOOR, activeStretchRim, stretchRim } from "@/lib/stretch";
+import {
+  STRETCH_GLOW_FADE_MS,
+  STRETCH_RIM_FLOOR,
+  activeStretchRim,
+  stepStretchGlow,
+  stretchCountGlow,
+  stretchRim,
+} from "@/lib/stretch";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
@@ -51,6 +58,68 @@ test("the stretch rim is gone once the gesture is released", () => {
   assert.equal(activeStretchRim(false, "down", 0, HEIGHT), null);
   assert.equal(activeStretchRim(false, "up", 1, HEIGHT), null);
   assert.equal(activeStretchRim(true, "down", HEIGHT / 2, HEIGHT)?.edge, "bottom");
+});
+
+test("a new in-between count keeps the pack-ice glow", () => {
+  const stops = [1, 2, 5, 10, 20];
+  const glow = stretchCountGlow({
+    direction: "up",
+    travel: HEIGHT / 2,
+    itemHeight: HEIGHT,
+    centered: 15,
+    stops,
+  });
+  assert.equal(glow.edge, "top");
+  assert.equal(glow.opacity, stretchRim("up", HEIGHT / 2, HEIGHT).opacity);
+  assert.ok(glow.opacity > STRETCH_RIM_FLOOR);
+});
+
+test("a regular stop reached by stretching has no glow", () => {
+  const stops = [1, 2, 5, 10, 20];
+  const landed = stretchCountGlow({
+    direction: "up",
+    travel: HEIGHT,
+    itemHeight: HEIGHT,
+    centered: 20,
+    stops,
+  });
+  assert.equal(landed.opacity, 0);
+  const home = stretchCountGlow({
+    direction: "down",
+    travel: 8,
+    itemHeight: HEIGHT,
+    centered: 10,
+    stops,
+  });
+  assert.equal(home.opacity, 0);
+  assert.equal(home.edge, "bottom");
+});
+
+test("settling back on a regular stop fades the glow off", () => {
+  const from = stretchRim("down", HEIGHT / 2, HEIGHT).opacity;
+  const start = stepStretchGlow({ shown: from, target: 0, fade: null, now: 1_000 });
+  assert.equal(start.opacity, from);
+  assert.ok(start.fade);
+  const mid = stepStretchGlow({
+    shown: from,
+    target: 0,
+    fade: start.fade,
+    now: 1_000 + STRETCH_GLOW_FADE_MS / 2,
+  });
+  assert.ok(mid.opacity < from && mid.opacity > 0);
+  const end = stepStretchGlow({
+    shown: from,
+    target: 0,
+    fade: start.fade,
+    now: 1_000 + STRETCH_GLOW_FADE_MS,
+  });
+  assert.equal(end.opacity, 0);
+  assert.equal(end.fade, null);
+  const cold = stepStretchGlow({ shown: 0, target: 0, fade: null, now: 1_000 });
+  assert.equal(cold.opacity, 0);
+  const live = stepStretchGlow({ shown: 0.2, target: from, fade: start.fade, now: 1_000 });
+  assert.equal(live.opacity, from);
+  assert.equal(live.fade, null);
 });
 
 test("the stretch glow is pack ice and falls off the pin edge", () => {
