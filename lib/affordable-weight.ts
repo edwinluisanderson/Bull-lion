@@ -1,7 +1,11 @@
+import { nearestMeltCents } from "@/lib/melt-wheels";
 import { WEIGHTS, type WeightSpec } from "@/lib/metals";
 import { meltValue } from "@/lib/value";
 
-/** True when this size, at the given piece count, is worth at least 1¢. Under 1¢ stays gray. */
+/**
+ * True when the wheels would show at least 1¢.
+ * A count grays only when `nearestMeltCents` is 0, the same rounding the drums use.
+ */
 export function weightShowsDollars(
   usdPerTroyOz: number,
   grams: number,
@@ -9,12 +13,12 @@ export function weightShowsDollars(
 ): boolean {
   if (!Number.isFinite(usdPerTroyOz) || usdPerTroyOz <= 0) return false;
   if (!Number.isFinite(pieces) || pieces <= 0) return false;
-  return meltValue(usdPerTroyOz, grams, pieces) >= 0.01;
+  return nearestMeltCents(meltValue(usdPerTroyOz, grams, pieces)) >= 1;
 }
 
 /**
  * Closest affordable stop by grams. Ties keep the heavier stop.
- * If every stop is under 1¢, the current index stays.
+ * If every stop rounds to 0¢, the current index stays.
  */
 export function nearestAffordableWeightIndex(
   weights: readonly WeightSpec[],
@@ -69,8 +73,8 @@ export function nearestOfferedCountIndex(
 
 /**
  * Piece-count stop to show for this weight.
- * The nearest count worth at least 1¢. A tie keeps the higher count.
- * If no count reaches 1¢, the highest count is the fallback.
+ * The nearest count whose wheels show at least 1¢. A tie keeps the higher count.
+ * If every count rounds to 0¢, the highest count is the fallback.
  */
 export function nearestAffordableCountIndex(
   counts: readonly number[],
