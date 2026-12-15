@@ -6167,3 +6167,133 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .reel-tune-reset {
   width: 100%;
 }
+
+/* Looks pass mock: one setting at a time, solid panel, bottom dock. */
+.reel-tune-dock[data-open="false"] {
+  top: 212px;
+  bottom: auto;
+}
+
+.reel-tune-dock[data-open="true"] {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  align-items: stretch;
+}
+
+.reel-tune-dock[data-open="true"] .reel-tune-panel {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    "nav nav nav"
+    "adjust adjust adjust"
+    "actions actions actions";
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+  padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  border-top: 2px solid #b08a45;
+  background: #140c08;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.55);
+}
+
+.reel-tune-nav {
+  grid-area: nav;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reel-tune-title {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.reel-tune-title .reel-tune-label {
+  font-size: 21px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.reel-tune-prev,
+.reel-tune-next {
+  font-size: 28px;
+  line-height: 1;
+  padding: 0;
+  width: 52px;
+}
+
+.reel-tune-adjust {
+  grid-area: adjust;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.reel-tune-adjust .reel-tune-step {
+  width: 56px;
+  font-size: 24px;
+  padding: 0;
+}
+
+.reel-tune-adjust .reel-tune-value {
+  width: 5.5rem;
+  font-size: 21px;
+  background: rgba(255, 248, 236, 0.1);
+}
+
+.reel-tune-adjust .reel-tune-default {
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.reel-tune-actions {
+  grid-area: actions;
+  display: flex;
+  gap: 8px;
+}
+
+.reel-tune-actions .reel-tune-reset {
+  flex: 1;
+  width: auto;
+}
+
+.reel-tune-actions .reel-tune-toggle {
+  flex: 1;
+}
+
+.reel-tune-dock .reel-tune-step,
+.reel-tune-dock .reel-tune-reset,
+.reel-tune-dock .reel-tune-toggle {
+  background: #2a1a10;
+  border: 1px solid rgba(198, 161, 90, 0.55);
+}
+
+@media (min-width: 380px) {
+  .reel-tune-dock[data-open="true"] .reel-tune-panel {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "nav actions"
+      "adjust actions";
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .reel-tune-actions {
+    flex-direction: column;
+    justify-content: center;
+  }
+  .reel-tune-actions .reel-tune-reset,
+  .reel-tune-actions .reel-tune-toggle {
+    flex: none;
+    width: 84px;
+    min-width: 84px;
+    padding: 0 8px;
+  }
+}

@@ -546,9 +546,10 @@ export type FingerReleasePlan = {
  * What a finger-up does.
  * A fast lift is a flick. On a reel that is still braking, that flick is added
  * to the reel's current speed and capped. A grabbed reel throws the finger's
- * own speed, the same on metal, weight, and count. A slow lift eases to the
- * nearest stop. Letting go while the brake is still working coasts from the
- * reel's current speed.
+ * own speed, capped at the shared top speed, the same on metal, weight, and
+ * count even if one of them still carries a little spin. A slow lift eases to
+ * the nearest stop. Letting go while the brake is still working coasts from
+ * the reel's current speed.
  */
 export function planFingerRelease(input: {
   spinAtContact: number;
@@ -564,7 +565,15 @@ export function planFingerRelease(input: {
     return { kind: "coast", velocity: reel };
   }
   if (!fast) return { kind: "nearest", velocity: finger };
-  // A grabbed reel throws the finger's own speed. Capping here made one
-  // reel, still carrying a little spin, land short of the others.
-  return { kind: "flick", velocity: finger };
+  // A grabbed reel throws the finger's own speed, capped at the shared top
+  // speed. The cap does not add leftover spin, so a reel that is still
+  // moving a little leaves at the same speed as one that was already still.
+  return { kind: "flick", velocity: capFingerThrow(finger) };
+}
+
+function capFingerThrow(speed: number): number {
+  const cap = getReelTune().topSpeed;
+  if (!(cap > 0) || !Number.isFinite(speed)) return speed;
+  if (Math.abs(speed) <= cap) return speed;
+  return Math.sign(speed) * cap;
 }

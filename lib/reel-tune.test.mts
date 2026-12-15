@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,11 +14,13 @@ import {
   FINGER_BRAKE_STILL,
   FLICK_TOP_SPEED,
   fingerBrakeDecel,
+  planFingerRelease,
   planFlickLanding,
   windFlickSpeed,
 } from "@/lib/flick-physics";
 import {
   REEL_TUNE_DEFAULTS,
+  REEL_TUNE_FIELDS,
   REEL_TUNE_STORAGE_KEY,
   type TuneStorage,
   clampTuneValue,
@@ -188,13 +191,64 @@ test("the tune toggle opens and closes the panel", () => {
   assert.match(open, /aria-expanded="true"/);
   assert.match(open, />Close</);
   assert.match(open, /Flick distance/);
-  assert.match(open, /Flick stacking/);
-  assert.match(open, /Top speed/);
-  assert.match(open, /Hold-still brake/);
-  assert.match(open, /Same-way brake/);
-  assert.match(open, /Against brake/);
-  assert.match(open, /Against climb/);
+  // Looks-pass mock: the open panel shows one setting at a time, with prev/next.
+  assert.match(open, /aria-label="Previous setting"/);
+  assert.match(open, /aria-label="Next setting"/);
+  assert.equal(open.includes("Flick stacking"), false);
   assert.match(open, /Default 8/);
   assert.match(open, />Reset</);
   assert.match(open, /reel-tune-panel/);
+  for (const [index, field] of REEL_TUNE_FIELDS.entries()) {
+    const html = renderToStaticMarkup(createElement(ReelTuneDock, { ...props, open: true, index }));
+    assert.match(html, new RegExp(field.label));
+    assert.match(html, />Reset</);
+    assert.match(html, />Close</);
+    for (const other of REEL_TUNE_FIELDS) {
+      if (other.key !== field.key) assert.equal(html.includes(other.label), false, other.label);
+    }
+  }
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.reel-tune-dock\[data-open="false"\]\s*\{[^}]*top:\s*212px/);
+  assert.match(css, /min-height:\s*44px/);
+});
+
+test("a grabbed throw is capped at top speed and lands the same on every reel", () => {
+  resetReelTune(null);
+  const counts = [5, 16, 9];
+  const landed = (finger: number, reelVelocity: number) => {
+    const release = planFingerRelease({
+      spinAtContact: reelVelocity,
+      braking: false,
+      reelVelocity,
+      fingerVelocity: finger,
+    });
+    return counts.map((count) => {
+      const plan = planFlickLanding({
+        position: 2,
+        velocity: release.velocity,
+        decel: brakeDecel(),
+        count,
+        isEnabled: () => true,
+      });
+      return { velocity: release.velocity, stop: plan.stop, travel: plan.stop - 2 };
+    });
+  };
+  try {
+    const still = landed(-48, 0);
+    const spinning = landed(-48, -6);
+    assert.equal(still[0].velocity, -30);
+    assert.deepEqual(spinning.map((run) => run.velocity), still.map((run) => run.velocity));
+    assert.deepEqual(spinning.map((run) => run.travel), still.map((run) => run.travel));
+    assert.equal(still[0].travel, still[1].travel);
+    assert.equal(still[1].travel, still[2].travel);
+    for (const run of still) assert.equal(run.stop, Math.round(run.stop));
+    setReelTune({ topSpeed: 12 });
+    const lowered = landed(-40, -3);
+    assert.equal(lowered[0].velocity, -12);
+    assert.equal(lowered[0].travel, lowered[1].travel);
+    assert.equal(lowered[1].travel, lowered[2].travel);
+    for (const run of lowered) assert.equal(run.stop, Math.round(run.stop));
+  } finally {
+    resetReelTune(null);
+  }
 });

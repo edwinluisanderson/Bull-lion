@@ -107,7 +107,7 @@ test("the three release cases keep their speeds", () => {
     fingerVelocity: -48,
   });
   assert.equal(fromRest.kind, "flick");
-  assert.equal(fromRest.velocity, -48);
+  assert.equal(fromRest.velocity, -FLICK_TOP_SPEED);
 
   const slow = planFingerRelease({
     spinAtContact: 0,
