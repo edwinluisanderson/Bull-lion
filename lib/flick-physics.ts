@@ -5,6 +5,7 @@ import {
   nearestEnabledNotch,
   PAYLINE_STOP_PX,
 } from "@/lib/drum";
+import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
 
 /**
  * Stop pitch for a finger flick, in CSS pixels.
@@ -258,4 +259,183 @@ export function advanceFlickLanding(input: {
     velocity: dir * Math.min(nextSpeed, speed),
     done: false,
   };
+}
+
+/**
+ * Fastest finger-flick spin before a phone strobes.
+ * Half a face per frame at 60Hz is 30 stops per second. The handle pull
+ * keeps {@link REEL_SPEED_CAP} and does not read this.
+ */
+export const FLICK_TOP_SPEED = 30;
+
+/**
+ * Relative stops per second at which the reel grabs the finger.
+ * After this, the reel follows the finger 1:1 until the finger lifts.
+ */
+export const FINGER_GRAB_SPEED = 0.45;
+
+/** A finger slower than this, in stops per second, is holding still. */
+export const FINGER_STILL_SPEED = 0.2;
+
+/** Same direction as the spin, and slower than the reel. Stops per second squared. */
+export const FINGER_BRAKE_LIGHT = 5;
+
+/** Finger holding still. Stops per second squared. */
+export const FINGER_BRAKE_STILL = 14;
+
+/** Against the spin, before the drag-speed term. Stops per second squared. */
+export const FINGER_BRAKE_HARD = 32;
+
+/** Extra deceleration for each stop per second the finger drags against the spin. */
+export const FINGER_BRAKE_OPPOSE = 22;
+
+/** Acceleration toward a finger that is faster than the reel. Stops per second squared. */
+export const FINGER_BOOST_ACCEL = 48;
+
+export type FingerBrakeKind = "boost" | "light" | "still" | "oppose";
+
+/**
+ * How the finger is moving relative to the reel.
+ * Only a finger faster than the reel, in the reel's direction, speeds it up.
+ */
+export function fingerBrakeKind(reelVelocity: number, fingerVelocity: number): FingerBrakeKind {
+  const reelSpeed = Math.abs(reelVelocity);
+  const fingerSpeed = Math.abs(fingerVelocity);
+  if (fingerSpeed <= FINGER_STILL_SPEED) return "still";
+  const sameWay = reelSpeed <= 1e-6 || Math.sign(fingerVelocity) === Math.sign(reelVelocity);
+  if (sameWay && fingerSpeed > reelSpeed + 1e-6) return "boost";
+  if (!sameWay) return "oppose";
+  return "light";
+}
+
+/** Deceleration for a brake step. A boost returns 0; the step accelerates instead. */
+export function fingerBrakeDecel(reelVelocity: number, fingerVelocity: number): number {
+  const kind = fingerBrakeKind(reelVelocity, fingerVelocity);
+  if (kind === "boost") return 0;
+  if (kind === "light") return FINGER_BRAKE_LIGHT;
+  if (kind === "still") return FINGER_BRAKE_STILL;
+  return FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * Math.abs(fingerVelocity);
+}
+
+/**
+ * Finger speed in stops per second from the last pointer step.
+ * Same pitch as a flick, so metal, weight, and count agree.
+ */
+export function fingerStopsPerSecond(samples: { t: number; y: number }[]): number {
+  const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+  if (finite.length < 2) return 0;
+  const last = finite[finite.length - 1];
+  const prev = finite[finite.length - 2];
+  const dt = last.t - prev.t;
+  if (!(dt > 0)) return 0;
+  return flickStopsPerSecond(((last.y - prev.y) / dt) * 1000);
+}
+
+function cappedFingerTarget(fingerVelocity: number): number {
+  const speed = Math.min(FLICK_TOP_SPEED, Math.abs(fingerVelocity));
+  return (Math.sign(fingerVelocity) || 1) * speed;
+}
+
+/**
+ * One brake step while a finger is down on a spinning reel.
+ * Speed never reverses inside the step. A grab reports the finger's speed
+ * and leaves the position where the brake finished, so the follow can start
+ * without a jump.
+ */
+export function stepFingerBrake(input: {
+  position: number;
+  reelVelocity: number;
+  fingerVelocity: number;
+  dt: number;
+}): { position: number; velocity: number; grab: boolean } {
+  const position = Number.isFinite(input.position) ? input.position : 0;
+  const reelVelocity = Number.isFinite(input.reelVelocity) ? input.reelVelocity : 0;
+  const fingerVelocity = Number.isFinite(input.fingerVelocity) ? input.fingerVelocity : 0;
+  const dt = input.dt > 0 ? input.dt : 0;
+  if (Math.abs(reelVelocity - fingerVelocity) <= FINGER_GRAB_SPEED) {
+    return { position, velocity: fingerVelocity, grab: true };
+  }
+  if (!(dt > 0)) return { position, velocity: reelVelocity, grab: false };
+
+  const kind = fingerBrakeKind(reelVelocity, fingerVelocity);
+  if (kind === "boost") {
+    const target = cappedFingerTarget(fingerVelocity);
+    const ahead =
+      Math.sign(reelVelocity) === Math.sign(target) && Math.abs(reelVelocity) >= Math.abs(target) - 1e-9;
+    if (ahead) {
+      return {
+        position: position + reelVelocity * dt,
+        velocity: reelVelocity,
+        grab: Math.abs(reelVelocity - fingerVelocity) <= FINGER_GRAB_SPEED,
+      };
+    }
+    const delta = target - reelVelocity;
+    const step = Math.sign(delta) * Math.min(Math.abs(delta), FINGER_BOOST_ACCEL * dt);
+    let velocity = reelVelocity + step;
+    const next = position + ((reelVelocity + velocity) / 2) * dt;
+    if (Math.abs(velocity - fingerVelocity) <= FINGER_GRAB_SPEED) velocity = fingerVelocity;
+    return { position: next, velocity, grab: velocity === fingerVelocity };
+  }
+
+  const step = coastAdvance(position, reelVelocity, dt, () => true, 1, fingerBrakeDecel(reelVelocity, fingerVelocity));
+  if (Math.abs(step.velocity - fingerVelocity) <= FINGER_GRAB_SPEED) {
+    return { position: step.position, velocity: fingerVelocity, grab: true };
+  }
+  return { position: step.position, velocity: step.velocity, grab: false };
+}
+
+/**
+ * Speed after a flick. The flick's own speed is added in full, then held
+ * at {@link FLICK_TOP_SPEED}. A flick already at or above the cap does not
+ * go faster. From rest, the result is the flick itself, capped, so a light
+ * flick stays light and only a hard flick reaches the top.
+ */
+export function windFlickSpeed(current: number, flick: number): number {
+  if (!Number.isFinite(current) || !Number.isFinite(flick)) return 0;
+  const sum = current + flick;
+  const cap = FLICK_TOP_SPEED;
+  if (!(cap > 0)) return sum;
+  const currentAbs = Math.abs(current);
+  const sumAbs = Math.abs(sum);
+  if (currentAbs >= cap - 1e-9 && sumAbs > currentAbs + 1e-9 && Math.sign(sum) === Math.sign(current)) {
+    return current;
+  }
+  const limit = currentAbs >= cap ? currentAbs : cap;
+  if (sumAbs <= limit + 1e-9) return sum;
+  const sign = Math.sign(sum) || Math.sign(flick) || Math.sign(current) || 1;
+  return sign * limit;
+}
+
+export type FingerReleasePlan = {
+  /** Fast lift, slow lift onto the nearest stop, or a coast from the brake. */
+  kind: "flick" | "nearest" | "coast";
+  velocity: number;
+};
+
+/**
+ * What a finger-up does.
+ * A fast lift is a flick. On a reel that is still braking, that flick is added
+ * to the reel's current speed and capped. A grabbed reel that was spinning
+ * when the finger arrived throws the flick, capped. A grabbed reel that was
+ * still throws the raw flick, so an existing from-rest landing is unchanged.
+ * A slow lift on a grabbed reel eases to the nearest stop. Letting go while
+ * the brake is still working coasts from the reel's current speed.
+ */
+export function planFingerRelease(input: {
+  spinAtContact: number;
+  braking: boolean;
+  reelVelocity: number;
+  fingerVelocity: number;
+}): FingerReleasePlan {
+  const finger = Number.isFinite(input.fingerVelocity) ? input.fingerVelocity : 0;
+  const reel = Number.isFinite(input.reelVelocity) ? input.reelVelocity : 0;
+  const beganSpinning = Math.abs(input.spinAtContact) > FINGER_GRAB_SPEED;
+  const fast = Math.abs(finger) >= FLICK_COAST_SPEED;
+  if (input.braking) {
+    if (fast) return { kind: "flick", velocity: windFlickSpeed(reel, finger) };
+    return { kind: "coast", velocity: reel };
+  }
+  if (!fast) return { kind: "nearest", velocity: finger };
+  if (!beganSpinning) return { kind: "flick", velocity: finger };
+  return { kind: "flick", velocity: windFlickSpeed(0, finger) };
 }

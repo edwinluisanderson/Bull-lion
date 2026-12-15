@@ -31,7 +31,16 @@ import {
   type LandingWatch,
 } from "@/lib/reel-landing";
 import { detentForStop } from "@/lib/spin-gate";
-import { advanceFlickLanding, flickReleaseVelocity, planFlickLanding } from "@/lib/flick-physics";
+import {
+  advanceFlickLanding,
+  FINGER_GRAB_SPEED,
+  fingerStopsPerSecond,
+  flickReleaseVelocity,
+  planFingerRelease,
+  planFlickLanding,
+  stepFingerBrake,
+  windFlickSpeed,
+} from "@/lib/flick-physics";
 import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { paintReelWindow, reelWindowRows } from "@/lib/reel-window";
@@ -282,6 +291,16 @@ export function createReelEngine(options: {
   /** Locked at flick release. The handle pull does not write this. */
   let flickStop: number | null = null;
   let flickDecel = 0;
+  /**
+   * Finger is down on a reel that was already spinning. Position follows the
+   * brake until the reel grabs. A still press and a metal-switch roll leave
+   * this false and grab immediately.
+   */
+  let fingerBraking = false;
+  /** Reel speed at pointer down. Zero when the press began on a still reel. */
+  let spinAtContact = 0;
+  /** A coast frame has painted. A release that has not painted yet is still a grab. */
+  let coastStepped = false;
   let iceFrom = 0;
   let iceVelocity = 0;
   let iceHandoff = 0;
@@ -334,6 +353,7 @@ export function createReelEngine(options: {
   }
 
   function setPhase(next: Phase) {
+    if (next !== "coast") coastStepped = false;
     if (next === "idle") jumping = false;
     if (next === "idle" || next === "drag") cruiseArmed = false;
     emitGesture(next !== "idle" && !jumping);
@@ -726,6 +746,46 @@ export function createReelEngine(options: {
     raf = requestAnimationFrame(tick);
   }
 
+  /** The brake has caught the finger. Later moves follow 1:1 from here. */
+  function grabFinger() {
+    fingerBraking = false;
+    if (!drag) {
+      velocity = 0;
+      return;
+    }
+    const last = drag.samples[drag.samples.length - 1];
+    if (last) {
+      drag.originY = last.y;
+      drag.originPos = position;
+    }
+    velocity = 0;
+    setPos(position);
+  }
+
+  /** Brake toward the finger. Split a long frame so each stop can tick. */
+  function stepBrake(frameSeconds: number) {
+    if (!drag || !fingerBraking) return;
+    let left = frameSeconds;
+    for (let guard = 0; guard < 64 && left > 1e-6 && fingerBraking; guard += 1) {
+      const speed = Math.max(Math.abs(velocity), 1e-3);
+      const dt = Math.min(left, REEL_MAX_FRAME_DT, 0.45 / speed);
+      if (!(dt > 0)) return;
+      const step = stepFingerBrake({
+        position,
+        reelVelocity: velocity,
+        fingerVelocity: fingerStopsPerSecond(drag.samples),
+        dt,
+      });
+      left -= dt;
+      velocity = step.velocity;
+      setPos(step.position);
+      if (step.grab) {
+        grabFinger();
+        return;
+      }
+    }
+  }
+
   function tick(now: number) {
     raf = 0;
     try {
@@ -754,7 +814,16 @@ export function createReelEngine(options: {
       return;
     }
     if (pullClock && !pullSettled && phase !== "coast") phase = "coast";
-    if (phase === "idle" || phase === "drag") return;
+    if (phase === "idle") return;
+    if (phase === "drag") {
+      if (!fingerBraking) return;
+      const brakeSeconds = Math.max(0, (now - last) / 1000);
+      const brakeDt = Math.min(REEL_MAX_FRAME_DT, brakeSeconds);
+      last = now;
+      stepBrake(brakeDt);
+      if (fingerBraking && raf === 0) raf = requestAnimationFrame(tick);
+      return;
+    }
     const frameSeconds = Math.max(0, (now - last) / 1000);
     const dt = Math.min(REEL_MAX_FRAME_DT, frameSeconds);
     last = now;
@@ -774,6 +843,7 @@ export function createReelEngine(options: {
     }
 
     if (phase === "coast") {
+      coastStepped = true;
       const count = reelCount();
       if (pullClock && !pullSettled) {
         if (pullStarted === 0) pullStarted = now;
@@ -1270,9 +1340,19 @@ export function createReelEngine(options: {
       // A second finger lands as another pointerdown before the pinch starts.
       // Starting over here would record the stop already crossed as the origin.
       if (phase === "drag" && drag) return;
-      if (pullBlocksFinger(time)) return;
       // A metal-switch roll ends where the finger landed. It does not finish
-      // and it does not spring back to the count it left.
+      // and it does not spring back to the count it left. The finger brake
+      // does not apply to that short roll.
+      const scriptedRoll = autoRolling || rollTimer !== undefined || phase === "script";
+      const livePull = pullBlocksFinger(time);
+      const spun = coastStepped && (phase === "coast" || Math.abs(velocity) > FINGER_GRAB_SPEED);
+      const coasting =
+        !scriptedRoll &&
+        !options.isReduced() &&
+        phase !== "snap" &&
+        (livePull || spun);
+      spinAtContact = coasting ? velocity : 0;
+      fingerBraking = coasting;
       takeOverRoll();
       releasePullLatch();
       pullClock = false;
@@ -1284,7 +1364,7 @@ export function createReelEngine(options: {
       stop();
       handedOff = false;
       clearHold();
-      velocity = 0;
+      if (!coasting) velocity = 0;
       setPhase("drag");
       publishStretch(null);
       drag = {
@@ -1295,6 +1375,12 @@ export function createReelEngine(options: {
         samples: [{ t: time, y }],
       };
       gesture = "drag";
+      if (coasting) {
+        schedule();
+        return;
+      }
+      // Stretch only from a fresh press on a reel that was already still.
+      if (scriptedRoll) return;
       const stretch = options.getStretch();
       if (stretch && pressHitsCenter(localY, height)) {
         gesture = "pending";
@@ -1325,9 +1411,11 @@ export function createReelEngine(options: {
           clearHold();
         }
       }
-      setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
       drag.samples.push({ t: time, y });
       while (drag.samples.length > 16) drag.samples.shift();
+      // Still braking: the frame loop moves the reel. A grab follows 1:1.
+      if (fingerBraking) return;
+      setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
     },
     pointerCancel() {
       clearHold();
@@ -1341,6 +1429,9 @@ export function createReelEngine(options: {
       camNotch = null;
       glideTarget = null;
       flickStop = null;
+      fingerBraking = false;
+      spinAtContact = 0;
+      stop();
       publishStretch(null);
       if (guest) {
         guest = null;
@@ -1378,7 +1469,8 @@ export function createReelEngine(options: {
       }
       handedOff = false;
       if (phase !== "drag" || !drag) return;
-      if (Number.isFinite(y) && Number.isFinite(time)) {
+      const braking = fingerBraking;
+      if (!braking && Number.isFinite(y) && Number.isFinite(time)) {
         const last = drag.samples[drag.samples.length - 1];
         const prev = drag.samples[drag.samples.length - 2] ?? last;
         const gestureDir = last && prev && last !== prev ? Math.sign(last.y - prev.y) : 0;
@@ -1388,12 +1480,56 @@ export function createReelEngine(options: {
           drag.samples.push({ t: time as number, y: y as number });
           setPos(drag.originPos - ((y as number) - drag.originY) / REEL_ITEM_HEIGHT);
         }
+      } else if (braking && Number.isFinite(y) && Number.isFinite(time)) {
+        const last = drag.samples[drag.samples.length - 1];
+        if (last && (last.t !== time || last.y !== y)) {
+          drag.samples.push({ t: time as number, y: y as number });
+        }
       }
       const samples = drag.samples;
+      const contact = spinAtContact;
       drag = null;
+      fingerBraking = false;
+      spinAtContact = 0;
       hapticClick();
       options.flushKinetics?.();
       const speed = options.isReduced() ? 0 : velocityFrom(samples);
+      if (braking) {
+        stop();
+        const plan = planFingerRelease({
+          spinAtContact: contact,
+          braking: true,
+          reelVelocity: velocity,
+          fingerVelocity: speed,
+        });
+        const count = reelCount();
+        landingWatch = armLandingWatch();
+        glideTarget = null;
+        if (options.flickLookahead && !options.isReduced()) {
+          const planned = planFlickLanding({
+            position,
+            velocity: plan.velocity,
+            decel: brakeDecel(),
+            count,
+            isEnabled: enabledExpanded,
+          });
+          flickStop = planned.stop;
+          flickDecel = planned.decel;
+          velocity = planned.velocity;
+          if (!(Math.abs(velocity) > 1e-8) || !(Math.abs(planned.stop - position) > 1e-4)) {
+            finishFlickLanding(planned.stop);
+            return;
+          }
+        } else {
+          flickStop = null;
+          velocity = plan.velocity;
+        }
+        setAudioSpin(true);
+        cruiseArmed = true;
+        setPhase("coast");
+        schedule();
+        return;
+      }
       const count = reelCount();
       const recent = samples.slice(-4);
       const finger = recent.length >= 2 ? Math.sign(recent[recent.length - 1].y - recent[0].y) : 0;
@@ -1435,10 +1571,11 @@ export function createReelEngine(options: {
       }
       landingWatch = armLandingWatch();
       glideTarget = null;
+      const thrown = Math.abs(contact) > FINGER_GRAB_SPEED ? windFlickSpeed(0, speed) : speed;
       if (options.flickLookahead) {
         const plan = planFlickLanding({
           position,
-          velocity: speed,
+          velocity: thrown,
           decel: brakeDecel(),
           count,
           isEnabled: enabledExpanded,
@@ -1452,7 +1589,7 @@ export function createReelEngine(options: {
         }
       } else {
         flickStop = null;
-        velocity = speed;
+        velocity = thrown;
       }
       setAudioSpin(true);
       cruiseArmed = true;
@@ -1606,6 +1743,8 @@ export function createReelEngine(options: {
       clearHold();
       stop();
       drag = null;
+      fingerBraking = false;
+      spinAtContact = 0;
       setPhase("idle");
     },
   };

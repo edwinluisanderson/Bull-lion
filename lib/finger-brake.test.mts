@@ -1,0 +1,739 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createReelEngine, type StretchFrame } from "@/components/reel";
+import { brakeDecel, REEL_SPEED_CAP, stopsCrossed } from "@/lib/drum";
+import {
+  advanceFlickLanding,
+  FINGER_BOOST_ACCEL,
+  FINGER_BRAKE_HARD,
+  FINGER_BRAKE_LIGHT,
+  FINGER_BRAKE_OPPOSE,
+  FINGER_BRAKE_STILL,
+  FINGER_GRAB_SPEED,
+  FINGER_STILL_SPEED,
+  FLICK_REFERENCE_FACE_PX,
+  FLICK_TOP_SPEED,
+  fingerBrakeDecel,
+  fingerBrakeKind,
+  fingerStopsPerSecond,
+  flickReleaseVelocity,
+  planFingerRelease,
+  planFlickLanding,
+  stepFingerBrake,
+  windFlickSpeed,
+} from "@/lib/flick-physics";
+import { resetHapticQueue } from "@/lib/haptics";
+import { advanceMeltWheels, createMeltWheelRun, layoutWheels, meltWheelMotion } from "@/lib/melt-wheels";
+import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
+import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
+import { STRETCH_HOLD_MS } from "@/lib/stretch";
+import { pullFrame, pullJitteredSpeed, randomLitFace } from "@/lib/pull-spin";
+
+const allOn = () => true;
+
+test("finger brake rates are named and ordered", () => {
+  assert.equal(FLICK_REFERENCE_FACE_PX, 86);
+  assert.equal(REEL_ITEM_HEIGHT, 86);
+  assert.equal(FLICK_TOP_SPEED, 30);
+  assert.ok(FINGER_BRAKE_LIGHT < FINGER_BRAKE_STILL);
+  assert.ok(FINGER_BRAKE_STILL < FINGER_BRAKE_HARD);
+  assert.ok(FINGER_BRAKE_OPPOSE > 0);
+  assert.ok(FINGER_BOOST_ACCEL > 0);
+  assert.ok(FINGER_GRAB_SPEED > 0);
+  assert.ok(FINGER_STILL_SPEED < FINGER_GRAB_SPEED);
+  assert.ok(FLICK_TOP_SPEED > REEL_SPEED_CAP);
+});
+
+test("each finger-brake case uses the shared rates", () => {
+  const dt = 1 / 60;
+  const reel = 12;
+  assert.equal(fingerBrakeKind(reel, 1.2), "light");
+  assert.equal(fingerBrakeDecel(reel, 1.2), FINGER_BRAKE_LIGHT);
+  assert.equal(fingerBrakeKind(reel, 0), "still");
+  assert.equal(fingerBrakeDecel(reel, 0), FINGER_BRAKE_STILL);
+  assert.equal(fingerBrakeKind(reel, -0.8), "oppose");
+  assert.equal(fingerBrakeKind(reel, -6), "oppose");
+  assert.ok(fingerBrakeDecel(reel, -6) > fingerBrakeDecel(reel, -0.8));
+  assert.equal(
+    fingerBrakeDecel(reel, -6) - fingerBrakeDecel(reel, -0.8),
+    FINGER_BRAKE_OPPOSE * (6 - 0.8),
+  );
+  assert.equal(fingerBrakeKind(reel, 18), "boost");
+  assert.equal(fingerBrakeDecel(reel, 18), 0);
+
+  const light = stepFingerBrake({ position: 2, reelVelocity: reel, fingerVelocity: 1.2, dt });
+  const still = stepFingerBrake({ position: 2, reelVelocity: reel, fingerVelocity: 0, dt });
+  const opposeSlow = stepFingerBrake({ position: 2, reelVelocity: reel, fingerVelocity: -0.8, dt });
+  const opposeFast = stepFingerBrake({ position: 2, reelVelocity: reel, fingerVelocity: -6, dt });
+  const boost = stepFingerBrake({ position: 2, reelVelocity: reel, fingerVelocity: 18, dt });
+  assert.ok(boost.velocity > reel, `boost ${boost.velocity}`);
+  assert.ok(boost.velocity <= 18);
+  assert.ok(light.velocity < reel && light.velocity > still.velocity, `light ${light.velocity} still ${still.velocity}`);
+  assert.ok(still.velocity > opposeSlow.velocity, `still ${still.velocity} oppose ${opposeSlow.velocity}`);
+  assert.ok(opposeSlow.velocity > opposeFast.velocity, `slow ${opposeSlow.velocity} fast ${opposeFast.velocity}`);
+  for (const step of [light, still, opposeSlow, opposeFast, boost]) {
+    assert.equal(step.grab, false);
+    assert.ok(step.velocity > 0, `reversed to ${step.velocity}`);
+  }
+
+  const upward = stepFingerBrake({ position: 0, reelVelocity: -reel, fingerVelocity: -18, dt });
+  assert.ok(upward.velocity < -reel);
+  assert.ok(upward.velocity >= -18);
+});
+
+test("a reel grabs when it is barely moving relative to the finger and then does not drift", () => {
+  const grabbed = stepFingerBrake({ position: 3.25, reelVelocity: 0.2, fingerVelocity: 0, dt: 1 / 60 });
+  assert.equal(grabbed.grab, true);
+  assert.equal(grabbed.position, 3.25);
+  assert.equal(grabbed.velocity, 0);
+
+  const matched = stepFingerBrake({ position: 4, reelVelocity: 6, fingerVelocity: 6.2, dt: 1 / 60 });
+  assert.equal(matched.grab, true);
+  assert.equal(matched.position, 4);
+  assert.equal(matched.velocity, 6.2);
+});
+
+test("the three release cases keep their speeds", () => {
+  const fromRest = planFingerRelease({
+    spinAtContact: 0,
+    braking: false,
+    reelVelocity: 0,
+    fingerVelocity: -48,
+  });
+  assert.equal(fromRest.kind, "flick");
+  assert.equal(fromRest.velocity, -48);
+
+  const slow = planFingerRelease({
+    spinAtContact: 0,
+    braking: false,
+    reelVelocity: 0,
+    fingerVelocity: 0.1,
+  });
+  assert.equal(slow.kind, "nearest");
+  assert.ok(Math.abs(slow.velocity) < FLICK_COAST_SPEED);
+
+  const coast = planFingerRelease({
+    spinAtContact: 16,
+    braking: true,
+    reelVelocity: 11.5,
+    fingerVelocity: 0,
+  });
+  assert.equal(coast.kind, "coast");
+  assert.equal(coast.velocity, 11.5);
+
+  const added = planFingerRelease({
+    spinAtContact: 16,
+    braking: true,
+    reelVelocity: 12,
+    fingerVelocity: 8,
+  });
+  assert.equal(added.kind, "flick");
+  assert.equal(added.velocity, windFlickSpeed(12, 8));
+  assert.equal(added.velocity, 20);
+});
+
+test("wind-up adds the flick and stops at the strobe cap", () => {
+  assert.equal(windFlickSpeed(0, 10), 10);
+  assert.equal(windFlickSpeed(0, -10), -10);
+  assert.equal(windFlickSpeed(0, 40), FLICK_TOP_SPEED);
+  assert.equal(windFlickSpeed(0, -80), -FLICK_TOP_SPEED);
+  assert.equal(windFlickSpeed(10, 4), 14);
+  assert.equal(windFlickSpeed(10, 8), 18);
+  assert.notEqual(windFlickSpeed(10, 4) - 10, windFlickSpeed(10, 8) - 10);
+  const fixedThird = (FLICK_TOP_SPEED - 10) / 3;
+  assert.ok(Math.abs(windFlickSpeed(10, 4) - 10 - fixedThird) > 0.5);
+  assert.equal(windFlickSpeed(28, 10), FLICK_TOP_SPEED);
+  assert.equal(windFlickSpeed(-28, -10), -FLICK_TOP_SPEED);
+  assert.equal(windFlickSpeed(40, 10), 40);
+  assert.equal(windFlickSpeed(-40, -5), -40);
+  assert.equal(fingerStopsPerSecond([
+    { t: 0, y: 0 },
+    { t: 1000, y: FLICK_REFERENCE_FACE_PX },
+  ]), -1);
+});
+
+test("metal, weight, and count share one brake step", () => {
+  const dt = 1 / 60;
+  const finger = -1.5;
+  const reels = [5, WEIGHTS.length, COUNTS.length];
+  const steps = reels.map(() =>
+    stepFingerBrake({ position: 4.2, reelVelocity: -9, fingerVelocity: finger, dt }),
+  );
+  for (const step of steps) {
+    assert.equal(step.velocity, steps[0].velocity);
+    assert.equal(step.position, steps[0].position);
+    assert.equal(step.grab, steps[0].grab);
+  }
+  assert.equal(fingerBrakeKind(-9, finger), "light");
+});
+
+type Clocked = {
+  engine: ReturnType<typeof createReelEngine>;
+  read: () => { position: number; velocity: number };
+  pump: (ms: number) => void;
+  restore: () => void;
+};
+
+function clocked(count: number, extras?: {
+  onStretchFrame?: (frame: StretchFrame | null) => void;
+  getStretch?: () => { stops: number[]; isValueEnabled: () => boolean } | null;
+}): Clocked {
+  const queued: { callback: FrameRequestCallback; id: number }[] = [];
+  let nextId = 1;
+  let now = 4_000;
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  const realNow = performance.now.bind(performance);
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    const id = nextId;
+    nextId += 1;
+    queued.push({ callback, id });
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id: number) => {
+    const index = queued.findIndex((entry) => entry.id === id);
+    if (index >= 0) queued.splice(index, 1);
+  };
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  let position = 4;
+  let velocity = 0;
+  const engine = createReelEngine({
+    initialIndex: 4,
+    setKinetics(next, speed) {
+      position = next;
+      velocity = speed;
+    },
+    getCount: () => count,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: allOn,
+    getStretch: extras?.getStretch ?? (() => null),
+    onPieces() {},
+    onStretchFrame: extras?.onStretchFrame ?? (() => {}),
+    onGuest() {},
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+    flickLookahead: true,
+    pullRandom: () => 0,
+  });
+  return {
+    engine,
+    read: () => ({ position, velocity }),
+    pump(ms: number) {
+      const batch = queued.splice(0, queued.length);
+      now += ms;
+      for (const entry of batch) entry.callback(now);
+    },
+    restore() {
+      engine.destroy();
+      globalThis.requestAnimationFrame = realFrame;
+      globalThis.cancelAnimationFrame = realCancel;
+      Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+    },
+  };
+}
+
+function samplesFor(pxPerSec: number, t0: number, y0: number) {
+  const dt = 16;
+  const dy = (pxPerSec * dt) / 1000;
+  return [0, 1, 2].map((index) => ({ t: t0 + index * dt, y: y0 + index * dy }));
+}
+
+function throwFromRest(reel: Clocked, pxPerSec: number, t0 = 5_000) {
+  const points = samplesFor(pxPerSec, t0, 400);
+  reel.engine.pointerDown(points[0].y, points[0].t, 0, 258);
+  for (const point of points.slice(1)) reel.engine.pointerMove(point.y, point.t);
+  reel.engine.pointerUp();
+  return flickReleaseVelocity(points);
+}
+
+test("a grabbed reel follows the finger 1:1 and does not drift", () => {
+  const reel = clocked(COUNTS.length);
+  try {
+    throwFromRest(reel, 1032, 5_000);
+    reel.pump(16);
+    assert.ok(Math.abs(reel.read().velocity) > 2);
+    reel.engine.pointerDown(400, 6_000, 0, 258);
+    for (let frame = 0; frame < 180 && Math.abs(reel.read().velocity) > 0.001; frame += 1) reel.pump(16);
+    assert.equal(reel.read().velocity, 0);
+    const held = reel.read().position;
+    for (let frame = 0; frame < 20; frame += 1) reel.pump(16);
+    assert.equal(reel.read().position, held);
+    assert.equal(reel.read().velocity, 0);
+    reel.engine.pointerMove(400 + REEL_ITEM_HEIGHT, 9_000);
+    assert.ok(Math.abs(reel.read().position - (held - 1)) < 1e-9);
+    const followed = reel.read().position;
+    for (let frame = 0; frame < 10; frame += 1) reel.pump(16);
+    assert.equal(reel.read().position, followed);
+    assert.equal(reel.read().velocity, 0);
+  } finally {
+    reel.restore();
+  }
+});
+
+function coastTrace(reel: Clocked, frames = 240) {
+  reel.pump(16);
+  const positions: number[] = [reel.read().position];
+  let previous = Math.abs(reel.read().velocity);
+  assert.ok(previous > 0, `release did not publish a speed (${reel.read().velocity})`);
+  for (let frame = 0; frame < frames; frame += 1) {
+    reel.pump(16);
+    const sample = reel.read();
+    positions.push(sample.position);
+    if (sample.velocity !== 0) {
+      assert.ok(Math.abs(sample.velocity) <= previous + 1e-6, `speed rose ${previous} -> ${sample.velocity}`);
+    }
+    previous = Math.abs(sample.velocity);
+    if (sample.velocity === 0 && frame > 1) break;
+  }
+  return positions;
+}
+
+function assertForward(positions: number[], forward: number) {
+  let previous = positions[0] ?? 0;
+  for (const position of positions.slice(1)) {
+    const delta = position - previous;
+    if (Math.abs(delta) > 4) break;
+    if (Math.abs(delta) > 1e-5) assert.ok(delta * forward >= -1e-5, `reversed by ${delta}`);
+    previous = position;
+  }
+}
+
+test("a fast lift, a slow lift, and a brake release do not reverse", () => {
+  const fast = clocked(COUNTS.length);
+  try {
+    const thrown = throwFromRest(fast, 1400, 5_000);
+    const release = fast.read();
+    assert.ok(Math.abs(thrown) > FLICK_COAST_SPEED);
+    assert.ok(Math.abs(thrown) < FLICK_TOP_SPEED);
+    const trace = coastTrace(fast);
+    assertForward([release.position, ...trace], Math.sign(thrown) || 1);
+    assert.equal(fast.read().velocity, 0);
+  } finally {
+    fast.restore();
+  }
+
+  const slow = clocked(COUNTS.length);
+  try {
+    throwFromRest(slow, 1032, 7_000);
+    slow.pump(16);
+    slow.engine.pointerDown(300, 8_000, 0, 258);
+    for (let frame = 0; frame < 180 && Math.abs(slow.read().velocity) > 0.001; frame += 1) slow.pump(16);
+    assert.equal(slow.read().velocity, 0);
+    const origin = slow.read().position;
+    slow.engine.pointerMove(300 + 12, 8_400);
+    slow.engine.pointerMove(300 + 20, 8_800);
+    slow.engine.pointerUp();
+    const trace = coastTrace(slow);
+    assertForward([origin, ...trace], -1);
+    assert.equal(slow.read().velocity, 0);
+    assert.equal(Math.round(slow.read().position), slow.read().position);
+  } finally {
+    slow.restore();
+  }
+
+  const braking = clocked(COUNTS.length);
+  try {
+    throwFromRest(braking, 1200, 10_000);
+    braking.pump(16);
+    const spinning = braking.read().velocity;
+    braking.engine.pointerDown(500, 11_000, 0, 258);
+    braking.pump(16);
+    braking.pump(16);
+    assert.ok(Math.abs(braking.read().velocity) > FINGER_GRAB_SPEED);
+    const atRelease = braking.read();
+    braking.engine.pointerUp();
+    const plan = planFlickLanding({
+      position: atRelease.position,
+      velocity: atRelease.velocity,
+      decel: brakeDecel(),
+      count: COUNTS.length,
+      isEnabled: allOn,
+    });
+    assert.equal(Math.sign(plan.velocity) || 0, Math.sign(spinning));
+    const trace = coastTrace(braking);
+    assertForward([atRelease.position, ...trace], Math.sign(spinning) || 1);
+    assert.equal(braking.read().velocity, 0);
+    assert.equal(braking.read().position, ((plan.stop % COUNTS.length) + COUNTS.length) % COUNTS.length);
+  } finally {
+    braking.restore();
+  }
+});
+
+test("an extra flick adds its strength and a hard one stops at the top speed", () => {
+  const added = clocked(COUNTS.length);
+  try {
+    throwFromRest(added, 12 * FLICK_REFERENCE_FACE_PX, 5_000);
+    added.pump(16);
+    const base = added.read().velocity;
+    assert.ok(Math.abs(base) > 8 && Math.abs(base) < FLICK_TOP_SPEED);
+    const points = samplesFor(8 * FLICK_REFERENCE_FACE_PX, 6_000, 200);
+    added.engine.pointerDown(points[0].y, points[0].t, 0, 258);
+    for (const point of points.slice(1)) added.engine.pointerMove(point.y, point.t);
+    const finger = flickReleaseVelocity(points);
+    const before = added.read();
+    added.engine.pointerUp();
+    const expected = windFlickSpeed(before.velocity, finger);
+    assert.ok(Math.abs(expected) > Math.abs(before.velocity));
+    assert.ok(Math.abs(expected) < FLICK_TOP_SPEED);
+    added.pump(16);
+    const after = added.read().velocity;
+    assert.ok(Math.abs(after) > Math.abs(before.velocity), `${after} did not add to ${before.velocity}`);
+    assert.ok(Math.abs(after) < FLICK_TOP_SPEED);
+    assert.ok(Math.abs(after - expected) < Math.abs(after - before.velocity), `${after} vs ${expected}`);
+  } finally {
+    added.restore();
+  }
+
+  const capped = clocked(COUNTS.length);
+  try {
+    throwFromRest(capped, 22 * FLICK_REFERENCE_FACE_PX, 8_000);
+    capped.pump(16);
+    const points = samplesFor(20 * FLICK_REFERENCE_FACE_PX, 9_000, 100);
+    capped.engine.pointerDown(points[0].y, points[0].t, 0, 258);
+    for (const point of points.slice(1)) capped.engine.pointerMove(point.y, point.t);
+    const finger = flickReleaseVelocity(points);
+    const before = capped.read().velocity;
+    assert.ok(Math.abs(before) + Math.abs(finger) > FLICK_TOP_SPEED);
+    capped.engine.pointerUp();
+    capped.pump(16);
+    assert.ok(Math.abs(capped.read().velocity) > FLICK_TOP_SPEED - 1);
+    assert.ok(Math.abs(capped.read().velocity) <= FLICK_TOP_SPEED);
+  } finally {
+    capped.restore();
+  }
+});
+
+test("the same brake lands on the same speed for metal, weight, and count", () => {
+  const runs = [
+    { name: "metal", count: 5 },
+    { name: "weight", count: WEIGHTS.length },
+    { name: "count", count: COUNTS.length },
+  ].map((reel) => {
+    const clock = clocked(reel.count);
+    throwFromRest(clock, 1100, 5_000);
+    clock.pump(16);
+    clock.engine.pointerDown(400, 6_000, 0, 258);
+    clock.pump(16);
+    clock.pump(16);
+    clock.pump(16);
+    const sample = clock.read();
+    clock.restore();
+    return { name: reel.name, ...sample };
+  });
+  for (const run of runs) {
+    assert.equal(run.velocity, runs[0].velocity, `${run.name} ${run.velocity}`);
+    assert.ok(Math.abs(run.position - runs[0].position) < 1e-6, `${run.name} position`);
+  }
+  assert.ok(Math.abs(runs[0].velocity) > 1);
+});
+
+test("braking ticks once per stop and the ticks spread out as the reel slows", () => {
+  resetHapticQueue();
+  const buzzes: number[] = [];
+  const nav = globalThis.navigator ?? ({} as Navigator);
+  const previous = nav.vibrate;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: nav });
+  nav.vibrate = ((pattern: VibratePattern) => {
+    buzzes.push(typeof pattern === "number" ? pattern : pattern[0] ?? 0);
+    return true;
+  }) as Navigator["vibrate"];
+  const reel = clocked(20);
+  try {
+    reel.engine.lever(0);
+    reel.pump(16);
+    assert.equal(reel.read().velocity, -REEL_SPEED_CAP);
+    reel.engine.pointerDown(400, 7_000, 0, 258);
+    buzzes.length = 0;
+    const gaps: number[] = [];
+    let lastTickAt = 0;
+    let crossed = 0;
+    let previous = reel.read().position;
+    for (let frame = 0; frame < 80 && Math.abs(reel.read().velocity) > 1; frame += 1) {
+      const before = buzzes.length;
+      reel.pump(50);
+      const next = reel.read().position;
+      crossed += stopsCrossed(previous, next).length;
+      if (buzzes.length > before) {
+        const at = 50 * (frame + 1);
+        if (lastTickAt > 0) gaps.push(at - lastTickAt);
+        lastTickAt = at;
+      }
+      previous = next;
+    }
+    assert.ok(buzzes.length >= 3, `ticks ${buzzes.length} crossed ${crossed}`);
+    assert.ok(buzzes.length <= crossed);
+    if (gaps.length >= 4) {
+      const early = gaps.slice(0, 2).reduce((sum, gap) => sum + gap, 0) / 2;
+      const late = gaps.slice(-2).reduce((sum, gap) => sum + gap, 0) / 2;
+      assert.ok(late + 1e-6 >= early, `ticks sped up ${early} -> ${late}`);
+    }
+  } finally {
+    reel.restore();
+    nav.vibrate = previous;
+    resetHapticQueue();
+  }
+});
+
+test("touching one pull reel brakes it and leaves the others on pull-spin", () => {
+  const queued: { callback: FrameRequestCallback; id: number }[] = [];
+  let nextId = 1;
+  let now = 12_000;
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  const realNow = performance.now.bind(performance);
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    const id = nextId;
+    nextId += 1;
+    queued.push({ callback, id });
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id: number) => {
+    const index = queued.findIndex((entry) => entry.id === id);
+    if (index >= 0) queued.splice(index, 1);
+  };
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  const state = [0, 1, 2].map(() => ({ position: 0, velocity: 0 }));
+  const engines = [0, 1, 2].map((order) =>
+    createReelEngine({
+      initialIndex: 0,
+      setKinetics(position, velocity) {
+        state[order] = { position, velocity };
+      },
+      getCount: () => 8,
+      onIndex() {},
+      onMotion() {},
+      isReduced: () => false,
+      isEnabled: allOn,
+      getStretch: () => null,
+      onPieces() {},
+      onStretchFrame() {},
+      onGuest() {},
+      alternatePullStops: () => false,
+      speedCap: REEL_SPEED_CAP,
+      flickLookahead: true,
+      pullRandom: () => 0,
+    }),
+  );
+  const locked = [null, null, null] as (number | null)[];
+  const started = [0, 0, 0];
+  try {
+    engines.forEach((engine, order) => engine.lever(order));
+    const pump = (ms: number) => {
+      const batch = queued.splice(0, queued.length);
+      now += ms;
+      for (const entry of batch) entry.callback(now);
+    };
+    for (let frame = 0; frame < 6; frame += 1) {
+      pump(16);
+      if (started[0] === 0) started.fill(now);
+      for (const order of [0, 1, 2]) {
+        const expected = pullFrame({
+          origin: 0,
+          order,
+          elapsedS: (now - started[order]) / 1000,
+          count: 8,
+          isEnabled: allOn,
+          locked: locked[order],
+          launchSpeed: pullJitteredSpeed(0),
+          targetFace: randomLitFace(8, allOn, 0),
+        });
+        locked[order] = expected.locked;
+        assert.equal(state[order].position, expected.position, `order ${order} position`);
+        assert.equal(state[order].velocity, expected.velocity, `order ${order} velocity`);
+      }
+    }
+    const touchedSpeed = state[0].velocity;
+    const touchedAt = state[0].position;
+    engines[0].pointerDown(240, now + 30, 0, 258);
+    assert.equal(engines[0].debugState().pullClock, false);
+    assert.equal(engines[0].debugState().owner, "finger");
+    assert.equal(state[0].position, touchedAt);
+    for (let frame = 0; frame < 8; frame += 1) {
+      pump(16);
+      for (const order of [1, 2] as const) {
+        const expected = pullFrame({
+          origin: 0,
+          order,
+          elapsedS: (now - started[order]) / 1000,
+          count: 8,
+          isEnabled: allOn,
+          locked: locked[order],
+          launchSpeed: pullJitteredSpeed(0),
+          targetFace: randomLitFace(8, allOn, 0),
+        });
+        locked[order] = expected.locked;
+        assert.equal(state[order].position, expected.position, `untouched ${order} position`);
+        assert.equal(state[order].velocity, expected.velocity, `untouched ${order} velocity`);
+        assert.equal(engines[order].debugState().pullClock, true);
+      }
+    }
+    assert.equal(engines[0].debugState().pullClock, false);
+    assert.ok(Math.abs(state[0].velocity) < Math.abs(touchedSpeed) - 0.2);
+    const parked = advanceMeltWheels(createMeltWheelRun("$190"), "free", "$190");
+    const landed = advanceMeltWheels(parked, "idle", "$190");
+    assert.deepEqual(landed.glyphs, layoutWheels("$190"));
+    assert.deepEqual(landed.spinning, landed.glyphs.map(() => false));
+    assert.equal(
+      meltWheelMotion([
+        { moving: true, cruising: false },
+        { moving: true, cruising: true },
+        { moving: true, cruising: true },
+      ]),
+      "free",
+    );
+  } finally {
+    for (const engine of engines) engine.destroy();
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+    Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+  }
+});
+
+test("a metal-switch roll still grabs on the finger's first move", () => {
+  const queued: { callback: FrameRequestCallback; id: number }[] = [];
+  const timers: { fn: () => void; id: number }[] = [];
+  let nextFrame = 1;
+  let nextTimer = 1;
+  let now = 15_000;
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  const realTimeout = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  const realNow = performance.now.bind(performance);
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    const id = nextFrame;
+    nextFrame += 1;
+    queued.push({ callback, id });
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id: number) => {
+    const index = queued.findIndex((entry) => entry.id === id);
+    if (index >= 0) queued.splice(index, 1);
+  };
+  globalThis.setTimeout = ((handler: TimerHandler) => {
+    const id = nextTimer;
+    nextTimer += 1;
+    timers.push({
+      fn: () => {
+        if (typeof handler === "function") handler();
+      },
+      id,
+    });
+    return id;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => {
+    const index = timers.findIndex((entry) => entry.id === id);
+    if (index >= 0) timers.splice(index, 1);
+  }) as unknown as typeof clearTimeout;
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  let position = 0;
+  let velocity = 0;
+  const engine = createReelEngine({
+    initialIndex: 0,
+    setKinetics(next, speed) {
+      position = next;
+      velocity = speed;
+    },
+    getCount: () => 5,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: allOn,
+    getStretch: () => null,
+    onPieces() {},
+    onStretchFrame() {},
+    onGuest() {},
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+    flickLookahead: true,
+  });
+  const pump = (ms: number) => {
+    const batch = queued.splice(0, queued.length);
+    now += ms;
+    for (const entry of batch) entry.callback(now);
+  };
+  try {
+    engine.rollTo(3);
+    timers.shift()?.fn();
+    pump(16);
+    pump(40);
+    assert.ok(Math.abs(velocity) > 0.5, `roll was still ${velocity}`);
+    const mid = position;
+    engine.pointerDown(300, now, 40, 258);
+    pump(200);
+    assert.equal(position, mid);
+    engine.pointerMove(300 - REEL_ITEM_HEIGHT, now + 20);
+    assert.equal(velocity, 0);
+    assert.ok(Math.abs(position - (mid + 1)) < 1e-9, `${mid} -> ${position}`);
+  } finally {
+    engine.destroy();
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+    globalThis.setTimeout = realTimeout;
+    globalThis.clearTimeout = realClear;
+    Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+  }
+});
+
+test("holding a braked stop does not stretch until the next press", async () => {
+  let frame: StretchFrame | null = null;
+  const reel = clocked(COUNTS.length, {
+    getStretch: () => ({ stops: [...COUNTS], isValueEnabled: () => true }),
+    onStretchFrame(next) {
+      frame = next;
+    },
+  });
+  try {
+    throwFromRest(reel, 900, 5_000);
+    reel.pump(16);
+    assert.ok(Math.abs(reel.read().velocity) > 2);
+    reel.engine.pointerDown(400, 6_000, 120, 258);
+    for (let step = 0; step < 200 && Math.abs(reel.read().velocity) > 0.001; step += 1) reel.pump(16);
+    assert.equal(reel.read().velocity, 0);
+    await new Promise((resolve) => setTimeout(resolve, STRETCH_HOLD_MS + 40));
+    assert.equal(frame, null);
+    reel.engine.pointerUp();
+    for (let step = 0; step < 160 && reel.engine.debugState().owner !== "idle"; step += 1) reel.pump(16);
+    assert.equal(reel.engine.debugState().owner, "idle");
+    reel.engine.pointerDown(400, 12_000, 120, 258);
+    await new Promise((resolve) => setTimeout(resolve, STRETCH_HOLD_MS + 40));
+    assert.ok(frame, "a fresh press on the still reel did not stretch");
+  } finally {
+    reel.restore();
+  }
+});
+
+test("a brake coast does not step backward", () => {
+  const position = 6.2;
+  const velocity = -7;
+  const plan = planFlickLanding({
+    position,
+    velocity,
+    decel: brakeDecel(),
+    count: COUNTS.length,
+    isEnabled: allOn,
+  });
+  let cursor = position;
+  let speed = plan.velocity;
+  const forward = Math.sign(velocity);
+  for (let frame = 0; frame < 400 && speed !== 0; frame += 1) {
+    const step = advanceFlickLanding({
+      position: cursor,
+      velocity: speed,
+      dt: 1 / 60,
+      stop: plan.stop,
+      decel: plan.decel,
+    });
+    if (!step.done && Math.abs(step.position - cursor) > 1e-8) {
+      assert.ok((step.position - cursor) * forward >= -1e-8);
+    }
+    cursor = step.position;
+    speed = step.velocity;
+    if (step.done) break;
+  }
+  assert.equal(speed, 0);
+  assert.equal(cursor, plan.stop);
+});
