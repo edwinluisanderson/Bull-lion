@@ -28,6 +28,8 @@ export type ReelTune = {
   coastTime: number;
   /** Constant deceleration once the coast ends, faces per second squared. */
   autoBrake: number;
+  /** Launch speed of a quick swipe that lets go of a still reel. */
+  firstFlick: number;
   /** Fixed faces per second added by each extra same-direction flick. */
   flickBoost: number;
   /** Finger holding still, faces per second squared. */
@@ -81,6 +83,15 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     fallback: 8,
   },
   {
+    key: "firstFlick",
+    label: "First flick (faces/sec)",
+    detail: "A quick swipe from a still reel launches at this speed. A slow drag eases to the nearest face. Never above max speed.",
+    min: 1,
+    max: 60,
+    step: 1,
+    fallback: 8,
+  },
+  {
     key: "flickBoost",
     label: "Flick boost (faces/sec)",
     detail: "Each extra same-direction flick adds this fixed amount, then max speed caps it.",
@@ -131,6 +142,7 @@ export const REEL_TUNE_DEFAULTS: ReelTune = {
   maxSpeed: 30,
   coastTime: 0,
   autoBrake: 8,
+  firstFlick: 8,
   flickBoost: MEDIUM_FLICK_FACES_PER_SEC,
   still: 8,
   light: 3,
@@ -172,6 +184,7 @@ export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune
     maxSpeed: clampTuneValue("maxSpeed", source.maxSpeed ?? REEL_TUNE_DEFAULTS.maxSpeed),
     coastTime: clampTuneValue("coastTime", source.coastTime ?? REEL_TUNE_DEFAULTS.coastTime),
     autoBrake: clampTuneValue("autoBrake", source.autoBrake ?? REEL_TUNE_DEFAULTS.autoBrake),
+    firstFlick: clampTuneValue("firstFlick", source.firstFlick ?? REEL_TUNE_DEFAULTS.firstFlick),
     flickBoost: clampTuneValue("flickBoost", source.flickBoost ?? REEL_TUNE_DEFAULTS.flickBoost),
     still: clampTuneValue("still", source.still ?? REEL_TUNE_DEFAULTS.still),
     light: clampTuneValue("light", source.light ?? REEL_TUNE_DEFAULTS.light),

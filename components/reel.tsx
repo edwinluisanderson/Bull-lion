@@ -1664,7 +1664,12 @@ export function createReelEngine(options: {
       }
       landingWatch = armLandingWatch();
       glideTarget = null;
-      const thrown = speed;
+      const thrown = planFingerRelease({
+        spinAtContact: 0,
+        braking: false,
+        reelVelocity: 0,
+        fingerVelocity: speed,
+      }).velocity;
       if (options.flickLookahead) {
         const plan = beginLookahead(thrown, false);
         if (!(Math.abs(velocity) > 1e-8)) {

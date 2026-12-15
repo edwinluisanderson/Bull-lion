@@ -21,6 +21,7 @@ import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
 import { canonicalNotch } from "@/lib/stretch";
 import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
 import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
+import { resetReelTune, setReelTune } from "@/lib/reel-tune";
 import { METAL_ROLL_GRAY_MS, metalRollDurationMs } from "@/lib/count-roll";
 import { pullFrame, pullJitteredSpeed } from "@/lib/pull-spin";
 
@@ -343,6 +344,7 @@ function throwReel(engine: ReturnType<typeof createReelEngine>, direction: 1 | -
 }
 
 test("the count reel keeps a fast flick's release speed and lands on the prediction", () => {
+  setReelTune({ firstFlick: 40, maxSpeed: 40 });
   const samples = [
     { t: 1000, y: 0 },
     { t: 1016, y: 450 },
@@ -368,14 +370,15 @@ test("the count reel keeps a fast flick's release speed and lands on the predict
     assert.ok(Math.abs(first.velocity) > REEL_SPEED_CAP, `open frame ${first.velocity}`);
     assert.ok(Math.abs(cappedSpeed) <= REEL_SPEED_CAP + 1e-9, `capped frame ${cappedSpeed}`);
     assert.equal(Math.sign(first.velocity), Math.sign(thrownSpeed));
+    const launch = Math.sign(thrownSpeed) * 40;
     const plan = planFlickLanding({
       position: releasePosition,
-      velocity: thrownSpeed,
+      velocity: launch,
       decel: brakeDecel(),
       count: COUNTS.length,
       isEnabled: allOn,
     });
-    assert.equal(plan.velocity, thrownSpeed);
+    assert.equal(Math.sign(plan.velocity), Math.sign(launch));
     let previous = Math.abs(first.velocity);
     for (let frame = 0; frame < 8000 && open.queued.length > 0; frame += 1) {
       open.pump(16);
@@ -394,6 +397,7 @@ test("the count reel keeps a fast flick's release speed and lands on the predict
     assert.ok(Math.abs(plan.stop - releasePosition) > (REEL_SPEED_CAP * REEL_SPEED_CAP) / (2 * brakeDecel()));
   } finally {
     open.restore();
+    resetReelTune(null);
   }
 });
 
@@ -403,12 +407,12 @@ test("a weight-reel flick near the gram and ounce seam eases onto a printed face
     const y = 400;
     const samples = [
       { t: 2000, y },
-      { t: 2016, y: y - 4 },
-      { t: 2032, y: y - 8 },
+      { t: 2200, y: y - 2 },
+      { t: 2400, y: y - 4 },
     ];
     reel.engine.pointerDown(y, 2000, 0, 258);
-    reel.engine.pointerMove(y - 4, 2016);
-    reel.engine.pointerMove(y - 8, 2032);
+    reel.engine.pointerMove(y - 2, 2200);
+    reel.engine.pointerMove(y - 4, 2400);
     reel.engine.pointerUp();
     const released = reel.read();
     const speed = flickReleaseVelocity(samples);

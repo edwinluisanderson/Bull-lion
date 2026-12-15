@@ -596,13 +596,24 @@ export type FingerReleasePlan = {
 };
 
 /**
+ * Launch speed of a quick swipe that lets go of a still reel.
+ * The strength of the swipe does not change it. Max speed still caps it.
+ */
+export function firstFlickLaunch(fingerVelocity: number): number {
+  const tune = getReelTune();
+  const mag = Math.min(tune.firstFlick, tune.maxSpeed);
+  const sign = Math.sign(fingerVelocity) || 1;
+  return sign * mag;
+}
+
+/**
  * What a finger-up does.
- * A fast lift is a flick. On a reel that is still braking, that flick is added
- * to the reel's current speed and capped. A grabbed reel throws the finger's
- * own speed, capped at the shared top speed, the same on metal, weight, and
- * count even if one of them still carries a little spin. A slow lift eases to
- * the nearest stop. Letting go while the brake is still working coasts from
- * the reel's current speed.
+ * A fast lift is at or above {@link FLICK_COAST_SPEED}. On a reel that is
+ * still braking, that flick is added to the reel's current speed and capped.
+ * A grabbed or resting reel launches at {@link firstFlickLaunch}, the same
+ * speed for a soft flick and a hard one. A slow lift eases to the nearest
+ * stop. Letting go while the brake is still working coasts from the reel's
+ * current speed.
  */
 export function planFingerRelease(input: {
   spinAtContact: number;
@@ -618,15 +629,5 @@ export function planFingerRelease(input: {
     return { kind: "coast", velocity: reel };
   }
   if (!fast) return { kind: "nearest", velocity: finger };
-  // A grabbed reel throws the finger's own speed, capped at the shared top
-  // speed. The cap does not add leftover spin, so a reel that is still
-  // moving a little leaves at the same speed as one that was already still.
-  return { kind: "flick", velocity: capFingerThrow(finger) };
-}
-
-function capFingerThrow(speed: number): number {
-  const cap = getReelTune().maxSpeed;
-  if (!(cap > 0) || !Number.isFinite(speed)) return speed;
-  if (Math.abs(speed) <= cap) return speed;
-  return Math.sign(speed) * cap;
+  return { kind: "flick", velocity: firstFlickLaunch(finger) };
 }

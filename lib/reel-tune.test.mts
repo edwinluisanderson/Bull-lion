@@ -59,9 +59,14 @@ function memoryStorage(): TuneStorage & { dump(): string | null } {
 test("tuning defaults are the plain-unit rates", () => {
   resetReelTune(null);
   assert.equal(REEL_TUNE_STORAGE_KEY, "bull-lion.reel-tune.v2");
-  assert.equal(REEL_TUNE_FIELDS.length, 8);
+  assert.equal(REEL_TUNE_FIELDS.length, 9);
+  assert.equal(
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "firstFlick"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickBoost") - 1,
+  );
   assert.equal(REEL_TUNE_DEFAULTS.autoBrake, BRAKE_PRESETS.light);
   assert.equal(REEL_TUNE_DEFAULTS.autoBrake, 8);
+  assert.equal(REEL_TUNE_DEFAULTS.firstFlick, 8);
   assert.equal(REEL_TUNE_DEFAULTS.maxSpeed, FLICK_TOP_SPEED);
   assert.equal(REEL_TUNE_DEFAULTS.maxSpeed, 30);
   assert.equal(REEL_TUNE_DEFAULTS.coastTime, 0);
@@ -132,6 +137,8 @@ test("tuning clamps zero, negative, and runaway values", () => {
   assert.equal(clampTuneValue("light", 0), 1);
   assert.equal(clampTuneValue("against", -1), 1);
   assert.equal(clampTuneValue("against", 90), 80);
+  assert.equal(clampTuneValue("firstFlick", 0), 1);
+  assert.equal(clampTuneValue("firstFlick", 80), 60);
   assert.equal(clampTuneValue("maxSpeed", 10000), 60);
   assert.equal(clampTuneValue("maxSpeed", 0), 1);
   assert.equal(clampTuneValue("flickBoost", -1), 0);
@@ -183,6 +190,10 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(clamped.maxSpeed, 60);
     assert.equal(clamped.autoBrake, 8);
     assert.equal(clamped.flickBoost, 4);
+    assert.equal(clamped.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
+    const without = readStoredTune(JSON.stringify({ v: 2, values: { still: 14 } }));
+    assert.equal(without.still, 14);
+    assert.equal(without.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":2'), true);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":1'), false);
   } finally {
@@ -282,16 +293,18 @@ test("a grabbed throw is capped at top speed and lands the same on every reel", 
   };
   try {
     const still = landed(-48, 0);
+    const soft = landed(-2, 0);
     const spinning = landed(-48, -6);
-    assert.equal(still[0].velocity, -30);
+    assert.equal(still[0].velocity, -REEL_TUNE_DEFAULTS.firstFlick);
+    assert.deepEqual(soft.map((run) => run.velocity), still.map((run) => run.velocity));
     assert.deepEqual(spinning.map((run) => run.velocity), still.map((run) => run.velocity));
     assert.deepEqual(spinning.map((run) => run.travel), still.map((run) => run.travel));
     assert.equal(still[0].travel, still[1].travel);
     assert.equal(still[1].travel, still[2].travel);
     for (const run of still) assert.equal(run.stop, Math.round(run.stop));
-    setReelTune({ maxSpeed: 12 });
+    setReelTune({ maxSpeed: 5 });
     const lowered = landed(-40, -3);
-    assert.equal(lowered[0].velocity, -12);
+    assert.equal(lowered[0].velocity, -5);
     assert.equal(lowered[0].travel, lowered[1].travel);
     assert.equal(lowered[1].travel, lowered[2].travel);
     for (const run of lowered) assert.equal(run.stop, Math.round(run.stop));
