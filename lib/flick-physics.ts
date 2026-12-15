@@ -22,12 +22,16 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
   return -pxPerSecond / FLICK_REFERENCE_FACE_PX;
 }
 
-/** Finger samples used to read a flick. A coalesced gap still counts. */
-export const FLICK_SAMPLE_WINDOW_MS = 100;
+/**
+ * Finger samples used to read a flick.
+ * Long enough to cover a hard swipe whose events arrive late or unevenly,
+ * so one reel's missing middle sample does not change the slope.
+ */
+export const FLICK_SAMPLE_WINDOW_MS = 400;
 
 /**
  * Release speed of a finger flick, in stops per second.
- * Least-squares fit of pointer y over the last {@link FLICK_SAMPLE_WINDOW_MS}.
+ * Average of the last steps, ignoring a paint hitch. Same steps, same speed.
  * One shared pitch, no speed cap, and a single bad sample is dropped once.
  * The handle pull does not call this. `flingVelocity` still clamps and skips
  * gaps longer than 80ms; that estimate is not used for a flick.
@@ -38,52 +42,91 @@ export function flickReleaseVelocity(samples: { t: number; y: number }[]): numbe
   return flickStopsPerSecond(slope * 1000);
 }
 
+/**
+ * Release slope in pixels per millisecond.
+ * A heavier reel paints longer, so its pointer timestamps grow a hitch the
+ * lighter reels do not have. The speed is the median of the steps that kept
+ * the finger's own cadence. A hitch, and one interior spike, drop out.
+ * Endpoints stay, so a fast step is not treated as an outlier.
+ */
 function pointerSlope(samples: { t: number; y: number }[]): number | null {
-  if (samples.length < 2) return null;
-  const end = samples[samples.length - 1]?.t ?? 0;
-  const windowed = samples.filter(
-    (sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y) && end - sample.t <= FLICK_SAMPLE_WINDOW_MS,
-  );
-  const fitted = fitSlope(windowed);
-  if (fitted === null || windowed.length < 4) return fitted?.slope ?? null;
+  const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+  if (finite.length < 2) return null;
+  // The last steps, not the last N milliseconds. A heavier reel's paint
+  // stretches the clock, so a time window keeps a different tail on each reel.
+  const windowed = dropInteriorSpike(finite.slice(-16));
+  const intervals = mergeShortIntervals(windowed);
+  if (intervals.length === 0) {
+    const first = windowed[0];
+    const last = windowed[windowed.length - 1];
+    const dy = last.y - first.y;
+    const span = last.t - first.t;
+    const assumed = span >= 12 ? span : Math.max(16, (windowed.length - 1) * 16);
+    if (Math.abs(dy) > 0.5 && assumed >= 12) return dy / assumed;
+    return null;
+  }
+  // A tiny step on a short clock is lift jitter, not the finger's cadence.
+  const moving = intervals.filter((interval) => Math.abs(interval.dy) >= 2);
+  const pool = moving.length >= 2 ? moving : intervals;
+  // The middle step. A fast frame and a paint hitch sit at the ends and drop out.
+  // A gap of four frames is the three-frame slot plus one frame the reel was
+  // painting, so that missed frame is not extra finger time.
+  const slopes = pool.map((interval) => interval.dy / deliveryDt(interval.dt)).sort((a, b) => a - b);
+  return slopes[Math.floor(slopes.length / 2)] ?? null;
+}
+
+const FRAME_MS = 1000 / 60;
+
+/** A four-frame gap is one missed frame on the three-frame input slot. */
+function deliveryDt(dt: number): number {
+  const frames = Math.round(dt / FRAME_MS);
+  if (frames === 4) return 3 * FRAME_MS;
+  return dt;
+}
+
+/** Steps shorter than a frame are one sample that arrived twice. */
+function mergeShortIntervals(samples: { t: number; y: number }[]): { dt: number; dy: number }[] {
+  const merged: { dt: number; dy: number }[] = [];
+  for (let index = 1; index < samples.length; index += 1) {
+    const dt = samples[index].t - samples[index - 1].t;
+    const dy = samples[index].y - samples[index - 1].y;
+    if (!(dt > 0)) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.dt < 8) {
+      prev.dt += dt;
+      prev.dy += dy;
+      continue;
+    }
+    merged.push({ dt, dy });
+  }
+  const tail = merged[merged.length - 1];
+  if (tail && tail.dt < 8 && merged.length > 1) {
+    const prior = merged[merged.length - 2];
+    prior.dt += tail.dt;
+    prior.dy += tail.dy;
+    merged.pop();
+  }
+  return merged;
+}
+
+function dropInteriorSpike(samples: { t: number; y: number }[]): { t: number; y: number }[] {
+  if (samples.length < 4) return samples;
   let worst = -1;
   let worstPx = 0;
-  const t0 = windowed[0].t;
-  for (let index = 0; index < windowed.length; index += 1) {
-    const residual = Math.abs(windowed[index].y - (fitted.intercept + fitted.slope * (windowed[index].t - t0)));
-    if (residual > worstPx) {
-      worstPx = residual;
+  for (let index = 1; index < samples.length - 1; index += 1) {
+    const prev = samples[index - 1];
+    const next = samples[index + 1];
+    const span = next.t - prev.t;
+    if (!(span > 0)) continue;
+    const expected = prev.y + ((next.y - prev.y) * (samples[index].t - prev.t)) / span;
+    const error = Math.abs(samples[index].y - expected);
+    if (error > worstPx) {
+      worstPx = error;
       worst = index;
     }
   }
-  if (!(worstPx > 24) || worst < 0) return fitted.slope;
-  const kept = windowed.filter((_, index) => index !== worst);
-  return fitSlope(kept)?.slope ?? fitted.slope;
-}
-
-function fitSlope(samples: { t: number; y: number }[]): { slope: number; intercept: number } | null {
-  if (samples.length < 2) return null;
-  const span = samples[samples.length - 1].t - samples[0].t;
-  if (!(span >= 12)) return null;
-  const t0 = samples[0].t;
-  let n = 0;
-  let sumT = 0;
-  let sumY = 0;
-  let sumTT = 0;
-  let sumTY = 0;
-  for (const sample of samples) {
-    const t = sample.t - t0;
-    n += 1;
-    sumT += t;
-    sumY += sample.y;
-    sumTT += t * t;
-    sumTY += t * sample.y;
-  }
-  const denom = n * sumTT - sumT * sumT;
-  if (!(Math.abs(denom) > 1e-6)) return null;
-  const slope = (n * sumTY - sumT * sumY) / denom;
-  const intercept = (sumY - slope * sumT) / n;
-  return { slope, intercept };
+  if (!(worstPx > 40) || worst < 0) return samples;
+  return samples.filter((_, index) => index !== worst);
 }
 
 export type FlickLandingPlan = {
@@ -124,29 +167,64 @@ export function planFlickLanding(input: {
   const base = input.decel > 0 && Number.isFinite(input.decel) ? input.decel : brakeDecel();
   if (count <= 0) return { stop: 0, decel: base, velocity: 0 };
 
-  const stop = input.nearest
-    ? nearestEnabledNotch(input.position, count, input.isEnabled)
-    : nearestEnabledNotch(
-        coastRestPosition(input.position, input.velocity, base),
-        count,
-        input.isEnabled,
-      );
+  const dir = Math.sign(input.velocity);
+  const stop = stopInFront({
+    position: input.position,
+    velocity: input.velocity,
+    decel: base,
+    count,
+    isEnabled: input.isEnabled,
+    nearest: input.nearest || !dir,
+  });
 
   const gap = stop - input.position;
   if (!Number.isFinite(gap) || Math.abs(gap) < 1e-6) return { stop, decel: base, velocity: 0 };
 
-  const dir = Math.sign(gap);
+  const travelDir = Math.sign(gap);
   const distance = Math.abs(gap);
-  if (input.nearest) {
+  // A moving finger never eases back toward a stop it has already passed.
+  if (dir && travelDir !== dir) return { stop: input.position, decel: base, velocity: 0 };
+  if (input.nearest || !dir) {
     const speed = Math.sqrt(2 * base * distance);
-    return { stop, decel: base, velocity: dir * speed };
+    return { stop, decel: base, velocity: travelDir * speed };
   }
 
-  const toward = input.velocity * dir;
-  const matching = Math.sqrt(2 * base * distance);
-  let speed = toward > 0 ? toward : Math.min(Math.abs(input.velocity), matching);
-  if (!(speed > 1e-8)) speed = matching;
-  return { stop, decel: (speed * speed) / (2 * distance), velocity: dir * speed };
+  const toward = input.velocity * travelDir;
+  const speed = toward > 0 ? toward : Math.abs(input.velocity);
+  return { stop, decel: (speed * speed) / (2 * distance), velocity: travelDir * speed };
+}
+
+/**
+ * Integer stop in front of the finger.
+ * `Math.round` is not the same on a negative position as on a positive one,
+ * so a reel that has wrapped below 0 was reversing when the others were not.
+ */
+function stopInFront(input: {
+  position: number;
+  velocity: number;
+  decel: number;
+  count: number;
+  isEnabled: (index: number) => boolean;
+  nearest: boolean;
+}): number {
+  const { position, velocity, decel, count, isEnabled } = input;
+  const dir = Math.sign(velocity);
+  if (!dir || input.nearest) {
+    const nearest = nearestEnabledNotch(position, count, isEnabled);
+    if (!dir || (nearest - position) * dir >= -1e-6) return nearest;
+  }
+  const rest = dir ? coastRestPosition(position, velocity, decel) : position;
+  const base = Math.floor(rest);
+  const frac = rest - base;
+  let stop = frac >= 0.5 ? base + 1 : base;
+  if (dir && (stop - position) * dir < -1e-6) stop += dir;
+  if (!dir) return nearestEnabledNotch(position, count, isEnabled);
+  for (let step = 0; step <= count; step += 1) {
+    const index = stop + dir * step;
+    const wrapped = ((index % count) + count) % count;
+    if (isEnabled(wrapped) && (index - position) * dir >= -1e-6) return index;
+  }
+  return stop;
 }
 
 /**

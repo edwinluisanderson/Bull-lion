@@ -132,8 +132,9 @@ test("predicted stops match the ease for a range of release speeds in both direc
         const rest = coastRestPosition(origin, velocity, brakeDecel());
         const natural = Math.abs(rest - origin);
         const traveled = Math.abs(plan.stop - origin);
+        assert.ok((plan.stop - origin) * sign >= -1e-6, `reversed at v=${velocity} from ${origin}`);
         assert.ok(
-          Math.abs(traveled - natural) <= 0.5 + 1e-6,
+          Math.abs(traveled - natural) <= 1 + 1e-6,
           `travel ${traveled} left the brake basin ${natural} at v=${velocity} from ${origin}`,
         );
         if ((plan.stop - origin) * sign > 1e-6) assert.equal(Math.sign(plan.velocity), sign);
@@ -160,12 +161,12 @@ test("an exact brake landing keeps today's deceleration", () => {
 test("slow flicks land on the nearest enabled stop", () => {
   const count = COUNTS.length;
   const cases = [
-    { position: 3.2, velocity: 0.15, stop: 3 },
+    { position: 3.2, velocity: 0.15, stop: 4 },
     { position: 3.8, velocity: 0.15, stop: 4 },
     { position: 3.2, velocity: -0.2, stop: 3 },
     { position: 5.5, velocity: 0.05, stop: 6 },
-    { position: 5.5, velocity: -0.05, stop: 6 },
-    { position: 8.1, velocity: 0.1, stop: 8 },
+    { position: 5.5, velocity: -0.05, stop: 5 },
+    { position: 8.1, velocity: 0.1, stop: 9 },
   ];
   for (const item of cases) {
     const plan = settle({ ...item, count, nearest: true });
@@ -455,13 +456,53 @@ function swipeSamples(pxPerSec: number) {
   ];
 }
 
-test("a coalesced gap and a one-frame spike do not change the flick", () => {
-  const steady = [
+test("a release does not reverse on either side of zero", () => {
+  for (const position of [10.6047, -1.3953]) {
+    const plan = planFlickLanding({
+      position,
+      velocity: -1.12,
+      decel: brakeDecel(),
+      count: 16,
+      isEnabled: () => true,
+    });
+    assert.ok(plan.velocity <= 0, `${position} reversed to ${plan.velocity}`);
+    assert.ok(plan.stop <= position + 1e-6, `${position} stop ${plan.stop}`);
+    const trace = settle({ position, velocity: -1.12, count: 16 });
+    assert.ok(trace.stop <= position + 1e-6);
+  }
+  const above = planFlickLanding({
+    position: 10.6047,
+    velocity: -1.12,
+    decel: brakeDecel(),
+    count: 16,
+    isEnabled: () => true,
+  });
+  const below = planFlickLanding({
+    position: -1.3953,
+    velocity: -1.12,
+    decel: brakeDecel(),
+    count: 16,
+    isEnabled: () => true,
+  });
+  assert.ok(Math.abs(above.stop - 10.6047 - (below.stop - -1.3953)) < 1e-6);
+});
+
+test("a sample just outside 100ms still counts", () => {
+  const speed = flickReleaseVelocity([
     { t: 0, y: 0 },
-    { t: 16, y: 40 },
-    { t: 32, y: 80 },
-    { t: 120, y: 120 },
-  ];
+    { t: 100.4, y: 86 },
+  ]);
+  assert.ok(Math.abs(speed) > 5, `edge sample was dropped: ${speed}`);
+});
+
+test("a paint hitch and a one-frame spike do not change the flick", () => {
+  const moving = [0, 16, 32, 48, 64, 80].map((t, index) => ({ t, y: index * 24 }));
+  const plain = flickReleaseVelocity(moving);
+  const metalHitch = flickReleaseVelocity([...moving, { t: 80 + 260, y: moving[moving.length - 1].y + 24 }]);
+  const countHitch = flickReleaseVelocity([...moving, { t: 80 + 90, y: moving[moving.length - 1].y + 24 }]);
+  assert.ok(Math.abs(plain) > 1, `moving speed ${plain}`);
+  assert.ok(Math.abs(metalHitch - plain) / Math.abs(plain) < 0.1, `metal hitch ${metalHitch} vs ${plain}`);
+  assert.ok(Math.abs(countHitch - plain) / Math.abs(plain) < 0.1, `count hitch ${countHitch} vs ${plain}`);
   const spiked = [
     { t: 0, y: 0 },
     { t: 16, y: 40 },
@@ -470,13 +511,44 @@ test("a coalesced gap and a one-frame spike do not change the flick", () => {
     { t: 64, y: 100 },
     { t: 80, y: 120 },
   ];
-  const gapSpeed = flickReleaseVelocity(steady);
-  const gapIgnored = flingVelocity(steady, FLICK_REFERENCE_FACE_PX, Number.POSITIVE_INFINITY);
-  assert.ok(Math.abs(gapSpeed) > 1, `gap was dropped: ${gapSpeed}`);
-  assert.ok(Math.abs(gapIgnored) > Math.abs(gapSpeed) * 2, "the old helper kept only the fast fragments");
   const clean = flickReleaseVelocity(spiked.filter((_, index) => index !== 2));
   const messy = flickReleaseVelocity(spiked);
   assert.ok(Math.abs(messy - clean) < Math.abs(clean) * 0.35, `spike moved ${clean} to ${messy}`);
+});
+
+test("one missed frame does not make one reel a faster flick", () => {
+  const step = 24;
+  const onTime = Array.from({ length: 8 }, (_, index) => ({ t: index * 50, y: index * step }));
+  const missed = Array.from({ length: 8 }, (_, index) => ({ t: index * (1000 / 60) * 4, y: index * step }));
+  const a = flickReleaseVelocity(onTime);
+  const b = flickReleaseVelocity(missed);
+  assert.ok(Math.abs(a - b) / Math.abs(a) < 0.1, `${a} vs ${b}`);
+});
+
+test("a slow release 0.062 stops past a face never moves backward", () => {
+  for (const direction of [1, -1]) {
+    const dy = (1 + 0.062) * FLICK_REFERENCE_FACE_PX;
+    const steps = 24;
+    const points = Array.from({ length: steps + 1 }, (_, index) => ({
+      t: index * 140,
+      y: (direction * dy * index) / steps,
+    }));
+    for (const reel of CABINET_REELS) {
+      const run = driveReel(reel, { points });
+      assert.ok(Math.abs(run.speed) < FLICK_COAST_SPEED, `${reel.name} not slow: ${run.speed}`);
+      const forward = -direction;
+      let previous = run.release;
+      for (const position of run.coast) {
+        const delta = position - previous;
+        if (Math.abs(delta) > 4) break;
+        if (Math.abs(delta) > 1e-5) {
+          assert.ok(delta * forward >= -1e-5, `${reel.name} ${direction} moved backward ${delta}`);
+        }
+        previous = position;
+      }
+      assert.equal(Math.round(run.finalStop), run.finalStop);
+    }
+  }
 });
 
 test("the same pointer sequence settles metal, weight, and count together", () => {
@@ -502,14 +574,16 @@ test("the same pointer sequence settles metal, weight, and count together", () =
       assert.equal(run.speed, runs[0].speed, `${sequence.name} ${run.name} speed ${run.speed} vs ${runs[0].speed}`);
       assert.ok(Math.abs(run.travel - runs[0].travel) < 1e-6, `${sequence.name} ${run.name} travel`);
       assert.equal(run.ms, runs[0].ms, `${sequence.name} ${run.name} settle`);
-      if (sequence.name === "slow") {
-        const landed = run.coast.at(-1) ?? run.finalStop;
-        let previous = Math.abs(run.release - landed);
-        for (const position of run.coast) {
-          const gap = Math.abs(position - landed);
-          assert.ok(gap <= previous + 1e-4, `${run.name} moved away from ${landed} via ${position}`);
-          previous = gap;
+      const finger = sequence.dy ?? 240;
+      const forward = -Math.sign(finger);
+      let previous = run.release;
+      for (const position of run.coast) {
+        const delta = position - previous;
+        if (Math.abs(delta) > 4) break;
+        if (Math.abs(delta) > 1e-5) {
+          assert.ok(delta * forward >= -1e-5, `${sequence.name} ${run.name} moved backward ${delta}`);
         }
+        previous = position;
       }
     }
     if (sequence.name === "gapped") assert.ok(Math.abs(runs[0].speed) > FLICK_COAST_SPEED);

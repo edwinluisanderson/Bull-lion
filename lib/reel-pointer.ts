@@ -9,6 +9,8 @@ export type ReelPointerEvent = {
   timeStamp: number;
   cancelable?: boolean;
   preventDefault?: () => void;
+  /** Intermediate points since the last event. Absent in tests. */
+  getCoalescedEvents?: () => ReelPointerEvent[];
 };
 
 export type ReelPointerHost = {
@@ -23,7 +25,7 @@ export type ReelPointerHost = {
 export type ReelPointerEngine = {
   pointerDown(y: number, time: number, localY?: number, height?: number): void;
   pointerMove(y: number, time: number): void;
-  pointerUp(): void;
+  pointerUp(y?: number, time?: number): void;
   /** Second finger. Put the reel back. Do not fling. */
   pointerCancel?(): void;
 };
@@ -53,7 +55,7 @@ export function beginReelPointer(input: {
   let closed = false;
   let captureArmed = false;
   let stopPinch = () => {};
-  const endGesture = (type: string, pinch = false) => {
+  const endGesture = (type: string, pinch = false, upEvent?: ReelPointerEvent) => {
     if (closed) return;
     closed = true;
     stopPinch();
@@ -70,18 +72,20 @@ export function beginReelPointer(input: {
       }
     }
     if (pinch) engine?.pointerCancel?.();
-    else engine?.pointerUp();
+    else engine?.pointerUp(upEvent?.clientY, upEvent?.timeStamp);
     host.blur();
   };
   const onMove = (moveEvent: ReelPointerEvent) => {
     if (moveEvent.pointerId !== pointerId) return;
     input.onType?.("pointermove");
     if (moveEvent.cancelable) moveEvent.preventDefault?.();
-    engine?.pointerMove(moveEvent.clientY, moveEvent.timeStamp);
+    const points = moveEvent.getCoalescedEvents?.() ?? [];
+    const list = points.length > 0 ? points : [moveEvent];
+    for (const point of list) engine?.pointerMove(point.clientY, point.timeStamp);
   };
   const onUp = (upEvent: ReelPointerEvent) => {
     if (upEvent.pointerId !== pointerId) return;
-    endGesture(upEvent.type || "pointerup");
+    endGesture(upEvent.type || "pointerup", false, upEvent);
   };
   const onLost = (lostEvent: ReelPointerEvent) => {
     if (lostEvent.pointerId !== pointerId) return;
