@@ -3,14 +3,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import {
-  ODOMETER_STRIP,
   WHEEL_COUNT,
   WHEEL_STEP_DEG,
   advanceFreeSpin,
   advanceMeltWheels,
   createMeltWheelRun,
   dominoLock,
-  odometerCell,
+  wheelCell,
+  wheelStrip,
   wrapFreeSpin,
   type MeltWheelPhase,
 } from "@/lib/melt-wheels";
@@ -37,7 +37,8 @@ const EASE_IN = bezier(0.32, 0.02, 0.24, 1);
 const EASE_SETTLE = bezier(0.4, 0, 0.3, 1);
 
 function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spinning: boolean }) {
-  const cell = odometerCell(char);
+  const strip = wheelStrip(slot);
+  const cell = wheelCell(char, slot);
   const faces = useRef<(HTMLSpanElement | null)[]>([]);
   const ridges = useRef<(HTMLSpanElement | null)[]>([]);
   const wheel = useRef<HTMLSpanElement>(null);
@@ -67,7 +68,7 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
     const nearest = Math.round(position);
     const angle = ((nearest - position) * WHEEL_STEP_DEG * Math.PI) / 180;
     const cosine = Math.cos(angle);
-    const text = ODOMETER_STRIP[nearest] ?? "";
+    const text = strip[nearest] ?? "";
     const transform = `translateY(${(RADIUS_EM * Math.sin(angle)).toFixed(4)}em) scaleY(${cosine.toFixed(4)})`;
     [nxGlow.current, nxFil.current].forEach((el, index) => {
       if (!el) return;
@@ -139,10 +140,10 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
     >
       <span ref={nxGlow} className="melt-nx melt-nx-glow" aria-hidden="true" />
       <span ref={cyl} className="melt-cyl" style={{ transform: `translateZ(-${RADIUS_EM}em)` }}>
-        {[...ODOMETER_STRIP, ""].map((_, index) => (
+        {[...strip, ""].map((_, index) => (
           <span key={`r${index}`} ref={(el) => { ridges.current[index] = el; }} className="melt-ridge" style={{ visibility: "hidden" }} />
         ))}
-        {ODOMETER_STRIP.map((glyph, index) => (
+        {strip.map((glyph, index) => (
           <span key={index} ref={(el) => { faces.current[index] = el; }} className="melt-face" style={{ visibility: "hidden" }}>
             <span className="melt-glyph">{glyph === "" ? "\u00a0" : glyph}</span>
           </span>

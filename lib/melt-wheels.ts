@@ -49,6 +49,26 @@ export const ODOMETER_STRIP = [
 export const DIGIT_SPIN_START = 6;
 export const DIGIT_SPIN_SPAN = 10;
 
+/** Cent sign. The last wheel lands on this face when the melt is under $1. */
+export const CENT_MARK = "¢";
+/**
+ * Where the last wheel inserts ¢ and a blank: immediately after the digit 9.
+ * The shared strip keeps 0 below 9 so the other drums do not change.
+ */
+export const CENT_INSERT_AT = DIGIT_SPIN_START + DIGIT_SPIN_SPAN;
+
+export const CENT_WHEEL_STRIP: readonly string[] = [
+  ...ODOMETER_STRIP.slice(0, CENT_INSERT_AT),
+  CENT_MARK,
+  "",
+  ...ODOMETER_STRIP.slice(CENT_INSERT_AT),
+];
+
+/** The ones drum carries ¢. Every drum to its left keeps the shared strip. */
+export function wheelStrip(slot: number, count = WHEEL_COUNT): readonly string[] {
+  return slot === count - 1 ? CENT_WHEEL_STRIP : ODOMETER_STRIP;
+}
+
 /** Design size of one drum. IBM Plex Mono's "0" is 0.6em, plus 0.14em of side pad. */
 export const MELT_WHEEL_FONT_REM = 1.62;
 export const MELT_WHEEL_CH = 0.6;
@@ -112,6 +132,23 @@ export function odometerCell(char: string): number {
   return 2;
 }
 
+/**
+ * Cell on the strip this slot paints. Suffix faces on the last wheel sit
+ * two cards later, past ¢ and the blank that follows it.
+ */
+export function wheelCell(char: string, slot: number, count = WHEEL_COUNT): number {
+  const strip = wheelStrip(slot, count);
+  if (char === CENT_MARK) {
+    const at = strip.indexOf(CENT_MARK);
+    return at >= 0 ? at : odometerCell("");
+  }
+  const base = odometerCell(char);
+  if (strip === CENT_WHEEL_STRIP && base >= CENT_INSERT_AT) {
+    return base + (CENT_WHEEL_STRIP.length - ODOMETER_STRIP.length);
+  }
+  return base;
+}
+
 export function odometerNeighbours(char: string): { above: string; below: string } {
   const index = odometerCell(char);
   return {
@@ -127,7 +164,7 @@ export function isMeltDigit(glyph: string): boolean {
 
 /** Right-locked slots. Unused wheels on the left stay blank. The row never recentres. */
 export function layoutWheels(value: string, count = WHEEL_COUNT): string[] {
-  const chars = value === "—" ? [] : [...value].filter((char) => /[0-9$,.KMBVERO]/.test(char));
+  const chars = value === "—" ? [] : [...value].filter((char) => /[0-9$,.KMBVERO¢]/.test(char));
   const len = Math.min(chars.length, count);
   const shown = chars.slice(chars.length - len);
   const start = count - len;
@@ -139,10 +176,21 @@ export function clampMeltDollars(value: number): number {
   return Math.min(MELT_WHEEL_MAX, Math.max(0, Math.round(value)));
 }
 
+/** Nearest cent. Half a cent rounds away from zero. Under 100 stays in cents mode. */
+export function nearestMeltCents(value: number): number {
+  if (!Number.isFinite(value)) return Number.NaN;
+  return Math.round(Math.max(0, value) * 100);
+}
+
 /** The wheels, the amber bulb, and the exact figure behind a tap. */
 export function meltWheelFace(value: number): MeltWheelFace {
   if (!Number.isFinite(value)) {
     return { text: "—", wheels: layoutWheels("—"), rounded: false, exact: "—", bulb: false };
+  }
+  const cents = nearestMeltCents(value);
+  if (cents < 100) {
+    const text = `${cents}${CENT_MARK}`;
+    return { text, wheels: layoutWheels(text), rounded: false, exact: text, bulb: false };
   }
   const dollars = Math.max(0, Math.round(value));
   const exact = formatWholeDollars(dollars);

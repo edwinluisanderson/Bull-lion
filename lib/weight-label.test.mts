@@ -4,9 +4,11 @@ import { test } from "node:test";
 import {
   nearestAffordableCountIndex,
   nearestAffordableWeightIndex,
+  nearestOfferedCountIndex,
   weightShowsDollars,
 } from "@/lib/affordable-weight";
 import { formatStackPhrase, formatWeightPhrase } from "@/lib/weight-label";
+import { nearestMeltCents, meltWheelFace } from "@/lib/melt-wheels";
 import { COUNTS, DEFAULT_WEIGHT_INDEX, WEIGHTS } from "@/lib/metals";
 import { usdPerTroyOunce } from "@/lib/value";
 
@@ -77,17 +79,31 @@ test("weights run grams ascending, then troy ascending, and default to one ounce
   assert.deepEqual(troy, ["1/10", "1/4", "1/2", "1oz", "2oz", "5oz", "10oz"]);
 });
 
-test("copper sizes that round under a dollar are not affordable", () => {
+test("a stop grays only when the wheels would read 0¢", () => {
+  const ounce = byId("1oz").grams;
+  const shown = (dollars: number) => {
+    assert.equal(nearestMeltCents(dollars), Number(meltWheelFace(dollars).text.replace("¢", "")));
+    return nearestMeltCents(dollars);
+  };
+  assert.equal(shown(0.004), 0);
+  assert.equal(weightShowsDollars(0.004, ounce), false);
+  assert.equal(shown(0.005), 1);
+  assert.equal(weightShowsDollars(0.005, ounce), true);
+  assert.equal(shown(0.006), 1);
+  assert.equal(weightShowsDollars(0.006, ounce), true);
+  assert.equal(shown(0.012), 1);
+  assert.equal(weightShowsDollars(0.012, ounce), true);
+  assert.equal(weightShowsDollars(0.5, ounce), true);
   const copper = usdPerTroyOunce(6.3, "lb");
-  assert.equal(weightShowsDollars(copper, byId("1g").grams), false);
-  assert.equal(weightShowsDollars(copper, byId("1oz").grams), false);
+  assert.equal(weightShowsDollars(copper, byId("1g").grams), true);
+  assert.equal(weightShowsDollars(copper, byId("1oz").grams), true);
   assert.equal(weightShowsDollars(copper, byId("5oz").grams), true);
   assert.equal(weightShowsDollars(copper, byId("100g").grams), true);
   assert.equal(weightShowsDollars(copper, byId("1kg").grams), true);
 });
 
-test("a larger piece count can make a copper size show a dollar", () => {
-  const copper = usdPerTroyOunce(6.3, "lb");
+test("a larger piece count can make a copper size worth a cent", () => {
+  const copper = 0.009;
   assert.equal(weightShowsDollars(copper, byId("1g").grams, 1), false);
   assert.equal(weightShowsDollars(copper, byId("1g").grams, 100), true);
   const oneGram = WEIGHTS.findIndex((weight) => weight.id === "1g");
@@ -102,32 +118,52 @@ test("gold does not gray a one gram stop", () => {
   assert.equal(weightShowsDollars(3987.2, byId("1g").grams), true);
 });
 
-test("copper grays piece counts that round under a dollar for the selected weight", () => {
+test("copper grays piece counts that round to 0¢ for the selected weight", () => {
   const copper = usdPerTroyOunce(6.3, "lb");
   const oneGram = byId("1g").grams;
   const oneOunce = byId("1oz").grams;
   const oneKilo = byId("1kg").grams;
   assert.deepEqual(
-    COUNTS.filter((pieces) => weightShowsDollars(copper, oneGram, pieces)),
-    [50, 100, 500],
+    COUNTS.filter((pieces) => !weightShowsDollars(copper, oneGram, pieces)),
+    [],
   );
   assert.deepEqual(
-    COUNTS.filter((pieces) => weightShowsDollars(copper, oneOunce, pieces)),
-    [2, 5, 10, 20, 25, 50, 100, 500],
+    COUNTS.filter((pieces) => !weightShowsDollars(copper, oneOunce, pieces)),
+    [],
   );
   assert.deepEqual(
     COUNTS.filter((pieces) => !weightShowsDollars(copper, oneKilo, pieces)),
     [],
   );
-  assert.equal(nearestAffordableCountIndex(COUNTS, 0, oneGram, copper), COUNTS.indexOf(50));
-  assert.equal(nearestAffordableCountIndex(COUNTS, COUNTS.indexOf(100), oneGram, copper), COUNTS.indexOf(100));
-  assert.equal(nearestAffordableCountIndex(COUNTS, 0, oneOunce, copper), COUNTS.indexOf(2));
-  assert.equal(nearestAffordableCountIndex(COUNTS, COUNTS.indexOf(25), oneOunce, copper), COUNTS.indexOf(25));
+  const cheap = 0.004;
+  assert.deepEqual(
+    COUNTS.filter((pieces) => weightShowsDollars(cheap, oneGram, pieces)),
+    [50, 100, 500],
+  );
+  assert.deepEqual(
+    COUNTS.filter((pieces) => weightShowsDollars(cheap, oneOunce, pieces)),
+    [2, 5, 10, 20, 25, 50, 100, 500],
+  );
+  assert.equal(nearestAffordableCountIndex(COUNTS, 0, oneGram, cheap), COUNTS.indexOf(50));
+  assert.equal(nearestAffordableCountIndex(COUNTS, COUNTS.indexOf(100), oneGram, cheap), COUNTS.indexOf(100));
+  assert.equal(nearestAffordableCountIndex(COUNTS, 0, oneOunce, cheap), COUNTS.indexOf(2));
+  assert.equal(nearestAffordableCountIndex(COUNTS, COUNTS.indexOf(25), oneOunce, cheap), COUNTS.indexOf(25));
 });
 
-test("when no piece count reaches a dollar the highest count is the fallback", () => {
+test("the count fallback is the nearest offered stop and a tie keeps the higher count", () => {
+  const offered = (pieces: number) => pieces === 1 || pieces === 10 || pieces === 30 || pieces === 100;
+  assert.equal(nearestOfferedCountIndex([1, 10, 30, 100], 2, offered), 2);
+  assert.equal(nearestOfferedCountIndex([1, 10, 30, 100], 0, (pieces) => pieces >= 10), 1);
+  assert.equal(nearestOfferedCountIndex([1, 10, 40], 2, (pieces) => pieces === 1 || pieces === 10), 1);
+  assert.equal(nearestOfferedCountIndex([10, 20, 30], 1, (pieces) => pieces === 10 || pieces === 30), 2);
+  assert.equal(nearestOfferedCountIndex([1, 20, 100], 1, (pieces) => pieces === 1 || pieces === 100), 0);
+  assert.equal(nearestOfferedCountIndex([1, 100], 0, (pieces) => pieces === 1 || pieces === 100), 0);
+  assert.equal(nearestOfferedCountIndex([], 0, () => true), 0);
+});
+
+test("when no piece count reaches one cent the highest count is the fallback", () => {
   assert.equal(
-    nearestAffordableCountIndex(COUNTS, 0, byId("1kg").grams, 0.0001),
+    nearestAffordableCountIndex(COUNTS, 0, byId("1kg").grams, 1e-7),
     COUNTS.length - 1,
   );
   const nearer = [1, 2, 100];
@@ -135,7 +171,7 @@ test("when no piece count reaches a dollar the highest count is the fallback", (
 });
 
 test("an unaffordable copper stop moves to the nearest heavier-or-closest size", () => {
-  const copper = usdPerTroyOunce(6.3, "lb");
+  const copper = 0.004;
   const oneOunce = WEIGHTS.findIndex((weight) => weight.id === "1oz");
   const fiftyGrams = WEIGHTS.findIndex((weight) => weight.id === "50g");
   assert.equal(nearestAffordableWeightIndex(WEIGHTS, oneOunce, copper), fiftyGrams);

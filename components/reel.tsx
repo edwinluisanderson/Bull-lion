@@ -35,6 +35,7 @@ import { detentForStop } from "@/lib/spin-gate";
 import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { createReelMotion } from "@/lib/reel-motion";
+import { METAL_ROLL_GRAY_MS, metalRollDurationMs } from "@/lib/count-roll";
 import { meltCruise } from "@/lib/melt-wheels";
 import { isOunceGrams, ounceContinued, sameGrams, stretchBounds, stretchFace, stretchPassStep } from "@/lib/weight-stretch";
 import { setWheelLampSpeed } from "@/lib/wheel-lamp";
@@ -74,9 +75,14 @@ import {
   stretchLandingGate,
   stretchSnap,
   settledPlateStyle,
+  clearStretchGlowMemory,
+  closeStretchGlow,
+  createStretchGlowMemory,
+  noteStretchGlow,
   stretchLayout,
   stretchRowClip,
-  stretchRim,
+  stepStretchGlow,
+  type StretchGlowMemory,
   valueAfterRelease,
   visibleTriple,
   type GuestCount,
@@ -157,6 +163,13 @@ type Engine = {
   jump: (index: number) => void;
   /** Put the reel on `index` with no animation and no velocity. A pull already at rest stays still. */
   settleGuard: (index: number) => void;
+  /**
+   * Roll through the cards to `index`. The current face stays put briefly so a
+   * newly gray count can be read, then the cylinder eases to the stop.
+   */
+  rollTo: (index: number) => void;
+  /** Drop a metal-switch roll. A finger already on the reel is left where it is. */
+  cancelRoll: () => void;
   lever: (order: number) => void;
   /** Pull ownership, for the ?debug=1 readout. */
   debugState: () => { pullClock: boolean; pullSettled: boolean; owner: "pull" | "finger" | "idle" };
@@ -284,6 +297,11 @@ export function createReelEngine(options: {
   const motion = createReelMotion((moving) => options.onMotion(moving));
   let jumping = false;
   let gestureAnnounced = false;
+  /** Metal-switch roll. Cleared when the finger, a pull, or a guard takes the reel. */
+  let autoRolling = false;
+  /** Custom counts already pulled out. A spin that drops them clears this too. */
+  let glowMemory: StretchGlowMemory = createStretchGlowMemory();
+  let rollTimer: ReturnType<typeof setTimeout> | undefined;
 
   function emitGesture(moving: boolean) {
     if (gestureAnnounced === moving) return;
@@ -392,7 +410,12 @@ export function createReelEngine(options: {
     else committed = mod(collapseGuestPosition(at, current, expanded), core);
     guest = null;
     options.onGuest(null);
+    glowMemory = clearStretchGlowMemory();
     options.setKinetics(position, velocity);
+  }
+
+  function forgetPulledCounts() {
+    glowMemory = clearStretchGlowMemory();
   }
 
   function setPos(next: number) {
@@ -416,6 +439,7 @@ export function createReelEngine(options: {
       if (!guestStillVisible(position, stops, guest)) {
         guest = null;
         options.onGuest(null);
+        forgetPulledCounts();
         const landed = commitIndex(position, options.getCount(), options.isEnabled);
         if (landed !== null) {
           const value = stops[mod(landed, stops.length)];
@@ -495,6 +519,7 @@ export function createReelEngine(options: {
   }
 
   function finishScript() {
+    autoRolling = false;
     if (camNotch !== null) {
       const notch = camNotch;
       camNotch = null;
@@ -528,6 +553,7 @@ export function createReelEngine(options: {
   function animateTo(target: number, duration: number) {
     stop();
     if (options.isReduced() || duration <= 0 || Math.abs(target - position) < 0.0001) {
+      autoRolling = false;
       velocity = 0;
       setPos(target);
       if (camNotch !== null) {
@@ -756,6 +782,15 @@ export function createReelEngine(options: {
     holdTimer = undefined;
   }
 
+  /** Stop the scheduled metal roll. Does not move the cylinder. */
+  function takeOverRoll() {
+    autoRolling = false;
+    if (rollTimer !== undefined) {
+      clearTimeout(rollTimer);
+      rollTimer = undefined;
+    }
+  }
+
   /** Stretch is over. The next drag or fling is an ordinary reel gesture. */
   function handBack() {
     handedOff = false;
@@ -771,6 +806,7 @@ export function createReelEngine(options: {
   }
 
   function publishStretch(frame: StretchFrame | null) {
+    if (frame == null) glowMemory = closeStretchGlow(glowMemory, options.getStretch()?.stops ?? []);
     options.onStretchFrame(frame);
   }
 
@@ -845,11 +881,22 @@ export function createReelEngine(options: {
   }
 
   function showLayout(layout: StretchLayout, direction: StretchDirection, travel: number) {
+    const stops = options.getStretch()?.stops ?? [];
+    const sequence = stretchOrigin ? sequenceNow(stretchOrigin, direction) : [];
+    const noted = noteStretchGlow(glowMemory, {
+      direction,
+      travel,
+      itemHeight: REEL_ITEM_HEIGHT,
+      centered: layout.centered,
+      stops,
+      sequence,
+    });
+    glowMemory = noted.memory;
     publishStretch({
       direction,
       rows: layout.rows,
       centered: layout.centered,
-      rim: stretchRim(direction, travel, REEL_ITEM_HEIGHT),
+      rim: noted.rim,
     });
     options.onPieces(layout.centered);
   }
@@ -1036,6 +1083,7 @@ export function createReelEngine(options: {
       const index = stops.indexOf(fallback);
       guest = null;
       options.onGuest(null);
+      forgetPulledCounts();
       if (index >= 0) {
         committed = index;
         position = index;
@@ -1108,6 +1156,7 @@ export function createReelEngine(options: {
       if (typeof anchor === "number" && stops.includes(anchor)) {
         guest = null;
         options.onGuest(null);
+        forgetPulledCounts();
       }
       options.onPieces(anchor);
       handBack();
@@ -1145,6 +1194,9 @@ export function createReelEngine(options: {
       // Starting over here would record the stop already crossed as the origin.
       if (phase === "drag" && drag) return;
       if (pullBlocksFinger(time)) return;
+      // A metal-switch roll ends where the finger landed. It does not finish
+      // and it does not spring back to the count it left.
+      takeOverRoll();
       releasePullLatch();
       pullClock = false;
       pullSpin = false;
@@ -1217,6 +1269,7 @@ export function createReelEngine(options: {
       if (guest) {
         guest = null;
         options.onGuest(null);
+        forgetPulledCounts();
       }
       velocity = 0;
       const count = reelCount();
@@ -1271,6 +1324,7 @@ export function createReelEngine(options: {
       schedule();
     },
     step(direction) {
+      takeOverRoll();
       releasePullLatch();
       pullSpin = false;
       landingWatch = clearLandingWatch();
@@ -1286,6 +1340,7 @@ export function createReelEngine(options: {
       }
     },
     settleGuard(index) {
+      takeOverRoll();
       if (pullSpin) return;
       releasePullLatch();
       const count = options.getCount();
@@ -1305,6 +1360,7 @@ export function createReelEngine(options: {
       setPhase("idle");
     },
     jump(index) {
+      takeOverRoll();
       if (pullSpin) return;
       releasePullLatch();
       jumping = true;
@@ -1312,6 +1368,7 @@ export function createReelEngine(options: {
       landingWatch = clearLandingWatch();
       guest = null;
       options.onGuest(null);
+      forgetPulledCounts();
       hapticClick();
       const count = options.getCount();
       const target = enabledIndex(index) ? index : nearestEnabledSlot(index);
@@ -1324,6 +1381,7 @@ export function createReelEngine(options: {
     },
     lever(order) {
       hapticClick();
+      takeOverRoll();
       landingWatch = armLandingWatch();
       glideTarget = null;
       pullSpin = true;
@@ -1346,6 +1404,7 @@ export function createReelEngine(options: {
         else if (!pullHoldGuest && guest) {
           guest = null;
           options.onGuest(null);
+          forgetPulledCounts();
         }
         const target = pullHoldGuest ? Math.round(position) : (pullTargetFace ?? 0);
         camToNotch(target, 0);
@@ -1363,7 +1422,47 @@ export function createReelEngine(options: {
       const owner = pullClock && !pullSettled ? "pull" : phase === "idle" ? "idle" : "finger";
       return { pullClock, pullSettled, owner };
     },
+    rollTo(index) {
+      if (pullSpin || pullClock) return;
+      releasePullLatch();
+      takeOverRoll();
+      const count = options.getCount();
+      if (!(count > 0)) return;
+      const picked = enabledIndex(index) ? index : nearestEnabledSlot(index);
+      const target = mod(Math.round(picked), count);
+      const from = mod(Math.round(position), count);
+      const delta = target - from;
+      const dest = Math.round(position) + delta;
+      if (delta === 0 && Math.abs(position - dest) < 0.0001) return;
+      autoRolling = true;
+      const begin = () => {
+        rollTimer = undefined;
+        if (!autoRolling || phase === "drag" || pullClock) return;
+        animateTo(dest, options.isReduced() ? 0 : metalRollDurationMs(delta));
+      };
+      if (options.isReduced()) {
+        begin();
+        return;
+      }
+      rollTimer = setTimeout(begin, METAL_ROLL_GRAY_MS);
+    },
+    cancelRoll() {
+      const rolling = autoRolling || rollTimer !== undefined;
+      const scripted = phase === "script" && autoRolling;
+      takeOverRoll();
+      if (!rolling || phase === "drag" || !scripted) return;
+      stop();
+      velocity = 0;
+      const home = committed;
+      if (Math.abs(position - home) < 0.001) {
+        setPhase("idle");
+        options.setKinetics(position, 0);
+        return;
+      }
+      animateTo(home, options.isReduced() ? 0 : metalRollDurationMs(position - home));
+    },
     destroy() {
+      takeOverRoll();
       pullSpin = false;
       landingWatch = clearLandingWatch();
       setAudioSpin(false);
@@ -1383,6 +1482,8 @@ export function Reel({
   spinOrder,
   guardToken = 0,
   guardIndex = 0,
+  rollToken = 0,
+  rollIndex = -1,
   bendDegrees = 0,
   onIndex,
   onMotion,
@@ -1404,6 +1505,10 @@ export function Reel({
   spinOrder: number;
   guardToken?: number;
   guardIndex?: number;
+  /** Bumps when a metal change should roll the count reel. 0 never applies. */
+  rollToken?: number;
+  /** Count to roll to. Negative cancels a roll that is still running. */
+  rollIndex?: number;
   bendDegrees?: number;
   onIndex: (index: number) => void;
   onMotion: (moving: boolean) => void;
@@ -1437,6 +1542,7 @@ export function Reel({
     owner: "pull" | "finger" | "idle";
   }>({ pullClock: false, pullSettled: false, owner: "idle" });
   const appliedGuard = useRef(0);
+  const appliedRoll = useRef(0);
   const countRef = useRef(items.length);
   const itemsRef = useRef(items);
   const listenerRef = useRef({
@@ -1456,6 +1562,46 @@ export function Reel({
   const lampIndexRef = useRef(lampIndex);
   lampIndexRef.current = lampIndex;
   const [stretchFrame, setStretchFrame] = useState<StretchFrame | null>(null);
+  const glowTarget = stretchFrame?.rim.opacity ?? 0;
+  const [glowDisplayed, setGlowDisplayed] = useState(0);
+  if (!stretchFrame && glowDisplayed !== 0) setGlowDisplayed(0);
+  else if (glowTarget > 0 && glowDisplayed !== glowTarget) setGlowDisplayed(glowTarget);
+  const glowFrom = useRef(0);
+  const glowAt = useRef(0);
+  const stretching = stretchFrame != null;
+  useLayoutEffect(() => {
+    if (!stretching || glowTarget > 0) {
+      if (!stretching) {
+        glowFrom.current = 0;
+        glowAt.current = 0;
+      } else {
+        glowFrom.current = glowTarget;
+        glowAt.current = 0;
+      }
+      return;
+    }
+    if (!(glowFrom.current > 0)) return;
+    if (glowAt.current === 0) glowAt.current = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const step = stepStretchGlow({
+        shown: glowFrom.current,
+        target: 0,
+        fade: { from: glowFrom.current, startedAt: glowAt.current },
+        now,
+      });
+      setGlowDisplayed(step.opacity);
+      if (step.opacity > 0) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      glowFrom.current = 0;
+      glowAt.current = 0;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [stretching, glowTarget]);
+  const rimOpacity = !stretchFrame || glowTarget > 0 ? glowTarget : glowDisplayed;
   const [guestDraw, setGuestDraw] = useState<GuestCount | null>(null);
   itemsRef.current = items;
   stretchRef.current = stretch;
@@ -1539,6 +1685,16 @@ export function Reel({
     appliedGuard.current = guardToken;
     engineRef.current?.settleGuard(guardIndex);
   }, [guardToken, guardIndex]);
+
+  useEffect(() => {
+    if (!shouldApplyGuard(rollToken, appliedRoll.current)) return;
+    appliedRoll.current = rollToken;
+    if (rollIndex < 0) {
+      engineRef.current?.cancelRoll();
+      return;
+    }
+    engineRef.current?.rollTo(rollIndex);
+  }, [rollToken, rollIndex]);
 
   const drawingGuest = Boolean(guestDraw) && !stretchFrame && stretch;
   const viewItems = drawingGuest && guestDraw ? insertGuest(items, guestDraw, stretch?.label) : items;
@@ -1678,11 +1834,11 @@ export function Reel({
                   <span className="symbol-detail">
                     {(stretch?.label?.(row.value) ?? countFace(row.value)).detail}
                   </span>
-                  {row.role === "pin" && stretchFrame.rim.opacity > 0 ? (
+                  {row.role === "pin" && rimOpacity > 0 ? (
                     <span
                       className="stretch-rim"
                       data-edge={stretchFrame.rim.edge}
-                      style={{ opacity: stretchFrame.rim.opacity }}
+                      style={{ opacity: rimOpacity }}
                     />
                   ) : null}
                 </div>

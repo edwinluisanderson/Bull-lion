@@ -12,9 +12,9 @@ import {
 import { weightShowsDollars } from "@/lib/affordable-weight";
 import { COUNTS, DEFAULT_WEIGHT_INDEX, WEIGHTS } from "@/lib/metals";
 import { stillAtMs } from "@/lib/pull-spin";
-import { usdPerTroyOunce } from "@/lib/value";
 
-const COPPER = usdPerTroyOunce(6.3, "lb");
+/** $0.004 an ounce: one piece rounds to 0¢ and two pieces round to 1¢, so the guard still corrects. */
+const COPPER = 0.004;
 const ONE_OUNCE = WEIGHTS[DEFAULT_WEIGHT_INDEX]?.grams ?? 0;
 
 function adjust(holding: boolean, countIndex: number, customPieces: number | null = null) {

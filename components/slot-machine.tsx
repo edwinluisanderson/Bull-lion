@@ -88,6 +88,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [handled, setHandled] = useState([false, false, false]);
   const handledRef = useRef(handled);
   const [countGuard, setCountGuard] = useState(0);
+  const [countRoll, setCountRoll] = useState(0);
+  const [countRollIndex, setCountRollIndex] = useState(-1);
   const [countGuardHold, setCountGuardHold] = useState(false);
   const [lampCompare, setLampCompare] = useState(false);
   const [pullDebug, setPullDebug] = useState(false);
@@ -96,6 +98,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const lastPull = useRef(0);
 
   const metal = book.metals[metalIndex] ?? book.metals[0];
+  const metalSymbolRef = useRef(metal?.symbol);
   const listedWeight = WEIGHTS[weightIndex] ?? WEIGHTS[DEFAULT_WEIGHT_INDEX];
   const customFace = customGrams == null ? null : weightStretchLabel(customGrams);
   const weight =
@@ -279,15 +282,30 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   }, [spinToken]);
 
   useEffect(() => {
+    const symbol = metal?.symbol;
+    const symbolChanged = metalSymbolRef.current !== symbol;
+    metalSymbolRef.current = symbol;
     const next = copperCountAdjustment({
       holding: countGuardHold,
-      metalSymbol: metal?.symbol,
+      metalSymbol: symbol,
       usdPerTroyOz: metal?.usdPerTroyOz ?? 0,
       grams: weight.grams,
       countIndex,
       customPieces,
       counts: COUNTS,
     });
+    // A metal change rolls the printed count. The old face stays put (and grays)
+    // until the cylinder starts, and the selected index updates when it lands.
+    const printed = customPieces === null && next.customPieces === null;
+    if (symbolChanged && next.guard && printed) {
+      setCountRollIndex(next.countIndex);
+      setCountRoll((token) => token + 1);
+      return;
+    }
+    if (symbolChanged) {
+      setCountRollIndex(-1);
+      setCountRoll((token) => token + 1);
+    }
     if (next.customPieces !== customPieces) setCustomPieces(next.customPieces);
     if (next.countIndex !== countIndex) setCountIndex(next.countIndex);
     if (next.guard) setCountGuard((token) => token + 1);
@@ -432,6 +450,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   bendDegrees={bendDegrees}
                   guardToken={countGuard}
                   guardIndex={countIndex}
+                  rollToken={countRoll}
+                  rollIndex={countRollIndex}
                   centerPieces={customPieces}
                   stretch={{
                     stops: COUNTS,

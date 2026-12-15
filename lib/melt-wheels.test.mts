@@ -5,8 +5,12 @@ import test from "node:test";
 import { createReelEngine } from "@/components/reel";
 import { REEL_SPEED_CAP } from "@/lib/drum";
 import { formatWholeDollars } from "@/lib/format";
+import { meltValue, usdPerTroyOunce } from "@/lib/value";
 import {
   CABINET_RING_PX,
+  CENT_INSERT_AT,
+  CENT_MARK,
+  CENT_WHEEL_STRIP,
   DIGIT_SPIN_START,
   FREE_SPIN_GEAR,
   FREE_SPIN_ONES_FACES_PER_S,
@@ -34,6 +38,7 @@ import {
   freeSpinFacesPerSec,
   isMeltDigit,
   layoutWheels,
+  nearestMeltCents,
   legacyMeltFontPx,
   meltBezelContentPx,
   meltCruise,
@@ -47,15 +52,105 @@ import {
   meltWheelMotion,
   odometerCell,
   odometerNeighbours,
+  wheelCell,
   wheelDurationMs,
   wheelRivetGapPx,
   wheelStaggerMs,
+  wheelStrip,
   wrapFreeSpin,
 } from "@/lib/melt-wheels";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
 const wheels = readFileSync(new URL("../components/wheel-readout.tsx", import.meta.url), "utf8");
+
+test("melt under a dollar shows exact cents and the last wheel lands on the cent sign", () => {
+  const copper = meltValue(usdPerTroyOunce(5.315, "lb"), 50, 1);
+  assert.equal(nearestMeltCents(copper), 59);
+  const fifty = meltWheelFace(copper);
+  assert.equal(fifty.text, "59¢");
+  assert.equal(fifty.bulb, false);
+  assert.equal(fifty.rounded, false);
+  assert.equal(fifty.wheels.at(-1), CENT_MARK);
+  assert.equal(fifty.wheels.at(-2), "9");
+  assert.equal(fifty.wheels.at(-3), "5");
+  assert.equal(fifty.wheels.includes("$"), false);
+  assert.equal(fifty.wheels.filter((glyph) => glyph !== "").join(""), "59¢");
+
+  const nickel = meltWheelFace(0.05);
+  assert.equal(nickel.text, "5¢");
+  assert.equal(nickel.wheels.at(-1), CENT_MARK);
+  assert.equal(nickel.wheels.at(-2), "5");
+  assert.equal(nickel.wheels.at(-3), "");
+
+  const ninetyNine = meltWheelFace(0.994);
+  assert.equal(ninetyNine.text, "99¢");
+  assert.equal(ninetyNine.wheels.at(-1), CENT_MARK);
+  assert.equal(ninetyNine.wheels.at(-2), "9");
+  assert.equal(ninetyNine.wheels.at(-3), "9");
+
+  const dollar = meltWheelFace(0.996);
+  assert.equal(dollar.text, "$1");
+  assert.equal(dollar.wheels.at(-1), "1");
+  assert.equal(dollar.wheels.includes(CENT_MARK), false);
+  assert.deepEqual(dollar.wheels, layoutWheels("$1"));
+  assert.equal(meltWheelFace(1).text, "$1");
+  assert.equal(meltWheelFace(0.999).text, "$1");
+  assert.equal(meltWheelFace(1.49).text, "$1");
+  assert.equal(meltWheelFace(1.5).text, "$2");
+
+  const dust = meltWheelFace(0.004);
+  assert.equal(nearestMeltCents(0.004), 0);
+  assert.equal(dust.text, "0¢");
+  assert.equal(dust.wheels.at(-1), CENT_MARK);
+  assert.equal(dust.wheels.at(-2), "0");
+  assert.equal(dust.wheels.at(-3), "");
+
+  assert.equal(nearestMeltCents(0.594), 59);
+  assert.equal(meltWheelFace(0.594).text, "59¢");
+  assert.equal(nearestMeltCents(0.595), 60);
+  assert.equal(meltWheelFace(0.595).text, "60¢");
+  assert.equal(meltWheelFace(0.054).text, "5¢");
+  assert.equal(meltWheelFace(0.055).text, "6¢");
+  assert.equal(isMeltDigit(CENT_MARK), false);
+
+  const held = createMeltWheelRun("59¢");
+  const spinning = advanceMeltWheels(held, "free", "59¢");
+  assert.equal(spinning.glyphs.at(-1), CENT_MARK);
+  assert.equal(spinning.spinning.at(-1), false);
+  assert.equal(spinning.spinning.at(-2), true);
+});
+
+test("the cent card sits after 9 on the last wheel and uses the digit face", () => {
+  const nine = DIGIT_SPIN_START + 9;
+  assert.equal(CENT_INSERT_AT, nine + 1);
+  assert.equal(ODOMETER_STRIP[nine], "9");
+  assert.equal(ODOMETER_STRIP[nine + 1], "0");
+  assert.equal(CENT_WHEEL_STRIP[nine - 1], "8");
+  assert.equal(CENT_WHEEL_STRIP[nine], "9");
+  assert.equal(CENT_WHEEL_STRIP[nine + 1], CENT_MARK);
+  assert.equal(CENT_WHEEL_STRIP[nine + 2], "");
+  assert.equal(wheelStrip(WHEEL_COUNT - 1), CENT_WHEEL_STRIP);
+  assert.equal(wheelStrip(0), ODOMETER_STRIP);
+  assert.equal(wheelCell(CENT_MARK, WHEEL_COUNT - 1), nine + 1);
+  assert.equal(wheelCell("9", WHEEL_COUNT - 1), nine);
+  assert.equal(wheelCell("9", 0), odometerCell("9"));
+  for (const glyph of [".", "K", "M", "B", "R"]) {
+    assert.equal(CENT_WHEEL_STRIP[wheelCell(glyph, WHEEL_COUNT - 1)], glyph);
+  }
+  assert.equal(wheelCell("", WHEEL_COUNT - 1), odometerCell(""));
+
+  assert.match(layout, /IBM_Plex_Mono/);
+  assert.match(layout, /variable:\s*"--font-readout"/);
+  assert.match(css, /\.melt-wheels \{[^}]*font-family:\s*var\(--font-readout\)/);
+  assert.match(css, /\.melt-wheels \{[^}]*font-size:\s*1\.62rem/);
+  assert.match(css, /\.melt-nx-glow \{[^}]*text-shadow:/);
+  assert.match(wheels, /className="melt-glyph"/);
+  assert.match(wheels, /wheelStrip\(slot\)/);
+  assert.match(wheels, /strip\[nearest\]/);
+  assert.equal(wheels.includes("cent-mark"), false);
+});
 
 test("a right-locked row of eleven wheels pads blanks on the left and keeps the ones wheel last", () => {
   assert.equal(WHEEL_COUNT, 11);
