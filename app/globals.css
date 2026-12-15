@@ -6168,10 +6168,30 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   width: 100%;
 }
 
-/* Looks pass mock: one setting at a time, solid panel, bottom dock. */
+/* Closed control: a 44px circle in the bottom-left corner. Hidden while it
+   would cover a reel, the handle, or a coin. */
 .reel-tune-dock[data-open="false"] {
-  top: 212px;
-  bottom: auto;
+  top: auto;
+  left: 8px;
+  right: auto;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  width: auto;
+}
+
+.reel-tune-dock[data-open="false"] .reel-tune-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 12px;
+  line-height: 44px;
+}
+
+.reel-tune-dock[data-open="false"][data-clear="false"] {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .reel-tune-dock[data-open="true"] {
@@ -6219,7 +6239,8 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .reel-tune-title .reel-tune-label {
   font-size: 21px;
   font-weight: 650;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
 }
 
 .reel-tune-prev,

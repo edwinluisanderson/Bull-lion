@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   camPastNotch,
   brakeDecel,
+  coastAdvance,
   COAST_SETTLE_SPEED,
   flingVelocity,
   flywheelAdvance,
@@ -34,12 +35,15 @@ import { detentForStop } from "@/lib/spin-gate";
 import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
+  fingerBrakeKind,
   fingerStopsPerSecond,
   flickReleaseVelocity,
+  planEdgeStop,
   planFingerRelease,
   planFlickLanding,
   stepFingerBrake,
 } from "@/lib/flick-physics";
+import { getReelTune } from "@/lib/reel-tune";
 import { pullDecelForSpeed, pullFrame, pullFreeSpinning, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { paintReelWindow, reelWindowRows } from "@/lib/reel-window";
@@ -163,7 +167,9 @@ function insertGuest(
 type Engine = {
   pointerDown: (y: number, time: number, localY?: number, height?: number) => void;
   pointerMove: (y: number, time: number) => void;
-  pointerUp: () => void;
+  pointerUp: (y?: number, time?: number) => void;
+  /** The finger crossed the top or bottom of the reel. An against-drag stops on a face. */
+  pointerLeave: (y: number, time: number) => void;
   /** A second finger took the screen. Restore the face. Do not fling or click. */
   pointerCancel: () => void;
   step: (direction: number) => void;
@@ -290,6 +296,8 @@ export function createReelEngine(options: {
   /** Locked at flick release. The handle pull does not write this. */
   let flickStop: number | null = null;
   let flickDecel = 0;
+  /** Seconds of unchanged speed left before the auto brake. 0 is today's release. */
+  let flickCoastLeft = 0;
   /**
    * Finger is down on a reel that was already spinning. Position follows the
    * brake until the reel grabs. A still press and a metal-switch roll leave
@@ -674,6 +682,7 @@ export function createReelEngine(options: {
   /** The flick ease has reached its predicted stop. Velocity is 0. No cam overshoot. */
   function finishFlickLanding(stop: number) {
     flickStop = null;
+    flickCoastLeft = 0;
     velocity = 0;
     camNotch = stop;
     setPos(stop);
@@ -684,13 +693,70 @@ export function createReelEngine(options: {
   }
 
   /**
-   * Count and weight finger coast. The stop and brake were chosen at release.
-   * A long frame is split so each paint still crosses the stops under it.
+   * Aim a momentum release. Coast time shifts the judged position forward
+   * at the release speed, then the auto brake eases onto that face.
+   * A nearest ease does not coast. Coast 0 is the previous release.
    */
+  function beginLookahead(releaseVelocity: number, nearest: boolean) {
+    const coast = nearest ? 0 : Math.max(0, getReelTune().coastTime);
+    const dir = Math.sign(releaseVelocity) || 1;
+    const shifted = position + dir * Math.abs(releaseVelocity) * coast;
+    const plan = planFlickLanding({
+      position: shifted,
+      velocity: releaseVelocity,
+      decel: brakeDecel(),
+      count: reelCount(),
+      isEnabled: enabledExpanded,
+      nearest,
+    });
+    flickStop = plan.stop;
+    flickDecel = plan.decel;
+    flickCoastLeft = coast;
+    velocity = coast > 0 ? releaseVelocity : plan.velocity;
+    glideTarget = null;
+    return plan;
+  }
+
+  /** Against-drag left the window. Stop on a face within the edge-stop time. */
+  function beginEdgeStop() {
+    drag = null;
+    fingerBraking = false;
+    pullAssist = null;
+    spinAtContact = 0;
+    gesture = "drag";
+    hapticClick();
+    options.flushKinetics?.();
+    stop();
+    const plan = planEdgeStop({
+      position,
+      velocity,
+      seconds: getReelTune().edgeStop,
+      count: reelCount(),
+      isEnabled: enabledExpanded,
+    });
+    landingWatch = armLandingWatch();
+    flickStop = plan.stop;
+    flickDecel = plan.decel;
+    flickCoastLeft = 0;
+    velocity = plan.velocity;
+    glideTarget = null;
+    if (!(Math.abs(velocity) > 1e-8) || !(Math.abs(plan.stop - position) > 1e-4)) {
+      finishFlickLanding(plan.stop);
+      return;
+    }
+    setAudioSpin(true);
+    cruiseArmed = true;
+    setPhase("coast");
+    schedule();
+  }
+
   function stepFlickLanding(frameSeconds: number) {
     if (flickStop === null) {
+      const coast = Math.max(0, getReelTune().coastTime);
+      const dir = Math.sign(velocity) || 1;
+      const shifted = position + dir * Math.abs(velocity) * coast;
       const plan = planFlickLanding({
-        position,
+        position: shifted,
         velocity,
         decel: brakeDecel(),
         count: reelCount(),
@@ -698,14 +764,27 @@ export function createReelEngine(options: {
       });
       flickStop = plan.stop;
       flickDecel = plan.decel;
-      velocity = plan.velocity;
+      flickCoastLeft = coast;
+      if (!(coast > 0)) velocity = plan.velocity;
     }
     let left = frameSeconds;
+    let eased = 0;
     for (let guard = 0; guard < 64 && left > 1e-8; guard += 1) {
       const target = flickStop;
       if (target === null) return;
+      if (flickCoastLeft > 0) {
+        const dt = Math.min(left, flickCoastLeft);
+        const step = coastAdvance(position, velocity, dt, () => true, 1, 0);
+        flickCoastLeft -= dt;
+        left -= dt;
+        velocity = step.velocity;
+        setPos(step.position);
+        continue;
+      }
+      if (eased >= REEL_MAX_FRAME_DT - 1e-9) return;
       const speed = Math.max(Math.abs(velocity), 1e-6);
-      const dt = Math.min(left, 8 / speed);
+      const dt = Math.min(left, 8 / speed, REEL_MAX_FRAME_DT - eased);
+      eased += dt;
       if (!(dt > 0)) return;
       const step = advanceFlickLanding({
         position,
@@ -891,7 +970,7 @@ export function createReelEngine(options: {
         pullSpin = true;
         setPos(frame.position);
       } else if (options.flickLookahead) {
-        stepFlickLanding(dt);
+        stepFlickLanding(frameSeconds);
       } else {
         const decel = brakeDecel();
         const glide = grayGlidePlan({
@@ -1388,6 +1467,7 @@ export function createReelEngine(options: {
       camNotch = null;
       glideTarget = null;
       flickStop = null;
+      flickCoastLeft = 0;
       stop();
       handedOff = false;
       clearHold();
@@ -1460,6 +1540,7 @@ export function createReelEngine(options: {
       camNotch = null;
       glideTarget = null;
       flickStop = null;
+      flickCoastLeft = 0;
       fingerBraking = false;
       spinAtContact = 0;
       stop();
@@ -1536,20 +1617,9 @@ export function createReelEngine(options: {
           reelVelocity: velocity,
           fingerVelocity: speed,
         });
-        const count = reelCount();
         landingWatch = armLandingWatch();
-        glideTarget = null;
         if (options.flickLookahead && !options.isReduced()) {
-          const planned = planFlickLanding({
-            position,
-            velocity: plan.velocity,
-            decel: brakeDecel(),
-            count,
-            isEnabled: enabledExpanded,
-          });
-          flickStop = planned.stop;
-          flickDecel = planned.decel;
-          velocity = planned.velocity;
+          const planned = beginLookahead(plan.velocity, false);
           if (!(Math.abs(velocity) > 1e-8) || !(Math.abs(planned.stop - position) > 1e-4)) {
             finishFlickLanding(planned.stop);
             return;
@@ -1580,18 +1650,7 @@ export function createReelEngine(options: {
           landingWatch = armLandingWatch();
         }
         if (options.flickLookahead && !options.isReduced()) {
-          const plan = planFlickLanding({
-            position,
-            velocity: directed,
-            decel: brakeDecel(),
-            count,
-            isEnabled: enabledExpanded,
-            nearest: true,
-          });
-          flickStop = plan.stop;
-          flickDecel = plan.decel;
-          velocity = plan.velocity;
-          glideTarget = null;
+          const plan = beginLookahead(directed, true);
           if (!(Math.abs(plan.stop - position) > 1e-4) || !(Math.abs(plan.velocity) > 1e-6)) {
             finishFlickLanding(plan.stop);
             return;
@@ -1607,16 +1666,7 @@ export function createReelEngine(options: {
       glideTarget = null;
       const thrown = speed;
       if (options.flickLookahead) {
-        const plan = planFlickLanding({
-          position,
-          velocity: thrown,
-          decel: brakeDecel(),
-          count,
-          isEnabled: enabledExpanded,
-        });
-        flickStop = plan.stop;
-        flickDecel = plan.decel;
-        velocity = plan.velocity;
+        const plan = beginLookahead(thrown, false);
         if (!(Math.abs(velocity) > 1e-8)) {
           finishFlickLanding(plan.stop);
           return;
@@ -1629,6 +1679,17 @@ export function createReelEngine(options: {
       cruiseArmed = true;
       setPhase("coast");
       schedule();
+    },
+    pointerLeave(y: number, time: number) {
+      if (phase !== "drag" || !drag) return;
+      if (gesture !== "stretch") {
+        const finger = fingerStopsPerSecond(drag.samples);
+        if (fingerBrakeKind(velocity, finger) === "oppose") {
+          beginEdgeStop();
+          return;
+        }
+      }
+      this.pointerUp(y, time);
     },
     step(direction) {
       takeOverRoll();

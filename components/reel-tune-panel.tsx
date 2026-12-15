@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 
 import { scrollPageTo } from "@/components/page-snap";
 import {
@@ -8,6 +8,7 @@ import {
   REEL_TUNE_FIELDS,
   type ReelTune,
   clientReelTune,
+  rectsOverlap,
   resetReelTune,
   setReelTune,
   stepReelTune,
@@ -39,6 +40,53 @@ export function ReelTunePanel() {
   const tune = useSyncExternalStore(subscribeReelTune, clientReelTune, () => REEL_TUNE_DEFAULTS);
   const dockRef = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    if (open) {
+      delete dock.dataset.clear;
+      return;
+    }
+    const update = () => {
+      frame = 0;
+      const button = dock.querySelector(".reel-tune-toggle");
+      if (!(button instanceof HTMLElement)) return;
+      const box = button.getBoundingClientRect();
+      const obstacles = document.querySelectorAll('[data-testid^="reel-"], .pull-ball, .hp-coin, .hp-logo-coin');
+      let hit = false;
+      for (const el of obstacles) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        if (
+          rectsOverlap(
+            { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+            { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+          )
+        ) {
+          hit = true;
+          break;
+        }
+      }
+      dock.dataset.clear = hit ? "false" : "true";
+    };
+    let frame = 0;
+    const schedule = () => {
+      // Hide for this frame. The scroll event can run before geometry moves,
+      // so the show-or-keep decision waits until the next paint.
+      dock.dataset.clear = "false";
+      if (frame) return;
+      frame = window.requestAnimationFrame(update);
+    };
+    update();
+    document.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", schedule, { capture: true });
+      window.removeEventListener("resize", schedule);
+    };
+  }, [open]);
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {

@@ -1,26 +1,43 @@
 /**
  * Live reel physics for the tuning panel.
- * Defaults are the round 6 constants. A value equal to its default takes the
- * same path as that constant.
+ * A value equal to its default takes the same path as that constant.
+ * v1 payloads are ignored. The handle pull does not read these.
  */
 
-export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v1";
+export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v2";
+
+/**
+ * A medium flick in the physics suite is 700 px/s.
+ * 700 / 86 ≈ 8.14 faces per second, rounded to 8.
+ * Today's stack share of 1 added that whole flick.
+ */
+export const MEDIUM_FLICK_PX_PER_SEC = 700;
+export const MEDIUM_FLICK_FACES_PER_SEC = 8;
+
+/**
+ * A medium backward drag is 1 face per second: above the 0.2 still
+ * threshold, and a steady drag rather than a flick.
+ * Today's against brake was 11 + 22×v, which is 33 at this speed.
+ */
+export const MEDIUM_AGAINST_FACES_PER_SEC = 1;
 
 export type ReelTune = {
-  /** Coast brake after a throw, stops per second squared. Lower travels farther. */
-  flickDecel: number;
-  /** Share of an extra flick added on release. 1 adds the whole flick. */
-  stack: number;
-  /** Flick cap, stops per second. The handle pull cap is separate. */
-  topSpeed: number;
-  /** Finger holding still, stops per second squared. */
+  /** Only cap on finger motion, faces per second. The handle pull cap is separate. */
+  maxSpeed: number;
+  /** Seconds of zero slowdown after a momentum release, before the auto brake. */
+  coastTime: number;
+  /** Constant deceleration once the coast ends, faces per second squared. */
+  autoBrake: number;
+  /** Fixed faces per second added by each extra same-direction flick. */
+  flickBoost: number;
+  /** Finger holding still, faces per second squared. */
   still: number;
-  /** Same direction, slower than the reel, stops per second squared. */
+  /** Same direction, slower than the reel, faces per second squared. */
   light: number;
-  /** Against the spin, before the climb, stops per second squared. */
+  /** Against the spin. One flat rate, faces per second squared. */
   against: number;
-  /** Extra against-brake per stop/s of opposing finger speed. */
-  againstClimb: number;
+  /** Seconds for an against-drag that leaves the window to stop on a face. */
+  edgeStop: number;
 };
 
 type FieldKey = keyof ReelTune;
@@ -37,36 +54,45 @@ type FieldSpec = {
 
 export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
   {
-    key: "flickDecel",
-    label: "Flick distance",
-    detail: "Coast brake after a throw, in stops/s². 8 carries a fast flick about 50 stops. Lower travels farther.",
-    min: 1,
-    max: 24,
-    step: 0.5,
-    fallback: 8,
-  },
-  {
-    key: "stack",
-    label: "Flick stacking",
-    detail: "Share of each extra flick added on release. 1 adds the whole flick, then top speed caps it. The 48 catch-up while the finger is still down stays fixed.",
-    min: 0,
-    max: 2,
-    step: 0.1,
-    fallback: 1,
-  },
-  {
-    key: "topSpeed",
-    label: "Top speed",
-    detail: "Fastest flick, in stops/s. The handle pull stays at 20.",
+    key: "maxSpeed",
+    label: "Max speed (faces/sec)",
+    detail: "The only cap on a flick, a stacked flick, a held throw, and the wind-up while the finger is down.",
     min: 1,
     max: 60,
     step: 1,
     fallback: 30,
   },
   {
+    key: "coastTime",
+    label: "Coast time (sec)",
+    detail: "After a momentum release the reel keeps its speed, then the auto brake starts.",
+    min: 0,
+    max: 5,
+    step: 0.1,
+    fallback: 0,
+  },
+  {
+    key: "autoBrake",
+    label: "Auto brake (faces/sec lost per sec)",
+    detail: "Constant slowdown after the coast. 8 is today's flick coast.",
+    min: 1,
+    max: 40,
+    step: 0.5,
+    fallback: 8,
+  },
+  {
+    key: "flickBoost",
+    label: "Flick boost (faces/sec)",
+    detail: "Each extra same-direction flick adds this fixed amount, then max speed caps it.",
+    min: 0,
+    max: 30,
+    step: 1,
+    fallback: MEDIUM_FLICK_FACES_PER_SEC,
+  },
+  {
     key: "still",
-    label: "Hold-still brake",
-    detail: "Slowdown while the finger is held still, in stops/s². A faster reel takes longer.",
+    label: "Hold-still brake (faces/sec²)",
+    detail: "Slowdown while the finger is held still.",
     min: 1,
     max: 40,
     step: 1,
@@ -74,8 +100,8 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
   },
   {
     key: "light",
-    label: "Same-way brake",
-    detail: "Slowdown when the finger follows the reel but is slower, in stops/s².",
+    label: "Same-way brake (faces/sec²)",
+    detail: "Slowdown when the finger follows the reel but is slower.",
     min: 1,
     max: 40,
     step: 1,
@@ -83,33 +109,41 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
   },
   {
     key: "against",
-    label: "Against brake",
-    detail: "Base slowdown when the finger drags against the spin, in stops/s².",
+    label: "Against brake (faces/sec²)",
+    detail: "One flat slowdown when the finger drags against the spin.",
     min: 1,
     max: 80,
     step: 1,
-    fallback: 11,
+    fallback: 33,
   },
   {
-    key: "againstClimb",
-    label: "Against climb",
-    detail: "Extra slowdown for each stop/s the finger drags against the spin.",
-    min: 0,
-    max: 80,
-    step: 1,
-    fallback: 22,
+    key: "edgeStop",
+    label: "Edge stop (sec)",
+    detail: "An against-drag that leaves the reel window stops on a face within this time.",
+    min: 0.05,
+    max: 1,
+    step: 0.05,
+    fallback: 0.25,
   },
 ];
 
 export const REEL_TUNE_DEFAULTS: ReelTune = {
-  flickDecel: 8,
-  stack: 1,
-  topSpeed: 30,
+  maxSpeed: 30,
+  coastTime: 0,
+  autoBrake: 8,
+  flickBoost: MEDIUM_FLICK_FACES_PER_SEC,
   still: 8,
   light: 3,
-  against: 11,
-  againstClimb: 22,
+  against: 33,
+  edgeStop: 0.25,
 };
+
+export type ScreenBox = { left: number; top: number; right: number; bottom: number };
+
+/** True when two screen rectangles share any area. A shared edge does not count. */
+export function rectsOverlap(a: ScreenBox, b: ScreenBox): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
 
 export type TuneStorage = {
   getItem(key: string): string | null;
@@ -118,7 +152,7 @@ export type TuneStorage = {
 };
 
 function roundStep(value: number, step: number): number {
-  const places = step >= 1 ? 0 : 1;
+  const places = !(step > 0) || step >= 1 ? 0 : Math.min(4, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)));
   const snapped = Math.round(value / step) * step;
   return Number(snapped.toFixed(places));
 }
@@ -135,13 +169,14 @@ export function clampTuneValue(key: FieldKey, value: unknown): number {
 export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune {
   const source = input ?? {};
   return {
-    flickDecel: clampTuneValue("flickDecel", source.flickDecel ?? REEL_TUNE_DEFAULTS.flickDecel),
-    stack: clampTuneValue("stack", source.stack ?? REEL_TUNE_DEFAULTS.stack),
-    topSpeed: clampTuneValue("topSpeed", source.topSpeed ?? REEL_TUNE_DEFAULTS.topSpeed),
+    maxSpeed: clampTuneValue("maxSpeed", source.maxSpeed ?? REEL_TUNE_DEFAULTS.maxSpeed),
+    coastTime: clampTuneValue("coastTime", source.coastTime ?? REEL_TUNE_DEFAULTS.coastTime),
+    autoBrake: clampTuneValue("autoBrake", source.autoBrake ?? REEL_TUNE_DEFAULTS.autoBrake),
+    flickBoost: clampTuneValue("flickBoost", source.flickBoost ?? REEL_TUNE_DEFAULTS.flickBoost),
     still: clampTuneValue("still", source.still ?? REEL_TUNE_DEFAULTS.still),
     light: clampTuneValue("light", source.light ?? REEL_TUNE_DEFAULTS.light),
     against: clampTuneValue("against", source.against ?? REEL_TUNE_DEFAULTS.against),
-    againstClimb: clampTuneValue("againstClimb", source.againstClimb ?? REEL_TUNE_DEFAULTS.againstClimb),
+    edgeStop: clampTuneValue("edgeStop", source.edgeStop ?? REEL_TUNE_DEFAULTS.edgeStop),
   };
 }
 
@@ -156,7 +191,7 @@ export function readStoredTune(raw: string | null): ReelTune {
   if (!raw) return clampTune(REEL_TUNE_DEFAULTS);
   try {
     const parsed = JSON.parse(raw) as { v?: unknown; values?: unknown };
-    if (!parsed || parsed.v !== 1 || !parsed.values || typeof parsed.values !== "object") {
+    if (!parsed || parsed.v !== 2 || !parsed.values || typeof parsed.values !== "object") {
       return clampTune(REEL_TUNE_DEFAULTS);
     }
     return clampTune(parsed.values as Partial<ReelTune>);
@@ -166,7 +201,7 @@ export function readStoredTune(raw: string | null): ReelTune {
 }
 
 export function serializeTune(tune: ReelTune): string {
-  return JSON.stringify({ v: 1, values: clampTune(tune) });
+  return JSON.stringify({ v: 2, values: clampTune(tune) });
 }
 
 let current: ReelTune = clampTune(REEL_TUNE_DEFAULTS);

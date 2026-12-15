@@ -8,7 +8,6 @@ import { beginReelPointer, type ReelPointerEvent } from "@/lib/reel-pointer";
 import { brakeDecel, REEL_SPEED_CAP, stopsCrossed } from "@/lib/drum";
 import {
   advanceFlickLanding,
-  FINGER_BOOST_ACCEL,
   FINGER_BRAKE_HARD,
   FINGER_BRAKE_LIGHT,
   FINGER_BRAKE_OPPOSE,
@@ -22,6 +21,7 @@ import {
   fingerStopsPerSecond,
   flickStopsPerSecond,
   flickReleaseVelocity,
+  planEdgeStop,
   planFingerRelease,
   planFlickLanding,
   stepFingerBrake,
@@ -31,6 +31,7 @@ import { HAPTIC_DETENT_MS, HAPTIC_MIN_GAP_MS, HAPTIC_REEL_LANDING_MS, HAPTIC_STO
 import { advanceMeltWheels, createMeltWheelRun, layoutWheels, meltWheelMotion } from "@/lib/melt-wheels";
 import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
 import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
+import { REEL_TUNE_DEFAULTS, resetReelTune, setReelTune } from "@/lib/reel-tune";
 import { STRETCH_HOLD_MS } from "@/lib/stretch";
 import { pullDecelForSpeed, pullFrame, pullFreeSpinning, pullJitteredSpeed, randomLitFace } from "@/lib/pull-spin";
 import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
@@ -44,7 +45,7 @@ test("finger brake rates are named and ordered", () => {
   assert.ok(FINGER_BRAKE_LIGHT < FINGER_BRAKE_STILL);
   assert.ok(FINGER_BRAKE_STILL < FINGER_BRAKE_HARD);
   assert.ok(FINGER_BRAKE_OPPOSE > 0);
-  assert.ok(FINGER_BOOST_ACCEL > 0);
+  assert.equal(readFileSync(new URL("./flick-physics.ts", import.meta.url), "utf8").includes("FINGER_BOOST_ACCEL"), false);
   assert.ok(FINGER_GRAB_SPEED > 0);
   assert.ok(FINGER_STILL_SPEED < FINGER_GRAB_SPEED);
   assert.ok(FLICK_TOP_SPEED > REEL_SPEED_CAP);
@@ -59,11 +60,8 @@ test("each finger-brake case uses the shared rates", () => {
   assert.equal(fingerBrakeDecel(reel, 0), FINGER_BRAKE_STILL);
   assert.equal(fingerBrakeKind(reel, -0.8), "oppose");
   assert.equal(fingerBrakeKind(reel, -6), "oppose");
-  assert.ok(fingerBrakeDecel(reel, -6) > fingerBrakeDecel(reel, -0.8));
-  assert.equal(
-    fingerBrakeDecel(reel, -6) - fingerBrakeDecel(reel, -0.8),
-    FINGER_BRAKE_OPPOSE * (6 - 0.8),
-  );
+  assert.equal(fingerBrakeDecel(reel, -6), fingerBrakeDecel(reel, -0.8));
+  assert.equal(fingerBrakeDecel(reel, -6), REEL_TUNE_DEFAULTS.against);
   assert.equal(fingerBrakeKind(reel, 18), "boost");
   assert.equal(fingerBrakeDecel(reel, 18), 0);
 
@@ -76,8 +74,10 @@ test("each finger-brake case uses the shared rates", () => {
   assert.ok(boost.velocity <= 18);
   assert.ok(light.velocity < reel && light.velocity > still.velocity, `light ${light.velocity} still ${still.velocity}`);
   assert.ok(still.velocity > opposeSlow.velocity, `still ${still.velocity} oppose ${opposeSlow.velocity}`);
-  assert.ok(opposeSlow.velocity > opposeFast.velocity, `slow ${opposeSlow.velocity} fast ${opposeFast.velocity}`);
-  for (const step of [light, still, opposeSlow, opposeFast, boost]) {
+  assert.equal(opposeSlow.velocity, opposeFast.velocity);
+  assert.equal(boost.velocity, 18);
+  assert.equal(boost.grab, true);
+  for (const step of [light, still, opposeSlow, opposeFast]) {
     assert.equal(step.grab, false);
     assert.ok(step.velocity > 0, `reversed to ${step.velocity}`);
   }
@@ -143,15 +143,14 @@ test("wind-up adds the flick and stops at the strobe cap", () => {
   assert.equal(windFlickSpeed(0, -10), -10);
   assert.equal(windFlickSpeed(0, 40), FLICK_TOP_SPEED);
   assert.equal(windFlickSpeed(0, -80), -FLICK_TOP_SPEED);
-  assert.equal(windFlickSpeed(10, 4), 14);
+  assert.equal(windFlickSpeed(10, 4), 18);
   assert.equal(windFlickSpeed(10, 8), 18);
-  assert.notEqual(windFlickSpeed(10, 4) - 10, windFlickSpeed(10, 8) - 10);
-  const fixedThird = (FLICK_TOP_SPEED - 10) / 3;
-  assert.ok(Math.abs(windFlickSpeed(10, 4) - 10 - fixedThird) > 0.5);
+  assert.equal(windFlickSpeed(10, 4) - 10, windFlickSpeed(10, 8) - 10);
+  assert.equal(windFlickSpeed(10, -6), -6);
   assert.equal(windFlickSpeed(28, 10), FLICK_TOP_SPEED);
   assert.equal(windFlickSpeed(-28, -10), -FLICK_TOP_SPEED);
-  assert.equal(windFlickSpeed(40, 10), 40);
-  assert.equal(windFlickSpeed(-40, -5), -40);
+  assert.equal(windFlickSpeed(40, 10), FLICK_TOP_SPEED);
+  assert.equal(windFlickSpeed(-40, -5), -FLICK_TOP_SPEED);
   assert.equal(fingerStopsPerSecond([
     { t: 0, y: 0 },
     { t: 1000, y: FLICK_REFERENCE_FACE_PX },
@@ -947,9 +946,9 @@ test("a brake coast does not step backward", () => {
   assert.equal(cursor, plan.stop);
 });
 
-test("an opposing drag uses 11 plus 22 times the finger speed", () => {
+test("an opposing drag uses one flat brake", () => {
   for (const finger of [-0.6, -1.8]) {
-    const expected = FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * Math.abs(finger);
+    const expected = REEL_TUNE_DEFAULTS.against;
     assert.equal(fingerBrakeDecel(12, finger), expected);
     const dt = 1 / 60;
     const step = stepFingerBrake({ position: 3, reelVelocity: 12, fingerVelocity: finger, dt });
@@ -957,8 +956,7 @@ test("an opposing drag uses 11 plus 22 times the finger speed", () => {
     assert.equal(step.decel, expected);
     assert.ok(Math.abs(step.velocity - (12 - expected * dt)) < 1e-9, `${finger} -> ${step.velocity}`);
   }
-  assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 0.6, 24.2);
-  assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1.8, 50.6);
+  assert.equal(REEL_TUNE_DEFAULTS.against, FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1);
 });
 
 test("once grabbed, finger travel and reel travel are the same", () => {
@@ -1245,7 +1243,7 @@ function handlerReel(cabinet: (typeof CABINETS)[number]) {
   const host = {
     focus() {},
     blur() {},
-    getBoundingClientRect: () => ({ top: 100, height: REEL_ITEM_HEIGHT * 3 }),
+    getBoundingClientRect: () => ({ top: 0, height: 100000 }),
     setPointerCapture() {},
     releasePointerCapture() {},
     hasPointerCapture: () => true,
@@ -1654,7 +1652,7 @@ test("one short interval does not set the release speed", () => {
 
 test("count and weight oppose at the same rate as metal", () => {
   const finger = 0.7;
-  const expected = FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * finger;
+  const expected = REEL_TUNE_DEFAULTS.against;
   const realised: number[] = [];
   for (const cabinet of CABINETS) {
     const reel = clocked(cabinet.count, { getStretch: () => cabinet.stretch });
@@ -1692,9 +1690,9 @@ test("count and weight oppose at the same rate as metal", () => {
   }
 });
 
-test("the opposing brake in the frame loop matches 11 + 22v at 60 and 120 Hz", () => {
+test("the opposing brake in the frame loop is the flat against rate at 60 and 120 Hz", () => {
   const finger = 0.85;
-  const expected = FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * finger;
+  const expected = REEL_TUNE_DEFAULTS.against;
   for (const hz of [60, 120]) {
     const reel = clocked(12);
     try {
@@ -1729,7 +1727,7 @@ test("the opposing brake in the frame loop matches 11 + 22v at 60 and 120 Hz", (
   }
 });
 
-test("a faster finger boosts the reel on the first frame", () => {
+test("a faster finger reaches the reel and grabs on the first frame", () => {
   const reel = clocked(COUNTS.length);
   try {
     reel.engine.lever(0);
@@ -1737,7 +1735,6 @@ test("a faster finger boosts the reel on the first frame", () => {
     reel.engine.pointerDown(400, 40_000, 0, 258);
     for (let frame = 0; frame < 220 && Math.abs(reel.read().velocity) > 5; frame += 1) reel.pump(16);
     assert.ok(Math.abs(reel.read().velocity) > 3 && Math.abs(reel.read().velocity) < 6);
-    const before = reel.read().velocity;
     let y = 400;
     let time = 42_000;
     const pxPerSec = 22 * REEL_ITEM_HEIGHT;
@@ -1750,8 +1747,229 @@ test("a faster finger boosts the reel on the first frame", () => {
     y += 1;
     reel.engine.pointerMove(y, time);
     reel.pump(16);
-    assert.ok(Math.abs(reel.read().velocity) > Math.abs(before), `${before} -> ${reel.read().velocity}`);
+    assert.equal(reel.read().velocity, 0);
+    const held = reel.read().position;
+    time += 16;
+    y += REEL_ITEM_HEIGHT;
+    reel.engine.pointerMove(y, time);
+    assert.ok(Math.abs(reel.read().position - (held - 1)) < 1e-6);
+    assert.equal(reel.read().velocity, 0);
   } finally {
     reel.restore();
+  }
+});
+
+test("max speed is the only cap on a flick, a stacked flick, a held throw, and the finger-down boost", () => {
+  resetReelTune(null);
+  try {
+    const boost = stepFingerBrake({ position: 2, reelVelocity: 4, fingerVelocity: 80, dt: 1 / 60 });
+    assert.equal(boost.velocity, FLICK_TOP_SPEED);
+    const moved = boost.position - 2;
+    assert.ok(moved < 0.5, `boost jumped ${moved} faces`);
+    assert.ok(Math.abs(moved - ((4 + FLICK_TOP_SPEED) / 2) / 60) < 1e-9);
+    assert.equal(windFlickSpeed(24, 2), FLICK_TOP_SPEED);
+    assert.equal(windFlickSpeed(24, 20), windFlickSpeed(24, 2));
+    const held = planFingerRelease({
+      spinAtContact: 0,
+      braking: false,
+      reelVelocity: 0,
+      fingerVelocity: -80,
+    });
+    assert.equal(held.velocity, -FLICK_TOP_SPEED);
+    setReelTune({ maxSpeed: 10 });
+    const limited = stepFingerBrake({ position: 0, reelVelocity: 3, fingerVelocity: 40, dt: 1 / 60 });
+    assert.equal(limited.velocity, 10);
+    assert.equal(windFlickSpeed(0, 40), 10);
+    assert.equal(windFlickSpeed(8, 40), 10);
+    assert.equal(
+      planFingerRelease({ spinAtContact: 0, braking: false, reelVelocity: 4, fingerVelocity: 40 }).velocity,
+      10,
+    );
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("coast time holds the release speed, then the auto brake, and lands the same face on every reel", () => {
+  resetReelTune(null);
+  const land = (count: number, coastTime: number) => {
+    setReelTune({ coastTime, autoBrake: 8, maxSpeed: 30 });
+    const reel = clocked(count);
+    try {
+      const points = samplesFor(1200, 8_000, 400);
+      const thrown = flickReleaseVelocity(points);
+      reel.engine.pointerDown(points[0].y, points[0].t, 0, 258);
+      for (const point of points.slice(1)) reel.engine.pointerMove(point.y, point.t);
+      const origin = reel.read().position;
+      reel.engine.pointerUp();
+      reel.pump(16);
+      const release = reel.read();
+      if (coastTime <= 0) {
+        assert.ok(Math.abs(release.velocity) < Math.abs(thrown) - 1e-3, `${release.velocity} vs ${thrown}`);
+      } else {
+        assert.ok(Math.abs(release.velocity - thrown) < 1e-4, `held ${release.velocity} vs ${thrown}`);
+        let held = 0.016;
+        while (held + 0.016 <= coastTime + 1e-9) {
+          reel.pump(16);
+          held += 0.016;
+          assert.ok(
+            Math.abs(reel.read().velocity - thrown) < 1e-6,
+            `count ${count} speed ${reel.read().velocity} at ${held}`,
+          );
+        }
+        reel.pump(16);
+        assert.ok(Math.abs(reel.read().velocity) < Math.abs(thrown) - 1e-3, `after coast ${reel.read().velocity}`);
+      }
+      let cursor = reel.read().position;
+      let travel = cursor - origin;
+      for (let frame = 0; frame < 4000; frame += 1) {
+        const previous = cursor;
+        reel.pump(16);
+        const position = reel.read().position;
+        if (reel.read().velocity === 0) break;
+        if (Math.abs(position - previous) > 4) break;
+        cursor = position;
+        travel = position - origin;
+      }
+      assert.equal(reel.read().velocity, 0);
+      assert.equal(reel.read().position, Math.round(reel.read().position));
+      return { velocity: thrown, travel, stop: reel.read().position };
+    } finally {
+      reel.restore();
+    }
+  };
+  try {
+    const plain = [5, 16, 9].map((count) => land(count, 0));
+    for (const run of plain) {
+      assert.equal(run.velocity, plain[0].velocity);
+      assert.ok(Math.abs(run.travel - plain[0].travel) < 1e-6, `${run.travel}`);
+    }
+    const coast = [5, 16, 9].map((count) => land(count, 0.2));
+    for (const run of coast) {
+      assert.equal(run.velocity, coast[0].velocity);
+      assert.equal(run.stop, Math.round(run.stop));
+      assert.ok(Math.abs(run.travel - coast[0].travel) < 1e-6, `${run.travel}`);
+    }
+    assert.ok(Math.abs(coast[0].travel) > Math.abs(plain[0].travel));
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("an against drag that leaves the window stops on a face within the edge time", () => {
+  resetReelTune(null);
+  const plans = [5, 16, 9].map((count) =>
+    planEdgeStop({ position: 4.2, velocity: -20, seconds: 0.25, count, isEnabled: allOn }),
+  );
+  for (const plan of plans) {
+    assert.equal(plan.stop, plans[0].stop);
+    assert.equal(plan.stop, Math.round(plan.stop));
+    assert.ok(Math.abs(plan.velocity) / plan.decel <= 0.25 + 1e-9);
+  }
+  const haptics = watchVibrate();
+  const reel = handlerReel(CABINETS[0]);
+  try {
+    reel.host.getBoundingClientRect = () => ({ top: 100, height: 200 });
+    reel.engine.lever(0);
+    reel.pump(16);
+    assert.ok(reel.read().velocity < -8);
+    beginReelPointer({
+      event: {
+        type: "pointerdown",
+        button: 0,
+        pointerId: 7,
+        clientY: 220,
+        timeStamp: 30_000,
+        cancelable: true,
+        preventDefault() {},
+      },
+      host: reel.host,
+      engine: reel.engine,
+      add: reel.add,
+      remove: reel.remove,
+    });
+    let y = 220;
+    let time = 30_000;
+    for (let step = 0; step < 4; step += 1) {
+      time += 30;
+      y -= 24;
+      reel.fire({ type: "pointermove", pointerId: 7, clientY: y, timeStamp: time, cancelable: true });
+    }
+    assert.ok(y > 100, "the against drag is still inside the window");
+    const speed = Math.abs(reel.read().velocity);
+    assert.ok(speed > 8, `left the spin at ${speed}`);
+    haptics.patterns.length = 0;
+    reel.fire({ type: "pointermove", pointerId: 7, clientY: 40, timeStamp: time + 16, cancelable: true });
+    let elapsed = 0;
+    for (let frame = 0; frame < 40 && Math.abs(reel.read().velocity) > 0; frame += 1) {
+      reel.pump(16);
+      elapsed += 0.016;
+    }
+    assert.equal(reel.read().velocity, 0);
+    assert.equal(reel.read().position, Math.round(reel.read().position));
+    assert.ok(elapsed <= 0.25 + 0.02, `stopped after ${elapsed}s`);
+    const landings = haptics.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS);
+    assert.equal(landings.length, 1);
+  } finally {
+    reel.restore();
+    haptics.restore();
+    resetReelTune(null);
+  }
+});
+
+test("a same-way or still finger that leaves the window releases instead of edge-stopping", () => {
+  resetReelTune(null);
+  const leave = (direction: "same" | "still") => {
+    const reel = handlerReel(CABINETS[0]);
+    try {
+      reel.host.getBoundingClientRect = () => ({ top: 100, height: 200 });
+      reel.engine.lever(0);
+      reel.pump(16);
+      const spinning = reel.read().velocity;
+      assert.ok(spinning < -8);
+      beginReelPointer({
+        event: {
+          type: "pointerdown",
+          button: 0,
+          pointerId: 8,
+          clientY: 180,
+          timeStamp: 40_000,
+          cancelable: true,
+          preventDefault() {},
+        },
+        host: reel.host,
+        engine: reel.engine,
+        add: reel.add,
+        remove: reel.remove,
+      });
+      let y = 180;
+      let time = 40_000;
+      if (direction === "same") {
+        while (y <= 300) {
+          time += 16;
+          y += 40;
+          reel.fire({ type: "pointermove", pointerId: 8, clientY: y, timeStamp: time, cancelable: true });
+        }
+      } else {
+        while (y >= 100) {
+          time += 200;
+          y -= 2;
+          reel.fire({ type: "pointermove", pointerId: 8, clientY: y, timeStamp: time, cancelable: true });
+        }
+      }
+      const released = Math.abs(reel.read().velocity);
+      for (let frame = 0; frame < 20; frame += 1) reel.pump(16);
+      return { spinning, released, after: Math.abs(reel.read().velocity) };
+    } finally {
+      reel.restore();
+    }
+  };
+  try {
+    const same = leave("same");
+    assert.ok(same.after > 5, `same-way release died at ${same.after}`);
+    const still = leave("still");
+    assert.ok(still.after > 5, `still release died at ${still.after}`);
+  } finally {
+    resetReelTune(null);
   }
 });

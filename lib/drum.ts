@@ -151,7 +151,7 @@ export const BRAKE_PRESETS = { light: 8 } as const;
 export const COAST_SETTLE_SPEED = 0.5;
 
 export function brakeDecel(): number {
-  return getReelTune().flickDecel;
+  return getReelTune().autoBrake;
 }
 
 /** The integer stop whose half-stop basin contains `position`. */

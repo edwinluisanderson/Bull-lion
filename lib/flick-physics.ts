@@ -313,6 +313,58 @@ export function planFlickLanding(input: {
 }
 
 /**
+ * Stop on a face within `seconds` after an against-drag leaves the window.
+ * The farthest enabled face still reachable at zero speed is
+ * |velocity| × seconds / 2. A nearer face is used when nothing in front
+ * fits, via the ordinary nearest ease.
+ */
+export function planEdgeStop(input: {
+  position: number;
+  velocity: number;
+  seconds: number;
+  count: number;
+  isEnabled: (index: number) => boolean;
+}): FlickLandingPlan {
+  const seconds = input.seconds > 0 && Number.isFinite(input.seconds) ? input.seconds : 0.25;
+  const count = Math.max(0, Math.floor(input.count));
+  const speed = Math.abs(input.velocity);
+  const dir = Math.sign(input.velocity) || 0;
+  if (!dir || !(speed > 1e-4) || count <= 0) {
+    return planFlickLanding({
+      position: input.position,
+      velocity: input.velocity,
+      decel: brakeDecel(),
+      count,
+      isEnabled: input.isEnabled,
+      nearest: true,
+    });
+  }
+  const maxDist = (speed * seconds) / 2;
+  const start = dir > 0 ? Math.floor(input.position) + 1 : Math.ceil(input.position) - 1;
+  let chosen: number | null = null;
+  for (let step = 0; step <= count; step += 1) {
+    const index = start + dir * step;
+    const distance = Math.abs(index - input.position);
+    if (distance > maxDist + 1e-6) break;
+    const wrapped = ((index % count) + count) % count;
+    if (!input.isEnabled(wrapped)) continue;
+    chosen = index;
+  }
+  if (chosen === null) {
+    return planFlickLanding({
+      position: input.position,
+      velocity: input.velocity,
+      decel: brakeDecel(),
+      count,
+      isEnabled: input.isEnabled,
+      nearest: true,
+    });
+  }
+  const distance = Math.max(1e-4, Math.abs(chosen - input.position));
+  return { stop: chosen, decel: (speed * speed) / (2 * distance), velocity: dir * speed };
+}
+
+/**
  * Integer stop in front of the finger.
  * `Math.round` is not the same on a negative position as on a positive one,
  * so a reel that has wrapped below 0 was reversing when the others were not.
@@ -403,11 +455,12 @@ export const FINGER_BRAKE_STILL = 8;
 /** Against the spin, before the drag-speed term. Stops per second squared. */
 export const FINGER_BRAKE_HARD = 11;
 
-/** Extra deceleration for each stop per second the finger drags against the spin. */
+/**
+ * Historical climb, faces per second squared per face per second.
+ * The live against brake is one flat rate. This stays so the default
+ * 33 can be read as 11 + 22×1 at a 1 face/s backward drag.
+ */
 export const FINGER_BRAKE_OPPOSE = 22;
-
-/** Acceleration toward a finger that is faster than the reel. Stops per second squared. */
-export const FINGER_BOOST_ACCEL = 48;
 
 export type FingerBrakeKind = "boost" | "light" | "still" | "oppose";
 
@@ -432,7 +485,7 @@ export function fingerBrakeDecel(reelVelocity: number, fingerVelocity: number): 
   if (kind === "boost") return 0;
   if (kind === "light") return tune.light;
   if (kind === "still") return tune.still;
-  return tune.against + tune.againstClimb * Math.abs(fingerVelocity);
+  return tune.against;
 }
 
 /**
@@ -445,7 +498,7 @@ export function fingerStopsPerSecond(samples: { t: number; y: number }[]): numbe
 }
 
 function cappedFingerTarget(fingerVelocity: number): number {
-  const speed = Math.min(getReelTune().topSpeed, Math.abs(fingerVelocity));
+  const speed = Math.min(getReelTune().maxSpeed, Math.abs(fingerVelocity));
   return (Math.sign(fingerVelocity) || 1) * speed;
 }
 
@@ -488,9 +541,11 @@ export function stepFingerBrake(input: {
         decel: 0,
       };
     }
-    const delta = target - reelVelocity;
-    const step = Math.sign(delta) * Math.min(Math.abs(delta), FINGER_BOOST_ACCEL * dt);
-    let velocity = reelVelocity + step;
+    // Reach the capped target in this step. There is no separate catch-up
+    // rate. Position uses the average of the old and new speeds, so the
+    // face does not jump: a 0→30 change in one 16ms frame moves
+    // (0+30)/2 × 0.016 = 0.24 faces.
+    let velocity = target;
     const next = position + ((reelVelocity + velocity) / 2) * dt;
     const grab = Math.abs(velocity - fingerVelocity) <= FINGER_GRAB_SPEED || Math.abs(velocity) <= FINGER_GRAB_SPEED;
     if (grab) velocity = fingerVelocity;
@@ -514,26 +569,24 @@ export function stepFingerBrake(input: {
 }
 
 /**
- * Speed after a flick. The flick's own speed is added in full, then held
- * at {@link FLICK_TOP_SPEED}. A flick already at or above the cap does not
- * go faster. From rest, the result is the flick itself, capped, so a light
- * flick stays light and only a hard flick reaches the top.
+ * Speed after a flick, capped at max speed.
+ * From rest, or against the current spin, the flick's own speed is used.
+ * An extra flick in the same direction on a reel that is already spinning
+ * adds a fixed boost, whatever the flick's strength.
  */
 export function windFlickSpeed(current: number, flick: number): number {
   if (!Number.isFinite(current) || !Number.isFinite(flick)) return 0;
   const tune = getReelTune();
-  const sum = current + flick * tune.stack;
-  const cap = tune.topSpeed;
-  if (!(cap > 0)) return sum;
-  const currentAbs = Math.abs(current);
-  const sumAbs = Math.abs(sum);
-  if (currentAbs >= cap - 1e-9 && sumAbs > currentAbs + 1e-9 && Math.sign(sum) === Math.sign(current)) {
-    return current;
-  }
-  const limit = currentAbs >= cap ? currentAbs : cap;
-  if (sumAbs <= limit + 1e-9) return sum;
-  const sign = Math.sign(sum) || Math.sign(flick) || Math.sign(current) || 1;
-  return sign * limit;
+  const spinning = Math.abs(current) > 1e-6;
+  const same = spinning && Math.sign(current) === Math.sign(flick) && Math.sign(flick) !== 0;
+  const sum = same ? current + Math.sign(current) * tune.flickBoost : flick;
+  return capMagnitude(sum, tune.maxSpeed);
+}
+
+function capMagnitude(speed: number, cap: number): number {
+  if (!Number.isFinite(speed)) return 0;
+  if (!(cap > 0) || Math.abs(speed) <= cap) return speed;
+  return Math.sign(speed) * cap;
 }
 
 export type FingerReleasePlan = {
@@ -572,7 +625,7 @@ export function planFingerRelease(input: {
 }
 
 function capFingerThrow(speed: number): number {
-  const cap = getReelTune().topSpeed;
+  const cap = getReelTune().maxSpeed;
   if (!(cap > 0) || !Number.isFinite(speed)) return speed;
   if (Math.abs(speed) <= cap) return speed;
   return Math.sign(speed) * cap;

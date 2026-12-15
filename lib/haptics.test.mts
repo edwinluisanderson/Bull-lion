@@ -352,7 +352,8 @@ test("each haptic call site keeps the duration that belongs to it", () => {
   assert.match(reel, /if \(detent\.haptic && phase !== "coast" && phase !== "ice"\) hapticDetent\(\)/);
   assert.equal(reel.includes("hapticClick(false)"), false);
   assert.equal(reel.includes("hapticClick(true)"), false);
-  assert.equal(reel.match(/hapticClick\(\)/g)?.length, 4);
+  assert.equal(reel.match(/hapticClick\(\)/g)?.length, 5);
+  assert.match(reel, /function beginEdgeStop\(\) \{[\s\S]*?\n    hapticClick\(\);/);
   assert.match(reel, /pointerUp\([^)]*\) \{[\s\S]*?\n      hapticClick\(\);/);
   assert.match(reel, /step\(direction\) \{\n[\s\S]*?\n      hapticClick\(\);/);
   assert.match(reel, /jump\(index\) \{\n[\s\S]*?\n      hapticClick\(\);/);
