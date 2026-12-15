@@ -5,6 +5,7 @@ import {
   nearestEnabledNotch,
   PAYLINE_STOP_PX,
 } from "@/lib/drum";
+import { getReelTune } from "@/lib/reel-tune";
 import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
 
 /**
@@ -426,11 +427,12 @@ export function fingerBrakeKind(reelVelocity: number, fingerVelocity: number): F
 
 /** Deceleration for a brake step. A boost returns 0; the step accelerates instead. */
 export function fingerBrakeDecel(reelVelocity: number, fingerVelocity: number): number {
+  const tune = getReelTune();
   const kind = fingerBrakeKind(reelVelocity, fingerVelocity);
   if (kind === "boost") return 0;
-  if (kind === "light") return FINGER_BRAKE_LIGHT;
-  if (kind === "still") return FINGER_BRAKE_STILL;
-  return FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * Math.abs(fingerVelocity);
+  if (kind === "light") return tune.light;
+  if (kind === "still") return tune.still;
+  return tune.against + tune.againstClimb * Math.abs(fingerVelocity);
 }
 
 /**
@@ -443,7 +445,7 @@ export function fingerStopsPerSecond(samples: { t: number; y: number }[]): numbe
 }
 
 function cappedFingerTarget(fingerVelocity: number): number {
-  const speed = Math.min(FLICK_TOP_SPEED, Math.abs(fingerVelocity));
+  const speed = Math.min(getReelTune().topSpeed, Math.abs(fingerVelocity));
   return (Math.sign(fingerVelocity) || 1) * speed;
 }
 
@@ -519,8 +521,9 @@ export function stepFingerBrake(input: {
  */
 export function windFlickSpeed(current: number, flick: number): number {
   if (!Number.isFinite(current) || !Number.isFinite(flick)) return 0;
-  const sum = current + flick;
-  const cap = FLICK_TOP_SPEED;
+  const tune = getReelTune();
+  const sum = current + flick * tune.stack;
+  const cap = tune.topSpeed;
   if (!(cap > 0)) return sum;
   const currentAbs = Math.abs(current);
   const sumAbs = Math.abs(sum);

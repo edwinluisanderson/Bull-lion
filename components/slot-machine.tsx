@@ -16,6 +16,7 @@ import { HeaderNameplate } from "@/components/header-nameplate";
 import { SoundMixer } from "@/components/sound-mixer";
 import { Readout } from "@/components/readout";
 import { Reel, type ReelSymbol } from "@/components/reel";
+import { ReelTunePanel } from "@/components/reel-tune-panel";
 import { weightShowsDollars } from "@/lib/affordable-weight";
 import {
   copperCountAdjustment,
@@ -574,6 +575,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           {announcement}
         </p>
       </main>
+      <ReelTunePanel />
     </div>
   );
 }
