@@ -12,7 +12,6 @@ import {
   REEL_SPEED_CAPS,
   stopsCrossed,
   commitIndex,
-  cylinderPose,
   glideSettleNotch,
   grayGlidePlan,
   nearestEnabledNotch,
@@ -35,6 +34,7 @@ import { detentForStop } from "@/lib/spin-gate";
 import { advanceFlickLanding, flickReleaseVelocity, planFlickLanding } from "@/lib/flick-physics";
 import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
+import { paintReelWindow, reelWindowRows } from "@/lib/reel-window";
 import { createReelMotion } from "@/lib/reel-motion";
 import { METAL_ROLL_GRAY_MS, metalRollDurationMs } from "@/lib/count-roll";
 import { meltCruise } from "@/lib/melt-wheels";
@@ -58,9 +58,7 @@ import {
   projectGuest,
   guestWindow,
   originFromWindow,
-  alignDevicePixel,
   canonicalNotch,
-  REEL_WINDOW_OFFSETS,
   countPassFace,
   gapStep,
   passRun,
@@ -1613,28 +1611,26 @@ export function createReelEngine(options: {
   };
 }
 
+type DragView = {
+  items: { mark: string; detail: string; disabled?: boolean; tint?: string }[];
+  bend: number;
+  stretching: boolean;
+  guest: GuestCount | null;
+  centerOverride: { mark: string; detail: string } | null;
+};
+
 /** Move the faces with the finger without waiting on a React render. */
-function paintDragFollow(
-  viewport: HTMLElement,
-  position: number,
-  view: { guest: GuestCount | null; bend: number; stretching: boolean },
-) {
-  if (view.stretching) return;
+function paintDragFollow(viewport: HTMLElement, position: number, view: DragView) {
+  if (view.stretching || view.items.length === 0) return;
   const guest = view.guest;
   const projected = guest == null ? position : guest.run?.length ? position : projectGuest(position, guest);
   const shown = projected - view.bend / STOP_DEGREES;
-  const fraction = shown - Math.floor(shown);
-  const dpr = window.devicePixelRatio || 1;
-  for (const offset of REEL_WINDOW_OFFSETS) {
-    const symbol = viewport.querySelector<HTMLElement>(`.symbol[data-offset="${offset}"]`);
-    if (!symbol) continue;
-    const pose = cylinderPose(offset - fraction);
-    const y = alignDevicePixel(
-      REEL_ITEM_HEIGHT * 1.5 + pose.shift * REEL_ITEM_HEIGHT - REEL_ITEM_HEIGHT / 2,
-      dpr,
-    );
-    symbol.style.transform = `translate3d(0, ${y}px, 0) scaleY(${pose.scaleY})`;
-  }
+  paintReelWindow(viewport, {
+    shown,
+    items: view.items,
+    devicePixelRatio: window.devicePixelRatio || 1,
+    centerOverride: view.centerOverride,
+  });
 }
 
 export function Reel({
@@ -1694,10 +1690,12 @@ export function Reel({
 }) {
   const [kinetics, setKinetics] = useState({ position: initialIndex, velocity: 0 });
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const dragView = useRef<{ guest: GuestCount | null; bend: number; stretching: boolean }>({
-    guest: null,
+  const dragView = useRef<DragView>({
+    items: [],
     bend: 0,
     stretching: false,
+    guest: null,
+    centerOverride: null,
   });
   const position = kinetics.position;
   const velocity = kinetics.velocity;
@@ -1777,10 +1775,6 @@ export function Reel({
   stretchRef.current = stretch;
   listenerRef.current.onStretchFrame = setStretchFrame;
   listenerRef.current.onGuest = setGuestDraw;
-
-  useEffect(() => {
-    dragView.current = { guest: guestDraw, bend: bendDegrees, stretching: stretchFrame != null };
-  }, [guestDraw, bendDegrees, stretchFrame]);
 
   useEffect(() => {
     countRef.current = items.length;
@@ -1898,13 +1892,22 @@ export function Reel({
       : position;
   const count = viewItems.length;
   const shown = viewPosition - bendDegrees / STOP_DEGREES;
+  const centerOverride =
+    !drawingGuest && centerPieces != null ? (stretch?.label?.(centerPieces) ?? countFace(centerPieces)) : null;
+  useEffect(() => {
+    dragView.current = {
+      items: viewItems,
+      bend: bendDegrees,
+      stretching: stretchFrame != null,
+      guest: drawingGuest && guestDraw ? guestDraw : null,
+      centerOverride,
+    };
+  }, [viewItems, bendDegrees, stretchFrame, drawingGuest, guestDraw, centerOverride]);
   useLayoutEffect(() => {
     if (!driveNameDrum) return;
     publishNameDrum(shown, velocity);
     noteNameDrumMotion(shown);
   }, [driveNameDrum, shown, velocity]);
-  const base = Math.floor(shown);
-  const fraction = shown - base;
   const active = mod(Math.round(viewPosition), count);
   const facing = mod(Math.round(shown), count);
   const activeSymbol = viewItems[active];
@@ -2038,54 +2041,50 @@ export function Reel({
               </div>
               );
             })
-          : REEL_WINDOW_OFFSETS.map((offset) => {
-          const index = mod(base + offset, count);
-          const symbol = viewItems[index];
-          if (!symbol) return null;
-          const pose = cylinderPose(offset - fraction);
-          const y = alignDevicePixel(
-            REEL_ITEM_HEIGHT * 1.5 + pose.shift * REEL_ITEM_HEIGHT - REEL_ITEM_HEIGHT / 2,
-            typeof window === "undefined" ? 1 : window.devicePixelRatio || 1,
-          );
-          const isActive = index === facing;
-          const override = !drawingGuest && centerPieces != null && offset === 0;
-          const customFace = override ? (stretch?.label?.(centerPieces) ?? countFace(centerPieces)) : null;
-          const mark = customFace ? customFace.mark : symbol.mark;
-          const detail = customFace ? customFace.detail : symbol.detail;
+          : reelWindowRows({
+              shown,
+              items: viewItems,
+              devicePixelRatio: typeof window === "undefined" ? 1 : window.devicePixelRatio || 1,
+              centerOverride,
+            }).map((row) => {
+          const isActive = row.index === facing;
+          const override = centerOverride != null && row.offset === 0;
+          const mark = row.mark;
+          const detail = row.detail;
           const smearY = -Math.sign(velocity) * smear;
           return (
             <div
-              key={offset}
+              key={row.offset}
               className="symbol"
-              data-offset={offset}
+              data-offset={row.offset}
               style={{
                 height: REEL_ITEM_HEIGHT,
-                transform: `translate3d(0, ${y}px, 0) scaleY(${pose.scaleY})`,
+                transform: `translate3d(0, ${row.y}px, 0) scaleY(${row.scaleY})`,
                 filter: smear > 0.4 ? `blur(${smear * 0.22}px)` : undefined,
               }}
             >
               <div
                 className={
-                  !override && symbol.disabled
+                  !override && row.disabled
                     ? "symbol-plate is-disabled"
                     : isActive || override
                       ? "symbol-plate is-active"
                       : "symbol-plate"
                 }
                 style={{
-                  filter: `brightness(${pose.brightness})`,
+                  filter: `brightness(${row.brightness})`,
                   ...(settledPlateStyle() ?? {}),
                   boxShadow:
                     smear > 0.4
                       ? `0 ${smearY}px ${smear}px rgba(0, 0, 0, 0.35)`
-                      : !symbol.disabled && isActive && symbol.tint
-                        ? `inset 0 0 0 1px ${symbol.tint}, 0 0 16px color-mix(in srgb, ${symbol.tint} 20%, transparent)`
+                      : !row.disabled && isActive && row.tint
+                        ? `inset 0 0 0 1px ${row.tint}, 0 0 16px color-mix(in srgb, ${row.tint} 20%, transparent)`
                         : undefined,
                 }}
               >
                 <span
                   className="symbol-mark"
-                  style={symbol.disabled && !override ? undefined : { color: symbol.tint ?? "#f0e2c4" }}
+                  style={row.disabled && !override ? undefined : { color: row.tint ?? "#f0e2c4" }}
                 >
                   {mark}
                 </span>
