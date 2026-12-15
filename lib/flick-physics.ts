@@ -2,7 +2,6 @@ import {
   brakeDecel,
   coastAdvance,
   coastRestPosition,
-  flingVelocity,
   nearestEnabledNotch,
   PAYLINE_STOP_PX,
 } from "@/lib/drum";
@@ -23,14 +22,68 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
   return -pxPerSecond / FLICK_REFERENCE_FACE_PX;
 }
 
+/** Finger samples used to read a flick. A coalesced gap still counts. */
+export const FLICK_SAMPLE_WINDOW_MS = 100;
+
 /**
  * Release speed of a finger flick, in stops per second.
- * Same sample window as {@link flingVelocity}, with no max-speed clamp,
- * and always divided by {@link FLICK_REFERENCE_FACE_PX}.
- * The handle pull does not call this.
+ * Least-squares fit of pointer y over the last {@link FLICK_SAMPLE_WINDOW_MS}.
+ * One shared pitch, no speed cap, and a single bad sample is dropped once.
+ * The handle pull does not call this. `flingVelocity` still clamps and skips
+ * gaps longer than 80ms; that estimate is not used for a flick.
  */
 export function flickReleaseVelocity(samples: { t: number; y: number }[]): number {
-  return flingVelocity(samples, FLICK_REFERENCE_FACE_PX, Number.POSITIVE_INFINITY);
+  const slope = pointerSlope(samples);
+  if (slope === null) return 0;
+  return flickStopsPerSecond(slope * 1000);
+}
+
+function pointerSlope(samples: { t: number; y: number }[]): number | null {
+  if (samples.length < 2) return null;
+  const end = samples[samples.length - 1]?.t ?? 0;
+  const windowed = samples.filter(
+    (sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y) && end - sample.t <= FLICK_SAMPLE_WINDOW_MS,
+  );
+  const fitted = fitSlope(windowed);
+  if (fitted === null || windowed.length < 4) return fitted?.slope ?? null;
+  let worst = -1;
+  let worstPx = 0;
+  const t0 = windowed[0].t;
+  for (let index = 0; index < windowed.length; index += 1) {
+    const residual = Math.abs(windowed[index].y - (fitted.intercept + fitted.slope * (windowed[index].t - t0)));
+    if (residual > worstPx) {
+      worstPx = residual;
+      worst = index;
+    }
+  }
+  if (!(worstPx > 24) || worst < 0) return fitted.slope;
+  const kept = windowed.filter((_, index) => index !== worst);
+  return fitSlope(kept)?.slope ?? fitted.slope;
+}
+
+function fitSlope(samples: { t: number; y: number }[]): { slope: number; intercept: number } | null {
+  if (samples.length < 2) return null;
+  const span = samples[samples.length - 1].t - samples[0].t;
+  if (!(span >= 12)) return null;
+  const t0 = samples[0].t;
+  let n = 0;
+  let sumT = 0;
+  let sumY = 0;
+  let sumTT = 0;
+  let sumTY = 0;
+  for (const sample of samples) {
+    const t = sample.t - t0;
+    n += 1;
+    sumT += t;
+    sumY += sample.y;
+    sumTT += t * t;
+    sumTY += t * sample.y;
+  }
+  const denom = n * sumTT - sumT * sumT;
+  if (!(Math.abs(denom) > 1e-6)) return null;
+  const slope = (n * sumTY - sumT * sumY) / denom;
+  const intercept = (sumY - slope * sumT) / n;
+  return { slope, intercept };
 }
 
 export type FlickLandingPlan = {

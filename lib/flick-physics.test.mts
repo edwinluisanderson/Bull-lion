@@ -19,6 +19,7 @@ import {
 } from "@/lib/flick-physics";
 import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
 import { canonicalNotch } from "@/lib/stretch";
+import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
 import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
 import { METAL_ROLL_GRAY_MS, metalRollDurationMs } from "@/lib/count-roll";
 import { pullFrame, pullJitteredSpeed } from "@/lib/pull-spin";
@@ -454,6 +455,152 @@ function swipeSamples(pxPerSec: number) {
   ];
 }
 
+test("a coalesced gap and a one-frame spike do not change the flick", () => {
+  const steady = [
+    { t: 0, y: 0 },
+    { t: 16, y: 40 },
+    { t: 32, y: 80 },
+    { t: 120, y: 120 },
+  ];
+  const spiked = [
+    { t: 0, y: 0 },
+    { t: 16, y: 40 },
+    { t: 32, y: 200 },
+    { t: 48, y: 80 },
+    { t: 64, y: 100 },
+    { t: 80, y: 120 },
+  ];
+  const gapSpeed = flickReleaseVelocity(steady);
+  const gapIgnored = flingVelocity(steady, FLICK_REFERENCE_FACE_PX, Number.POSITIVE_INFINITY);
+  assert.ok(Math.abs(gapSpeed) > 1, `gap was dropped: ${gapSpeed}`);
+  assert.ok(Math.abs(gapIgnored) > Math.abs(gapSpeed) * 2, "the old helper kept only the fast fragments");
+  const clean = flickReleaseVelocity(spiked.filter((_, index) => index !== 2));
+  const messy = flickReleaseVelocity(spiked);
+  assert.ok(Math.abs(messy - clean) < Math.abs(clean) * 0.35, `spike moved ${clean} to ${messy}`);
+});
+
+test("the same pointer sequence settles metal, weight, and count together", () => {
+  const sequences = [
+    { name: "slow", dy: 120, steps: 18, gap: 22 },
+    { name: "medium-down", dy: 240, steps: 12, gap: 16 },
+    { name: "medium-up", dy: -240, steps: 12, gap: 16 },
+    { name: "hard-down", dy: 360, steps: 10, gap: 16 },
+    { name: "hard-up", dy: -360, steps: 10, gap: 16 },
+    {
+      name: "gapped",
+      points: [
+        { t: 0, y: 0 },
+        { t: 16, y: 30 },
+        { t: 32, y: 60 },
+        { t: 120, y: 240 },
+      ],
+    },
+  ];
+  for (const sequence of sequences) {
+    const runs = CABINET_REELS.map((reel) => driveReel(reel, sequence));
+    for (const run of runs) {
+      assert.equal(run.speed, runs[0].speed, `${sequence.name} ${run.name} speed ${run.speed} vs ${runs[0].speed}`);
+      assert.ok(Math.abs(run.travel - runs[0].travel) < 1e-6, `${sequence.name} ${run.name} travel`);
+      assert.equal(run.ms, runs[0].ms, `${sequence.name} ${run.name} settle`);
+      if (sequence.name === "slow") {
+        const landed = run.coast.at(-1) ?? run.finalStop;
+        let previous = Math.abs(run.release - landed);
+        for (const position of run.coast) {
+          const gap = Math.abs(position - landed);
+          assert.ok(gap <= previous + 1e-4, `${run.name} moved away from ${landed} via ${position}`);
+          previous = gap;
+        }
+      }
+    }
+    if (sequence.name === "gapped") assert.ok(Math.abs(runs[0].speed) > FLICK_COAST_SPEED);
+  }
+});
+
+function driveReel(
+  reel: { name: string; count: number },
+  sequence: { dy?: number; steps?: number; gap?: number; points?: { t: number; y: number }[] },
+) {
+  const queued: FrameRequestCallback[] = [];
+  let now = 8_000;
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  const realNow = performance.now.bind(performance);
+  globalThis.requestAnimationFrame = (cb) => {
+    queued.push(cb);
+    return queued.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  const positions: number[] = [];
+  let velocity = 0;
+  const stretch =
+    reel.name === "metal"
+      ? null
+      : reel.name === "weight"
+        ? {
+            stops: WEIGHTS.map((entry) => entry.grams),
+            isValueEnabled: () => true,
+            between: weightStretchBetween,
+            origin: weightStretchOrigin,
+          }
+        : { stops: [...COUNTS], isValueEnabled: () => true };
+  const engine = createReelEngine({
+    initialIndex: 4,
+    setKinetics(position, speed) {
+      positions.push(position);
+      velocity = speed;
+    },
+    getCount: () => reel.count,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => stretch,
+    onPieces() {},
+    onStretchFrame() {},
+    onGuest() {},
+    alternatePullStops: () => reel.name === "weight",
+    speedCap: REEL_SPEED_CAP,
+    flickLookahead: true,
+  });
+  const y0 = 500;
+  const t0 = 3_000;
+  const points =
+    sequence.points ??
+    Array.from({ length: (sequence.steps ?? 1) + 1 }, (_, index) => ({
+      t: index * (sequence.gap ?? 16),
+      y: ((sequence.dy ?? 0) * index) / (sequence.steps ?? 1),
+    }));
+  engine.pointerDown(y0 + points[0].y, t0 + points[0].t, 129, 258);
+  for (const point of points.slice(1)) engine.pointerMove(y0 + point.y, t0 + point.t);
+  const release = positions.at(-1) ?? 4;
+  const speed = flickReleaseVelocity(points.map((point) => ({ t: t0 + point.t, y: y0 + point.y })));
+  engine.pointerUp();
+  let frames = 0;
+  const coast: number[] = [];
+  for (; frames < 5000 && queued.length > 0; frames += 1) {
+    const batch = queued.splice(0, queued.length);
+    now += 16;
+    for (const cb of batch) cb(now);
+    coast.push(positions.at(-1) ?? release);
+    if (velocity === 0 && frames > 2) break;
+  }
+  let travel = 0;
+  let prev = positions[0] ?? release;
+  let cursor = release;
+  for (const position of positions) {
+    if (Math.abs(position - prev) > 4 && Math.abs(position) < reel.count + 1) break;
+    cursor = position;
+    travel = position - release;
+    prev = position;
+  }
+  engine.destroy();
+  globalThis.requestAnimationFrame = realFrame;
+  globalThis.cancelAnimationFrame = realCancel;
+  Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+  return { name: reel.name, speed, travel, ms: frames * 16, release, finalStop: cursor, coast };
+}
+
 test("the same swipe travels the same stops on metal, weight, and count", () => {
   assert.equal(FLICK_REFERENCE_FACE_PX, 86);
   assert.equal(PAYLINE_STOP_PX, FLICK_REFERENCE_FACE_PX);
@@ -461,7 +608,11 @@ test("the same swipe travels the same stops on metal, weight, and count", () => 
   const taller = flingVelocity(swipeSamples(700), 100, Number.POSITIVE_INFINITY);
   const shorter = flingVelocity(swipeSamples(700), 70, Number.POSITIVE_INFINITY);
   assert.notEqual(taller, shorter);
-  assert.equal(flickReleaseVelocity(swipeSamples(700)), flingVelocity(swipeSamples(700), 86, Number.POSITIVE_INFINITY));
+  assert.ok(
+    Math.abs(
+      flickReleaseVelocity(swipeSamples(700)) - flingVelocity(swipeSamples(700), 86, Number.POSITIVE_INFINITY),
+    ) < 1e-9,
+  );
 
   const origin = 1.35;
   for (const swipe of [

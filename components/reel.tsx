@@ -1392,15 +1392,17 @@ export function createReelEngine(options: {
             isEnabled: enabledExpanded,
             nearest: true,
           });
-          if (Math.abs(plan.velocity) > 1e-8 && Math.abs(plan.stop - position) > 1e-6) {
-            flickStop = plan.stop;
-            flickDecel = plan.decel;
-            velocity = plan.velocity;
-            glideTarget = null;
-            setPhase("coast");
-            schedule();
+          flickStop = plan.stop;
+          flickDecel = plan.decel;
+          velocity = plan.velocity;
+          glideTarget = null;
+          if (!(Math.abs(plan.stop - position) > 1e-4) || !(Math.abs(plan.velocity) > 1e-6)) {
+            finishFlickLanding(plan.stop);
             return;
           }
+          setPhase("coast");
+          schedule();
+          return;
         }
         camToNotch(notch, 180);
         return;
