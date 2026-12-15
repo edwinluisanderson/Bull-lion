@@ -554,12 +554,21 @@ export function firstFlickLaunch(fingerVelocity: number): number {
 }
 
 /**
+ * A reel slower than this when the finger landed was not spinning.
+ * The boost is judged from that contact speed, not from the speed after a grab.
+ */
+export const SPIN_CONTACT_EPSILON = 1e-3;
+
+/**
  * What a finger-up does.
- * A fast lift is at or above {@link FLICK_COAST_SPEED}. On a reel that is
- * still braking, the thrown speed is added up to the flick-boost cap.
- * A grabbed or resting reel launches at the thrown speed, capped by
- * {@link firstFlickLaunch}. A slower lift eases to the nearest stop.
- * Letting go while the brake is still working coasts from the reel's speed.
+ * A fast lift is at or above {@link FLICK_COAST_SPEED}.
+ * If the reel was spinning the same way when the finger touched it, the
+ * release is that contact speed plus the thrown speed, up to Flick boost,
+ * even if the swipe grabbed the reel on the way. A reel that was still at
+ * contact, or that the finger held still until it settled, uses
+ * {@link firstFlickLaunch}. An against-direction flick keeps the thrown
+ * speed. A slower lift eases to the nearest face, or coasts if the brake
+ * is still working.
  */
 export function planFingerRelease(input: {
   spinAtContact: number;
@@ -569,11 +578,15 @@ export function planFingerRelease(input: {
 }): FingerReleasePlan {
   const finger = Number.isFinite(input.fingerVelocity) ? input.fingerVelocity : 0;
   const reel = Number.isFinite(input.reelVelocity) ? input.reelVelocity : 0;
+  const contact = Number.isFinite(input.spinAtContact) ? input.spinAtContact : 0;
   const fast = Math.abs(finger) >= FLICK_COAST_SPEED;
-  if (input.braking) {
-    if (fast) return { kind: "flick", velocity: windFlickSpeed(reel, finger) };
-    return { kind: "coast", velocity: reel };
+  if (!fast) {
+    if (input.braking) return { kind: "coast", velocity: reel };
+    return { kind: "nearest", velocity: finger };
   }
-  if (!fast) return { kind: "nearest", velocity: finger };
+  const stacked =
+    Math.abs(contact) > SPIN_CONTACT_EPSILON && Math.sign(contact) === Math.sign(finger);
+  if (stacked) return { kind: "flick", velocity: windFlickSpeed(contact, finger) };
+  if (input.braking) return { kind: "flick", velocity: windFlickSpeed(reel, finger) };
   return { kind: "flick", velocity: firstFlickLaunch(finger) };
 }

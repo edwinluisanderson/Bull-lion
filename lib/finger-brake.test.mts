@@ -133,8 +133,8 @@ test("the three release cases keep their speeds", () => {
     fingerVelocity: 8,
   });
   assert.equal(added.kind, "flick");
-  assert.equal(added.velocity, windFlickSpeed(12, 8));
-  assert.equal(added.velocity, 20);
+  assert.equal(added.velocity, windFlickSpeed(16, 8));
+  assert.equal(added.velocity, 24);
 });
 
 test("wind-up adds the flick and stops at the strobe cap", () => {
@@ -1963,6 +1963,102 @@ test("a quick swipe from a still reel launches at first flick, and a slow lift d
       assert.ok(Math.abs(settled.read().position - placed) < 1, `walked ${settled.read().position - placed}`);
     } finally {
       settled.restore();
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("an extra same-way flick stacks the spin from contact, through the real grab", () => {
+  const distance = (reel: Clocked) => {
+    const origin = reel.read().position;
+    let cursor = origin;
+    let travel = 0;
+    for (let frame = 0; frame < 8000; frame += 1) {
+      const previous = cursor;
+      reel.pump(16);
+      const position = reel.read().position;
+      if (reel.read().velocity === 0) break;
+      if (Math.abs(position - previous) > 4) break;
+      cursor = position;
+      travel = position - origin;
+    }
+    return Math.abs(travel);
+  };
+  const sameWay = (count: number, facesPerSec = 16) => {
+    const reel = clocked(count);
+    try {
+      throwFromRest(reel, 8 * REEL_ITEM_HEIGHT, 5_000);
+      reel.pump(16);
+      assert.ok(reel.read().velocity < -5);
+      let y = 300;
+      let time = 8_000;
+      reel.engine.pointerDown(y, time, 40, 258);
+      const pxPerSec = facesPerSec * REEL_ITEM_HEIGHT;
+      for (let step = 1; step <= 4; step += 1) {
+        time += 16;
+        y += (pxPerSec * 16) / 1000;
+        reel.engine.pointerMove(y, time);
+      }
+      reel.pump(16);
+      assert.equal(reel.read().velocity, 0, `after grab ${reel.read().velocity}`);
+      reel.engine.pointerUp();
+      return distance(reel);
+    } finally {
+      reel.restore();
+    }
+  };
+  const fromRest = (boost: number) => {
+    setReelTune({ flickBoost: boost, maxSpeed: 30, firstFlick: 30, coastTime: 0, autoBrake: 8 });
+    const reel = clocked(9);
+    try {
+      throwFromRest(reel, 16 * REEL_ITEM_HEIGHT, 5_000);
+      return distance(reel);
+    } finally {
+      reel.restore();
+    }
+  };
+  resetReelTune(null);
+  try {
+    const travels = [0, 8, 20].map((boost) => {
+      setReelTune({ flickBoost: boost, maxSpeed: 30, firstFlick: 30, coastTime: 0, autoBrake: 8 });
+      const runs = [5, 16, 9].map((count) => sameWay(count));
+      for (const run of runs) assert.ok(Math.abs(run - runs[0]) < 1e-6, `${boost} ${run} vs ${runs[0]}`);
+      return runs[0];
+    });
+    assert.ok(travels[0] < travels[1], `boost 0 ${travels[0]} vs 8 ${travels[1]}`);
+    assert.ok(travels[1] < travels[2], `boost 8 ${travels[1]} vs 20 ${travels[2]}`);
+    setReelTune({ flickBoost: 8, maxSpeed: 12, firstFlick: 30, coastTime: 0, autoBrake: 8 });
+    const cappedLow = sameWay(9, 11);
+    setReelTune({ flickBoost: 20, maxSpeed: 12, firstFlick: 30, coastTime: 0, autoBrake: 8 });
+    const cappedHigh = sameWay(9, 11);
+    assert.ok(Math.abs(cappedLow - cappedHigh) < 1e-6, `${cappedLow} vs ${cappedHigh}`);
+    assert.ok(cappedHigh < travels[2]);
+    const restLow = fromRest(0);
+    const restHigh = fromRest(20);
+    assert.ok(Math.abs(restLow - restHigh) < 1e-6, `rest ${restLow} vs ${restHigh}`);
+    setReelTune({ flickBoost: 20, maxSpeed: 30, firstFlick: 30, coastTime: 0, autoBrake: 8 });
+    const held = clocked(9);
+    try {
+      throwFromRest(held, 8 * REEL_ITEM_HEIGHT, 5_000);
+      held.pump(16);
+      held.engine.pointerDown(300, 8_000, 40, 258);
+      for (let frame = 0; frame < 200 && held.read().velocity !== 0; frame += 1) held.pump(16);
+      assert.equal(held.read().velocity, 0);
+      let y = 300;
+      let time = 12_000;
+      const pxPerSec = 16 * REEL_ITEM_HEIGHT;
+      for (let step = 1; step <= 4; step += 1) {
+        time += 16;
+        y += (pxPerSec * 16) / 1000;
+        held.engine.pointerMove(y, time);
+      }
+      held.engine.pointerUp();
+      const afterHold = distance(held);
+      assert.ok(Math.abs(afterHold - restHigh) < 1, `held ${afterHold} vs rest ${restHigh}`);
+      assert.ok(afterHold < travels[2]);
+    } finally {
+      held.restore();
     }
   } finally {
     resetReelTune(null);

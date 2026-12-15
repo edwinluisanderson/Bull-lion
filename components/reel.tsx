@@ -35,6 +35,7 @@ import { detentForStop } from "@/lib/spin-gate";
 import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
+  FINGER_STILL_SPEED,
   fingerStopsPerSecond,
   flickReleaseVelocity,
   planFingerRelease,
@@ -804,8 +805,15 @@ export function createReelEngine(options: {
     return pullDecelForSpeed(pullAssist.speed, pullAssist.order);
   }
 
-  /** The brake has caught the finger. Later moves follow 1:1 from here. */
+  /**
+   * The brake has caught the finger. Later moves follow 1:1 from here.
+   * A finger that was held still has settled the reel, so the spin from
+   * contact is spent and a later flick on this press is a first flick.
+   * A same-way swipe that grabbed because it caught the reel keeps that spin.
+   */
   function grabFinger() {
+    const finger = drag ? fingerStopsPerSecond(drag.samples) : 0;
+    if (Math.abs(finger) <= FINGER_STILL_SPEED) spinAtContact = 0;
     fingerBraking = false;
     pullAssist = null;
     if (!drag) {
@@ -1628,7 +1636,7 @@ export function createReelEngine(options: {
       landingWatch = armLandingWatch();
       glideTarget = null;
       const thrown = planFingerRelease({
-        spinAtContact: 0,
+        spinAtContact: contact,
         braking: false,
         reelVelocity: 0,
         fingerVelocity: speed,
