@@ -517,17 +517,34 @@ export function stepFingerBrake(input: {
 }
 
 /**
+ * Shape a thrown finger speed before the caps.
+ * `out = strength × R × (|v| / R) ^ curve`, with R the current max speed.
+ * Strength 1 and curve 1 leave the speed unchanged. The sign is kept.
+ * The flick-versus-drag threshold does not use this.
+ */
+export function shapeFlickSpeed(speed: number): number {
+  if (!Number.isFinite(speed) || speed === 0) return 0;
+  const tune = getReelTune();
+  const radius = tune.maxSpeed;
+  if (!(radius > 0)) return 0;
+  const curved = tune.flickStrength * radius * Math.pow(Math.abs(speed) / radius, tune.flickCurve);
+  if (!Number.isFinite(curved)) return 0;
+  return Math.sign(speed) * curved;
+}
+
+/**
  * Speed after a flick, capped at max speed.
- * From rest, or against the current spin, the flick's own speed is used.
- * An extra flick in the same direction adds the thrown speed, up to the
- * flick-boost cap, and the total still stops at max speed.
+ * From rest, or against the current spin, the flick's own speed is used
+ * and is not shaped. An extra flick in the same direction adds the shaped
+ * thrown speed, up to the flick-boost cap, and the total still stops at max speed.
  */
 export function windFlickSpeed(current: number, flick: number): number {
   if (!Number.isFinite(current) || !Number.isFinite(flick)) return 0;
   const tune = getReelTune();
   const spinning = Math.abs(current) > 1e-6;
   const same = spinning && Math.sign(current) === Math.sign(flick) && Math.sign(flick) !== 0;
-  const added = Math.min(Math.abs(flick), tune.flickBoost);
+  const thrown = same ? shapeFlickSpeed(flick) : flick;
+  const added = Math.min(Math.abs(thrown), tune.flickBoost);
   const sum = same ? current + Math.sign(current) * added : flick;
   return capMagnitude(sum, tune.maxSpeed);
 }
@@ -546,11 +563,11 @@ export type FingerReleasePlan = {
 
 /**
  * Launch speed of a flick that lets go of a still reel.
- * The thrown speed is kept, then capped at the lower of First flick and max speed.
+ * The thrown speed is shaped, then capped at the lower of First flick and max speed.
  */
 export function firstFlickLaunch(fingerVelocity: number): number {
   const tune = getReelTune();
-  return capMagnitude(fingerVelocity, Math.min(tune.firstFlick, tune.maxSpeed));
+  return capMagnitude(shapeFlickSpeed(fingerVelocity), Math.min(tune.firstFlick, tune.maxSpeed));
 }
 
 /**
@@ -563,7 +580,7 @@ export const SPIN_CONTACT_EPSILON = 1e-3;
  * What a finger-up does.
  * A fast lift is at or above {@link FLICK_COAST_SPEED}.
  * If the reel was spinning the same way when the finger touched it, the
- * release is that contact speed plus the thrown speed, up to Flick boost,
+ * release is that contact speed plus the shaped thrown speed, up to Flick boost,
  * even if the swipe grabbed the reel on the way. A reel that was still at
  * contact, or that the finger held still until it settled, uses
  * {@link firstFlickLaunch}. An against-direction flick keeps the thrown

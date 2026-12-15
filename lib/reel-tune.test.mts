@@ -16,6 +16,7 @@ import {
   fingerBrakeDecel,
   planFingerRelease,
   planFlickLanding,
+  shapeFlickSpeed,
   windFlickSpeed,
 } from "@/lib/flick-physics";
 import {
@@ -58,12 +59,16 @@ function memoryStorage(): TuneStorage & { dump(): string | null } {
 
 test("tuning defaults are the plain-unit rates", () => {
   resetReelTune(null);
-  assert.equal(REEL_TUNE_STORAGE_KEY, "bull-lion.reel-tune.v3");
-  assert.equal(REEL_TUNE_FIELDS.length, 8);
+  assert.equal(REEL_TUNE_STORAGE_KEY, "bull-lion.reel-tune.v4");
+  assert.equal(REEL_TUNE_FIELDS.length, 10);
   assert.equal(REEL_TUNE_FIELDS.map((field) => field.label).some((label) => label.startsWith("Edge")), false);
   assert.equal(
-    REEL_TUNE_FIELDS.findIndex((field) => field.key === "firstFlick"),
-    REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickBoost") - 1,
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickStrength"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "firstFlick") - 2,
+  );
+  assert.equal(
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickCurve"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "firstFlick") - 1,
   );
   assert.equal(REEL_TUNE_DEFAULTS.autoBrake, BRAKE_PRESETS.light);
   assert.equal(REEL_TUNE_DEFAULTS.autoBrake, 8);
@@ -73,6 +78,8 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(REEL_TUNE_DEFAULTS.coastTime, 0);
   assert.equal(MEDIUM_FLICK_PX_PER_SEC, 700);
   assert.equal(Math.round(MEDIUM_FLICK_PX_PER_SEC / FLICK_REFERENCE_FACE_PX), MEDIUM_FLICK_FACES_PER_SEC);
+  assert.equal(REEL_TUNE_DEFAULTS.flickStrength, 1);
+  assert.equal(REEL_TUNE_DEFAULTS.flickCurve, 2);
   assert.equal(REEL_TUNE_DEFAULTS.flickBoost, 30);
   assert.equal(REEL_TUNE_DEFAULTS.still, FINGER_BRAKE_STILL);
   assert.equal(REEL_TUNE_DEFAULTS.light, FINGER_BRAKE_LIGHT);
@@ -85,10 +92,13 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(fingerBrakeDecel(12, 1), 3);
   assert.equal(fingerBrakeDecel(12, -1), 33);
   assert.equal(fingerBrakeDecel(12, -6), fingerBrakeDecel(12, -0.4));
-  assert.equal(windFlickSpeed(10, 4), 14);
+  assert.ok(Math.abs(shapeFlickSpeed(8) - 30 * (8 / 30) ** 2) < 1e-9);
+  assert.equal(shapeFlickSpeed(30), 30);
   assert.equal(windFlickSpeed(0, 40), 30);
   for (const field of REEL_TUNE_FIELDS) {
-    assert.match(field.label, /\((faces\/sec²|faces\/sec lost per sec|faces\/sec|sec)\)/);
+    if (field.label.includes("(")) {
+      assert.match(field.label, /\((faces\/sec²|faces\/sec lost per sec|faces\/sec|sec)\)/);
+    }
     assert.equal(field.fallback, REEL_TUNE_DEFAULTS[field.key]);
   }
 });
@@ -96,7 +106,7 @@ test("tuning defaults are the plain-unit rates", () => {
 test("a tuned value changes the next flick and brake the same way on every reel", () => {
   const storage = memoryStorage();
   try {
-    setReelTune({ autoBrake: 4, still: 16, flickBoost: 4, maxSpeed: 24 }, storage);
+    setReelTune({ autoBrake: 4, still: 16, flickBoost: 4, maxSpeed: 24, flickCurve: 1, flickStrength: 1 }, storage);
     const stops = [5, 16, 9].map(
       (count) =>
         planFlickLanding({
@@ -137,6 +147,13 @@ test("tuning clamps zero, negative, and runaway values", () => {
   assert.equal(clampTuneValue("light", 0), 1);
   assert.equal(clampTuneValue("against", -1), 1);
   assert.equal(clampTuneValue("against", 90), 80);
+  assert.equal(clampTuneValue("flickStrength", 0.1), 0.25);
+  assert.equal(clampTuneValue("flickStrength", 4), 3);
+  assert.equal(clampTuneValue("flickStrength", 1.02), 1);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickStrength", 1).flickStrength, 1.05);
+  assert.equal(clampTuneValue("flickCurve", 0.2), 0.5);
+  assert.equal(clampTuneValue("flickCurve", 5), 4);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickCurve", -1).flickCurve, 1.9);
   assert.equal(clampTuneValue("firstFlick", 0), 1);
   assert.equal(clampTuneValue("firstFlick", 80), 60);
   assert.equal(clampTuneValue("maxSpeed", 10000), 60);
@@ -180,10 +197,11 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(readStoredTune(storage.dump()).maxSpeed, 30);
     assert.equal(readStoredTune(JSON.stringify({ v: 1, values: { still: 20 } })).still, REEL_TUNE_DEFAULTS.still);
     assert.equal(readStoredTune(JSON.stringify({ v: 2, values: { still: 14, firstFlick: 12 } })).still, REEL_TUNE_DEFAULTS.still);
-    assert.equal(readStoredTune(JSON.stringify({ v: 2, values: { still: 14, firstFlick: 12 } })).firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
+    assert.equal(readStoredTune(JSON.stringify({ v: 3, values: { still: 14, flickCurve: 1 } })).still, REEL_TUNE_DEFAULTS.still);
+    assert.equal(readStoredTune(JSON.stringify({ v: 3, values: { still: 14, flickCurve: 1 } })).flickCurve, REEL_TUNE_DEFAULTS.flickCurve);
     storage.setItem(
       REEL_TUNE_STORAGE_KEY,
-      JSON.stringify({ v: 3, values: { still: -9, maxSpeed: 500, autoBrake: "x", flickBoost: 4 } }),
+      JSON.stringify({ v: 4, values: { still: -9, maxSpeed: 500, autoBrake: "x", flickBoost: 4 } }),
     );
     const clamped = hydrateReelTune(storage);
     assert.equal(clamped.still, 1);
@@ -191,11 +209,13 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(clamped.autoBrake, 8);
     assert.equal(clamped.flickBoost, 4);
     assert.equal(clamped.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
-    const without = readStoredTune(JSON.stringify({ v: 3, values: { still: 14 } }));
+    const without = readStoredTune(JSON.stringify({ v: 4, values: { still: 14 } }));
     assert.equal(without.still, 14);
     assert.equal(without.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
-    assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":3'), true);
-    assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":2'), false);
+    assert.equal(without.flickStrength, 1);
+    assert.equal(without.flickCurve, 2);
+    assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":4'), true);
+    assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":3'), false);
   } finally {
     resetReelTune(storage);
   }
@@ -211,7 +231,9 @@ test("reset restores the built-in reel tune", () => {
     assert.deepEqual(restored, REEL_TUNE_DEFAULTS);
     assert.equal(brakeDecel(), 8);
     assert.equal(fingerBrakeDecel(9, 0), FINGER_BRAKE_STILL);
-    assert.equal(windFlickSpeed(10, 4), 14);
+    assert.equal(restored.flickStrength, 1);
+    assert.equal(restored.flickCurve, 2);
+    assert.ok(Math.abs(shapeFlickSpeed(8) - 30 * (8 / 30) ** 2) < 1e-9);
   } finally {
     resetReelTune(storage);
   }
@@ -272,6 +294,7 @@ test("the tune toggle opens and closes the panel", () => {
 
 test("a grabbed throw is capped at top speed and lands the same on every reel", () => {
   resetReelTune(null);
+  setReelTune({ flickCurve: 1, flickStrength: 1 });
   const counts = [5, 16, 9];
   const landed = (finger: number, reelVelocity: number) => {
     const release = planFingerRelease({

@@ -1,10 +1,10 @@
 /**
  * Live reel physics for the tuning panel.
  * A value equal to its default takes the same path as that constant.
- * v1 payloads are ignored. The handle pull does not read these.
+ * v1, v2, and v3 payloads are ignored. The handle pull does not read these.
  */
 
-export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v3";
+export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v4";
 
 /**
  * A medium flick in the physics suite is 700 px/s.
@@ -28,6 +28,10 @@ export type ReelTune = {
   coastTime: number;
   /** Constant deceleration once the coast ends, faces per second squared. */
   autoBrake: number;
+  /** Multiplier on the shaped flick speed. 1 leaves the curve unscaled. */
+  flickStrength: number;
+  /** Ramp from a slow flick to max speed. 1 is a straight line. */
+  flickCurve: number;
   /** Cap on the thrown speed of the first flick from a still reel. */
   firstFlick: number;
   /** Cap on the thrown speed added by each extra same-direction flick. */
@@ -81,6 +85,24 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     fallback: 8,
   },
   {
+    key: "flickStrength",
+    label: "Flick strength",
+    detail: "Multiplier on the shaped flick. 1 leaves the curve unscaled.",
+    min: 0.25,
+    max: 3,
+    step: 0.05,
+    fallback: 1,
+  },
+  {
+    key: "flickCurve",
+    label: "Flick curve",
+    detail: "Shape of the ramp up to max speed. 1 is a straight line. 2 softens a slow flick.",
+    min: 0.5,
+    max: 4,
+    step: 0.1,
+    fallback: 2,
+  },
+  {
     key: "firstFlick",
     label: "First flick (faces/sec)",
     detail: "Cap on the thrown speed of a flick from a still reel. Never above max speed.",
@@ -131,6 +153,8 @@ export const REEL_TUNE_DEFAULTS: ReelTune = {
   maxSpeed: 30,
   coastTime: 0,
   autoBrake: 8,
+  flickStrength: 1,
+  flickCurve: 2,
   firstFlick: 30,
   flickBoost: 30,
   still: 8,
@@ -172,6 +196,8 @@ export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune
     maxSpeed: clampTuneValue("maxSpeed", source.maxSpeed ?? REEL_TUNE_DEFAULTS.maxSpeed),
     coastTime: clampTuneValue("coastTime", source.coastTime ?? REEL_TUNE_DEFAULTS.coastTime),
     autoBrake: clampTuneValue("autoBrake", source.autoBrake ?? REEL_TUNE_DEFAULTS.autoBrake),
+    flickStrength: clampTuneValue("flickStrength", source.flickStrength ?? REEL_TUNE_DEFAULTS.flickStrength),
+    flickCurve: clampTuneValue("flickCurve", source.flickCurve ?? REEL_TUNE_DEFAULTS.flickCurve),
     firstFlick: clampTuneValue("firstFlick", source.firstFlick ?? REEL_TUNE_DEFAULTS.firstFlick),
     flickBoost: clampTuneValue("flickBoost", source.flickBoost ?? REEL_TUNE_DEFAULTS.flickBoost),
     still: clampTuneValue("still", source.still ?? REEL_TUNE_DEFAULTS.still),
@@ -191,7 +217,7 @@ export function readStoredTune(raw: string | null): ReelTune {
   if (!raw) return clampTune(REEL_TUNE_DEFAULTS);
   try {
     const parsed = JSON.parse(raw) as { v?: unknown; values?: unknown };
-    if (!parsed || parsed.v !== 3 || !parsed.values || typeof parsed.values !== "object") {
+    if (!parsed || parsed.v !== 4 || !parsed.values || typeof parsed.values !== "object") {
       return clampTune(REEL_TUNE_DEFAULTS);
     }
     return clampTune(parsed.values as Partial<ReelTune>);
@@ -201,7 +227,7 @@ export function readStoredTune(raw: string | null): ReelTune {
 }
 
 export function serializeTune(tune: ReelTune): string {
-  return JSON.stringify({ v: 3, values: clampTune(tune) });
+  return JSON.stringify({ v: 4, values: clampTune(tune) });
 }
 
 let current: ReelTune = clampTune(REEL_TUNE_DEFAULTS);
