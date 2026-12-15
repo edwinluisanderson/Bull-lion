@@ -44,19 +44,19 @@ export function flickReleaseVelocity(samples: { t: number; y: number }[]): numbe
 }
 
 /**
- * How much corrected time the release fit looks back over.
- * Long enough that one bunched pair cannot set the speed, short enough
- * that a fast flick is still just the flick.
+ * How much of the final motion the release fit covers.
+ * About 30ms: the fast end of a flick, not the slower start before it.
  */
-const FLICK_FIT_WINDOW_MS = 64;
+const FLICK_FIT_WINDOW_MS = 32;
 
 /**
  * Release slope in pixels per millisecond.
- * Net displacement over the last {@link FLICK_FIT_WINDOW_MS} of corrected
- * time. A single short interval cannot dominate, and splitting the same
- * motion into bunched pairs or one long gap does not change the speed.
+ * Net displacement of the final motion, ending at the last sample that
+ * actually moved. A zero-motion pointer-up is not in that pool. The slower
+ * start of the gesture is not averaged in. A sub-frame spike is diluted by
+ * the rest of that final motion, so one short interval cannot set the speed.
  * A four-frame gap is still one missed paint frame when the finger did not
- * keep moving through it. A trailing paint hitch is left out.
+ * keep moving through it.
  */
 function pointerSlope(samples: { t: number; y: number }[]): number | null {
   const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
@@ -79,21 +79,80 @@ function pointerSlope(samples: { t: number; y: number }[]): number | null {
     const dt = paintCorrectedDt(interval.dt, interval.dy, typicalDy);
     return { dy: interval.dy, dt, slope: dt > 0 ? interval.dy / dt : 0 };
   });
-  const usable = dropTrailingHitch(corrected);
-  let dtSum = 0;
-  let dySum = 0;
-  let used = 0;
-  for (let index = usable.length - 1; index >= 0; index -= 1) {
-    const step = usable[index];
-    // An older gap longer than the window is not part of this flick.
-    if (used >= 1 && step.dt > FLICK_FIT_WINDOW_MS && dtSum >= FLICK_FIT_WINDOW_MS * 0.5) break;
-    dtSum += step.dt;
-    dySum += step.dy;
-    used += 1;
-    if (dtSum >= FLICK_FIT_WINDOW_MS && used >= 2) break;
+  return finalMotionSlope(dropTrailingHitch(corrected));
+}
+
+function finalMotionSlope(steps: { dy: number; dt: number; slope: number }[]): number | null {
+  if (steps.length === 0) return null;
+  const kept: { dy: number; dt: number; slope: number }[] = [];
+  for (let index = steps.length - 1; index >= 0; index -= 1) {
+    const step = steps[index];
+    // A short spike is not enough to close the window. Once the tail is a
+    // real stretch of motion, an older slower phase is the start of the
+    // gesture, not part of the flick.
+    if (motionClosed(kept) && (olderAndSlower(step, kept) || windowFull(kept))) break;
+    kept.push(step);
   }
-  if (!(dtSum > 0) || !(Math.abs(dySum) > 0.5)) return null;
-  return dySum / dtSum;
+  return slopeOf(kept);
+}
+
+function stepDuration(steps: { dt: number }[]): number {
+  return steps.reduce((sum, step) => sum + step.dt, 0);
+}
+
+/** Steps long enough to be the finger, not a coalesced fragment. */
+function substantialSteps<T extends { dt: number }>(steps: T[]): T[] {
+  const real = steps.filter((step) => step.dt >= 12);
+  return real.length > 0 ? real : steps;
+}
+
+function netSlope(steps: { dy: number; dt: number }[]): number | null {
+  let dy = 0;
+  let dt = 0;
+  for (const step of steps) {
+    dy += step.dy;
+    dt += step.dt;
+  }
+  if (!(dt > 0) || !(Math.abs(dy) > 0.5)) return null;
+  return dy / dt;
+}
+
+function motionClosed(steps: { dy: number; dt: number; slope: number }[]): boolean {
+  if (steps.length === 0) return false;
+  const real = steps.filter((step) => step.dt >= 12);
+  if (real.length >= 1 && stepDuration(real) >= 24) return true;
+  return steps.length >= 3 && stepDuration(steps) >= 24;
+}
+
+function lowerMiddle(steps: { slope: number }[]): number | null {
+  if (steps.length === 0) return null;
+  const slopes = steps.map((step) => step.slope).sort((a, b) => a - b);
+  return slopes[Math.floor((slopes.length - 1) / 2)] ?? null;
+}
+
+function olderAndSlower(
+  step: { slope: number },
+  kept: { dy: number; dt: number; slope: number }[],
+): boolean {
+  const pace = lowerMiddle(substantialSteps(kept));
+  if (pace === null || !(Math.abs(pace) > 0.02)) return false;
+  const reversed =
+    Math.sign(step.slope) !== 0 && Math.sign(pace) !== 0 && Math.sign(step.slope) !== Math.sign(pace);
+  if (reversed) return true;
+  return Math.abs(step.slope) < Math.abs(pace) * 0.6;
+}
+
+function windowFull(steps: { dt: number }[]): boolean {
+  return stepDuration(steps) >= FLICK_FIT_WINDOW_MS && steps.length >= 2;
+}
+
+function slopeOf(steps: { dy: number; dt: number; slope: number }[]): number | null {
+  const pace = lowerMiddle(steps.filter((step) => step.dt >= 12));
+  const pool =
+    pace === null || steps.length < 2
+      ? steps
+      : steps.filter((step) => Math.abs(step.slope) <= Math.abs(pace) * 1.8);
+  return netSlope(pool.length > 0 ? pool : steps);
 }
 
 function medianAbs(values: number[]): number {
@@ -126,13 +185,21 @@ function dropTrailingHitch(
   }
   if (!(priorDt > 0)) return steps;
   const priorSlope = priorDy / priorDt;
-  const hitch = tail.dt >= 2 * FRAME_MS && Math.abs(priorSlope) > 0.02 && Math.abs(tail.slope) < Math.abs(priorSlope) * 0.5;
+  const idleTail = tail.dt >= 2 * FRAME_MS || Math.abs(tail.dy) < 8;
+  const hitch = idleTail && Math.abs(priorSlope) > 0.02 && Math.abs(tail.slope) < Math.abs(priorSlope) * 0.5;
   return hitch ? steps.slice(0, -1) : steps;
 }
 
 const FRAME_MS = 1000 / 60;
 
-/** Steps shorter than a frame are one sample that arrived twice. */
+/** Steps shorter than a frame are one sample that arrived twice, when they share a pace. */
+
+function samePace(left: number, right: number, dy: number): boolean {
+  if (Math.abs(dy) < 2) return true;
+  if (!(Math.abs(left) > 0.02)) return true;
+  if (Math.sign(left) !== Math.sign(right)) return false;
+  return Math.abs(right) <= Math.abs(left) * 2.5 && Math.abs(left) <= Math.abs(right) * 2.5;
+}
 function mergeShortIntervals(samples: { t: number; y: number }[]): { dt: number; dy: number }[] {
   const merged: { dt: number; dy: number }[] = [];
   for (let index = 1; index < samples.length; index += 1) {
@@ -140,7 +207,7 @@ function mergeShortIntervals(samples: { t: number; y: number }[]): { dt: number;
     const dy = samples[index].y - samples[index - 1].y;
     if (!(dt > 0)) continue;
     const prev = merged[merged.length - 1];
-    if (prev && prev.dt < 8) {
+    if (prev && prev.dt < 8 && samePace(prev.dy / prev.dt, dt > 0 ? dy / dt : 0, dy)) {
       prev.dt += dt;
       prev.dy += dy;
       continue;
@@ -150,9 +217,11 @@ function mergeShortIntervals(samples: { t: number; y: number }[]): { dt: number;
   const tail = merged[merged.length - 1];
   if (tail && tail.dt < 8 && merged.length > 1) {
     const prior = merged[merged.length - 2];
-    prior.dt += tail.dt;
-    prior.dy += tail.dy;
-    merged.pop();
+    if (samePace(prior.dy / prior.dt, tail.dy / tail.dt, tail.dy)) {
+      prior.dt += tail.dt;
+      prior.dy += tail.dy;
+      merged.pop();
+    }
   }
   return merged;
 }

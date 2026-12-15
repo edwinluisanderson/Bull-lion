@@ -81,7 +81,7 @@ export function beginReelPointer(input: {
     if (moveEvent.cancelable) moveEvent.preventDefault?.();
     // Coalesced points carry the finger's own clock. The delivered event can
     // be a paint later. Both go into the sample list; the release fit uses
-    // net displacement, so one short fragment cannot set the speed.
+    // the final motion, so one short fragment cannot set the speed.
     const points = moveEvent.getCoalescedEvents?.() ?? [];
     for (const point of points) engine?.pointerMove(point.clientY, point.timeStamp);
     const last = points[points.length - 1];

@@ -1290,6 +1290,164 @@ test("a fast lift still travels as far as the v8.1 flick", () => {
   }
 });
 
+/**
+ * v8.1 main (a6bc52d) release speed: median of the step slopes, with a
+ * four-frame gap read as three frames. Kept here so a flick on this branch
+ * can be compared to that path on the same samples.
+ */
+function v81FlickRelease(samples: { t: number; y: number }[]): number {
+  const frame = 1000 / 60;
+  const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+  if (finite.length < 2) return 0;
+  const windowed = finite.slice(-16);
+  const merged: { dt: number; dy: number }[] = [];
+  for (let index = 1; index < windowed.length; index += 1) {
+    const dt = windowed[index].t - windowed[index - 1].t;
+    const dy = windowed[index].y - windowed[index - 1].y;
+    if (!(dt > 0)) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.dt < 8) {
+      prev.dt += dt;
+      prev.dy += dy;
+      continue;
+    }
+    merged.push({ dt, dy });
+  }
+  const tail = merged[merged.length - 1];
+  if (tail && tail.dt < 8 && merged.length > 1) {
+    const prior = merged[merged.length - 2];
+    prior.dt += tail.dt;
+    prior.dy += tail.dy;
+    merged.pop();
+  }
+  if (merged.length === 0) return 0;
+  const moving = merged.filter((interval) => Math.abs(interval.dy) >= 2);
+  const pool = moving.length >= 2 ? moving : merged;
+  const slopes = pool
+    .map((interval) => {
+      const frames = Math.round(interval.dt / frame);
+      const dt = frames === 4 ? 3 * frame : interval.dt;
+      return interval.dy / dt;
+    })
+    .sort((a, b) => a - b);
+  const slope = slopes[Math.floor(slopes.length / 2)];
+  if (slope === undefined) return 0;
+  return flickStopsPerSecond(slope * 1000);
+}
+
+test("a fast flick matches v8.1 launch and stops on the same pointer sequence", () => {
+  const slow = 0.35;
+  const fast = 2.4;
+  let y = 400;
+  const slowTimes = [0, 50, 117, 167];
+  const delivered: { t: number; y: number }[] = [];
+  for (const t of slowTimes) {
+    y = 400 + slow * t;
+    delivered.push({ t, y });
+  }
+  const burstStart = delivered[delivered.length - 1];
+  const coalesced = [8, 16, 24, 32].map((dt) => ({
+    t: burstStart.t + dt,
+    y: burstStart.y + fast * dt,
+  }));
+  const parent = { t: burstStart.t + 67, y: coalesced[coalesced.length - 1].y };
+  const pointerUp = { t: parent.t + 40, y: parent.y };
+  const samples = [...delivered, ...coalesced, parent];
+  const v81 = v81FlickRelease(samples);
+  const speed = flickReleaseVelocity(samples);
+  assert.ok(Math.abs(v81) > 20, `v8.1 speed ${v81}`);
+  assert.ok(Math.abs(speed - v81) / Math.abs(v81) < 0.05, `fit ${speed} vs v8.1 ${v81}`);
+  const withIdleUp = flickReleaseVelocity([...samples, pointerUp]);
+  assert.ok(Math.abs(withIdleUp - speed) / Math.abs(speed) < 0.05, `pointerup diluted ${withIdleUp}`);
+
+  const points = [...delivered, parent, pointerUp];
+  const runs = CABINETS.map((cabinet) =>
+    playDelivered(cabinet, points, (point) =>
+      point.t === parent.t
+        ? coalesced.map((sample) => ({
+            type: "pointermove",
+            pointerId: 8,
+            clientY: sample.y,
+            timeStamp: sample.t,
+            cancelable: true,
+          }))
+        : [],
+    ),
+  );
+  const kinematic = (v81 * v81) / (2 * brakeDecel());
+  for (const run of runs) {
+    assert.equal(run.launch, runs[0].launch, `launch ${run.launch}`);
+    assert.equal(run.travel, runs[0].travel, `stops ${run.travel}`);
+    assert.ok(Math.abs(run.launch - v81) / Math.abs(v81) < 0.05, `launch ${run.launch} vs v8.1 ${v81}`);
+    assert.ok(
+      Math.abs(Math.abs(run.travel) - kinematic) / kinematic < 0.05,
+      `stops ${run.travel} vs v8.1 ${kinematic}`,
+    );
+  }
+});
+
+test("a hard 360px down lands the same stops on every reel", () => {
+  const pxPerMs = 1.9;
+  const dense = lineSamples([0, 16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176], pxPerMs, 180);
+  const end = dense[dense.length - 1];
+  const denseUp = [...dense, { t: end.t + 48, y: end.y }];
+  const countTimes = [0, 50, 117, 184];
+  const countDelivered = lineSamples(countTimes, pxPerMs, 180);
+  const countEnd = countDelivered[countDelivered.length - 1];
+  const countFast = [168, 176, 184].filter((t) => t < countEnd.t).map((t) => ({ t, y: 180 + pxPerMs * t }));
+  const countUp = [...countDelivered, { t: countEnd.t + 55, y: countEnd.y }];
+  const denseRuns = CABINETS.map((cabinet) => playDelivered(cabinet, denseUp));
+  const countRuns = CABINETS.map((cabinet) =>
+    playDelivered(cabinet, countUp, (point) =>
+      point.t === countEnd.t
+        ? countFast.map((sample) => ({
+            type: "pointermove",
+            pointerId: 8,
+            clientY: sample.y,
+            timeStamp: sample.t,
+            cancelable: true,
+          }))
+        : [],
+    ),
+  );
+  for (const run of denseRuns) {
+    assert.equal(run.launch, denseRuns[0].launch, `dense launch ${run.launch}`);
+    assert.equal(run.travel, denseRuns[0].travel, `dense stops ${run.travel}`);
+  }
+  for (const run of countRuns) {
+    assert.equal(run.launch, countRuns[0].launch, `count launch ${run.launch}`);
+    assert.equal(run.travel, countRuns[0].travel, `count stops ${run.travel}`);
+    assert.ok(
+      Math.abs(run.launch - denseRuns[0].launch) / Math.abs(denseRuns[0].launch) < 0.05,
+      `count launch ${run.launch} vs ${denseRuns[0].launch}`,
+    );
+    assert.ok(
+      Math.abs(run.travel - denseRuns[0].travel) / Math.abs(denseRuns[0].travel) < 0.05,
+      `count stops ${run.travel} vs ${denseRuns[0].travel}`,
+    );
+  }
+  const finger = Math.abs(end.y - dense[0].y);
+  assert.ok(finger >= 330 && finger <= 390, `finger travel ${finger}`);
+  assert.ok(Math.abs(denseRuns[0].travel) > 20, `short hard down ${denseRuns[0].travel}`);
+});
+
+test("one short interval does not set the release speed", () => {
+  const pxPerMs = 1.6;
+  const even = lineSamples([0, 16, 32, 48, 64, 80, 96], pxPerMs);
+  const last = even[even.length - 1];
+  const spiked = [...even, { t: last.t + 5, y: last.y + 70 }];
+  const speed = flickReleaseVelocity(spiked);
+  const base = flickReleaseVelocity(even);
+  const spikeOnly = flickStopsPerSecond((70 / 5) * 1000);
+  assert.ok(Math.abs(speed - base) / Math.abs(base) < 0.05, `${speed} vs ${base}`);
+  assert.ok(Math.abs(Math.abs(speed) - Math.abs(spikeOnly)) / Math.abs(spikeOnly) > 0.5);
+  const runs = CABINETS.map((cabinet) => playDelivered(cabinet, spiked));
+  for (const run of runs) {
+    assert.equal(run.launch, runs[0].launch);
+    assert.ok(Math.abs(Math.abs(run.launch) - Math.abs(base)) / Math.abs(base) < 0.05, `${run.launch}`);
+  }
+});
+
 test("count and weight oppose at the same rate as metal", () => {
   const finger = 0.7;
   const expected = FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * finger;

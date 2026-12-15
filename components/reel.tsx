@@ -1481,18 +1481,20 @@ export function createReelEngine(options: {
       if (!braking && Number.isFinite(y) && Number.isFinite(time)) {
         const last = drag.samples[drag.samples.length - 1];
         const prev = drag.samples[drag.samples.length - 2] ?? last;
-        const gestureDir = last && prev && last !== prev ? Math.sign(last.y - prev.y) : 0;
         const lift = last ? (y as number) - last.y : 0;
+        const gestureDir = last && prev && last !== prev ? Math.sign(last.y - prev.y) : 0;
         const reverses = gestureDir !== 0 && Math.sign(lift) === -gestureDir && Math.abs(lift) > 1;
-        if (!reverses && last) {
+        // A pointer-up that does not move is not part of the flick. Averaging
+        // it in stretched the final motion and cut the throw about in half.
+        const moved = Math.abs(lift) >= 2;
+        if (!reverses && last && moved) {
           drag.samples.push({ t: time as number, y: y as number });
           setPos(drag.originPos - ((y as number) - drag.originY) / REEL_ITEM_HEIGHT);
         }
       } else if (braking && Number.isFinite(y) && Number.isFinite(time)) {
         const last = drag.samples[drag.samples.length - 1];
-        if (last && (last.t !== time || last.y !== y)) {
-          drag.samples.push({ t: time as number, y: y as number });
-        }
+        const moved = last && Math.abs((y as number) - last.y) >= 2;
+        if (moved) drag.samples.push({ t: time as number, y: y as number });
       }
       const samples = drag.samples;
       const contact = spinAtContact;
