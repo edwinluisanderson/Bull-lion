@@ -207,7 +207,7 @@ export function createReelEngine(options: {
   /** Lever pull returns to the face it left. Off keeps today's landing. */
   pullSame?: () => boolean;
   /**
-   * Weight and count finger flicks. Off keeps the capped coast.
+   * Finger flick on Metal, Weight, and Count. Off keeps the capped coast.
    * The handle pull never reads this.
    */
   flickLookahead?: boolean;
@@ -840,7 +840,8 @@ export function createReelEngine(options: {
   }
 
   function velocityFrom(samples: { t: number; y: number }[]) {
-    if (options.flickLookahead) return flickReleaseVelocity(samples, REEL_ITEM_HEIGHT);
+    // Drag-follow below still divides by REEL_ITEM_HEIGHT. The flick uses the shared pitch.
+    if (options.flickLookahead) return flickReleaseVelocity(samples);
     return flingVelocity(samples, REEL_ITEM_HEIGHT, options.speedCap);
   }
 
@@ -1753,7 +1754,7 @@ export function Reel({
       alternatePullStops: () => alternateRef.current,
       pullSame: () => pullSameRef.current,
       speedCap: REEL_SPEED_CAPS[spinOrder] ?? REEL_SPEED_CAPS[0],
-      flickLookahead: spinOrder === 1 || spinOrder === 2,
+      flickLookahead: true,
     });
     engineRef.current = engine;
     return () => {

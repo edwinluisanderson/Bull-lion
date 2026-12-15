@@ -7,11 +7,20 @@ import {
   brakeDecel,
   coastRestPosition,
   flingVelocity,
+  PAYLINE_STOP_PX,
   REEL_SPEED_CAP,
 } from "@/lib/drum";
-import { advanceFlickLanding, flickReleaseVelocity, planFlickLanding } from "@/lib/flick-physics";
+import {
+  advanceFlickLanding,
+  FLICK_REFERENCE_FACE_PX,
+  flickReleaseVelocity,
+  flickStopsPerSecond,
+  planFlickLanding,
+} from "@/lib/flick-physics";
 import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
 import { canonicalNotch } from "@/lib/stretch";
+import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
+import { METAL_ROLL_GRAY_MS, metalRollDurationMs } from "@/lib/count-roll";
 import { pullFrame, pullJitteredSpeed } from "@/lib/pull-spin";
 
 const allOn = () => true;
@@ -78,7 +87,7 @@ test("a flick release keeps the thrown speed and the old helper still clamps", (
     { t: 16, y: 800 },
   ];
   const thrown = -50000 / 86;
-  assert.ok(Math.abs(flickReleaseVelocity(flung, 86) - thrown) < 1e-9);
+  assert.ok(Math.abs(flickReleaseVelocity(flung) - thrown) < 1e-9);
   assert.ok(Math.abs(thrown) > REEL_SPEED_CAP * 20);
   assert.equal(flingVelocity(flung, 86), -REEL_SPEED_CAP);
   assert.equal(Math.abs(flingVelocity(flung, 86, REEL_SPEED_CAP)), REEL_SPEED_CAP);
@@ -220,7 +229,7 @@ test("flicks that end near a stretch seam land on a printed stop", () => {
 test("count and weight flicks use the look-ahead and the handle pull does not", () => {
   const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
   const pullSpin = readFileSync(new URL("../lib/pull-spin.ts", import.meta.url), "utf8");
-  assert.match(reel, /flickLookahead: spinOrder === 1 \|\| spinOrder === 2/);
+  assert.match(reel, /flickLookahead: true/);
   assert.equal(pullSpin.includes("planFlickLanding"), false);
   assert.equal(pullSpin.includes("advanceFlickLanding"), false);
   assert.equal(pullSpin.includes("flickReleaseVelocity"), false);
@@ -245,6 +254,16 @@ test("count and weight flicks use the look-ahead and the handle pull does not", 
   assert.equal(lever.includes("flickReleaseVelocity"), false);
   assert.match(lever, /pullJitteredSpeed\(roll\(\), options\.speedCap\)/);
   assert.match(lever, /velocity = -pullSpeed/);
+
+  const rollAt = reel.indexOf("rollTo(index)");
+  const roll = reel.slice(rollAt, reel.indexOf("cancelRoll()"));
+  assert.equal(roll.includes("planFlickLanding"), false);
+  assert.equal(roll.includes("advanceFlickLanding"), false);
+  assert.equal(roll.includes("flickReleaseVelocity"), false);
+  assert.match(roll, /setTimeout\(begin, METAL_ROLL_GRAY_MS\)/);
+  assert.match(roll, /metalRollDurationMs\(delta\)/);
+  assert.match(reel, /drag\.originPos - \(y - drag\.originY\) \/ REEL_ITEM_HEIGHT/);
+  assert.match(reel, /return flickReleaseVelocity\(samples\)/);
 
   assert.equal(typeof pullFrame, "function");
   assert.equal(pullJitteredSpeed(0), REEL_SPEED_CAP);
@@ -327,7 +346,7 @@ test("the count reel keeps a fast flick's release speed and lands on the predict
     { t: 1016, y: 450 },
     { t: 1032, y: 900 },
   ];
-  const thrownSpeed = flickReleaseVelocity(samples, REEL_ITEM_HEIGHT);
+  const thrownSpeed = flickReleaseVelocity(samples);
   assert.ok(Math.abs(thrownSpeed) > REEL_SPEED_CAP);
   const held = flickHarness(false);
   let cappedSpeed = 0;
@@ -390,7 +409,7 @@ test("a weight-reel flick near the gram and ounce seam eases onto a printed face
     reel.engine.pointerMove(y - 8, 2032);
     reel.engine.pointerUp();
     const released = reel.read();
-    const speed = flickReleaseVelocity(samples, REEL_ITEM_HEIGHT);
+    const speed = flickReleaseVelocity(samples);
     const plan = planFlickLanding({
       position: released.position,
       velocity: speed,
@@ -416,5 +435,154 @@ test("a weight-reel flick near the gram and ounce seam eases onto a printed face
     assert.ok(WEIGHTS[face].id === "1kg" || WEIGHTS[face].id === "1/10");
   } finally {
     reel.restore();
+  }
+});
+
+const CABINET_REELS = [
+  { name: "metal", count: 5 },
+  { name: "weight", count: WEIGHTS.length },
+  { name: "count", count: COUNTS.length },
+] as const;
+
+function swipeSamples(pxPerSec: number) {
+  const dt = 16;
+  const dy = (pxPerSec * dt) / 1000;
+  return [
+    { t: 0, y: 0 },
+    { t: dt, y: dy },
+    { t: dt * 2, y: dy * 2 },
+  ];
+}
+
+test("the same swipe travels the same stops on metal, weight, and count", () => {
+  assert.equal(FLICK_REFERENCE_FACE_PX, 86);
+  assert.equal(PAYLINE_STOP_PX, FLICK_REFERENCE_FACE_PX);
+  assert.equal(REEL_ITEM_HEIGHT, FLICK_REFERENCE_FACE_PX);
+  const taller = flingVelocity(swipeSamples(700), 100, Number.POSITIVE_INFINITY);
+  const shorter = flingVelocity(swipeSamples(700), 70, Number.POSITIVE_INFINITY);
+  assert.notEqual(taller, shorter);
+  assert.equal(flickReleaseVelocity(swipeSamples(700)), flingVelocity(swipeSamples(700), 86, Number.POSITIVE_INFINITY));
+
+  const origin = 1.35;
+  for (const swipe of [
+    { name: "slow", pxPerSec: 30 },
+    { name: "medium", pxPerSec: 700 },
+    { name: "hard", pxPerSec: 4500 },
+  ]) {
+    const samples = swipeSamples(swipe.pxPerSec);
+    const runs = CABINET_REELS.map((reel) => {
+      const speed = flickReleaseVelocity(samples);
+      const nearest = Math.abs(speed) < FLICK_COAST_SPEED;
+      const plan = settle({ position: origin, velocity: speed, count: reel.count, nearest });
+      return {
+        name: reel.name,
+        speed,
+        travel: plan.stop - origin,
+        seconds: Math.abs(plan.velocity) / plan.decel,
+        stop: plan.stop,
+      };
+    });
+    for (const run of runs) {
+      assert.equal(run.speed, runs[0].speed, `${swipe.name} ${run.name} speed`);
+      assert.equal(run.travel, runs[0].travel, `${swipe.name} ${run.name} travel`);
+      assert.equal(run.seconds, runs[0].seconds, `${swipe.name} ${run.name} settle time`);
+      assert.equal(run.stop, Math.round(run.stop), `${swipe.name} ${run.name} off center`);
+    }
+    assert.ok(Math.abs(runs[0].speed - flickStopsPerSecond(swipe.pxPerSec)) < 1e-9, swipe.name);
+    if (swipe.name === "hard") {
+      assert.ok(Math.abs(runs[0].speed) > REEL_SPEED_CAP);
+      assert.equal(Math.abs(flingVelocity(samples, FLICK_REFERENCE_FACE_PX)), REEL_SPEED_CAP);
+      assert.ok(Math.abs(runs[0].travel) > (REEL_SPEED_CAP * REEL_SPEED_CAP) / (2 * brakeDecel()) + 5);
+    }
+  }
+});
+
+test("the metal-switch roll stays scripted when flicks look ahead", () => {
+  const queued: { callback: FrameRequestCallback; id: number }[] = [];
+  const timers: { fn: () => void; delay: number; id: number }[] = [];
+  let nextFrame = 1;
+  let nextTimer = 1;
+  let now = 30_000;
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  const realTimeout = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  const realNow = performance.now.bind(performance);
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    const id = nextFrame;
+    nextFrame += 1;
+    queued.push({ callback, id });
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id: number) => {
+    const index = queued.findIndex((entry) => entry.id === id);
+    if (index >= 0) queued.splice(index, 1);
+  };
+  globalThis.setTimeout = ((handler: TimerHandler, delay?: number) => {
+    const id = nextTimer;
+    nextTimer += 1;
+    timers.push({
+      fn: () => {
+        if (typeof handler === "function") handler();
+      },
+      delay: Number(delay),
+      id,
+    });
+    return id;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => {
+    const index = timers.findIndex((entry) => entry.id === id);
+    if (index >= 0) timers.splice(index, 1);
+  }) as unknown as typeof clearTimeout;
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  let position = 0;
+  let velocity = 0;
+  const engine = createReelEngine({
+    initialIndex: 0,
+    setKinetics(next, speed) {
+      position = next;
+      velocity = speed;
+    },
+    getCount: () => 5,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => null,
+    onPieces() {},
+    onStretchFrame() {},
+    onGuest() {},
+    alternatePullStops: () => false,
+    speedCap: REEL_SPEED_CAP,
+    flickLookahead: true,
+  });
+  try {
+    engine.rollTo(2);
+    assert.equal(position, 0);
+    assert.equal(velocity, 0);
+    assert.equal(queued.length, 0);
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0].delay, METAL_ROLL_GRAY_MS);
+    timers.shift()?.fn();
+    assert.ok(queued.length > 0);
+    let peak = 0;
+    for (let frame = 0; frame < 80 && queued.length > 0; frame += 1) {
+      const batch = queued.splice(0, queued.length);
+      now += 16;
+      for (const entry of batch) entry.callback(now);
+      peak = Math.max(peak, Math.abs(velocity));
+    }
+    assert.equal(position, 2);
+    assert.equal(velocity, 0);
+    assert.equal(metalRollDurationMs(2), 440);
+    assert.ok(peak > 0);
+    assert.ok(peak <= REEL_SPEED_CAP + 1e-6);
+  } finally {
+    engine.destroy();
+    globalThis.requestAnimationFrame = realFrame;
+    globalThis.cancelAnimationFrame = realCancel;
+    globalThis.setTimeout = realTimeout;
+    globalThis.clearTimeout = realClear;
+    Object.defineProperty(performance, "now", { configurable: true, value: realNow });
   }
 });

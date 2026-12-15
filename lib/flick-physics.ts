@@ -4,18 +4,33 @@ import {
   coastRestPosition,
   flingVelocity,
   nearestEnabledNotch,
+  PAYLINE_STOP_PX,
 } from "@/lib/drum";
 
 /**
- * Release speed of a finger flick, in stops per second.
- * Same sample window as {@link flingVelocity}, with no max-speed clamp.
- * The handle pull does not call this. Metal flicks still use the capped helper.
+ * Stop pitch for a finger flick, in CSS pixels.
+ * Metal, Weight, and Count share this. A taller or shorter painted face
+ * must not change how many stops a swipe travels. Drag-follow keeps its own height.
  */
-export function flickReleaseVelocity(
-  samples: { t: number; y: number }[],
-  itemHeight: number,
-): number {
-  return flingVelocity(samples, itemHeight, Number.POSITIVE_INFINITY);
+export const FLICK_REFERENCE_FACE_PX = PAYLINE_STOP_PX;
+
+/**
+ * Stops per second for a finger moving at `pxPerSecond`.
+ * Positive pixels are downward, which is a negative reel velocity.
+ */
+export function flickStopsPerSecond(pxPerSecond: number): number {
+  if (!Number.isFinite(pxPerSecond) || !(FLICK_REFERENCE_FACE_PX > 0)) return 0;
+  return -pxPerSecond / FLICK_REFERENCE_FACE_PX;
+}
+
+/**
+ * Release speed of a finger flick, in stops per second.
+ * Same sample window as {@link flingVelocity}, with no max-speed clamp,
+ * and always divided by {@link FLICK_REFERENCE_FACE_PX}.
+ * The handle pull does not call this.
+ */
+export function flickReleaseVelocity(samples: { t: number; y: number }[]): number {
+  return flingVelocity(samples, FLICK_REFERENCE_FACE_PX, Number.POSITIVE_INFINITY);
 }
 
 export type FlickLandingPlan = {
