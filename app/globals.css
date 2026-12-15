@@ -923,10 +923,6 @@ button,
   inset: 0;
 }
 
-.reel-viewport.is-rolling .reel-cylinder {
-  animation: axial-play 0.09s ease-in-out infinite alternate;
-}
-
 .symbol {
   position: absolute;
   z-index: 1;
@@ -5137,11 +5133,6 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   padding: 1.5rem 1.2rem;
 }
 
-@keyframes axial-play {
-  from { transform: translate3d(-0.5px, 0, 0); }
-  to { transform: translate3d(0.5px, 0, 0); }
-}
-
 @keyframes yank {
   0% { transform: rotate(-8deg); }
   38% { transform: rotate(34deg); }
@@ -5208,7 +5199,6 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   .lever-arm.yank,
   .pull-ball,
   .pull-ball.is-rest,
-  .reel-viewport.is-rolling .reel-cylinder,
   .melt-glyph,
   .melt-cyl,
   .melt-spec,

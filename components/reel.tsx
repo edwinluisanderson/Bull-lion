@@ -40,7 +40,7 @@ import {
   planFlickLanding,
   stepFingerBrake,
 } from "@/lib/flick-physics";
-import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
+import { pullDecelForSpeed, pullFrame, pullFreeSpinning, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { paintReelWindow, reelWindowRows } from "@/lib/reel-window";
 import { createReelMotion } from "@/lib/reel-motion";
@@ -296,6 +296,11 @@ export function createReelEngine(options: {
    * this false and grab immediately.
    */
   let fingerBraking = false;
+  /**
+   * Pull the finger landed on. Its deceleration keeps running and the finger
+   * brake is added on top, so the touched reel stops before the others.
+   */
+  let pullAssist: { order: number; speed: number; started: number } | null = null;
   /** Reel speed at pointer down. Zero when the press began on a still reel. */
   let spinAtContact = 0;
   /** A coast frame has painted. A release that has not painted yet is still a grab. */
@@ -749,11 +754,21 @@ export function createReelEngine(options: {
     raf = requestAnimationFrame(tick);
   }
 
+  /** Deceleration the interrupted pull would still be applying. */
+  function pullAssistDecel(now: number): number {
+    if (!pullAssist) return 0;
+    const elapsed = (now - pullAssist.started) / 1000;
+    if (pullFreeSpinning(elapsed)) return 0;
+    return pullDecelForSpeed(pullAssist.speed, pullAssist.order);
+  }
+
   /** The brake has caught the finger. Later moves follow 1:1 from here. */
   function grabFinger() {
     fingerBraking = false;
+    pullAssist = null;
     if (!drag) {
       velocity = 0;
+      options.setKinetics(position, 0);
       return;
     }
     const last = drag.samples[drag.samples.length - 1];
@@ -763,6 +778,9 @@ export function createReelEngine(options: {
     }
     velocity = 0;
     setPos(position);
+    // Drag paints through deferKinetics, which leaves the last spin speed on
+    // screen. The reel has stopped, so the published velocity is 0.
+    options.setKinetics(position, 0);
   }
 
   /** Brake toward the finger. Split a long frame so each stop can tick. */
@@ -778,6 +796,7 @@ export function createReelEngine(options: {
         reelVelocity: velocity,
         fingerVelocity: fingerStopsPerSecond(drag.samples),
         dt,
+        extraDecel: pullAssistDecel(performance.now()),
       });
       left -= dt;
       velocity = step.velocity;
@@ -1358,6 +1377,9 @@ export function createReelEngine(options: {
         (livePull || spun);
       spinAtContact = coasting ? velocity : 0;
       fingerBraking = coasting;
+      pullAssist = livePull
+        ? { order: pullOrder, speed: pullSpeed, started: pullStarted > 0 ? pullStarted : time }
+        : null;
       takeOverRoll();
       releasePullLatch();
       pullClock = false;
@@ -1427,6 +1449,7 @@ export function createReelEngine(options: {
     },
     pointerCancel() {
       clearHold();
+      pullAssist = null;
       const originIndex = drag?.originIndex;
       drag = null;
       handedOff = false;
@@ -1478,6 +1501,7 @@ export function createReelEngine(options: {
       handedOff = false;
       if (phase !== "drag" || !drag) return;
       const braking = fingerBraking;
+      pullAssist = null;
       if (!braking && Number.isFinite(y) && Number.isFinite(time)) {
         const last = drag.samples[drag.samples.length - 1];
         const prev = drag.samples[drag.samples.length - 2] ?? last;

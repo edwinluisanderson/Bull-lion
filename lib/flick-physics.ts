@@ -394,13 +394,13 @@ export const FINGER_GRAB_SPEED = 0.45;
 export const FINGER_STILL_SPEED = 0.2;
 
 /** Same direction as the spin, and slower than the reel. Stops per second squared. */
-export const FINGER_BRAKE_LIGHT = 5;
+export const FINGER_BRAKE_LIGHT = 3;
 
-/** Finger holding still. Stops per second squared. */
-export const FINGER_BRAKE_STILL = 14;
+/** Finger holding still. Constant, so a faster reel takes longer to stop. */
+export const FINGER_BRAKE_STILL = 8;
 
 /** Against the spin, before the drag-speed term. Stops per second squared. */
-export const FINGER_BRAKE_HARD = 32;
+export const FINGER_BRAKE_HARD = 11;
 
 /** Extra deceleration for each stop per second the finger drags against the spin. */
 export const FINGER_BRAKE_OPPOSE = 22;
@@ -458,6 +458,11 @@ export function stepFingerBrake(input: {
   reelVelocity: number;
   fingerVelocity: number;
   dt: number;
+  /**
+   * Extra deceleration from a handle pull the finger landed on.
+   * Added to the finger brake. A boost does not use it.
+   */
+  extraDecel?: number;
 }): { position: number; velocity: number; grab: boolean; decel: number } {
   const position = Number.isFinite(input.position) ? input.position : 0;
   const reelVelocity = Number.isFinite(input.reelVelocity) ? input.reelVelocity : 0;
@@ -490,7 +495,9 @@ export function stepFingerBrake(input: {
     return { position: next, velocity, grab, decel: 0 };
   }
 
-  const decel = fingerBrakeDecel(reelVelocity, fingerVelocity);
+  const added = input.extraDecel ?? 0;
+  const extra = added > 0 && Number.isFinite(added) ? added : 0;
+  const decel = fingerBrakeDecel(reelVelocity, fingerVelocity) + extra;
   const step = coastAdvance(position, reelVelocity, dt, () => true, 1, decel);
   // A reel the brake has stopped must grab. Boosting it toward the finger
   // afterwards walks it while the finger is held still.
