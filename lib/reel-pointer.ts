@@ -24,7 +24,7 @@ export type ReelPointerHost = {
 
 export type ReelPointerEngine = {
   pointerDown(y: number, time: number, localY?: number, height?: number): void;
-  pointerMove(y: number, time: number): void;
+  pointerMove(y: number, time: number, recordSample?: boolean): void;
   pointerUp(y?: number, time?: number): void;
   /** Second finger. Put the reel back. Do not fling. */
   pointerCancel?(): void;
@@ -79,9 +79,16 @@ export function beginReelPointer(input: {
     if (moveEvent.pointerId !== pointerId) return;
     input.onType?.("pointermove");
     if (moveEvent.cancelable) moveEvent.preventDefault?.();
+    // Coalesced points only move the reel. Their short, steep fragments are not
+    // the finger's cadence. Count paints longer and was reading those fragments
+    // as a harder flick and a slower opposing drag.
     const points = moveEvent.getCoalescedEvents?.() ?? [];
-    const list = points.length > 0 ? points : [moveEvent];
-    for (const point of list) engine?.pointerMove(point.clientY, point.timeStamp);
+    for (const point of points) {
+      if (point.timeStamp !== moveEvent.timeStamp || point.clientY !== moveEvent.clientY) {
+        engine?.pointerMove(point.clientY, point.timeStamp, false);
+      }
+    }
+    engine?.pointerMove(moveEvent.clientY, moveEvent.timeStamp, true);
   };
   const onUp = (upEvent: ReelPointerEvent) => {
     if (upEvent.pointerId !== pointerId) return;

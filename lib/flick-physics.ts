@@ -318,17 +318,12 @@ export function fingerBrakeDecel(reelVelocity: number, fingerVelocity: number): 
 }
 
 /**
- * Finger speed in stops per second from the last pointer step.
- * Same pitch as a flick, so metal, weight, and count agree.
+ * Finger speed in stops per second.
+ * The same cadence read as a flick, so a paint-delayed gap or a tiny
+ * coalesced tail does not replace the swipe with a hold-still sample.
  */
 export function fingerStopsPerSecond(samples: { t: number; y: number }[]): number {
-  const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
-  if (finite.length < 2) return 0;
-  const last = finite[finite.length - 1];
-  const prev = finite[finite.length - 2];
-  const dt = last.t - prev.t;
-  if (!(dt > 0)) return 0;
-  return flickStopsPerSecond(((last.y - prev.y) / dt) * 1000);
+  return flickReleaseVelocity(samples);
 }
 
 function cappedFingerTarget(fingerVelocity: number): number {

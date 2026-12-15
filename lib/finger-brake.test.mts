@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { createReelEngine, type StretchConfig, type StretchFrame } from "@/components/reel";
+import { beginReelPointer, type ReelPointerEvent } from "@/lib/reel-pointer";
 import { brakeDecel, REEL_SPEED_CAP, stopsCrossed } from "@/lib/drum";
 import {
   advanceFlickLanding,
@@ -979,4 +980,246 @@ test("sound calls on the reel are the same as v8.1", () => {
   assert.equal(HAPTIC_STOP_MS, 15);
   assert.equal(HAPTIC_REEL_LANDING_MS, 20);
   assert.equal(HAPTIC_DETENT_MS, 6);
+});
+
+const CABINETS: { name: string; count: number; stretch: StretchConfig | null }[] = [
+  { name: "metal", count: 5, stretch: null },
+  {
+    name: "weight",
+    count: WEIGHTS.length,
+    stretch: {
+      stops: WEIGHTS.map((entry) => entry.grams),
+      isValueEnabled: () => true,
+      between: weightStretchBetween,
+      origin: weightStretchOrigin,
+    },
+  },
+  { name: "count", count: COUNTS.length, stretch: { stops: [...COUNTS], isValueEnabled: () => true } },
+];
+
+function handlerReel(cabinet: (typeof CABINETS)[number]) {
+  const queued: FrameRequestCallback[] = [];
+  let now = 9_000;
+  const realFrame = globalThis.requestAnimationFrame;
+  const realCancel = globalThis.cancelAnimationFrame;
+  const realNow = performance.now.bind(performance);
+  globalThis.requestAnimationFrame = (cb) => {
+    queued.push(cb);
+    return queued.length;
+  };
+  globalThis.cancelAnimationFrame = () => {
+    queued.length = 0;
+  };
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  let position = 4;
+  let velocity = 0;
+  const engine = createReelEngine({
+    initialIndex: 4,
+    setKinetics(next, speed) {
+      position = next;
+      velocity = speed;
+    },
+    getCount: () => cabinet.count,
+    onIndex() {},
+    onMotion() {},
+    isReduced: () => false,
+    isEnabled: () => true,
+    getStretch: () => cabinet.stretch,
+    onPieces() {},
+    onStretchFrame() {},
+    onGuest() {},
+    alternatePullStops: () => cabinet.name === "weight",
+    speedCap: REEL_SPEED_CAP,
+    flickLookahead: true,
+    deferKinetics(next, speed) {
+      position = next;
+      velocity = speed;
+    },
+  });
+  const listeners = new Map<string, Set<(event: ReelPointerEvent) => void>>();
+  const host = {
+    focus() {},
+    blur() {},
+    getBoundingClientRect: () => ({ top: 100, height: REEL_ITEM_HEIGHT * 3 }),
+    setPointerCapture() {},
+    releasePointerCapture() {},
+    hasPointerCapture: () => true,
+  };
+  return {
+    engine,
+    host,
+    add(type: string, listener: (event: ReelPointerEvent) => void) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+    remove(type: string, listener: (event: ReelPointerEvent) => void) {
+      listeners.get(type)?.delete(listener);
+    },
+    fire(event: ReelPointerEvent) {
+      for (const listener of [...(listeners.get(event.type ?? "") ?? [])]) listener(event);
+    },
+    read: () => ({ position, velocity }),
+    pump(ms: number) {
+      const batch = queued.splice(0, queued.length);
+      now += ms;
+      for (const callback of batch) callback(now);
+    },
+    restore() {
+      engine.destroy();
+      globalThis.requestAnimationFrame = realFrame;
+      globalThis.cancelAnimationFrame = realCancel;
+      Object.defineProperty(performance, "now", { configurable: true, value: realNow });
+    },
+  };
+}
+
+test("identical pointer events launch and land metal, weight, and count together", () => {
+  const parent: { t: number; y: number }[] = [];
+  let y = 220;
+  let t = 4_000;
+  parent.push({ y, t });
+  for (let step = 0; step < 7; step += 1) {
+    t += step % 2 === 0 ? 50 : 67;
+    y += 80;
+    parent.push({ y, t });
+  }
+  const honest = flickReleaseVelocity(parent);
+  const runs = CABINETS.map((cabinet) => {
+    const reel = handlerReel(cabinet);
+    try {
+      beginReelPointer({
+        event: {
+          type: "pointerdown",
+          button: 0,
+          pointerId: 4,
+          clientY: parent[0].y,
+          timeStamp: parent[0].t,
+          cancelable: true,
+          preventDefault() {},
+        },
+        host: reel.host,
+        engine: reel.engine,
+        add: reel.add,
+        remove: reel.remove,
+      });
+      for (const point of parent.slice(1, -1)) {
+        reel.fire({
+          type: "pointermove",
+          pointerId: 4,
+          clientY: point.y,
+          timeStamp: point.t,
+          cancelable: true,
+          preventDefault() {},
+          getCoalescedEvents: () => [
+            {
+              type: "pointermove",
+              pointerId: 4,
+              clientY: point.y - 70,
+              timeStamp: point.t - 12,
+              cancelable: true,
+            },
+            {
+              type: "pointermove",
+              pointerId: 4,
+              clientY: point.y - 2,
+              timeStamp: point.t - 2,
+              cancelable: true,
+            },
+          ],
+        });
+      }
+      const last = parent[parent.length - 1];
+      reel.fire({ type: "pointerup", pointerId: 4, clientY: last.y, timeStamp: last.t, cancelable: true });
+      const release = reel.read().position;
+      reel.pump(16);
+      const launch = reel.read().velocity;
+      let cursor = release;
+      let travel = 0;
+      let saw = false;
+      for (let frame = 0; frame < 8000; frame += 1) {
+        const previous = cursor;
+        reel.pump(16);
+        const position = reel.read().position;
+        if (Math.abs(reel.read().velocity) > 0) saw = true;
+        if (saw && reel.read().velocity === 0) break;
+        if (Math.abs(position - previous) > 4) break;
+        cursor = position;
+        travel = position - release;
+      }
+      return { name: cabinet.name, launch, travel };
+    } finally {
+      reel.restore();
+    }
+  });
+  for (const run of runs) {
+    assert.ok(Math.abs(run.launch - runs[0].launch) < 1e-6, `${run.name} launch ${run.launch}`);
+    assert.ok(Math.abs(run.travel - runs[0].travel) < 1e-6, `${run.name} stops ${run.travel}`);
+    assert.ok(Math.abs(Math.abs(run.launch) - Math.abs(honest)) < 1.5, `${run.name} ${run.launch} vs finger ${honest}`);
+  }
+  assert.ok(Math.abs(runs[0].travel) > 15);
+});
+
+test("the opposing brake in the frame loop matches 32 + 22v at 60 and 120 Hz", () => {
+  const finger = 0.85;
+  const expected = FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * finger;
+  for (const hz of [60, 120]) {
+    const reel = clocked(12);
+    try {
+      reel.engine.lever(0);
+      reel.pump(1000 / hz);
+      assert.ok(reel.read().velocity < -10);
+      let y = 600;
+      let time = 30_000;
+      reel.engine.pointerDown(y, time, 40, 258);
+      const pxPerSec = finger * REEL_ITEM_HEIGHT;
+      for (let step = 1; step <= 6; step += 1) {
+        time += 50;
+        y -= (pxPerSec * 50) / 1000;
+        reel.engine.pointerMove(y, time);
+      }
+      reel.pump(1000 / hz);
+      const start = Math.abs(reel.read().velocity);
+      const frames = Math.round(0.1 * hz);
+      const dt = 1 / hz;
+      for (let frame = 0; frame < frames; frame += 1) {
+        time += dt * 1000;
+        y -= pxPerSec * dt;
+        reel.engine.pointerMove(y, time);
+        reel.pump(dt * 1000);
+      }
+      const finish = Math.abs(reel.read().velocity);
+      const realised = (start - finish) / (frames * dt);
+      assert.ok(Math.abs(realised - expected) / expected < 0.08, `${hz}Hz realised ${realised} expected ${expected}`);
+    } finally {
+      reel.restore();
+    }
+  }
+});
+
+test("a faster finger boosts the reel on the first frame", () => {
+  const reel = clocked(COUNTS.length);
+  try {
+    reel.engine.lever(0);
+    reel.pump(16);
+    reel.engine.pointerDown(400, 40_000, 0, 258);
+    for (let frame = 0; frame < 80 && Math.abs(reel.read().velocity) > 5; frame += 1) reel.pump(16);
+    assert.ok(Math.abs(reel.read().velocity) > 3 && Math.abs(reel.read().velocity) < 6);
+    const before = reel.read().velocity;
+    let y = 400;
+    let time = 42_000;
+    const pxPerSec = 22 * REEL_ITEM_HEIGHT;
+    for (let step = 1; step <= 3; step += 1) {
+      time += 16;
+      y += (pxPerSec * 16) / 1000;
+      reel.engine.pointerMove(y, time);
+    }
+    time += 4;
+    y += 1;
+    reel.engine.pointerMove(y, time);
+    reel.pump(16);
+    assert.ok(Math.abs(reel.read().velocity) > Math.abs(before), `${before} -> ${reel.read().velocity}`);
+  } finally {
+    reel.restore();
+  }
 });

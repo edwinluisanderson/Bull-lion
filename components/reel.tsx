@@ -821,9 +821,11 @@ export function createReelEngine(options: {
     if (phase === "drag") {
       if (!fingerBraking) return;
       const brakeSeconds = Math.max(0, (now - last) / 1000);
-      const brakeDt = Math.min(REEL_MAX_FRAME_DT, brakeSeconds);
       last = now;
-      stepBrake(brakeDt);
+      // Keep every millisecond. Capping the whole frame at 1/60 threw away
+      // the tail of a 18–20ms paint and the realised brake ran 10–20% light.
+      // stepBrake still splits that time into 1/60 substeps.
+      stepBrake(brakeSeconds);
       if (fingerBraking && raf === 0) raf = requestAnimationFrame(tick);
       return;
     }
@@ -1393,7 +1395,7 @@ export function createReelEngine(options: {
         }, STRETCH_HOLD_MS);
       }
     },
-    pointerMove(y, time) {
+    pointerMove(y, time, recordSample = true) {
       if (phase !== "drag" || !drag) return;
       if (gesture === "stretch") {
         moveStretch(y, time);
@@ -1414,9 +1416,12 @@ export function createReelEngine(options: {
           clearHold();
         }
       }
-      drag.samples.push({ t: time, y });
-      while (drag.samples.length > 16) drag.samples.shift();
+      if (recordSample) {
+        drag.samples.push({ t: time, y });
+        while (drag.samples.length > 16) drag.samples.shift();
+      }
       // Still braking: the frame loop moves the reel. A grab follows 1:1.
+      // Samples are updated first, so the next frame sees a faster finger.
       if (fingerBraking) return;
       setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
     },
