@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { createReelEngine, type StretchFrame } from "@/components/reel";
+import { createReelEngine, type StretchConfig, type StretchFrame } from "@/components/reel";
 import { brakeDecel, REEL_SPEED_CAP, stopsCrossed } from "@/lib/drum";
 import {
   advanceFlickLanding,
@@ -23,12 +25,13 @@ import {
   stepFingerBrake,
   windFlickSpeed,
 } from "@/lib/flick-physics";
-import { resetHapticQueue } from "@/lib/haptics";
+import { HAPTIC_DETENT_MS, HAPTIC_MIN_GAP_MS, HAPTIC_REEL_LANDING_MS, HAPTIC_STOP_MS, resetHapticQueue } from "@/lib/haptics";
 import { advanceMeltWheels, createMeltWheelRun, layoutWheels, meltWheelMotion } from "@/lib/melt-wheels";
 import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
 import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
 import { STRETCH_HOLD_MS } from "@/lib/stretch";
 import { pullFrame, pullJitteredSpeed, randomLitFace } from "@/lib/pull-spin";
+import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
 
 const allOn = () => true;
 
@@ -177,7 +180,7 @@ type Clocked = {
 
 function clocked(count: number, extras?: {
   onStretchFrame?: (frame: StretchFrame | null) => void;
-  getStretch?: () => { stops: number[]; isValueEnabled: () => boolean } | null;
+  getStretch?: () => StretchConfig | null;
 }): Clocked {
   const queued: { callback: FrameRequestCallback; id: number }[] = [];
   let nextId = 1;
@@ -736,4 +739,244 @@ test("a brake coast does not step backward", () => {
   }
   assert.equal(speed, 0);
   assert.equal(cursor, plan.stop);
+});
+
+test("an opposing drag uses 32 plus 22 times the finger speed", () => {
+  for (const finger of [-0.6, -1.8]) {
+    const expected = FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * Math.abs(finger);
+    assert.equal(fingerBrakeDecel(12, finger), expected);
+    const dt = 1 / 60;
+    const step = stepFingerBrake({ position: 3, reelVelocity: 12, fingerVelocity: finger, dt });
+    assert.equal(step.grab, false);
+    assert.equal(step.decel, expected);
+    assert.ok(Math.abs(step.velocity - (12 - expected * dt)) < 1e-9, `${finger} -> ${step.velocity}`);
+  }
+  assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 0.6, 45.2);
+  assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1.8, 71.6);
+});
+
+test("once grabbed, finger travel and reel travel are the same", () => {
+  const reel = clocked(COUNTS.length);
+  try {
+    throwFromRest(reel, 1032, 5_000);
+    reel.pump(16);
+    reel.engine.pointerDown(400, 6_000, 0, 258);
+    for (let frame = 0; frame < 180 && Math.abs(reel.read().velocity) > 0.001; frame += 1) reel.pump(16);
+    assert.equal(reel.read().velocity, 0);
+    const start = reel.read().position;
+    const fingerStops = 0.88;
+    const steps = 4;
+    for (let step = 1; step <= steps; step += 1) {
+      const y = 400 + (fingerStops * REEL_ITEM_HEIGHT * step) / steps;
+      reel.engine.pointerMove(y, 8_000 + step * 30);
+      const reelStops = start - reel.read().position;
+      const moved = (fingerStops * step) / steps;
+      assert.ok(Math.abs(reelStops / moved - 1) < 1e-9, `ratio ${reelStops / moved}`);
+    }
+  } finally {
+    reel.restore();
+  }
+});
+
+test("a reel braked to a stop does not drift while the finger stays down", () => {
+  for (const count of [5, WEIGHTS.length, COUNTS.length]) {
+    const reel = clocked(count);
+    try {
+      throwFromRest(reel, 1400, 5_000);
+      reel.pump(16);
+      assert.ok(reel.read().velocity < 0);
+      let y = 500;
+      let time = 6_000;
+      reel.engine.pointerDown(y, time, 0, 258);
+      for (let step = 0; step < 240 && Math.abs(reel.read().velocity) > 0.001; step += 1) {
+        y -= 3;
+        time += 40;
+        reel.engine.pointerMove(y, time);
+        reel.pump(16);
+      }
+      assert.equal(reel.read().velocity, 0, `count ${count} did not stop`);
+      const held = reel.read().position;
+      for (let frame = 0; frame < 40; frame += 1) reel.pump(16);
+      assert.equal(reel.read().position, held, `count ${count} drifted`);
+      assert.equal(reel.read().velocity, 0);
+    } finally {
+      reel.restore();
+    }
+  }
+});
+
+test("the same hard flick travels the same stops on metal, weight, and count", () => {
+  const cabinets: { name: string; count: number; stretch: StretchConfig | null }[] = [
+    { name: "metal", count: 5, stretch: null },
+    {
+      name: "weight",
+      count: WEIGHTS.length,
+      stretch: {
+        stops: WEIGHTS.map((entry) => entry.grams),
+        isValueEnabled: () => true,
+        between: weightStretchBetween,
+        origin: weightStretchOrigin,
+      },
+    },
+    { name: "count", count: COUNTS.length, stretch: { stops: [...COUNTS], isValueEnabled: () => true } },
+  ];
+  for (const pxPerSec of [2200, 4500]) {
+    const runs = cabinets.map((cabinet) => {
+      const reel = clocked(cabinet.count, { getStretch: () => cabinet.stretch });
+      try {
+        const speed = throwFromRest(reel, pxPerSec, 5_000);
+        const release = reel.read().position;
+        let cursor = release;
+        let travel = 0;
+        let sawSpin = false;
+        for (let frame = 0; frame < 8000; frame += 1) {
+          const previous = cursor;
+          reel.pump(16);
+          const position = reel.read().position;
+          if (Math.abs(reel.read().velocity) > 0) sawSpin = true;
+          const delta = position - previous;
+          if (sawSpin && reel.read().velocity === 0) break;
+          if (Math.abs(delta) > 4) break;
+          cursor = position;
+          travel = position - release;
+        }
+        return { name: cabinet.name, speed, travel };
+      } finally {
+        reel.restore();
+      }
+    });
+    for (const run of runs) {
+      assert.equal(run.speed, runs[0].speed, `${pxPerSec} ${run.name} speed`);
+      assert.ok(Math.abs(run.travel - runs[0].travel) < 1e-6, `${pxPerSec} ${run.name} travel ${run.travel}`);
+    }
+    assert.ok(Math.abs(runs[0].travel) > 20, `${pxPerSec} travel ${runs[0].travel}`);
+  }
+});
+
+function watchVibrate() {
+  resetHapticQueue();
+  const patterns: number[] = [];
+  const nav = globalThis.navigator ?? ({} as Navigator);
+  const previous = nav.vibrate;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: nav });
+  nav.vibrate = ((pattern: VibratePattern) => {
+    patterns.push(typeof pattern === "number" ? pattern : pattern[0] ?? 0);
+    return true;
+  }) as Navigator["vibrate"];
+  return {
+    patterns,
+    restore() {
+      nav.vibrate = previous;
+      resetHapticQueue();
+    },
+  };
+}
+
+test("a free spin has no per-stop ticks and one forced landing buzz", () => {
+  for (const count of [5, WEIGHTS.length, COUNTS.length]) {
+    const vibe = watchVibrate();
+    const reel = clocked(count);
+    try {
+      throwFromRest(reel, 1600, 5_000);
+      vibe.patterns.length = 0;
+      for (let frame = 0; frame < 8000 && (reel.read().velocity !== 0 || frame < 2); frame += 1) {
+        reel.pump(16);
+        if (reel.read().velocity === 0 && frame > 2) break;
+      }
+      const ticks = vibe.patterns.filter((ms) => ms === HAPTIC_DETENT_MS);
+      const landings = vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS);
+      assert.equal(ticks.length, 0, `count ${count} ticked ${ticks.length}`);
+      assert.equal(landings.length, 1, `count ${count} landings ${landings.length}`);
+    } finally {
+      reel.restore();
+      vibe.restore();
+    }
+  }
+});
+
+test("each handle-pull reel lands with one buzz and no per-stop ticks", () => {
+  for (const order of [0, 1, 2]) {
+    const vibe = watchVibrate();
+    const reel = clocked(8);
+    try {
+      reel.engine.lever(order);
+      vibe.patterns.length = 0;
+      let sawSpin = false;
+      for (let frame = 0; frame < 800; frame += 1) {
+        reel.pump(16);
+        if (Math.abs(reel.read().velocity) > 0) sawSpin = true;
+        if (sawSpin && reel.read().velocity === 0) break;
+      }
+      assert.equal(sawSpin, true);
+      assert.equal(reel.read().velocity, 0);
+      const ticks = vibe.patterns.filter((ms) => ms === HAPTIC_DETENT_MS);
+      const landings = vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS);
+      assert.equal(ticks.length, 0, `reel ${order} ticked`);
+      assert.equal(landings.length, 1, `reel ${order} landings ${vibe.patterns.join(",")}`);
+    } finally {
+      reel.restore();
+      vibe.restore();
+    }
+  }
+});
+
+test("touched-reel ticks use the 40ms gap and fill in as the reel slows", () => {
+  assert.equal(HAPTIC_MIN_GAP_MS, 40);
+  const vibe = watchVibrate();
+  const reel = clocked(40);
+  try {
+    throwFromRest(reel, 40 * FLICK_REFERENCE_FACE_PX, 5_000);
+    reel.pump(16);
+    assert.ok(Math.abs(reel.read().velocity) > 25);
+    reel.engine.pointerDown(400, 6_000, 0, 258);
+    vibe.patterns.length = 0;
+    let fastStops = 0;
+    let fastTicks = 0;
+    let previous = reel.read().position;
+    for (let frame = 0; frame < 40 && Math.abs(reel.read().velocity) > 20; frame += 1) {
+      const before = vibe.patterns.length;
+      reel.pump(16);
+      fastStops += stopsCrossed(previous, reel.read().position).length;
+      if (vibe.patterns.length > before) fastTicks += 1;
+      previous = reel.read().position;
+    }
+    assert.ok(fastStops >= 2, `fast stops ${fastStops}`);
+    assert.ok(fastTicks < fastStops, `gap did not thin ${fastTicks} ticks for ${fastStops} stops`);
+    let slowStops = 0;
+    let slowTicks = 0;
+    const slowStart = vibe.patterns.length;
+    for (let frame = 0; frame < 200 && Math.abs(reel.read().velocity) > 0.5; frame += 1) {
+      if (Math.abs(reel.read().velocity) > 8) {
+        reel.pump(16);
+        previous = reel.read().position;
+        continue;
+      }
+      const before = vibe.patterns.length;
+      const at = previous;
+      reel.pump(50);
+      const passed = stopsCrossed(at, reel.read().position).length;
+      slowStops += passed;
+      if (vibe.patterns.length > before) slowTicks += vibe.patterns.length - before;
+      previous = reel.read().position;
+    }
+    assert.ok(slowStops >= 2, `slow stops ${slowStops}`);
+    assert.equal(slowTicks, slowStops, `slow ticks ${slowTicks} of ${slowStops}`);
+    assert.ok(vibe.patterns.slice(slowStart).every((ms) => ms === HAPTIC_DETENT_MS));
+  } finally {
+    reel.restore();
+    vibe.restore();
+  }
+});
+
+test("sound calls on the reel are the same as v8.1", () => {
+  const main = execSync("git show a6bc52d:components/reel.tsx", { encoding: "utf8" });
+  const now = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
+  const calls = (source: string) =>
+    [...source.matchAll(/\b(?:playReelClick|noteReelSpinning|playStretchPop|unlockReelClick|unlockStretchPops)\([^)]*\)/g)].map(
+      (match) => match[0],
+    );
+  assert.deepEqual(calls(now), calls(main));
+  assert.equal(HAPTIC_STOP_MS, 15);
+  assert.equal(HAPTIC_REEL_LANDING_MS, 20);
+  assert.equal(HAPTIC_DETENT_MS, 6);
 });

@@ -39,7 +39,6 @@ import {
   planFingerRelease,
   planFlickLanding,
   stepFingerBrake,
-  windFlickSpeed,
 } from "@/lib/flick-physics";
 import { pullFrame, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
@@ -532,7 +531,11 @@ export function createReelEngine(options: {
     committed = index;
     if (phase === "drag") options.flushKinetics?.();
     publishCommitted(index);
-    if (detent.haptic) hapticDetent();
+    // Per-stop ticks only while a finger is on the reel (drag, brake, grab).
+    // A flick coast, wind-up, or handle pull is phase "coast" and stays quiet.
+    // The metal-switch roll is phase "script" and keeps the ticks it has now.
+    // hapticDetent still drops anything closer than HAPTIC_MIN_GAP_MS.
+    if (detent.haptic && phase !== "coast" && phase !== "ice") hapticDetent();
     if (detent.sound) playReelClick(audioSpin, false, false, false);
   }
 
@@ -1345,7 +1348,7 @@ export function createReelEngine(options: {
       // does not apply to that short roll.
       const scriptedRoll = autoRolling || rollTimer !== undefined || phase === "script";
       const livePull = pullBlocksFinger(time);
-      const spun = coastStepped && (phase === "coast" || Math.abs(velocity) > FINGER_GRAB_SPEED);
+      const spun = coastStepped && Math.abs(velocity) > FINGER_GRAB_SPEED;
       const coasting =
         !scriptedRoll &&
         !options.isReduced() &&
@@ -1571,7 +1574,7 @@ export function createReelEngine(options: {
       }
       landingWatch = armLandingWatch();
       glideTarget = null;
-      const thrown = Math.abs(contact) > FINGER_GRAB_SPEED ? windFlickSpeed(0, speed) : speed;
+      const thrown = speed;
       if (options.flickLookahead) {
         const plan = planFlickLanding({
           position,

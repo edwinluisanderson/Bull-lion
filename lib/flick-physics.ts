@@ -347,15 +347,15 @@ export function stepFingerBrake(input: {
   reelVelocity: number;
   fingerVelocity: number;
   dt: number;
-}): { position: number; velocity: number; grab: boolean } {
+}): { position: number; velocity: number; grab: boolean; decel: number } {
   const position = Number.isFinite(input.position) ? input.position : 0;
   const reelVelocity = Number.isFinite(input.reelVelocity) ? input.reelVelocity : 0;
   const fingerVelocity = Number.isFinite(input.fingerVelocity) ? input.fingerVelocity : 0;
   const dt = input.dt > 0 ? input.dt : 0;
-  if (Math.abs(reelVelocity - fingerVelocity) <= FINGER_GRAB_SPEED) {
-    return { position, velocity: fingerVelocity, grab: true };
+  if (Math.abs(reelVelocity) <= FINGER_GRAB_SPEED || Math.abs(reelVelocity - fingerVelocity) <= FINGER_GRAB_SPEED) {
+    return { position, velocity: fingerVelocity, grab: true, decel: fingerBrakeDecel(reelVelocity, fingerVelocity) };
   }
-  if (!(dt > 0)) return { position, velocity: reelVelocity, grab: false };
+  if (!(dt > 0)) return { position, velocity: reelVelocity, grab: false, decel: 0 };
 
   const kind = fingerBrakeKind(reelVelocity, fingerVelocity);
   if (kind === "boost") {
@@ -366,22 +366,31 @@ export function stepFingerBrake(input: {
       return {
         position: position + reelVelocity * dt,
         velocity: reelVelocity,
-        grab: Math.abs(reelVelocity - fingerVelocity) <= FINGER_GRAB_SPEED,
+        grab: false,
+        decel: 0,
       };
     }
     const delta = target - reelVelocity;
     const step = Math.sign(delta) * Math.min(Math.abs(delta), FINGER_BOOST_ACCEL * dt);
     let velocity = reelVelocity + step;
     const next = position + ((reelVelocity + velocity) / 2) * dt;
-    if (Math.abs(velocity - fingerVelocity) <= FINGER_GRAB_SPEED) velocity = fingerVelocity;
-    return { position: next, velocity, grab: velocity === fingerVelocity };
+    const grab = Math.abs(velocity - fingerVelocity) <= FINGER_GRAB_SPEED || Math.abs(velocity) <= FINGER_GRAB_SPEED;
+    if (grab) velocity = fingerVelocity;
+    return { position: next, velocity, grab, decel: 0 };
   }
 
-  const step = coastAdvance(position, reelVelocity, dt, () => true, 1, fingerBrakeDecel(reelVelocity, fingerVelocity));
-  if (Math.abs(step.velocity - fingerVelocity) <= FINGER_GRAB_SPEED) {
-    return { position: step.position, velocity: fingerVelocity, grab: true };
+  const decel = fingerBrakeDecel(reelVelocity, fingerVelocity);
+  const step = coastAdvance(position, reelVelocity, dt, () => true, 1, decel);
+  // A reel the brake has stopped must grab. Boosting it toward the finger
+  // afterwards walks it while the finger is held still.
+  if (
+    step.velocity === 0 ||
+    Math.abs(step.velocity) <= FINGER_GRAB_SPEED ||
+    Math.abs(step.velocity - fingerVelocity) <= FINGER_GRAB_SPEED
+  ) {
+    return { position: step.position, velocity: fingerVelocity, grab: true, decel };
   }
-  return { position: step.position, velocity: step.velocity, grab: false };
+  return { position: step.position, velocity: step.velocity, grab: false, decel };
 }
 
 /**
@@ -415,11 +424,10 @@ export type FingerReleasePlan = {
 /**
  * What a finger-up does.
  * A fast lift is a flick. On a reel that is still braking, that flick is added
- * to the reel's current speed and capped. A grabbed reel that was spinning
- * when the finger arrived throws the flick, capped. A grabbed reel that was
- * still throws the raw flick, so an existing from-rest landing is unchanged.
- * A slow lift on a grabbed reel eases to the nearest stop. Letting go while
- * the brake is still working coasts from the reel's current speed.
+ * to the reel's current speed and capped. A grabbed reel throws the finger's
+ * own speed, the same on metal, weight, and count. A slow lift eases to the
+ * nearest stop. Letting go while the brake is still working coasts from the
+ * reel's current speed.
  */
 export function planFingerRelease(input: {
   spinAtContact: number;
@@ -429,13 +437,13 @@ export function planFingerRelease(input: {
 }): FingerReleasePlan {
   const finger = Number.isFinite(input.fingerVelocity) ? input.fingerVelocity : 0;
   const reel = Number.isFinite(input.reelVelocity) ? input.reelVelocity : 0;
-  const beganSpinning = Math.abs(input.spinAtContact) > FINGER_GRAB_SPEED;
   const fast = Math.abs(finger) >= FLICK_COAST_SPEED;
   if (input.braking) {
     if (fast) return { kind: "flick", velocity: windFlickSpeed(reel, finger) };
     return { kind: "coast", velocity: reel };
   }
   if (!fast) return { kind: "nearest", velocity: finger };
-  if (!beganSpinning) return { kind: "flick", velocity: finger };
-  return { kind: "flick", velocity: windFlickSpeed(0, finger) };
+  // A grabbed reel throws the finger's own speed. Capping here made one
+  // reel, still carrying a little spin, land short of the others.
+  return { kind: "flick", velocity: finger };
 }
