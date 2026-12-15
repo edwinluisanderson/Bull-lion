@@ -4,7 +4,7 @@
  * v1 payloads are ignored. The handle pull does not read these.
  */
 
-export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v2";
+export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v3";
 
 /**
  * A medium flick in the physics suite is 700 px/s.
@@ -28,9 +28,9 @@ export type ReelTune = {
   coastTime: number;
   /** Constant deceleration once the coast ends, faces per second squared. */
   autoBrake: number;
-  /** Launch speed of a quick swipe that lets go of a still reel. */
+  /** Cap on the thrown speed of the first flick from a still reel. */
   firstFlick: number;
-  /** Fixed faces per second added by each extra same-direction flick. */
+  /** Cap on the thrown speed added by each extra same-direction flick. */
   flickBoost: number;
   /** Finger holding still, faces per second squared. */
   still: number;
@@ -38,8 +38,6 @@ export type ReelTune = {
   light: number;
   /** Against the spin. One flat rate, faces per second squared. */
   against: number;
-  /** Seconds for an against-drag that leaves the window to stop on a face. */
-  edgeStop: number;
 };
 
 type FieldKey = keyof ReelTune;
@@ -85,20 +83,20 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
   {
     key: "firstFlick",
     label: "First flick (faces/sec)",
-    detail: "A quick swipe from a still reel launches at this speed. A slow drag eases to the nearest face. Never above max speed.",
+    detail: "Cap on the thrown speed of a flick from a still reel. Never above max speed.",
     min: 1,
     max: 60,
     step: 1,
-    fallback: 8,
+    fallback: 30,
   },
   {
     key: "flickBoost",
     label: "Flick boost (faces/sec)",
-    detail: "Each extra same-direction flick adds this fixed amount, then max speed caps it.",
+    detail: "Cap on the thrown speed added by each extra same-direction flick. The total still stops at max speed.",
     min: 0,
-    max: 30,
+    max: 60,
     step: 1,
-    fallback: MEDIUM_FLICK_FACES_PER_SEC,
+    fallback: 30,
   },
   {
     key: "still",
@@ -127,27 +125,17 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     step: 1,
     fallback: 33,
   },
-  {
-    key: "edgeStop",
-    label: "Edge stop (sec)",
-    detail: "An against-drag that leaves the reel window stops on a face within this time.",
-    min: 0.05,
-    max: 1,
-    step: 0.05,
-    fallback: 0.25,
-  },
 ];
 
 export const REEL_TUNE_DEFAULTS: ReelTune = {
   maxSpeed: 30,
   coastTime: 0,
   autoBrake: 8,
-  firstFlick: 8,
-  flickBoost: MEDIUM_FLICK_FACES_PER_SEC,
+  firstFlick: 30,
+  flickBoost: 30,
   still: 8,
   light: 3,
   against: 33,
-  edgeStop: 0.25,
 };
 
 export type ScreenBox = { left: number; top: number; right: number; bottom: number };
@@ -189,7 +177,6 @@ export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune
     still: clampTuneValue("still", source.still ?? REEL_TUNE_DEFAULTS.still),
     light: clampTuneValue("light", source.light ?? REEL_TUNE_DEFAULTS.light),
     against: clampTuneValue("against", source.against ?? REEL_TUNE_DEFAULTS.against),
-    edgeStop: clampTuneValue("edgeStop", source.edgeStop ?? REEL_TUNE_DEFAULTS.edgeStop),
   };
 }
 
@@ -204,7 +191,7 @@ export function readStoredTune(raw: string | null): ReelTune {
   if (!raw) return clampTune(REEL_TUNE_DEFAULTS);
   try {
     const parsed = JSON.parse(raw) as { v?: unknown; values?: unknown };
-    if (!parsed || parsed.v !== 2 || !parsed.values || typeof parsed.values !== "object") {
+    if (!parsed || parsed.v !== 3 || !parsed.values || typeof parsed.values !== "object") {
       return clampTune(REEL_TUNE_DEFAULTS);
     }
     return clampTune(parsed.values as Partial<ReelTune>);
@@ -214,7 +201,7 @@ export function readStoredTune(raw: string | null): ReelTune {
 }
 
 export function serializeTune(tune: ReelTune): string {
-  return JSON.stringify({ v: 2, values: clampTune(tune) });
+  return JSON.stringify({ v: 3, values: clampTune(tune) });
 }
 
 let current: ReelTune = clampTune(REEL_TUNE_DEFAULTS);

@@ -26,11 +26,6 @@ export type ReelPointerEngine = {
   pointerDown(y: number, time: number, localY?: number, height?: number): void;
   pointerMove(y: number, time: number, recordSample?: boolean): void;
   pointerUp(y?: number, time?: number): void;
-  /**
-   * The finger crossed the top or bottom of the reel window.
-   * An against-drag stops on a face. Anything else is a normal release.
-   */
-  pointerLeave?(y: number, time: number): void;
   /** Second finger. Put the reel back. Do not fling. */
   pointerCancel?(): void;
 };
@@ -92,14 +87,6 @@ export function beginReelPointer(input: {
     const last = points[points.length - 1];
     if (!last || last.timeStamp !== moveEvent.timeStamp || last.clientY !== moveEvent.clientY) {
       engine?.pointerMove(moveEvent.clientY, moveEvent.timeStamp);
-    }
-    const rect = host.getBoundingClientRect();
-    const top = rect.top;
-    const bottom = rect.top + rect.height;
-    const y = moveEvent.clientY;
-    if (y < top || y > bottom) {
-      engine?.pointerLeave?.(y, moveEvent.timeStamp);
-      endGesture(moveEvent.type || "pointerup", false, moveEvent);
     }
   };
   const onUp = (upEvent: ReelPointerEvent) => {

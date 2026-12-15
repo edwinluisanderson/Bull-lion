@@ -313,58 +313,6 @@ export function planFlickLanding(input: {
 }
 
 /**
- * Stop on a face within `seconds` after an against-drag leaves the window.
- * The farthest enabled face still reachable at zero speed is
- * |velocity| × seconds / 2. A nearer face is used when nothing in front
- * fits, via the ordinary nearest ease.
- */
-export function planEdgeStop(input: {
-  position: number;
-  velocity: number;
-  seconds: number;
-  count: number;
-  isEnabled: (index: number) => boolean;
-}): FlickLandingPlan {
-  const seconds = input.seconds > 0 && Number.isFinite(input.seconds) ? input.seconds : 0.25;
-  const count = Math.max(0, Math.floor(input.count));
-  const speed = Math.abs(input.velocity);
-  const dir = Math.sign(input.velocity) || 0;
-  if (!dir || !(speed > 1e-4) || count <= 0) {
-    return planFlickLanding({
-      position: input.position,
-      velocity: input.velocity,
-      decel: brakeDecel(),
-      count,
-      isEnabled: input.isEnabled,
-      nearest: true,
-    });
-  }
-  const maxDist = (speed * seconds) / 2;
-  const start = dir > 0 ? Math.floor(input.position) + 1 : Math.ceil(input.position) - 1;
-  let chosen: number | null = null;
-  for (let step = 0; step <= count; step += 1) {
-    const index = start + dir * step;
-    const distance = Math.abs(index - input.position);
-    if (distance > maxDist + 1e-6) break;
-    const wrapped = ((index % count) + count) % count;
-    if (!input.isEnabled(wrapped)) continue;
-    chosen = index;
-  }
-  if (chosen === null) {
-    return planFlickLanding({
-      position: input.position,
-      velocity: input.velocity,
-      decel: brakeDecel(),
-      count,
-      isEnabled: input.isEnabled,
-      nearest: true,
-    });
-  }
-  const distance = Math.max(1e-4, Math.abs(chosen - input.position));
-  return { stop: chosen, decel: (speed * speed) / (2 * distance), velocity: dir * speed };
-}
-
-/**
  * Integer stop in front of the finger.
  * `Math.round` is not the same on a negative position as on a positive one,
  * so a reel that has wrapped below 0 was reversing when the others were not.
@@ -571,15 +519,16 @@ export function stepFingerBrake(input: {
 /**
  * Speed after a flick, capped at max speed.
  * From rest, or against the current spin, the flick's own speed is used.
- * An extra flick in the same direction on a reel that is already spinning
- * adds a fixed boost, whatever the flick's strength.
+ * An extra flick in the same direction adds the thrown speed, up to the
+ * flick-boost cap, and the total still stops at max speed.
  */
 export function windFlickSpeed(current: number, flick: number): number {
   if (!Number.isFinite(current) || !Number.isFinite(flick)) return 0;
   const tune = getReelTune();
   const spinning = Math.abs(current) > 1e-6;
   const same = spinning && Math.sign(current) === Math.sign(flick) && Math.sign(flick) !== 0;
-  const sum = same ? current + Math.sign(current) * tune.flickBoost : flick;
+  const added = Math.min(Math.abs(flick), tune.flickBoost);
+  const sum = same ? current + Math.sign(current) * added : flick;
   return capMagnitude(sum, tune.maxSpeed);
 }
 
@@ -596,24 +545,21 @@ export type FingerReleasePlan = {
 };
 
 /**
- * Launch speed of a quick swipe that lets go of a still reel.
- * The strength of the swipe does not change it. Max speed still caps it.
+ * Launch speed of a flick that lets go of a still reel.
+ * The thrown speed is kept, then capped at the lower of First flick and max speed.
  */
 export function firstFlickLaunch(fingerVelocity: number): number {
   const tune = getReelTune();
-  const mag = Math.min(tune.firstFlick, tune.maxSpeed);
-  const sign = Math.sign(fingerVelocity) || 1;
-  return sign * mag;
+  return capMagnitude(fingerVelocity, Math.min(tune.firstFlick, tune.maxSpeed));
 }
 
 /**
  * What a finger-up does.
  * A fast lift is at or above {@link FLICK_COAST_SPEED}. On a reel that is
- * still braking, that flick is added to the reel's current speed and capped.
- * A grabbed or resting reel launches at {@link firstFlickLaunch}, the same
- * speed for a soft flick and a hard one. A slow lift eases to the nearest
- * stop. Letting go while the brake is still working coasts from the reel's
- * current speed.
+ * still braking, the thrown speed is added up to the flick-boost cap.
+ * A grabbed or resting reel launches at the thrown speed, capped by
+ * {@link firstFlickLaunch}. A slower lift eases to the nearest stop.
+ * Letting go while the brake is still working coasts from the reel's speed.
  */
 export function planFingerRelease(input: {
   spinAtContact: number;

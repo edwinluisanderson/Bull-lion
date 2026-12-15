@@ -35,10 +35,8 @@ import { detentForStop } from "@/lib/spin-gate";
 import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
-  fingerBrakeKind,
   fingerStopsPerSecond,
   flickReleaseVelocity,
-  planEdgeStop,
   planFingerRelease,
   planFlickLanding,
   stepFingerBrake,
@@ -168,8 +166,6 @@ type Engine = {
   pointerDown: (y: number, time: number, localY?: number, height?: number) => void;
   pointerMove: (y: number, time: number) => void;
   pointerUp: (y?: number, time?: number) => void;
-  /** The finger crossed the top or bottom of the reel. An against-drag stops on a face. */
-  pointerLeave: (y: number, time: number) => void;
   /** A second finger took the screen. Restore the face. Do not fling or click. */
   pointerCancel: () => void;
   step: (direction: number) => void;
@@ -715,39 +711,6 @@ export function createReelEngine(options: {
     velocity = coast > 0 ? releaseVelocity : plan.velocity;
     glideTarget = null;
     return plan;
-  }
-
-  /** Against-drag left the window. Stop on a face within the edge-stop time. */
-  function beginEdgeStop() {
-    drag = null;
-    fingerBraking = false;
-    pullAssist = null;
-    spinAtContact = 0;
-    gesture = "drag";
-    hapticClick();
-    options.flushKinetics?.();
-    stop();
-    const plan = planEdgeStop({
-      position,
-      velocity,
-      seconds: getReelTune().edgeStop,
-      count: reelCount(),
-      isEnabled: enabledExpanded,
-    });
-    landingWatch = armLandingWatch();
-    flickStop = plan.stop;
-    flickDecel = plan.decel;
-    flickCoastLeft = 0;
-    velocity = plan.velocity;
-    glideTarget = null;
-    if (!(Math.abs(velocity) > 1e-8) || !(Math.abs(plan.stop - position) > 1e-4)) {
-      finishFlickLanding(plan.stop);
-      return;
-    }
-    setAudioSpin(true);
-    cruiseArmed = true;
-    setPhase("coast");
-    schedule();
   }
 
   function stepFlickLanding(frameSeconds: number) {
@@ -1684,17 +1647,6 @@ export function createReelEngine(options: {
       cruiseArmed = true;
       setPhase("coast");
       schedule();
-    },
-    pointerLeave(y: number, time: number) {
-      if (phase !== "drag" || !drag) return;
-      if (gesture !== "stretch") {
-        const finger = fingerStopsPerSecond(drag.samples);
-        if (fingerBrakeKind(velocity, finger) === "oppose") {
-          beginEdgeStop();
-          return;
-        }
-      }
-      this.pointerUp(y, time);
     },
     step(direction) {
       takeOverRoll();
