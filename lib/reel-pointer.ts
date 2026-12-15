@@ -79,16 +79,15 @@ export function beginReelPointer(input: {
     if (moveEvent.pointerId !== pointerId) return;
     input.onType?.("pointermove");
     if (moveEvent.cancelable) moveEvent.preventDefault?.();
-    // Coalesced points only move the reel. Their short, steep fragments are not
-    // the finger's cadence. Count paints longer and was reading those fragments
-    // as a harder flick and a slower opposing drag.
+    // Coalesced points carry the finger's own clock. The delivered event can
+    // be a paint later. Both go into the sample list; the release fit uses
+    // net displacement, so one short fragment cannot set the speed.
     const points = moveEvent.getCoalescedEvents?.() ?? [];
-    for (const point of points) {
-      if (point.timeStamp !== moveEvent.timeStamp || point.clientY !== moveEvent.clientY) {
-        engine?.pointerMove(point.clientY, point.timeStamp, false);
-      }
+    for (const point of points) engine?.pointerMove(point.clientY, point.timeStamp);
+    const last = points[points.length - 1];
+    if (!last || last.timeStamp !== moveEvent.timeStamp || last.clientY !== moveEvent.clientY) {
+      engine?.pointerMove(moveEvent.clientY, moveEvent.timeStamp);
     }
-    engine?.pointerMove(moveEvent.clientY, moveEvent.timeStamp, true);
   };
   const onUp = (upEvent: ReelPointerEvent) => {
     if (upEvent.pointerId !== pointerId) return;

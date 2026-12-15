@@ -20,6 +20,7 @@ import {
   fingerBrakeDecel,
   fingerBrakeKind,
   fingerStopsPerSecond,
+  flickStopsPerSecond,
   flickReleaseVelocity,
   planFingerRelease,
   planFlickLanding,
@@ -1084,7 +1085,6 @@ test("identical pointer events launch and land metal, weight, and count together
     y += 80;
     parent.push({ y, t });
   }
-  const honest = flickReleaseVelocity(parent);
   const runs = CABINETS.map((cabinet) => {
     const reel = handlerReel(cabinet);
     try {
@@ -1155,9 +1155,179 @@ test("identical pointer events launch and land metal, weight, and count together
   for (const run of runs) {
     assert.ok(Math.abs(run.launch - runs[0].launch) < 1e-6, `${run.name} launch ${run.launch}`);
     assert.ok(Math.abs(run.travel - runs[0].travel) < 1e-6, `${run.name} stops ${run.travel}`);
-    assert.ok(Math.abs(Math.abs(run.launch) - Math.abs(honest)) < 1.5, `${run.name} ${run.launch} vs finger ${honest}`);
   }
   assert.ok(Math.abs(runs[0].travel) > 15);
+});
+
+function lineSamples(times: number[], pxPerMs: number, y0 = 300) {
+  return times.map((t) => ({ t, y: y0 + pxPerMs * t }));
+}
+
+function playDelivered(
+  cabinet: (typeof CABINETS)[number],
+  points: { t: number; y: number }[],
+  coalescedFor?: (point: { t: number; y: number }, index: number) => ReelPointerEvent[],
+) {
+  const reel = handlerReel(cabinet);
+  try {
+    beginReelPointer({
+      event: {
+        type: "pointerdown",
+        button: 0,
+        pointerId: 8,
+        clientY: points[0].y,
+        timeStamp: points[0].t,
+        cancelable: true,
+        preventDefault() {},
+      },
+      host: reel.host,
+      engine: reel.engine,
+      add: reel.add,
+      remove: reel.remove,
+    });
+    for (const [index, point] of points.slice(1, -1).entries()) {
+      reel.fire({
+        type: "pointermove",
+        pointerId: 8,
+        clientY: point.y,
+        timeStamp: point.t,
+        cancelable: true,
+        preventDefault() {},
+        getCoalescedEvents: coalescedFor ? () => coalescedFor(point, index + 1) : undefined,
+      });
+    }
+    const last = points[points.length - 1];
+    reel.fire({ type: "pointerup", pointerId: 8, clientY: last.y, timeStamp: last.t, cancelable: true });
+    const release = reel.read().position;
+    reel.pump(16);
+    const launch = reel.read().velocity;
+    let cursor = release;
+    let travel = 0;
+    let saw = false;
+    for (let frame = 0; frame < 8000; frame += 1) {
+      const previous = cursor;
+      reel.pump(16);
+      const position = reel.read().position;
+      if (Math.abs(reel.read().velocity) > 0) saw = true;
+      if (saw && reel.read().velocity === 0) break;
+      if (Math.abs(position - previous) > 4) break;
+      cursor = position;
+      travel = position - release;
+    }
+    return { launch, travel };
+  } finally {
+    reel.restore();
+  }
+}
+
+test("uneven delivery of one swipe stays within 5% on every reel", () => {
+  const pxPerMs = 1.6;
+  const even = lineSamples([0, 16, 32, 48, 64, 80, 96], pxPerMs);
+  const bunched = lineSamples([0, 16, 18, 20, 70, 72, 96], pxPerMs);
+  const gapped = lineSamples([0, 16, 83, 99], pxPerMs);
+  const paint = lineSamples([0, 50, 100, 150], pxPerMs);
+  const patterns = [even, bunched, gapped, paint];
+  const speeds: number[] = [];
+  for (const points of patterns) {
+    const runs = CABINETS.map((cabinet) => playDelivered(cabinet, points));
+    for (const run of runs) {
+      assert.equal(run.launch, runs[0].launch, `launch ${run.launch}`);
+      assert.equal(run.travel, runs[0].travel, `stops ${run.travel}`);
+    }
+    speeds.push(Math.abs(runs[0].launch));
+  }
+  const base = Math.abs(flickReleaseVelocity(even));
+  for (const speed of speeds) {
+    assert.ok(Math.abs(speed - base) / base < 0.05, `${speed} vs ${base}`);
+  }
+});
+
+test("a fast lift still travels as far as the v8.1 flick", () => {
+  const pxPerMs = 25;
+  const samples = [0, 16, 32].map((t) => ({ t, y: 400 + pxPerMs * t }));
+  const speed = flickReleaseVelocity(samples);
+  const v81 = flickStopsPerSecond(pxPerMs * 1000);
+  assert.ok(Math.abs(speed - v81) / Math.abs(v81) < 0.05, `${speed} vs v8.1 ${v81}`);
+  const plan = planFlickLanding({
+    position: 4,
+    velocity: speed,
+    decel: brakeDecel(),
+    count: 40,
+    isEnabled: () => true,
+  });
+  const distance = Math.abs(plan.stop - 4);
+  const kinematic = (speed * speed) / (2 * brakeDecel());
+  assert.ok(Math.abs(distance - kinematic) <= 0.5, `distance ${distance} kinematic ${kinematic}`);
+  assert.ok(distance > 40, `short throw ${distance}`);
+
+  const y1 = 400 + pxPerMs * 32;
+  const lateParent = [
+    { t: 0, y: 400 },
+    { t: 80, y: y1 },
+    { t: 96, y: y1 },
+  ];
+  const coalesced = [
+    { t: 16, y: 400 + pxPerMs * 16 },
+    { t: 32, y: y1 },
+  ];
+  const runs = CABINETS.map((cabinet) =>
+    playDelivered(cabinet, lateParent, (point) =>
+      point.t === 80
+        ? coalesced.map((sample) => ({
+            type: "pointermove",
+            pointerId: 8,
+            clientY: sample.y,
+            timeStamp: sample.t,
+            cancelable: true,
+          }))
+        : [],
+    ),
+  );
+  for (const run of runs) {
+    assert.equal(run.launch, runs[0].launch);
+    assert.equal(run.travel, runs[0].travel);
+    assert.ok(Math.abs(Math.abs(run.launch) - Math.abs(v81)) / Math.abs(v81) < 0.15, `late parent ${run.launch} vs ${v81}`);
+  }
+});
+
+test("count and weight oppose at the same rate as metal", () => {
+  const finger = 0.7;
+  const expected = FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * finger;
+  const realised: number[] = [];
+  for (const cabinet of CABINETS) {
+    const reel = clocked(cabinet.count, { getStretch: () => cabinet.stretch });
+    try {
+      reel.engine.lever(0);
+      reel.pump(16);
+      let y = 600;
+      let time = 50_000;
+      reel.engine.pointerDown(y, time, 40, 258);
+      const pxPerSec = finger * REEL_ITEM_HEIGHT;
+      for (let step = 1; step <= 6; step += 1) {
+        time += 50;
+        y -= (pxPerSec * 50) / 1000;
+        reel.engine.pointerMove(y, time);
+      }
+      reel.pump(16);
+      const start = Math.abs(reel.read().velocity);
+      const frames = 6;
+      for (let frame = 0; frame < frames; frame += 1) {
+        time += 1000 / 60;
+        y -= pxPerSec / 60;
+        reel.engine.pointerMove(y, time);
+        reel.pump(1000 / 60);
+      }
+      const finish = Math.abs(reel.read().velocity);
+      const rate = (start - finish) / (frames / 60);
+      realised.push(rate);
+      assert.ok(Math.abs(rate - expected) / expected < 0.08, `${cabinet.name} ${rate} vs ${expected}`);
+    } finally {
+      reel.restore();
+    }
+  }
+  for (const rate of realised) {
+    assert.ok(Math.abs(rate - realised[0]) / realised[0] < 0.05, `${rate} vs metal ${realised[0]}`);
+  }
 });
 
 test("the opposing brake in the frame loop matches 32 + 22v at 60 and 120 Hz", () => {

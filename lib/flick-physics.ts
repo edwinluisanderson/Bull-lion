@@ -44,17 +44,23 @@ export function flickReleaseVelocity(samples: { t: number; y: number }[]): numbe
 }
 
 /**
+ * How much corrected time the release fit looks back over.
+ * Long enough that one bunched pair cannot set the speed, short enough
+ * that a fast flick is still just the flick.
+ */
+const FLICK_FIT_WINDOW_MS = 64;
+
+/**
  * Release slope in pixels per millisecond.
- * A heavier reel paints longer, so its pointer timestamps grow a hitch the
- * lighter reels do not have. The speed is the median of the steps that kept
- * the finger's own cadence. A hitch, and one interior spike, drop out.
- * Endpoints stay, so a fast step is not treated as an outlier.
+ * Net displacement over the last {@link FLICK_FIT_WINDOW_MS} of corrected
+ * time. A single short interval cannot dominate, and splitting the same
+ * motion into bunched pairs or one long gap does not change the speed.
+ * A four-frame gap is still one missed paint frame when the finger did not
+ * keep moving through it. A trailing paint hitch is left out.
  */
 function pointerSlope(samples: { t: number; y: number }[]): number | null {
   const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
   if (finite.length < 2) return null;
-  // The last steps, not the last N milliseconds. A heavier reel's paint
-  // stretches the clock, so a time window keeps a different tail on each reel.
   const windowed = dropInteriorSpike(finite.slice(-16));
   const intervals = mergeShortIntervals(windowed);
   if (intervals.length === 0) {
@@ -66,24 +72,65 @@ function pointerSlope(samples: { t: number; y: number }[]): number | null {
     if (Math.abs(dy) > 0.5 && assumed >= 12) return dy / assumed;
     return null;
   }
-  // A tiny step on a short clock is lift jitter, not the finger's cadence.
   const moving = intervals.filter((interval) => Math.abs(interval.dy) >= 2);
-  const pool = moving.length >= 2 ? moving : intervals;
-  // The middle step. A fast frame and a paint hitch sit at the ends and drop out.
-  // A gap of four frames is the three-frame slot plus one frame the reel was
-  // painting, so that missed frame is not extra finger time.
-  const slopes = pool.map((interval) => interval.dy / deliveryDt(interval.dt)).sort((a, b) => a - b);
-  return slopes[Math.floor(slopes.length / 2)] ?? null;
+  const pool = moving.length >= 1 ? moving : intervals;
+  const typicalDy = medianAbs(pool.map((interval) => interval.dy));
+  const corrected = pool.map((interval) => {
+    const dt = paintCorrectedDt(interval.dt, interval.dy, typicalDy);
+    return { dy: interval.dy, dt, slope: dt > 0 ? interval.dy / dt : 0 };
+  });
+  const usable = dropTrailingHitch(corrected);
+  let dtSum = 0;
+  let dySum = 0;
+  let used = 0;
+  for (let index = usable.length - 1; index >= 0; index -= 1) {
+    const step = usable[index];
+    // An older gap longer than the window is not part of this flick.
+    if (used >= 1 && step.dt > FLICK_FIT_WINDOW_MS && dtSum >= FLICK_FIT_WINDOW_MS * 0.5) break;
+    dtSum += step.dt;
+    dySum += step.dy;
+    used += 1;
+    if (dtSum >= FLICK_FIT_WINDOW_MS && used >= 2) break;
+  }
+  if (!(dtSum > 0) || !(Math.abs(dySum) > 0.5)) return null;
+  return dySum / dtSum;
+}
+
+function medianAbs(values: number[]): number {
+  const sorted = values.map((value) => Math.abs(value)).sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+/**
+ * A four-frame gap is one missed paint frame only when the finger did not
+ * travel a second step during it. A coarse sample of a continuing swipe
+ * keeps its real duration, so batching events cannot raise the speed.
+ */
+function paintCorrectedDt(dt: number, dy: number, typicalDy: number): number {
+  const frames = Math.round(dt / FRAME_MS);
+  const oneStep = !(typicalDy > 0) || Math.abs(dy) <= typicalDy * 1.5;
+  if (frames === 4 && oneStep) return 3 * FRAME_MS;
+  return dt;
+}
+
+function dropTrailingHitch(
+  steps: { dy: number; dt: number; slope: number }[],
+): { dy: number; dt: number; slope: number }[] {
+  if (steps.length < 2) return steps;
+  const tail = steps[steps.length - 1];
+  let priorDt = 0;
+  let priorDy = 0;
+  for (let index = 0; index < steps.length - 1; index += 1) {
+    priorDt += steps[index].dt;
+    priorDy += steps[index].dy;
+  }
+  if (!(priorDt > 0)) return steps;
+  const priorSlope = priorDy / priorDt;
+  const hitch = tail.dt >= 2 * FRAME_MS && Math.abs(priorSlope) > 0.02 && Math.abs(tail.slope) < Math.abs(priorSlope) * 0.5;
+  return hitch ? steps.slice(0, -1) : steps;
 }
 
 const FRAME_MS = 1000 / 60;
-
-/** A four-frame gap is one missed frame on the three-frame input slot. */
-function deliveryDt(dt: number): number {
-  const frames = Math.round(dt / FRAME_MS);
-  if (frames === 4) return 3 * FRAME_MS;
-  return dt;
-}
 
 /** Steps shorter than a frame are one sample that arrived twice. */
 function mergeShortIntervals(samples: { t: number; y: number }[]): { dt: number; dy: number }[] {
