@@ -37,6 +37,7 @@ import {
   FINGER_GRAB_SPEED,
   FINGER_STILL_SPEED,
   fingerStopsPerSecond,
+  coastReleaseMotion,
   flickReleaseVelocity,
   planFingerRelease,
   planFlickLanding,
@@ -690,21 +691,23 @@ export function createReelEngine(options: {
   }
 
   /**
-   * Aim a momentum release. Coast time shifts the judged position forward
-   * at the release speed, then the auto brake eases onto that face.
-   * A nearest ease does not coast. Coast 0 is the previous release.
+   * Aim a momentum release. The coast window runs first, then the auto brake
+   * eases from whatever speed is left. Coast brake 0 keeps the release speed.
+   * A nearest ease does not coast.
    */
-  function beginLookahead(releaseVelocity: number, nearest: boolean) {
-    const coast = nearest ? 0 : Math.max(0, getReelTune().coastTime);
-    const dir = Math.sign(releaseVelocity) || 1;
-    const shifted = position + dir * Math.abs(releaseVelocity) * coast;
+  function aimFlickRelease(releaseVelocity: number, nearest: boolean) {
+    const tune = getReelTune();
+    const coast = nearest ? 0 : Math.max(0, tune.coastTime);
+    const coastBrake = nearest ? 0 : Math.max(0, tune.coastBrake);
+    const shift = coastReleaseMotion(releaseVelocity, coast, coastBrake);
+    const stoppedInCoast = coast > 0 && coastBrake > 0 && shift.velocity === 0 && releaseVelocity !== 0;
     const plan = planFlickLanding({
-      position: shifted,
-      velocity: releaseVelocity,
+      position: position + shift.distance,
+      velocity: coast > 0 ? shift.velocity : releaseVelocity,
       decel: brakeDecel(),
       count: reelCount(),
       isEnabled: enabledExpanded,
-      nearest,
+      nearest: nearest || stoppedInCoast,
     });
     flickStop = plan.stop;
     flickDecel = plan.decel;
@@ -714,23 +717,12 @@ export function createReelEngine(options: {
     return plan;
   }
 
+  function beginLookahead(releaseVelocity: number, nearest: boolean) {
+    return aimFlickRelease(releaseVelocity, nearest);
+  }
+
   function stepFlickLanding(frameSeconds: number) {
-    if (flickStop === null) {
-      const coast = Math.max(0, getReelTune().coastTime);
-      const dir = Math.sign(velocity) || 1;
-      const shifted = position + dir * Math.abs(velocity) * coast;
-      const plan = planFlickLanding({
-        position: shifted,
-        velocity,
-        decel: brakeDecel(),
-        count: reelCount(),
-        isEnabled: enabledExpanded,
-      });
-      flickStop = plan.stop;
-      flickDecel = plan.decel;
-      flickCoastLeft = coast;
-      if (!(coast > 0)) velocity = plan.velocity;
-    }
+    if (flickStop === null) aimFlickRelease(velocity, false);
     let left = frameSeconds;
     let eased = 0;
     for (let guard = 0; guard < 64 && left > 1e-8; guard += 1) {
@@ -738,10 +730,31 @@ export function createReelEngine(options: {
       if (target === null) return;
       if (flickCoastLeft > 0) {
         const dt = Math.min(left, flickCoastLeft);
-        const step = coastAdvance(position, velocity, dt, () => true, 1, 0);
+        const coastBrake = Math.max(0, getReelTune().coastBrake);
+        const step = coastAdvance(position, velocity, dt, () => true, 1, coastBrake);
         flickCoastLeft -= dt;
         left -= dt;
         velocity = step.velocity;
+        if (coastBrake > 0 && step.velocity === 0) {
+          flickCoastLeft = 0;
+          const plan = planFlickLanding({
+            position: step.position,
+            velocity: 0,
+            decel: brakeDecel(),
+            count: reelCount(),
+            isEnabled: enabledExpanded,
+            nearest: true,
+          });
+          flickStop = plan.stop;
+          flickDecel = plan.decel;
+          velocity = plan.velocity;
+          setPos(step.position);
+          if (!(Math.abs(plan.stop - step.position) > 1e-4) || !(Math.abs(plan.velocity) > 1e-6)) {
+            finishFlickLanding(plan.stop);
+            return;
+          }
+          continue;
+        }
         setPos(step.position);
         continue;
       }

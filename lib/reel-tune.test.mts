@@ -60,7 +60,7 @@ function memoryStorage(): TuneStorage & { dump(): string | null } {
 test("tuning defaults are the plain-unit rates", () => {
   resetReelTune(null);
   assert.equal(REEL_TUNE_STORAGE_KEY, "bull-lion.reel-tune.v4");
-  assert.equal(REEL_TUNE_FIELDS.length, 10);
+  assert.equal(REEL_TUNE_FIELDS.length, 11);
   assert.equal(REEL_TUNE_FIELDS.map((field) => field.label).some((label) => label.startsWith("Edge")), false);
   assert.equal(
     REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickStrength"),
@@ -76,6 +76,15 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(FLICK_TOP_SPEED, 30);
   assert.equal(REEL_TUNE_DEFAULTS.maxSpeed, 33);
   assert.equal(REEL_TUNE_DEFAULTS.coastTime, 1.5);
+  assert.equal(REEL_TUNE_DEFAULTS.coastBrake, 0);
+  assert.equal(
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "coastBrake"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "coastTime") + 1,
+  );
+  assert.equal(
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "autoBrake"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "coastBrake") + 1,
+  );
   assert.equal(MEDIUM_FLICK_PX_PER_SEC, 700);
   assert.equal(Math.round(MEDIUM_FLICK_PX_PER_SEC / FLICK_REFERENCE_FACE_PX), MEDIUM_FLICK_FACES_PER_SEC);
   assert.equal(REEL_TUNE_DEFAULTS.flickStrength, 0.4);
@@ -166,6 +175,10 @@ test("tuning clamps zero, negative, and runaway values", () => {
   assert.equal(clampTuneValue("coastTime", -1), 0);
   assert.equal(clampTuneValue("coastTime", 9), 5);
   assert.equal(clampTuneValue("coastTime", 0.24), 0.2);
+  assert.equal(clampTuneValue("coastBrake", -1), 0);
+  assert.equal(clampTuneValue("coastBrake", 50), 40);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastBrake", 1).coastBrake, 0.5);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastBrake", -1).coastBrake, 0);
   assert.equal(clampTuneValue("autoBrake", "nope"), 16);
   const storage = memoryStorage();
   try {
@@ -216,6 +229,33 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(without.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
     assert.equal(without.flickStrength, 0.4);
     assert.equal(without.flickCurve, 1);
+    assert.equal(without.coastBrake, 0);
+    const saved = readStoredTune(JSON.stringify({
+      v: 4,
+      values: {
+        maxSpeed: 33,
+        coastTime: 1.5,
+        autoBrake: 16,
+        flickStrength: 0.4,
+        flickCurve: 1,
+        firstFlick: 10,
+        flickBoost: 10,
+        still: 18,
+        light: 18,
+        against: 33,
+      },
+    }));
+    assert.equal(saved.coastBrake, 0);
+    assert.equal(saved.maxSpeed, 33);
+    assert.equal(saved.coastTime, 1.5);
+    assert.equal(saved.autoBrake, 16);
+    assert.equal(saved.flickStrength, 0.4);
+    assert.equal(saved.flickCurve, 1);
+    assert.equal(saved.firstFlick, 10);
+    assert.equal(saved.flickBoost, 10);
+    assert.equal(saved.still, 18);
+    assert.equal(saved.light, 18);
+    assert.equal(saved.against, 33);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":4'), true);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":3'), false);
   } finally {
@@ -227,6 +267,7 @@ test("the settled defaults and Reset are Edwin's tune", () => {
   const settled: typeof REEL_TUNE_DEFAULTS = {
     maxSpeed: 33,
     coastTime: 1.5,
+    coastBrake: 0,
     autoBrake: 16,
     flickStrength: 0.4,
     flickCurve: 1,

@@ -20,6 +20,7 @@ import {
   fingerBrakeKind,
   fingerStopsPerSecond,
   flickStopsPerSecond,
+  coastReleaseMotion,
   flickReleaseVelocity,
   firstFlickLaunch,
   planFingerRelease,
@@ -1889,6 +1890,168 @@ test("coast time holds the release speed, then the auto brake, and lands the sam
       assert.ok(Math.abs(run.travel - coast[0].travel) < 1e-6, `${run.travel}`);
     }
     assert.ok(Math.abs(coast[0].travel) > Math.abs(plain[0].travel));
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("coast brake slows a flick coast, and zero brake matches an unbraked coast", () => {
+  assert.equal(coastReleaseMotion(10, 0.5, 0).distance, 5);
+  assert.equal(coastReleaseMotion(10, 0.5, 0).velocity, 10);
+  assert.equal(coastReleaseMotion(-8, 1.5, 0).distance, -12);
+  assert.equal(coastReleaseMotion(-8, 1.5, 0).velocity, -8);
+  const eased = coastReleaseMotion(10, 0.5, 4);
+  assert.ok(Math.abs(eased.distance - 4.5) < 1e-9);
+  assert.ok(Math.abs(eased.velocity - 8) < 1e-9);
+  const stopped = coastReleaseMotion(-8, 1.5, 20);
+  assert.equal(stopped.velocity, 0);
+  assert.ok(Math.abs(stopped.distance - -1.6) < 1e-9);
+
+  const travelOf = (count: number) => {
+    const reel = clocked(count);
+    try {
+      throwFromRest(reel, 10 * REEL_ITEM_HEIGHT, 5_000);
+      let previous = reel.read().position;
+      let moved = 0;
+      for (let frame = 0; frame < 4000; frame += 1) {
+        reel.pump(16);
+        const position = reel.read().position;
+        const step = position - previous;
+        if (Math.abs(step) > 4) break;
+        moved += step;
+        previous = position;
+        if (reel.read().velocity === 0 && frame > 2) break;
+      }
+      return moved;
+    } finally {
+      reel.restore();
+    }
+  };
+  const tune = (coastBrake: number) => {
+    setReelTune({
+      coastTime: 0.5,
+      coastBrake,
+      autoBrake: 16,
+      maxSpeed: 33,
+      firstFlick: 30,
+      flickStrength: 1,
+      flickCurve: 1,
+    });
+  };
+  resetReelTune(null);
+  try {
+    tune(0);
+    const open = [5, WEIGHTS.length, COUNTS.length].map((count) => travelOf(count));
+    tune(8);
+    const braked = [5, WEIGHTS.length, COUNTS.length].map((count) => travelOf(count));
+    for (const run of [open, braked]) {
+      assert.ok(Math.abs(run[0] - run[1]) < 1e-6, run.join(","));
+      assert.ok(Math.abs(run[1] - run[2]) < 1e-6, run.join(","));
+    }
+    assert.ok(Math.abs(braked[0]) < Math.abs(open[0]), `braked ${braked[0]} vs open ${open[0]}`);
+
+    tune(0);
+    const held = clocked(9);
+    try {
+      throwFromRest(held, 10 * REEL_ITEM_HEIGHT, 5_000);
+      held.pump(16);
+      const launched = held.read().velocity;
+      let time = 0.016;
+      while (time + 0.016 <= 0.5 + 1e-9) {
+        held.pump(16);
+        time += 0.016;
+        assert.ok(Math.abs(held.read().velocity - launched) < 1e-6, `held ${held.read().velocity}`);
+      }
+      held.pump(16);
+      assert.ok(Math.abs(held.read().velocity) < Math.abs(launched) - 1e-3);
+    } finally {
+      held.restore();
+    }
+
+    setReelTune({
+      coastTime: 0.5,
+      coastBrake: 4,
+      autoBrake: 16,
+      maxSpeed: 33,
+      firstFlick: 30,
+      flickStrength: 1,
+      flickCurve: 1,
+    });
+    const handoff = clocked(9);
+    try {
+      throwFromRest(handoff, 10 * REEL_ITEM_HEIGHT, 5_000);
+      handoff.pump(16);
+      const launched = handoff.read().velocity;
+      let frames = 1;
+      while ((frames + 1) * 0.016 <= 0.5 + 1e-9) {
+        handoff.pump(16);
+        frames += 1;
+      }
+      const remain = coastReleaseMotion(launched, (frames - 1) * 0.016, 4).velocity;
+      assert.ok(Math.abs(handoff.read().velocity - remain) < 0.05, `window ${handoff.read().velocity} vs ${remain}`);
+      const atWindow = handoff.read().velocity;
+      handoff.pump(16);
+      const drop = Math.abs(atWindow) - Math.abs(handoff.read().velocity);
+      assert.ok(drop > 4 * 0.016 + 0.05, `auto brake drop ${drop}`);
+    } finally {
+      handoff.restore();
+    }
+
+    setReelTune({
+      coastTime: 1.5,
+      coastBrake: 40,
+      autoBrake: 16,
+      maxSpeed: 33,
+      firstFlick: 30,
+      flickStrength: 1,
+      flickCurve: 1,
+    });
+    const early = [5, WEIGHTS.length, COUNTS.length].map((count) => {
+      const reel = clocked(count);
+      try {
+        throwFromRest(reel, 8 * REEL_ITEM_HEIGHT, 5_000);
+        reel.pump(16);
+        let frames = 1;
+        for (; frames < 200 && reel.read().velocity !== 0; frames += 1) reel.pump(16);
+        return { frames, position: reel.read().position, velocity: reel.read().velocity };
+      } finally {
+        reel.restore();
+      }
+    });
+    for (const run of early) {
+      assert.equal(run.velocity, 0);
+      assert.ok(Math.abs(run.position - Math.round(run.position)) < 0.02, `face ${run.position}`);
+      assert.ok(run.frames * 0.016 < 1.5, `stopped at ${run.frames * 0.016}s`);
+      assert.ok(Math.abs(run.position - early[0].position) < 1e-6);
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a handle pull ignores coast brake", () => {
+  const trace = (coastBrake: number) => {
+    setReelTune({ coastBrake, coastTime: 1.5, autoBrake: 16 });
+    const reel = clocked(COUNTS.length);
+    try {
+      reel.engine.lever(1);
+      const positions: number[] = [];
+      for (let frame = 0; frame < 40; frame += 1) {
+        reel.pump(16);
+        positions.push(reel.read().position);
+      }
+      return positions;
+    } finally {
+      reel.restore();
+    }
+  };
+  resetReelTune(null);
+  try {
+    const plain = trace(0);
+    const braked = trace(40);
+    assert.ok(Math.abs(plain[plain.length - 1]) > 1, `pull did not move ${plain[plain.length - 1]}`);
+    assert.deepEqual(braked, plain);
+    assert.equal(REEL_SPEED_CAP, 20);
   } finally {
     resetReelTune(null);
   }

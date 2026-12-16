@@ -247,6 +247,33 @@ function dropInteriorSpike(samples: { t: number; y: number }[]): { t: number; y:
   return samples.filter((_, index) => index !== worst);
 }
 
+/**
+ * Where a flick coast ends.
+ * Coast brake 0 keeps the release speed for the whole window: distance is
+ * `velocity × time`. A positive brake slows toward 0 and never reverses.
+ * If the brake uses up the speed before the window ends, velocity is 0 and
+ * the distance is the stop under that constant deceleration.
+ */
+export function coastReleaseMotion(
+  velocity: number,
+  coastTime: number,
+  coastBrake: number,
+): { distance: number; velocity: number } {
+  if (!Number.isFinite(velocity) || !Number.isFinite(coastTime) || !(coastTime > 0)) {
+    return { distance: 0, velocity: Number.isFinite(velocity) ? velocity : 0 };
+  }
+  if (velocity === 0) return { distance: 0, velocity: 0 };
+  const brake = Number.isFinite(coastBrake) && coastBrake > 0 ? coastBrake : 0;
+  if (!(brake > 0)) return { distance: velocity * coastTime, velocity };
+  const sign = Math.sign(velocity);
+  const speed = Math.abs(velocity);
+  if (speed / brake <= coastTime) {
+    return { distance: sign * ((speed * speed) / (2 * brake)), velocity: 0 };
+  }
+  const distance = speed * coastTime - 0.5 * brake * coastTime * coastTime;
+  return { distance: sign * distance, velocity: sign * (speed - brake * coastTime) };
+}
+
 export type FlickLandingPlan = {
   /** Integer stop the coast is aimed at. */
   stop: number;

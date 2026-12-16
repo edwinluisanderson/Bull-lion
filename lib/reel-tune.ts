@@ -24,8 +24,10 @@ export const MEDIUM_AGAINST_FACES_PER_SEC = 1;
 export type ReelTune = {
   /** Only cap on finger motion, faces per second. The handle pull cap is separate. */
   maxSpeed: number;
-  /** Seconds of zero slowdown after a momentum release, before the auto brake. */
+  /** Seconds of coast after a momentum release, before the auto brake. */
   coastTime: number;
+  /** Slowdown during the coast, faces per second squared. 0 keeps the release speed. */
+  coastBrake: number;
   /** Constant deceleration once the coast ends, faces per second squared. */
   autoBrake: number;
   /** Multiplier on the shaped flick speed. 1 leaves the curve unscaled. */
@@ -74,6 +76,15 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     max: 5,
     step: 0.1,
     fallback: 1.5,
+  },
+  {
+    key: "coastBrake",
+    label: "Coast brake (faces/sec lost per sec)",
+    detail: "Slowdown during the coast. 0 keeps the release speed until the auto brake.",
+    min: 0,
+    max: 40,
+    step: 0.5,
+    fallback: 0,
   },
   {
     key: "autoBrake",
@@ -152,6 +163,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
 export const REEL_TUNE_DEFAULTS: ReelTune = {
   maxSpeed: 33,
   coastTime: 1.5,
+  coastBrake: 0,
   autoBrake: 16,
   flickStrength: 0.4,
   flickCurve: 1,
@@ -195,6 +207,7 @@ export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune
   return {
     maxSpeed: clampTuneValue("maxSpeed", source.maxSpeed ?? REEL_TUNE_DEFAULTS.maxSpeed),
     coastTime: clampTuneValue("coastTime", source.coastTime ?? REEL_TUNE_DEFAULTS.coastTime),
+    coastBrake: clampTuneValue("coastBrake", source.coastBrake ?? REEL_TUNE_DEFAULTS.coastBrake),
     autoBrake: clampTuneValue("autoBrake", source.autoBrake ?? REEL_TUNE_DEFAULTS.autoBrake),
     flickStrength: clampTuneValue("flickStrength", source.flickStrength ?? REEL_TUNE_DEFAULTS.flickStrength),
     flickCurve: clampTuneValue("flickCurve", source.flickCurve ?? REEL_TUNE_DEFAULTS.flickCurve),
