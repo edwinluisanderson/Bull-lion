@@ -1617,7 +1617,10 @@ export function createReelEngine(options: {
       }
       const count = reelCount();
       const recent = samples.slice(-4);
-      const finger = recent.length >= 2 ? Math.sign(recent[recent.length - 1].y - recent[0].y) : 0;
+      const finger =
+        Math.abs(speed) > 1e-6 && recent.length >= 2
+          ? Math.sign(recent[recent.length - 1].y - recent[0].y)
+          : 0;
       const along = finger ? -finger : Math.sign(speed);
       const directed =
         along && Math.sign(speed) === -along

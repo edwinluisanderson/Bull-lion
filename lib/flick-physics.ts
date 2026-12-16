@@ -25,19 +25,50 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
 }
 
 /**
- * How far back from the pointer-up a release may look.
- * Long enough that a flick whose pointer-up arrives a couple of frames late
- * still includes the ~30ms release fit. A finger held still past this window
- * has no recent movement, so the lift is not a flick.
+ * Movement smaller than this is not a stroke and not a reversal.
+ * A finger that stays inside it before the lift has stopped.
  */
-export const FLICK_SAMPLE_WINDOW_MS = 96;
+export const FLICK_MOVE_PX = 2;
 
 /**
- * A pointer-up this long after the previous sample, with the finger unmoved,
- * is a stopped finger. Shorter than this is a late event on a flick that was
- * still going: the v8.1 sequence's idle pointer-up is 40ms and must stay a flick.
+ * A stationary pointer-up at least this long after the last sample is a hold.
+ * A shorter gap with no sample in it is a lift reported late, not a stop.
  */
-export const FLICK_STILL_LIFT_MS = 48;
+export const FLICK_HOLD_MS = 100;
+
+/**
+ * How far before the lift we look for a finger that has actually stopped.
+ * A still sample here, seen within {@link FLICK_STILL_FOLLOW_MS} of the last
+ * movement, is a stop. A later duplicate of that position is a late report.
+ */
+export const FLICK_STILL_STRETCH_MS = 32;
+
+/** A still sample this soon after the last movement was the finger stopping. */
+export const FLICK_STILL_FOLLOW_MS = 40;
+
+/** Half a metal face. A shorter stroke can only nudge. */
+export const FLICK_SHORT_STROKE_PX = FLICK_REFERENCE_FACE_PX / 2;
+
+/** Two metal faces. A longer stroke can reach a strong flick. */
+export const FLICK_LONG_STROKE_PX = FLICK_REFERENCE_FACE_PX * 2;
+
+/**
+ * Raw faces/s ceiling of a short stroke, before shaping.
+ * A quick tap stays a nudge. Shaping and First flick apply afterwards.
+ */
+export const FLICK_SHORT_NUDGE = 2;
+
+/**
+ * Raw faces/s a long stroke is allowed to throw, before shaping.
+ * At the default strength of 0.4 this is enough to reach First flick 10.
+ */
+export const FLICK_LONG_RAW = 30;
+
+/**
+ * Raw faces/s where the throw has grown to the full stroke average.
+ * From {@link FLICK_COAST_SPEED} up to this, the throw rises smoothly from 0.
+ */
+export const FLICK_SPEED_KNEE = 2;
 
 /**
  * Raw faces/s. The saved contact spin is added only at or above this.
@@ -47,49 +78,146 @@ export const FLICK_STILL_LIFT_MS = 48;
  */
 export const FLICK_BOOST_MIN_SPEED = 4;
 
+type FlickSample = { t: number; y: number };
+
+function finiteFlickSamples(samples: FlickSample[]): FlickSample[] {
+  return samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+}
+
+function smoothstep(unit: number): number {
+  const t = Math.min(1, Math.max(0, unit));
+  return t * t * (3 - 2 * t);
+}
+
 /**
- * Samples that can still set the release speed.
- * Older motion is dropped. The pointer-up is included even when it did not
- * move, so the window ends at the lift.
+ * The finger stopped before the lift.
+ * A single stationary pointer-up under {@link FLICK_HOLD_MS} is a late report
+ * of a flick that was still moving. A hold of that length, or a stretch of
+ * samples that stay under {@link FLICK_MOVE_PX}, is a real stop.
  */
-/** The finger was already still when it lifted, so the older swipe is not a flick. */
-export function stoppedBeforeLift(samples: { t: number; y: number }[]): boolean {
-  const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+function spanPx(samples: FlickSample[]): number {
+  let top = samples[0]?.y ?? 0;
+  let bottom = top;
+  for (const sample of samples) {
+    if (sample.y > top) top = sample.y;
+    if (sample.y < bottom) bottom = sample.y;
+  }
+  return top - bottom;
+}
+
+export function stoppedBeforeLift(samples: FlickSample[]): boolean {
+  const finite = finiteFlickSamples(samples);
   if (finite.length < 2) return false;
   const last = finite[finite.length - 1];
   const prev = finite[finite.length - 2];
-  return last.t - prev.t >= FLICK_STILL_LIFT_MS && Math.abs(last.y - prev.y) < 2;
+  if (Math.abs(last.y - prev.y) >= FLICK_MOVE_PX) return false;
+  if (last.t - prev.t >= FLICK_HOLD_MS) return true;
+  const stretch = finite.filter((sample) => sample.t >= last.t - FLICK_STILL_STRETCH_MS);
+  if (stretch.length < 2 || spanPx(stretch) >= FLICK_MOVE_PX) return false;
+  let lastMove = finite[0].t;
+  for (let index = 1; index < finite.length; index += 1) {
+    if (Math.abs(finite[index].y - finite[index - 1].y) >= FLICK_MOVE_PX) lastMove = finite[index].t;
+  }
+  return stretch.some((sample) => sample.t < last.t && sample.t - lastMove <= FLICK_STILL_FOLLOW_MS);
 }
 
-export function releaseFlickSamples(
-  samples: { t: number; y: number }[],
-  up?: { t: number; y: number },
-): { t: number; y: number }[] {
-  const stamped = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+/** Drop a late stationary pointer-up so it does not stretch a stroke that was moving. */
+function withoutLateLift(samples: FlickSample[]): FlickSample[] {
+  if (stoppedBeforeLift(samples)) return samples;
+  let lastMove = 0;
+  for (let index = 1; index < samples.length; index += 1) {
+    if (Math.abs(samples[index].y - samples[index - 1].y) >= FLICK_MOVE_PX) lastMove = index;
+  }
+  if (lastMove === 0) return samples;
+  const end = samples[samples.length - 1];
+  const moved = samples[lastMove];
+  if (Math.abs(end.y - moved.y) >= FLICK_MOVE_PX) return samples;
+  if (end.t - moved.t >= FLICK_HOLD_MS) return samples;
+  return samples.slice(0, lastMove + 1);
+}
+
+/** From the last reversal, or from touch-down when the finger never reversed. */
+function lastStroke(samples: FlickSample[]): FlickSample[] {
+  let direction = 0;
+  let start = 0;
+  for (let index = 1; index < samples.length; index += 1) {
+    const dy = samples[index].y - samples[index - 1].y;
+    if (Math.abs(dy) < FLICK_MOVE_PX) continue;
+    const next = Math.sign(dy);
+    if (direction !== 0 && next !== direction) start = index - 1;
+    direction = next;
+  }
+  const slowPxPerMs = (FLICK_COAST_SPEED * FLICK_REFERENCE_FACE_PX) / 1000;
+  while (start < samples.length - 1) {
+    const dt = samples[start + 1].t - samples[start].t;
+    const dy = samples[start + 1].y - samples[start].y;
+    if (!(dt > 0) || Math.abs(dy) / dt >= slowPxPerMs) break;
+    start += 1;
+  }
+  return samples.slice(start);
+}
+
+/** How much of the stroke average a stroke of this length may throw, in faces/s. */
+function strokeCeiling(lengthPx: number): number {
+  if (!(lengthPx > 0)) return 0;
+  if (lengthPx <= FLICK_SHORT_STROKE_PX) return FLICK_SHORT_NUDGE;
+  if (lengthPx >= FLICK_LONG_STROKE_PX) return FLICK_LONG_RAW;
+  const span = FLICK_LONG_STROKE_PX - FLICK_SHORT_STROKE_PX;
+  const grew = smoothstep((lengthPx - FLICK_SHORT_STROKE_PX) / span);
+  return FLICK_SHORT_NUDGE + grew * (FLICK_LONG_RAW - FLICK_SHORT_NUDGE);
+}
+
+/**
+ * Throw speed from the stroke's average.
+ * Nothing at or below the slow line. It then rises smoothly until the knee,
+ * where the throw is the average itself, and a short stroke keeps the ceiling low.
+ */
+function scaleThrow(average: number, lengthPx: number): number {
+  const mag = Math.abs(average);
+  if (!(mag > FLICK_COAST_SPEED)) return 0;
+  const span = FLICK_SPEED_KNEE - FLICK_COAST_SPEED;
+  const grew = smoothstep((mag - FLICK_COAST_SPEED) / span);
+  const gained = FLICK_COAST_SPEED + grew * (mag - FLICK_COAST_SPEED);
+  const capped = Math.min(gained, strokeCeiling(lengthPx));
+  return Math.sign(average) * capped;
+}
+
+/**
+ * Samples the release may read.
+ * The pointer-up is included. A stopped lift keeps only its still tail, so the
+ * swipe before the pause cannot aim the settle. A moving stroke is kept whole.
+ */
+export function releaseFlickSamples(samples: FlickSample[], up?: FlickSample): FlickSample[] {
+  const stamped = finiteFlickSamples(samples);
   if (up && Number.isFinite(up.t) && Number.isFinite(up.y)) {
     const last = stamped[stamped.length - 1];
     if (!last || last.t !== up.t || last.y !== up.y) stamped.push({ t: up.t, y: up.y });
   }
-  if (stoppedBeforeLift(stamped)) return stamped.slice(-2);
-  const end = stamped[stamped.length - 1]?.t ?? 0;
-  const start = end - FLICK_SAMPLE_WINDOW_MS;
-  const recent = stamped.filter((sample) => sample.t >= start);
-  const prior = stamped.filter((sample) => sample.t < start).at(-1);
-  return prior && recent.length > 0 ? [prior, ...recent] : recent;
+  if (!stoppedBeforeLift(stamped)) return stamped;
+  let moved = 0;
+  for (let index = 1; index < stamped.length; index += 1) {
+    if (Math.abs(stamped[index].y - stamped[index - 1].y) >= FLICK_MOVE_PX) moved = index;
+  }
+  return stamped.slice(moved);
 }
 
 /**
  * Release speed of a finger flick, in stops per second.
- * Average of the last steps, ignoring a paint hitch. Same steps, same speed.
- * One shared pitch, no speed cap, and a single bad sample is dropped once.
- * The handle pull does not call this. `flingVelocity` still clamps and skips
- * gaps longer than 80ms; that estimate is not used for a flick.
+ * Only the last stroke counts: from the last reversal, or from touch-down.
+ * Its average speed is the throw. A short stroke cannot throw hard.
+ * The handle pull does not call this.
  */
-export function flickReleaseVelocity(samples: { t: number; y: number }[]): number {
-  if (stoppedBeforeLift(samples)) return 0;
-  const slope = pointerSlope(samples);
-  if (slope === null) return 0;
-  return flickStopsPerSecond(slope * 1000);
+export function flickReleaseVelocity(samples: FlickSample[]): number {
+  const finite = finiteFlickSamples(samples);
+  if (finite.length < 2 || stoppedBeforeLift(finite)) return 0;
+  const stroke = lastStroke(withoutLateLift(finite));
+  if (stroke.length < 2) return 0;
+  const first = stroke[0];
+  const last = stroke[stroke.length - 1];
+  const dt = last.t - first.t;
+  const dy = last.y - first.y;
+  if (!(dt > 0) || Math.abs(dy) < FLICK_MOVE_PX) return 0;
+  return scaleThrow(flickStopsPerSecond((dy / dt) * 1000), Math.abs(dy));
 }
 
 /**
@@ -517,7 +645,9 @@ export function fingerBrakeDecel(reelVelocity: number, fingerVelocity: number): 
  * coalesced tail does not replace the swipe with a hold-still sample.
  */
 export function fingerStopsPerSecond(samples: { t: number; y: number }[]): number {
-  return flickReleaseVelocity(samples);
+  const slope = pointerSlope(samples);
+  if (slope === null) return 0;
+  return flickStopsPerSecond(slope * 1000);
 }
 
 function cappedFingerTarget(fingerVelocity: number): number {

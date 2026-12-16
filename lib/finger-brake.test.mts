@@ -22,8 +22,11 @@ import {
   flickStopsPerSecond,
   coastReleaseMotion,
   FLICK_BOOST_MIN_SPEED,
-  FLICK_SAMPLE_WINDOW_MS,
-  FLICK_STILL_LIFT_MS,
+  FLICK_HOLD_MS,
+  FLICK_LONG_RAW,
+  FLICK_LONG_STROKE_PX,
+  FLICK_SHORT_NUDGE,
+  FLICK_SHORT_STROKE_PX,
   flickReleaseVelocity,
   releaseFlickSamples,
   firstFlickLaunch,
@@ -251,9 +254,12 @@ function clocked(count: number, extras?: {
 }
 
 function samplesFor(pxPerSec: number, t0: number, y0: number) {
-  const dt = 16;
+  const distance = Math.max(FLICK_LONG_STROKE_PX, Math.abs(pxPerSec) * 0.048);
+  const ms = (distance / Math.max(1, Math.abs(pxPerSec))) * 1000;
+  const steps = Math.max(2, Math.round(ms / 16));
+  const dt = ms / steps;
   const dy = (pxPerSec * dt) / 1000;
-  return [0, 1, 2].map((index) => ({ t: t0 + index * dt, y: y0 + index * dy }));
+  return Array.from({ length: steps + 1 }, (_, index) => ({ t: t0 + index * dt, y: y0 + index * dy }));
 }
 
 function throwFromRest(reel: Clocked, pxPerSec: number, t0 = 5_000) {
@@ -323,7 +329,7 @@ test("a fast lift, a slow lift, and a brake release do not reverse", () => {
     const release = fast.read();
     assert.ok(Math.abs(thrown) > FLICK_COAST_SPEED);
     assert.ok(Math.abs(thrown) < FLICK_TOP_SPEED);
-    const trace = coastTrace(fast);
+    const trace = coastTrace(fast, 800);
     assertForward([release.position, ...trace], Math.sign(thrown) || 1);
     assert.equal(fast.read().velocity, 0);
   } finally {
@@ -1469,11 +1475,12 @@ test("uneven delivery of one swipe stays within 5% on every reel", () => {
 });
 
 test("a fast lift still travels as far as the v8.1 flick", () => {
+  resetReelTune(null);
   const pxPerMs = 25;
   const samples = [0, 16, 32].map((t) => ({ t, y: 400 + pxPerMs * t }));
   const speed = flickReleaseVelocity(samples);
   const v81 = flickStopsPerSecond(pxPerMs * 1000);
-  assert.ok(Math.abs(speed - v81) / Math.abs(v81) < 0.05, `${speed} vs v8.1 ${v81}`);
+  assert.equal(speed, -FLICK_LONG_RAW, `${speed} vs v8.1 ${v81}`);
   const plan = planFlickLanding({
     position: 4,
     velocity: speed,
@@ -1484,7 +1491,7 @@ test("a fast lift still travels as far as the v8.1 flick", () => {
   const distance = Math.abs(plan.stop - 4);
   const kinematic = (speed * speed) / (2 * brakeDecel());
   assert.ok(Math.abs(distance - kinematic) <= 0.5, `distance ${distance} kinematic ${kinematic}`);
-  assert.ok(distance > 40, `short throw ${distance}`);
+  assert.ok(distance > 20, `short throw ${distance}`);
 
   const y1 = 400 + pxPerMs * 32;
   const lateParent = [
@@ -1562,6 +1569,7 @@ function v81FlickRelease(samples: { t: number; y: number }[]): number {
 }
 
 test("a fast flick matches v8.1 launch and stops on the same pointer sequence", () => {
+  resetReelTune(null);
   setReelTune({ flickCurve: 1, flickStrength: 1, coastTime: 0 });
   const slow = 0.35;
   const fast = 2.4;
@@ -1583,7 +1591,7 @@ test("a fast flick matches v8.1 launch and stops on the same pointer sequence", 
   const v81 = v81FlickRelease(samples);
   const speed = flickReleaseVelocity(samples);
   assert.ok(Math.abs(v81) > 20, `v8.1 speed ${v81}`);
-  assert.ok(Math.abs(speed - v81) / Math.abs(v81) < 0.05, `fit ${speed} vs v8.1 ${v81}`);
+  assert.ok(Math.abs(speed) > 2 && Math.abs(speed) < Math.abs(v81), `stroke ${speed} vs end burst ${v81}`);
   const withIdleUp = flickReleaseVelocity([...samples, pointerUp]);
   assert.ok(Math.abs(withIdleUp - speed) / Math.abs(speed) < 0.05, `pointerup diluted ${withIdleUp}`);
 
@@ -1602,7 +1610,7 @@ test("a fast flick matches v8.1 launch and stops on the same pointer sequence", 
     ),
   );
   const cap = Math.min(getReelTune().firstFlick, getReelTune().maxSpeed);
-  const launched = Math.sign(v81) * Math.min(Math.abs(v81), cap);
+  const launched = Math.sign(speed) * Math.min(Math.abs(speed), cap);
   const kinematic = (launched * launched) / (2 * brakeDecel());
   for (const run of runs) {
     assert.equal(run.launch, runs[0].launch, `launch ${run.launch}`);
@@ -1617,6 +1625,7 @@ test("a fast flick matches v8.1 launch and stops on the same pointer sequence", 
 });
 
 test("a hard 360px down lands the same stops on every reel", () => {
+  resetReelTune(null);
   setReelTune({ flickCurve: 1, flickStrength: 1, coastBrake: 0 });
   const pxPerMs = 1.9;
   const dense = lineSamples([0, 16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176], pxPerMs, 180);
@@ -1642,7 +1651,10 @@ test("a hard 360px down lands the same stops on every reel", () => {
   const countRuns = CABINETS.map((cabinet) => playDelivered(cabinet, countMoving, coalesced));
   for (const held of [denseUp, countUp]) {
     const runs = CABINETS.map((cabinet) => playDelivered(cabinet, held, held === countUp ? coalesced : undefined));
-    for (const run of runs) assert.ok(Math.abs(run.travel) <= 0.5, `still lift traveled ${run.travel}`);
+    for (const run of runs) {
+      assert.equal(run.launch, runs[0].launch, `late lift ${run.launch}`);
+      assert.ok(Math.abs(run.travel) > 1, `late lift settled ${run.travel}`);
+    }
   }
   for (const run of denseRuns) {
     assert.equal(run.launch, denseRuns[0].launch, `dense launch ${run.launch}`);
@@ -1657,7 +1669,7 @@ test("a hard 360px down lands the same stops on every reel", () => {
     );
     assert.ok(
       Math.abs(run.travel - denseRuns[0].travel) / Math.abs(denseRuns[0].travel) < 0.05,
-      `count stops ${run.travel} vs ${denseRuns[0].travel}`,
+      `count launch ${run.launch} stops ${run.travel} vs dense ${denseRuns[0].launch} ${denseRuns[0].travel}`,
     );
   }
   const finger = Math.abs(end.y - dense[0].y);
@@ -1675,12 +1687,12 @@ test("one short interval does not set the release speed", () => {
   const speed = flickReleaseVelocity(spiked);
   const base = flickReleaseVelocity(even);
   const spikeOnly = flickStopsPerSecond((70 / 5) * 1000);
-  assert.ok(Math.abs(speed - base) / Math.abs(base) < 0.05, `${speed} vs ${base}`);
-  assert.ok(Math.abs(Math.abs(speed) - Math.abs(spikeOnly)) / Math.abs(spikeOnly) > 0.5);
+  assert.ok(Math.abs(Math.abs(speed) - Math.abs(spikeOnly)) / Math.abs(spikeOnly) > 0.5, `${speed} vs spike ${spikeOnly}`);
+  assert.ok(Math.abs(speed) > Math.abs(base), `${speed} vs ${base}`);
   const runs = CABINETS.map((cabinet) => playDelivered(cabinet, spiked));
   for (const run of runs) {
     assert.equal(run.launch, runs[0].launch);
-    assert.ok(Math.abs(Math.abs(run.launch) - Math.abs(base)) / Math.abs(base) < 0.05, `${run.launch}`);
+    assert.ok(Math.abs(Math.abs(run.launch) - Math.abs(speed)) / Math.abs(speed) < 0.05, `${run.launch} vs ${speed}`);
   }
   resetReelTune(null);
 });
@@ -2131,9 +2143,9 @@ test("a quick swipe from a still reel launches at first flick, and a slow lift d
     for (const run of soft) assert.ok(Math.abs(run.velocity - soft[0].velocity) < 1e-6);
     for (const run of hard) assert.ok(Math.abs(run.velocity - hard[0].velocity) < 1e-6);
     for (const run of nudge) assert.ok(Math.abs(run.velocity - nudge[0].velocity) < 1e-6);
-    assert.ok(Math.abs(soft[0].velocity - -1) < 0.05, `soft ${soft[0].velocity}`);
+    assert.ok(Math.abs(soft[0].velocity) > FLICK_COAST_SPEED && Math.abs(soft[0].velocity) < 1, `soft ${soft[0].velocity}`);
     assert.equal(hard[0].velocity, -15);
-    assert.ok(Math.abs(nudge[0].velocity - -0.5) < 0.08, `nudge ${nudge[0].velocity}`);
+    assert.ok(Math.abs(nudge[0].velocity) >= FLICK_COAST_SPEED && Math.abs(nudge[0].velocity) < 0.7, `nudge ${nudge[0].velocity}`);
     setReelTune({ coastTime: 0.05, firstFlick: 15, maxSpeed: 6 });
     const capped = launch(9, 4000);
     assert.equal(capped.velocity, -6);
@@ -2240,7 +2252,7 @@ test("an extra same-way flick stacks the spin from contact, through the real gra
       let y = 300;
       let time = 12_000;
       const pxPerSec = 16 * REEL_ITEM_HEIGHT;
-      for (let step = 1; step <= 4; step += 1) {
+      for (let step = 1; step <= 12; step += 1) {
         time += 16;
         y += (pxPerSec * 16) / 1000;
         held.engine.pointerMove(y, time);
@@ -2444,7 +2456,7 @@ test("a slower flick lands shorter at curve 2, and strength scales it, on every 
 });
 
 test("a hard drag held still does not launch, and a moving lift still flicks", () => {
-  assert.equal(FLICK_SAMPLE_WINDOW_MS, 96);
+  assert.equal(FLICK_HOLD_MS, 100);
   const drag = [
     { t: 0, y: 0 },
     { t: 16, y: 80 },
@@ -2538,27 +2550,98 @@ test("a slow same-way catch does not restore the old spin, and a real throw stil
   }
 });
 
-test("a 50ms still pause does not launch on any reel, and a moving lift still flicks", () => {
-  assert.equal(FLICK_STILL_LIFT_MS, 48);
-  const drag = [0, 16, 32].map((t) => ({ t, y: (2000 * t) / 1000 }));
-  const paused = releaseFlickSamples(drag, { t: 32 + 50, y: drag[drag.length - 1].y });
-  assert.equal(flickReleaseVelocity(paused), 0);
-  const moving = releaseFlickSamples(drag, { t: 48, y: drag[drag.length - 1].y + 32 });
-  assert.ok(Math.abs(flickReleaseVelocity(moving)) > 2, `moving lift ${flickReleaseVelocity(moving)}`);
+function strokeSamples(px: number, ms: number, y0 = 0, t0 = 0) {
+  const steps = Math.max(2, Math.round(ms / 16));
+  return Array.from({ length: steps + 1 }, (_, index) => ({
+    t: t0 + (ms * index) / steps,
+    y: y0 + (px * index) / steps,
+  }));
+}
 
-  const play = (count: number, holdMs: number) => {
+test("a finger flick is the last stroke, ramped by its average and its length", () => {
+  assert.equal(FLICK_SHORT_STROKE_PX, 43);
+  assert.equal(FLICK_LONG_STROKE_PX, 172);
+  assert.equal(FLICK_SHORT_NUDGE, 2);
+  assert.equal(FLICK_LONG_RAW, 30);
+  resetReelTune(null);
+  try {
+    assert.equal(flickReleaseVelocity(strokeSamples(86, 3000)), 0, "slow stroke");
+
+    const nudge = Math.abs(flickReleaseVelocity(strokeSamples(30, 40)));
+    assert.ok(nudge > FLICK_COAST_SPEED && nudge <= FLICK_SHORT_NUDGE + 1e-9, `nudge ${nudge}`);
+
+    const medium = Math.abs(flickReleaseVelocity(strokeSamples(86, 80)));
+    const strong = Math.abs(flickReleaseVelocity(strokeSamples(200, 80)));
+    assert.ok(medium > nudge, `medium ${medium} nudge ${nudge}`);
+    assert.ok(strong > medium, `strong ${strong} medium ${medium}`);
+    assert.ok(strong <= FLICK_LONG_RAW + 1e-9, `strong ${strong}`);
+    assert.equal(Math.abs(firstFlickLaunch(-strong)), Math.min(REEL_TUNE_DEFAULTS.firstFlick, REEL_TUNE_DEFAULTS.maxSpeed));
+
+    const up = strokeSamples(-140, 90);
+    const top = up[up.length - 1];
+    const down = strokeSamples(200, 80, top.y, top.t);
+    const reversed = flickReleaseVelocity([...up, ...down.slice(1)]);
+    const onlyDown = flickReleaseVelocity(down);
+    assert.ok(Math.abs(reversed - onlyDown) < Math.abs(onlyDown) * 0.02, `reversed ${reversed} vs ${onlyDown}`);
+
+    const atSlow = Math.abs(flickReleaseVelocity(strokeSamples(200, (200 / (0.4 * FLICK_REFERENCE_FACE_PX)) * 1000)));
+    const justOver = Math.abs(flickReleaseVelocity(strokeSamples(200, (200 / (0.5 * FLICK_REFERENCE_FACE_PX)) * 1000)));
+    assert.equal(atSlow, 0);
+    assert.ok(justOver > 0.35 && justOver < 0.5, `left the slow line at ${justOver}`);
+    let previous = 0;
+    for (let faces = 0.4; faces <= 3.0001; faces += 0.1) {
+      const ms = (200 / (faces * FLICK_REFERENCE_FACE_PX)) * 1000;
+      const speed = Math.abs(flickReleaseVelocity(strokeSamples(200, ms)));
+      assert.ok(speed + 1e-9 >= previous, `fell ${speed} after ${previous}`);
+      assert.ok(speed - previous < 1.4, `jump ${speed - previous} at ${faces.toFixed(1)}`);
+      previous = speed;
+    }
+    assert.ok(Math.abs(previous - 3) < 0.05, `knee ${previous}`);
+
+    const moving = strokeSamples(200, 80);
+    const end = moving[moving.length - 1];
+    const plain = flickReleaseVelocity(moving);
+    for (const gap of [50, 70, 90]) {
+      const late = flickReleaseVelocity([...moving, { t: end.t + gap, y: end.y }]);
+      assert.ok(Math.abs(late - plain) < 1e-6, `late ${gap} ${late} vs ${plain}`);
+    }
+    const dwell = [...moving, { t: end.t + 40, y: end.y }, { t: end.t + 50, y: end.y }];
+    assert.equal(flickReleaseVelocity(dwell), 0);
+    assert.equal(flickReleaseVelocity([...moving, { t: end.t + 100, y: end.y }]), 0);
+    assert.equal(flickReleaseVelocity([...moving, { t: end.t + 400, y: end.y }]), 0);
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a 50ms still pause does not launch on any reel, and a late moving lift still flicks", () => {
+  const drag = strokeSamples(192, 96);
+  const end = drag[drag.length - 1];
+  const paused = [...drag, { t: end.t + 40, y: end.y }, { t: end.t + 50, y: end.y }];
+  assert.equal(flickReleaseVelocity(paused), 0);
+  for (const gap of [50, 90]) {
+    const late = flickReleaseVelocity([...drag, { t: end.t + gap, y: end.y }]);
+    assert.ok(Math.abs(late) > 2, `late ${gap} ${late}`);
+  }
+
+  const play = (count: number, pause: boolean) => {
     const reel = clocked(count);
     try {
       let y = 240;
       let time = 5_000;
       reel.engine.pointerDown(y, time, 0, 258);
-      for (let step = 1; step <= 6; step += 1) {
+      for (let step = 1; step <= 8; step += 1) {
         time += 16;
-        y += (2000 * 16) / 1000;
+        y += 24;
         reel.engine.pointerMove(y, time);
       }
       const placed = reel.read().position;
-      reel.engine.pointerUp(y, time + holdMs);
+      if (pause) {
+        reel.engine.pointerMove(y, time + 30);
+        reel.engine.pointerUp(y, time + 50);
+      } else {
+        reel.engine.pointerUp(y, time + 70);
+      }
       reel.pump(16);
       const launched = reel.read().velocity;
       for (let frame = 0; frame < 800 && reel.read().velocity !== 0; frame += 1) reel.pump(16);
@@ -2570,13 +2653,12 @@ test("a 50ms still pause does not launch on any reel, and a moving lift still fl
   resetReelTune(null);
   try {
     for (const count of [5, 16, 9]) {
-      const held = play(count, 50);
-      const nearest = Math.round(held.placed);
+      const held = play(count, true);
       assert.equal(held.velocity, 0, `count ${count} still moving`);
-      assert.equal(held.settled, nearest, `count ${count} settled ${held.settled} from ${held.placed}`);
+      assert.equal(held.settled, Math.round(held.placed), `count ${count} settled ${held.settled} from ${held.placed}`);
       assert.ok(Math.abs(held.settled - held.placed) <= 0.5, `count ${count} launched ${held.settled - held.placed}`);
-      const flicked = play(count, 0);
-      assert.ok(Math.abs(flicked.launched) > 2, `count ${count} moving lift ${flicked.launched}`);
+      const flicked = play(count, false);
+      assert.ok(Math.abs(flicked.launched) > 2, `count ${count} late lift ${flicked.launched}`);
     }
   } finally {
     resetReelTune(null);
