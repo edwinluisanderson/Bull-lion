@@ -21,7 +21,9 @@ import {
   fingerStopsPerSecond,
   flickStopsPerSecond,
   coastReleaseMotion,
+  FLICK_SAMPLE_WINDOW_MS,
   flickReleaseVelocity,
+  releaseFlickSamples,
   firstFlickLaunch,
   planFingerRelease,
   shapeFlickSpeed,
@@ -2431,6 +2433,101 @@ test("a slower flick lands shorter at curve 2, and strength scales it, on every 
     same(boostStrong);
     assert.ok(Math.abs(boostCurved[0]) < Math.abs(boostStraight[0]), `boost travel ${boostCurved[0]} vs ${boostStraight[0]}`);
     assert.ok(Math.abs(boostStrong[0]) > Math.abs(boostCurved[0]), `boost strength travel ${boostStrong[0]} vs ${boostCurved[0]}`);
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a hard drag held still does not launch, and a moving lift still flicks", () => {
+  assert.equal(FLICK_SAMPLE_WINDOW_MS, 96);
+  const drag = [
+    { t: 0, y: 0 },
+    { t: 16, y: 80 },
+    { t: 32, y: 160 },
+  ];
+  assert.equal(flickReleaseVelocity(releaseFlickSamples(drag, { t: 332, y: 160 })), 0);
+  assert.ok(Math.abs(flickReleaseVelocity(releaseFlickSamples(drag, { t: 48, y: 240 }))) > 2);
+
+  const play = (holdMs: number) => {
+    const reel = clocked(9);
+    try {
+      let y = 280;
+      let time = 5_000;
+      reel.engine.pointerDown(y, time, 0, 258);
+      for (let step = 1; step <= 6; step += 1) {
+        time += 16;
+        y += 48;
+        reel.engine.pointerMove(y, time);
+      }
+      const placed = reel.read().position;
+      reel.engine.pointerUp(y, time + holdMs);
+      reel.pump(16);
+      const launched = reel.read().velocity;
+      for (let frame = 0; frame < 800 && reel.read().velocity !== 0; frame += 1) reel.pump(16);
+      return { placed, launched, settled: reel.read().position, velocity: reel.read().velocity };
+    } finally {
+      reel.restore();
+    }
+  };
+  resetReelTune(null);
+  try {
+    const held = play(250);
+    const flicked = play(0);
+    assert.equal(held.velocity, 0);
+    assert.ok(Math.abs(held.settled - Math.round(held.settled)) < 0.02, `face ${held.settled}`);
+    assert.ok(Math.abs(held.settled - held.placed) < 1, `held launched ${held.settled - held.placed}`);
+    assert.ok(Math.abs(flicked.launched) > 2, `moving lift ${flicked.launched}`);
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a slow same-way catch does not restore the old spin, and a real throw still boosts", () => {
+  resetReelTune(null);
+  try {
+    const slowFinger = flickStopsPerSecond(80);
+    const slow = planFingerRelease({
+      spinAtContact: -9.4,
+      braking: false,
+      reelVelocity: 0,
+      fingerVelocity: slowFinger,
+    });
+    assert.ok(Math.abs(slowFinger) > 60 / FLICK_REFERENCE_FACE_PX);
+    assert.ok(Math.abs(slow.velocity) < 2, `slow catch ${slow.velocity}`);
+    const thrown = planFingerRelease({
+      spinAtContact: -9.4,
+      braking: false,
+      reelVelocity: 0,
+      fingerVelocity: -16,
+    });
+    assert.ok(Math.abs(thrown.velocity) > Math.abs(-9.4), `boost ${thrown.velocity}`);
+
+    setReelTune({ coastTime: 0, coastBrake: 0 });
+    const reel = clocked(9);
+    try {
+      throwFromRest(reel, (9.4 / REEL_TUNE_DEFAULTS.flickStrength) * REEL_ITEM_HEIGHT, 5_000);
+      reel.pump(16);
+      const spin = reel.read().velocity;
+      assert.ok(spin < -8, `spin ${spin}`);
+      let y = 360;
+      let time = 8_000;
+      reel.engine.pointerDown(y, time, 40, 258);
+      const pxPerSec = 80;
+      for (let step = 1; step <= 16; step += 1) {
+        time += 16;
+        y += (pxPerSec * 16) / 1000;
+        reel.engine.pointerMove(y, time);
+        reel.pump(16);
+      }
+      for (let frame = 0; frame < 240 && Math.abs(reel.read().velocity) > 1; frame += 1) reel.pump(16);
+      reel.engine.pointerUp(y, time + 40);
+      reel.pump(16);
+      const launched = Math.abs(reel.read().velocity);
+      assert.ok(launched < Math.abs(spin) * 0.5, `relaunched ${reel.read().velocity} from ${spin}`);
+      assert.ok(launched < 4, `relaunched ${reel.read().velocity} from ${spin}`);
+    } finally {
+      reel.restore();
+    }
   } finally {
     resetReelTune(null);
   }

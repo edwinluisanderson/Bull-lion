@@ -356,6 +356,12 @@ test("the tune toggle opens and closes the panel", () => {
   assert.match(knob, /border-radius:\s*50%/);
   assert.match(css, /\.reel-tune-dock\[data-open="false"\]\[data-clear="false"\]\s*\{[^}]*visibility:\s*hidden/);
   assert.match(css, /min-height:\s*44px/);
+  const wide = css.slice(css.indexOf("@media (min-width: 380px)"));
+  assert.match(wide, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto/);
+  assert.match(wide, /\.reel-tune-adjust\s*\{[^}]*gap:\s*6px/);
+  assert.match(wide, /\.reel-tune-adjust \.reel-tune-step\s*\{[^}]*width:\s*46px/);
+  assert.match(wide, /\.reel-tune-adjust \.reel-tune-default\s*\{[^}]*margin-left:\s*0/);
+  assert.match(readFileSync(new URL("../components/reel-tune-panel.tsx", import.meta.url), "utf8"), /\.window-frame/);
   const button = { left: 8, top: 588, right: 52, bottom: 632 };
   const reel = { left: 40, top: 539, right: 120, bottom: 797 };
   assert.equal(rectsOverlap(button, reel), true);

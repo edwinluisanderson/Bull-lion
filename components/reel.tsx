@@ -40,6 +40,8 @@ import {
   coastReleaseMotion,
   flickReleaseVelocity,
   planFingerRelease,
+  releaseFlickSamples,
+  shapeFlickSpeed,
   planFlickLanding,
   stepFingerBrake,
 } from "@/lib/flick-physics";
@@ -826,7 +828,9 @@ export function createReelEngine(options: {
    */
   function grabFinger() {
     const finger = drag ? fingerStopsPerSecond(drag.samples) : 0;
-    if (Math.abs(finger) <= FINGER_STILL_SPEED) spinAtContact = 0;
+    const realThrow =
+      Math.abs(finger) > FINGER_STILL_SPEED && Math.abs(shapeFlickSpeed(finger)) >= FLICK_COAST_SPEED;
+    if (!realThrow) spinAtContact = 0;
     fingerBraking = false;
     pullAssist = null;
     if (!drag) {
@@ -1567,25 +1571,21 @@ export function createReelEngine(options: {
       if (phase !== "drag" || !drag) return;
       const braking = fingerBraking;
       pullAssist = null;
-      if (!braking && Number.isFinite(y) && Number.isFinite(time)) {
+      let releaseStamp: { t: number; y: number } | undefined;
+      if (Number.isFinite(y) && Number.isFinite(time)) {
         const last = drag.samples[drag.samples.length - 1];
         const prev = drag.samples[drag.samples.length - 2] ?? last;
         const lift = last ? (y as number) - last.y : 0;
         const gestureDir = last && prev && last !== prev ? Math.sign(last.y - prev.y) : 0;
         const reverses = gestureDir !== 0 && Math.sign(lift) === -gestureDir && Math.abs(lift) > 1;
-        // A pointer-up that does not move is not part of the flick. Averaging
-        // it in stretched the final motion and cut the throw about in half.
         const moved = Math.abs(lift) >= 2;
-        if (!reverses && last && moved) {
-          drag.samples.push({ t: time as number, y: y as number });
+        if (!braking && !reverses && last && moved) {
           setPos(drag.originPos - ((y as number) - drag.originY) / REEL_ITEM_HEIGHT);
         }
-      } else if (braking && Number.isFinite(y) && Number.isFinite(time)) {
-        const last = drag.samples[drag.samples.length - 1];
-        const moved = last && Math.abs((y as number) - last.y) >= 2;
-        if (moved) drag.samples.push({ t: time as number, y: y as number });
+        // A reversing lift does not become the flick. The time still ends the window.
+        releaseStamp = { t: time as number, y: reverses && last ? last.y : (y as number) };
       }
-      const samples = drag.samples;
+      const samples = releaseFlickSamples(drag.samples, releaseStamp);
       const contact = spinAtContact;
       drag = null;
       fingerBraking = false;

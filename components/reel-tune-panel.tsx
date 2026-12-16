@@ -53,15 +53,18 @@ export function ReelTunePanel() {
       const button = dock.querySelector(".reel-tune-toggle");
       if (!(button instanceof HTMLElement)) return;
       const box = button.getBoundingClientRect();
-      const obstacles = document.querySelectorAll('[data-testid^="reel-"], .pull-ball, .hp-coin, .hp-logo-coin');
+      const obstacles = document.querySelectorAll(
+        '[data-testid^="reel-"], .pull-ball, .hp-coin, .hp-logo-coin, .window-frame',
+      );
       let hit = false;
       for (const el of obstacles) {
         const r = el.getBoundingClientRect();
         if (r.width < 1 || r.height < 1) continue;
+        const pad = el.classList.contains("window-frame") ? 8 : 0;
         if (
           rectsOverlap(
             { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-            { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+            { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad },
           )
         ) {
           hit = true;

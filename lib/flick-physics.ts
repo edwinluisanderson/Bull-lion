@@ -25,11 +25,33 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
 }
 
 /**
- * Finger samples used to read a flick.
- * Long enough to cover a hard swipe whose events arrive late or unevenly,
- * so one reel's missing middle sample does not change the slope.
+ * How far back from the pointer-up a release may look.
+ * Long enough that a flick whose pointer-up arrives a couple of frames late
+ * still includes the ~30ms release fit. A finger held still past this window
+ * has no recent movement, so the lift is not a flick.
  */
-export const FLICK_SAMPLE_WINDOW_MS = 400;
+export const FLICK_SAMPLE_WINDOW_MS = 96;
+
+/**
+ * Samples that can still set the release speed.
+ * Older motion is dropped. The pointer-up is included even when it did not
+ * move, so the window ends at the lift.
+ */
+export function releaseFlickSamples(
+  samples: { t: number; y: number }[],
+  up?: { t: number; y: number },
+): { t: number; y: number }[] {
+  const stamped = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+  if (up && Number.isFinite(up.t) && Number.isFinite(up.y)) {
+    const last = stamped[stamped.length - 1];
+    if (!last || last.t !== up.t || last.y !== up.y) stamped.push({ t: up.t, y: up.y });
+  }
+  const end = stamped[stamped.length - 1]?.t ?? 0;
+  const start = end - FLICK_SAMPLE_WINDOW_MS;
+  const recent = stamped.filter((sample) => sample.t >= start);
+  const prior = stamped.filter((sample) => sample.t < start).at(-1);
+  return prior && recent.length > 0 ? [prior, ...recent] : recent;
+}
 
 /**
  * Release speed of a finger flick, in stops per second.
@@ -628,8 +650,14 @@ export function planFingerRelease(input: {
     if (input.braking) return { kind: "coast", velocity: reel };
     return { kind: "nearest", velocity: finger };
   }
+  // A slow catch can still read above the raw threshold. The saved spin is
+  // only added back for a throw whose shaped speed is itself a flick.
+  const realThrow = Math.abs(shapeFlickSpeed(finger)) >= FLICK_COAST_SPEED;
   const stacked =
-    Math.abs(contact) > SPIN_CONTACT_EPSILON && Math.sign(contact) === Math.sign(finger);
+    realThrow &&
+    Math.abs(contact) > SPIN_CONTACT_EPSILON &&
+    Math.sign(contact) === Math.sign(finger) &&
+    Math.sign(finger) !== 0;
   if (stacked) return { kind: "flick", velocity: windFlickSpeed(contact, finger) };
   if (input.braking) return { kind: "flick", velocity: windFlickSpeed(reel, finger) };
   return { kind: "flick", velocity: firstFlickLaunch(finger) };

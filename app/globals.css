@@ -6300,11 +6300,20 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 
 @media (min-width: 380px) {
   .reel-tune-dock[data-open="true"] .reel-tune-panel {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "nav actions"
       "adjust actions";
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .reel-tune-dock[data-open="true"] .reel-tune-adjust {
+    gap: 6px;
+  }
+  .reel-tune-dock[data-open="true"] .reel-tune-adjust .reel-tune-step {
+    width: 46px;
+  }
+  .reel-tune-dock[data-open="true"] .reel-tune-adjust .reel-tune-default {
+    margin-left: 0;
   }
   .reel-tune-actions {
     flex-direction: column;
