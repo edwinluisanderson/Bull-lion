@@ -30,22 +30,6 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
  */
 export const FLICK_MOVE_PX = 2;
 
-/**
- * A stationary pointer-up at least this long after the last sample is a hold.
- * A shorter gap with no sample in it is a lift reported late, not a stop.
- */
-export const FLICK_HOLD_MS = 100;
-
-/**
- * How far before the lift we look for a finger that has actually stopped.
- * A still sample here, seen within {@link FLICK_STILL_FOLLOW_MS} of the last
- * movement, is a stop. A later duplicate of that position is a late report.
- */
-export const FLICK_STILL_STRETCH_MS = 32;
-
-/** A still sample this soon after the last movement was the finger stopping. */
-export const FLICK_STILL_FOLLOW_MS = 40;
-
 /** Half a metal face. A shorter stroke can only nudge. */
 export const FLICK_SHORT_STROKE_PX = FLICK_REFERENCE_FACE_PX / 2;
 
@@ -89,12 +73,6 @@ function smoothstep(unit: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/**
- * The finger stopped before the lift.
- * A single stationary pointer-up under {@link FLICK_HOLD_MS} is a late report
- * of a flick that was still moving. A hold of that length, or a stretch of
- * samples that stay under {@link FLICK_MOVE_PX}, is a real stop.
- */
 function spanPx(samples: FlickSample[]): number {
   let top = samples[0]?.y ?? 0;
   let bottom = top;
@@ -105,23 +83,27 @@ function spanPx(samples: FlickSample[]): number {
   return top - bottom;
 }
 
+/**
+ * The finger was observed sitting still before the lift.
+ * Still means the position stayed under {@link FLICK_MOVE_PX}, including a
+ * held finger whose events repeat the same spot or jitter by about 1px.
+ * A single pointer-up after a sample that actually moved is a late report
+ * of a flick, however long the timestamp gap is. The gap is not the decision.
+ */
 export function stoppedBeforeLift(samples: FlickSample[]): boolean {
   const finite = finiteFlickSamples(samples);
   if (finite.length < 2) return false;
-  const last = finite[finite.length - 1];
-  const prev = finite[finite.length - 2];
-  if (Math.abs(last.y - prev.y) >= FLICK_MOVE_PX) return false;
-  if (last.t - prev.t >= FLICK_HOLD_MS) return true;
-  const stretch = finite.filter((sample) => sample.t >= last.t - FLICK_STILL_STRETCH_MS);
-  if (stretch.length < 2 || spanPx(stretch) >= FLICK_MOVE_PX) return false;
-  let lastMove = finite[0].t;
-  for (let index = 1; index < finite.length; index += 1) {
-    if (Math.abs(finite[index].y - finite[index - 1].y) >= FLICK_MOVE_PX) lastMove = finite[index].t;
-  }
-  return stretch.some((sample) => sample.t < last.t && sample.t - lastMove <= FLICK_STILL_FOLLOW_MS);
+  let index = finite.length - 1;
+  while (index > 0 && Math.abs(finite[index].y - finite[index - 1].y) < FLICK_MOVE_PX) index -= 1;
+  const flat = finite.slice(index);
+  // [last moving sample, pointer-up] is a late lift, and so is one extra
+  // duplicate of that position (a late parent event) plus the lift.
+  // Two or more samples sitting within 2px means the finger was held.
+  if (flat.length < 4) return false;
+  return spanPx(flat) < FLICK_MOVE_PX;
 }
 
-/** Drop a late stationary pointer-up so it does not stretch a stroke that was moving. */
+/** Drop a late stationary pointer-up so its timestamp does not dilute the stroke. */
 function withoutLateLift(samples: FlickSample[]): FlickSample[] {
   if (stoppedBeforeLift(samples)) return samples;
   let lastMove = 0;
@@ -130,10 +112,8 @@ function withoutLateLift(samples: FlickSample[]): FlickSample[] {
   }
   if (lastMove === 0) return samples;
   const end = samples[samples.length - 1];
-  const moved = samples[lastMove];
-  if (Math.abs(end.y - moved.y) >= FLICK_MOVE_PX) return samples;
-  if (end.t - moved.t >= FLICK_HOLD_MS) return samples;
-  return samples.slice(0, lastMove + 1);
+  if (Math.abs(end.y - samples[lastMove].y) < FLICK_MOVE_PX) return samples.slice(0, lastMove + 1);
+  return samples;
 }
 
 /** From the last reversal, or from touch-down when the finger never reversed. */

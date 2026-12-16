@@ -22,7 +22,6 @@ import {
   flickStopsPerSecond,
   coastReleaseMotion,
   FLICK_BOOST_MIN_SPEED,
-  FLICK_HOLD_MS,
   FLICK_LONG_RAW,
   FLICK_LONG_STROKE_PX,
   FLICK_SHORT_NUDGE,
@@ -2456,13 +2455,14 @@ test("a slower flick lands shorter at curve 2, and strength scales it, on every 
 });
 
 test("a hard drag held still does not launch, and a moving lift still flicks", () => {
-  assert.equal(FLICK_HOLD_MS, 100);
   const drag = [
     { t: 0, y: 0 },
     { t: 16, y: 80 },
     { t: 32, y: 160 },
   ];
-  assert.equal(flickReleaseVelocity(releaseFlickSamples(drag, { t: 332, y: 160 })), 0);
+  const heldSamples = releaseFlickSamples(drag, { t: 48, y: 160 });
+  heldSamples.push({ t: 80, y: 161 }, { t: 332, y: 160 });
+  assert.equal(flickReleaseVelocity(heldSamples), 0);
   assert.ok(Math.abs(flickReleaseVelocity(releaseFlickSamples(drag, { t: 48, y: 240 }))) > 2);
 
   const play = (holdMs: number) => {
@@ -2477,6 +2477,12 @@ test("a hard drag held still does not launch, and a moving lift still flicks", (
         reel.engine.pointerMove(y, time);
       }
       const placed = reel.read().position;
+      if (holdMs > 0) {
+        const spots = Math.max(1, Math.round(holdMs / 16));
+        for (let step = 1; step <= spots; step += 1) {
+          reel.engine.pointerMove(y + (step % 2 === 0 ? 1 : 0), time + (holdMs * step) / spots);
+        }
+      }
       reel.engine.pointerUp(y, time + holdMs);
       reel.pump(16);
       const launched = reel.read().velocity;
@@ -2601,14 +2607,25 @@ test("a finger flick is the last stroke, ramped by its average and its length", 
     const moving = strokeSamples(200, 80);
     const end = moving[moving.length - 1];
     const plain = flickReleaseVelocity(moving);
-    for (const gap of [50, 70, 90]) {
+    for (const gap of [50, 70, 90, 110, 140]) {
       const late = flickReleaseVelocity([...moving, { t: end.t + gap, y: end.y }]);
       assert.ok(Math.abs(late - plain) < 1e-6, `late ${gap} ${late} vs ${plain}`);
     }
-    const dwell = [...moving, { t: end.t + 40, y: end.y }, { t: end.t + 50, y: end.y }];
+    const dwell = [
+      ...moving,
+      { t: end.t + 16, y: end.y },
+      { t: end.t + 34, y: end.y + 1 },
+      { t: end.t + 50, y: end.y },
+    ];
     assert.equal(flickReleaseVelocity(dwell), 0);
-    assert.equal(flickReleaseVelocity([...moving, { t: end.t + 100, y: end.y }]), 0);
-    assert.equal(flickReleaseVelocity([...moving, { t: end.t + 400, y: end.y }]), 0);
+    const hold = (ms: number) => [
+      ...moving,
+      { t: end.t + ms / 3, y: end.y },
+      { t: end.t + (2 * ms) / 3, y: end.y + 1 },
+      { t: end.t + ms, y: end.y },
+    ];
+    assert.equal(flickReleaseVelocity(hold(100)), 0);
+    assert.equal(flickReleaseVelocity(hold(300)), 0);
   } finally {
     resetReelTune(null);
   }
@@ -2617,9 +2634,9 @@ test("a finger flick is the last stroke, ramped by its average and its length", 
 test("a 50ms still pause does not launch on any reel, and a late moving lift still flicks", () => {
   const drag = strokeSamples(192, 96);
   const end = drag[drag.length - 1];
-  const paused = [...drag, { t: end.t + 40, y: end.y }, { t: end.t + 50, y: end.y }];
+  const paused = [...drag, { t: end.t + 16, y: end.y }, { t: end.t + 34, y: end.y + 1 }, { t: end.t + 50, y: end.y }];
   assert.equal(flickReleaseVelocity(paused), 0);
-  for (const gap of [50, 90]) {
+  for (const gap of [50, 90, 110, 140]) {
     const late = flickReleaseVelocity([...drag, { t: end.t + gap, y: end.y }]);
     assert.ok(Math.abs(late) > 2, `late ${gap} ${late}`);
   }
@@ -2637,10 +2654,11 @@ test("a 50ms still pause does not launch on any reel, and a late moving lift sti
       }
       const placed = reel.read().position;
       if (pause) {
-        reel.engine.pointerMove(y, time + 30);
+        reel.engine.pointerMove(y, time + 16);
+        reel.engine.pointerMove(y + 1, time + 34);
         reel.engine.pointerUp(y, time + 50);
       } else {
-        reel.engine.pointerUp(y, time + 70);
+        reel.engine.pointerUp(y, time + 130);
       }
       reel.pump(16);
       const launched = reel.read().velocity;
