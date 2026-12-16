@@ -12,6 +12,7 @@ import {
 } from "@/lib/drum";
 import {
   advanceFlickLanding,
+  coastReleaseMotion,
   FLICK_REFERENCE_FACE_PX,
   flickReleaseVelocity,
   flickStopsPerSecond,
@@ -371,10 +372,10 @@ test("the count reel keeps a fast flick's release speed and lands on the predict
     assert.ok(Math.abs(cappedSpeed) <= REEL_SPEED_CAP + 1e-9, `capped frame ${cappedSpeed}`);
     assert.equal(Math.sign(first.velocity), Math.sign(thrownSpeed));
     const launch = Math.sign(thrownSpeed) * 40;
-    const coast = getReelTune().coastTime;
+    const shift = coastReleaseMotion(launch, getReelTune().coastTime, getReelTune().coastBrake);
     const plan = planFlickLanding({
-      position: releasePosition + Math.sign(launch) * Math.abs(launch) * coast,
-      velocity: launch,
+      position: releasePosition + shift.distance,
+      velocity: shift.velocity,
       decel: brakeDecel(),
       count: COUNTS.length,
       isEnabled: allOn,
@@ -557,6 +558,8 @@ test("a slow release 0.062 stops past a face never moves backward", () => {
 });
 
 test("the same pointer sequence settles metal, weight, and count together", () => {
+  setReelTune({ coastBrake: 0 });
+  try {
   const sequences = [
     { name: "slow", dy: 120, steps: 18, gap: 22 },
     { name: "medium-down", dy: 240, steps: 12, gap: 16 },
@@ -592,6 +595,9 @@ test("the same pointer sequence settles metal, weight, and count together", () =
       }
     }
     if (sequence.name === "gapped") assert.ok(Math.abs(runs[0].speed) > FLICK_COAST_SPEED);
+  }
+  } finally {
+    resetReelTune(null);
   }
 });
 

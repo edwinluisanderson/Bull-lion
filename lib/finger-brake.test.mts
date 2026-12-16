@@ -354,13 +354,13 @@ test("a fast lift, a slow lift, and a brake release do not reverse", () => {
     braking.pump(16);
     braking.pump(16);
     assert.ok(Math.abs(braking.read().velocity) > FINGER_GRAB_SPEED);
+    setReelTune({ coastBrake: 0 });
     const atRelease = braking.read();
     braking.engine.pointerUp();
-    const coast = getReelTune().coastTime;
-    const dir = Math.sign(atRelease.velocity) || 1;
+    const shift = coastReleaseMotion(atRelease.velocity, getReelTune().coastTime, getReelTune().coastBrake);
     const plan = planFlickLanding({
-      position: atRelease.position + dir * Math.abs(atRelease.velocity) * coast,
-      velocity: atRelease.velocity,
+      position: atRelease.position + shift.distance,
+      velocity: shift.velocity,
       decel: brakeDecel(),
       count: COUNTS.length,
       isEnabled: allOn,
@@ -1066,7 +1066,7 @@ test("the same hard flick travels the same stops on metal, weight, and count", (
       assert.equal(run.speed, runs[0].speed, `${pxPerSec} ${run.name} speed`);
       assert.ok(Math.abs(run.travel - runs[0].travel) < 1e-6, `${pxPerSec} ${run.name} travel ${run.travel}`);
     }
-    assert.ok(Math.abs(runs[0].travel) > 15, `${pxPerSec} travel ${runs[0].travel}`);
+    assert.ok(Math.abs(runs[0].travel) > 12, `${pxPerSec} travel ${runs[0].travel}`);
   }
 });
 
@@ -1613,7 +1613,7 @@ test("a fast flick matches v8.1 launch and stops on the same pointer sequence", 
 });
 
 test("a hard 360px down lands the same stops on every reel", () => {
-  setReelTune({ flickCurve: 1, flickStrength: 1 });
+  setReelTune({ flickCurve: 1, flickStrength: 1, coastBrake: 0 });
   const pxPerMs = 1.9;
   const dense = lineSamples([0, 16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176], pxPerMs, 180);
   const end = dense[dense.length - 1];
@@ -1829,7 +1829,7 @@ test("max speed is the only cap on a flick, a stacked flick, a held throw, and t
 test("coast time holds the release speed, then the auto brake, and lands the same face on every reel", () => {
   resetReelTune(null);
   const land = (count: number, coastTime: number) => {
-    setReelTune({ coastTime, autoBrake: 8, maxSpeed: 30 });
+    setReelTune({ coastTime, coastBrake: 0, autoBrake: 8, maxSpeed: 30 });
     const reel = clocked(count);
     try {
       const points = samplesFor(1200, 8_000, 400);
@@ -2117,7 +2117,7 @@ test("a quick swipe from a still reel launches at first flick, and a slow lift d
   };
   try {
     assert.equal(FLICK_COAST_SPEED, 0.4);
-    setReelTune({ coastTime: 0.05, firstFlick: 15, maxSpeed: 30, flickCurve: 1, flickStrength: 1 });
+    setReelTune({ coastTime: 0.05, coastBrake: 0, firstFlick: 15, maxSpeed: 30, flickCurve: 1, flickStrength: 1 });
     const soft = [5, 16, 9].map((count) => launch(count, 86));
     const hard = [5, 16, 9].map((count) => launch(count, 4000));
     const nudge = [5, 16, 9].map((count) => launch(count, 43));

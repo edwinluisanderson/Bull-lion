@@ -75,7 +75,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0,
     max: 5,
     step: 0.1,
-    fallback: 1.5,
+    fallback: 2,
   },
   {
     key: "coastBrake",
@@ -84,7 +84,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0,
     max: 40,
     step: 0.5,
-    fallback: 0,
+    fallback: 3,
   },
   {
     key: "autoBrake",
@@ -162,8 +162,8 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
 
 export const REEL_TUNE_DEFAULTS: ReelTune = {
   maxSpeed: 33,
-  coastTime: 1.5,
-  coastBrake: 0,
+  coastTime: 2,
+  coastBrake: 3,
   autoBrake: 16,
   flickStrength: 0.4,
   flickCurve: 1,

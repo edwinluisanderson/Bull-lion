@@ -75,8 +75,8 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(REEL_TUNE_DEFAULTS.firstFlick, 10);
   assert.equal(FLICK_TOP_SPEED, 30);
   assert.equal(REEL_TUNE_DEFAULTS.maxSpeed, 33);
-  assert.equal(REEL_TUNE_DEFAULTS.coastTime, 1.5);
-  assert.equal(REEL_TUNE_DEFAULTS.coastBrake, 0);
+  assert.equal(REEL_TUNE_DEFAULTS.coastTime, 2);
+  assert.equal(REEL_TUNE_DEFAULTS.coastBrake, 3);
   assert.equal(
     REEL_TUNE_FIELDS.findIndex((field) => field.key === "coastBrake"),
     REEL_TUNE_FIELDS.findIndex((field) => field.key === "coastTime") + 1,
@@ -177,8 +177,8 @@ test("tuning clamps zero, negative, and runaway values", () => {
   assert.equal(clampTuneValue("coastTime", 0.24), 0.2);
   assert.equal(clampTuneValue("coastBrake", -1), 0);
   assert.equal(clampTuneValue("coastBrake", 50), 40);
-  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastBrake", 1).coastBrake, 0.5);
-  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastBrake", -1).coastBrake, 0);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastBrake", 1).coastBrake, 3.5);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastBrake", -1).coastBrake, 2.5);
   assert.equal(clampTuneValue("autoBrake", "nope"), 16);
   const storage = memoryStorage();
   try {
@@ -188,7 +188,7 @@ test("tuning clamps zero, negative, and runaway values", () => {
     assert.equal(fingerBrakeDecel(10, 0), 1);
     const stepped = stepReelTune(REEL_TUNE_DEFAULTS, "firstFlick", -1);
     assert.equal(stepped.firstFlick, 9);
-    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastTime", 1).coastTime, 1.6);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastTime", 1).coastTime, 2.1);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "autoBrake", -1).autoBrake, 15.5);
     assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, coastTime: 0 }, "coastTime", -1).coastTime, 0);
   } finally {
@@ -229,7 +229,7 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(without.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
     assert.equal(without.flickStrength, 0.4);
     assert.equal(without.flickCurve, 1);
-    assert.equal(without.coastBrake, 0);
+    assert.equal(without.coastBrake, 3);
     const saved = readStoredTune(JSON.stringify({
       v: 4,
       values: {
@@ -245,7 +245,7 @@ test("tuning survives localStorage and ignores corrupt values", () => {
         against: 33,
       },
     }));
-    assert.equal(saved.coastBrake, 0);
+    assert.equal(saved.coastBrake, 3);
     assert.equal(saved.maxSpeed, 33);
     assert.equal(saved.coastTime, 1.5);
     assert.equal(saved.autoBrake, 16);
@@ -266,8 +266,8 @@ test("tuning survives localStorage and ignores corrupt values", () => {
 test("the settled defaults and Reset are Edwin's tune", () => {
   const settled: typeof REEL_TUNE_DEFAULTS = {
     maxSpeed: 33,
-    coastTime: 1.5,
-    coastBrake: 0,
+    coastTime: 2,
+    coastBrake: 3,
     autoBrake: 16,
     flickStrength: 0.4,
     flickCurve: 1,
