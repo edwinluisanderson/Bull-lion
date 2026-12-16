@@ -70,31 +70,33 @@ test("tuning defaults are the plain-unit rates", () => {
     REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickCurve"),
     REEL_TUNE_FIELDS.findIndex((field) => field.key === "firstFlick") - 1,
   );
-  assert.equal(REEL_TUNE_DEFAULTS.autoBrake, BRAKE_PRESETS.light);
-  assert.equal(REEL_TUNE_DEFAULTS.autoBrake, 8);
-  assert.equal(REEL_TUNE_DEFAULTS.firstFlick, 30);
-  assert.equal(REEL_TUNE_DEFAULTS.maxSpeed, FLICK_TOP_SPEED);
-  assert.equal(REEL_TUNE_DEFAULTS.maxSpeed, 30);
-  assert.equal(REEL_TUNE_DEFAULTS.coastTime, 0);
+  assert.equal(BRAKE_PRESETS.light, 8);
+  assert.equal(REEL_TUNE_DEFAULTS.autoBrake, 16);
+  assert.equal(REEL_TUNE_DEFAULTS.firstFlick, 10);
+  assert.equal(FLICK_TOP_SPEED, 30);
+  assert.equal(REEL_TUNE_DEFAULTS.maxSpeed, 33);
+  assert.equal(REEL_TUNE_DEFAULTS.coastTime, 1.5);
   assert.equal(MEDIUM_FLICK_PX_PER_SEC, 700);
   assert.equal(Math.round(MEDIUM_FLICK_PX_PER_SEC / FLICK_REFERENCE_FACE_PX), MEDIUM_FLICK_FACES_PER_SEC);
-  assert.equal(REEL_TUNE_DEFAULTS.flickStrength, 1);
-  assert.equal(REEL_TUNE_DEFAULTS.flickCurve, 2);
-  assert.equal(REEL_TUNE_DEFAULTS.flickBoost, 30);
-  assert.equal(REEL_TUNE_DEFAULTS.still, FINGER_BRAKE_STILL);
-  assert.equal(REEL_TUNE_DEFAULTS.light, FINGER_BRAKE_LIGHT);
+  assert.equal(REEL_TUNE_DEFAULTS.flickStrength, 0.4);
+  assert.equal(REEL_TUNE_DEFAULTS.flickCurve, 1);
+  assert.equal(REEL_TUNE_DEFAULTS.flickBoost, 10);
+  assert.equal(FINGER_BRAKE_STILL, 8);
+  assert.equal(FINGER_BRAKE_LIGHT, 3);
+  assert.equal(REEL_TUNE_DEFAULTS.still, 18);
+  assert.equal(REEL_TUNE_DEFAULTS.light, 18);
   assert.equal(MEDIUM_AGAINST_FACES_PER_SEC, 1);
   assert.equal(REEL_TUNE_DEFAULTS.against, FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * MEDIUM_AGAINST_FACES_PER_SEC);
   assert.equal(REEL_TUNE_DEFAULTS.against, 33);
   assert.equal(REEL_SPEED_CAP, 20);
-  assert.equal(brakeDecel(), 8);
-  assert.equal(fingerBrakeDecel(12, 0), 8);
-  assert.equal(fingerBrakeDecel(12, 1), 3);
+  assert.equal(brakeDecel(), 16);
+  assert.equal(fingerBrakeDecel(12, 0), 18);
+  assert.equal(fingerBrakeDecel(12, 1), 18);
   assert.equal(fingerBrakeDecel(12, -1), 33);
   assert.equal(fingerBrakeDecel(12, -6), fingerBrakeDecel(12, -0.4));
-  assert.ok(Math.abs(shapeFlickSpeed(8) - 30 * (8 / 30) ** 2) < 1e-9);
-  assert.equal(shapeFlickSpeed(30), 30);
-  assert.equal(windFlickSpeed(0, 40), 30);
+  assert.equal(shapeFlickSpeed(8), 0.4 * 8);
+  assert.equal(shapeFlickSpeed(30), 0.4 * 30);
+  assert.equal(windFlickSpeed(0, 40), 33);
   for (const field of REEL_TUNE_FIELDS) {
     if (field.label.includes("(")) {
       assert.match(field.label, /\((faces\/sec²|faces\/sec lost per sec|faces\/sec|sec)\)/);
@@ -150,10 +152,10 @@ test("tuning clamps zero, negative, and runaway values", () => {
   assert.equal(clampTuneValue("flickStrength", 0.1), 0.25);
   assert.equal(clampTuneValue("flickStrength", 4), 3);
   assert.equal(clampTuneValue("flickStrength", 1.02), 1);
-  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickStrength", 1).flickStrength, 1.05);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickStrength", 1).flickStrength, 0.45);
   assert.equal(clampTuneValue("flickCurve", 0.2), 0.5);
   assert.equal(clampTuneValue("flickCurve", 5), 4);
-  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickCurve", -1).flickCurve, 1.9);
+  assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickCurve", -1).flickCurve, 0.9);
   assert.equal(clampTuneValue("firstFlick", 0), 1);
   assert.equal(clampTuneValue("firstFlick", 80), 60);
   assert.equal(clampTuneValue("maxSpeed", 10000), 60);
@@ -164,7 +166,7 @@ test("tuning clamps zero, negative, and runaway values", () => {
   assert.equal(clampTuneValue("coastTime", -1), 0);
   assert.equal(clampTuneValue("coastTime", 9), 5);
   assert.equal(clampTuneValue("coastTime", 0.24), 0.2);
-  assert.equal(clampTuneValue("autoBrake", "nope"), 8);
+  assert.equal(clampTuneValue("autoBrake", "nope"), 16);
   const storage = memoryStorage();
   try {
     setReelTune({ still: -20, maxSpeed: 400 }, storage);
@@ -172,9 +174,9 @@ test("tuning clamps zero, negative, and runaway values", () => {
     assert.equal(getReelTune().maxSpeed, 60);
     assert.equal(fingerBrakeDecel(10, 0), 1);
     const stepped = stepReelTune(REEL_TUNE_DEFAULTS, "firstFlick", -1);
-    assert.equal(stepped.firstFlick, 29);
-    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastTime", 1).coastTime, 0.1);
-    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "autoBrake", -1).autoBrake, 7.5);
+    assert.equal(stepped.firstFlick, 9);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastTime", 1).coastTime, 1.6);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "autoBrake", -1).autoBrake, 15.5);
     assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, coastTime: 0 }, "coastTime", -1).coastTime, 0);
   } finally {
     resetReelTune(storage);
@@ -188,13 +190,13 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     const again = hydrateReelTune(storage);
     assert.equal(again.still, 12);
     assert.equal(again.light, 5);
-    assert.equal(again.autoBrake, 8);
+    assert.equal(again.autoBrake, 16);
     assert.equal(fingerBrakeDecel(10, 0), 12);
     storage.setItem(REEL_TUNE_STORAGE_KEY, "not json");
-    assert.equal(hydrateReelTune(storage).still, 8);
+    assert.equal(hydrateReelTune(storage).still, 18);
     storage.setItem(REEL_TUNE_STORAGE_KEY, JSON.stringify({ v: 1, values: { still: 20, maxSpeed: 12 } }));
-    assert.equal(readStoredTune(storage.dump()).still, 8);
-    assert.equal(readStoredTune(storage.dump()).maxSpeed, 30);
+    assert.equal(readStoredTune(storage.dump()).still, 18);
+    assert.equal(readStoredTune(storage.dump()).maxSpeed, 33);
     assert.equal(readStoredTune(JSON.stringify({ v: 1, values: { still: 20 } })).still, REEL_TUNE_DEFAULTS.still);
     assert.equal(readStoredTune(JSON.stringify({ v: 2, values: { still: 14, firstFlick: 12 } })).still, REEL_TUNE_DEFAULTS.still);
     assert.equal(readStoredTune(JSON.stringify({ v: 3, values: { still: 14, flickCurve: 1 } })).still, REEL_TUNE_DEFAULTS.still);
@@ -206,16 +208,44 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     const clamped = hydrateReelTune(storage);
     assert.equal(clamped.still, 1);
     assert.equal(clamped.maxSpeed, 60);
-    assert.equal(clamped.autoBrake, 8);
+    assert.equal(clamped.autoBrake, 16);
     assert.equal(clamped.flickBoost, 4);
     assert.equal(clamped.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
     const without = readStoredTune(JSON.stringify({ v: 4, values: { still: 14 } }));
     assert.equal(without.still, 14);
     assert.equal(without.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
-    assert.equal(without.flickStrength, 1);
-    assert.equal(without.flickCurve, 2);
+    assert.equal(without.flickStrength, 0.4);
+    assert.equal(without.flickCurve, 1);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":4'), true);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":3'), false);
+  } finally {
+    resetReelTune(storage);
+  }
+});
+
+test("the settled defaults and Reset are Edwin's tune", () => {
+  const settled: typeof REEL_TUNE_DEFAULTS = {
+    maxSpeed: 33,
+    coastTime: 1.5,
+    autoBrake: 16,
+    flickStrength: 0.4,
+    flickCurve: 1,
+    firstFlick: 10,
+    flickBoost: 10,
+    still: 18,
+    light: 18,
+    against: 33,
+  };
+  const storage = memoryStorage();
+  try {
+    assert.deepEqual(REEL_TUNE_DEFAULTS, settled);
+    for (const field of REEL_TUNE_FIELDS) {
+      assert.equal(field.fallback, settled[field.key]);
+      assert.ok(settled[field.key] >= field.min && settled[field.key] <= field.max, field.key);
+    }
+    setReelTune({ maxSpeed: 10, coastTime: 0, autoBrake: 4, flickStrength: 2, flickCurve: 3, firstFlick: 20, flickBoost: 4, still: 4, light: 4, against: 10 }, storage);
+    assert.deepEqual(resetReelTune(storage), settled);
+    assert.deepEqual(getReelTune(), settled);
   } finally {
     resetReelTune(storage);
   }
@@ -229,11 +259,11 @@ test("reset restores the built-in reel tune", () => {
     const restored = resetReelTune(storage);
     assert.equal(storage.dump(), null);
     assert.deepEqual(restored, REEL_TUNE_DEFAULTS);
-    assert.equal(brakeDecel(), 8);
-    assert.equal(fingerBrakeDecel(9, 0), FINGER_BRAKE_STILL);
-    assert.equal(restored.flickStrength, 1);
-    assert.equal(restored.flickCurve, 2);
-    assert.ok(Math.abs(shapeFlickSpeed(8) - 30 * (8 / 30) ** 2) < 1e-9);
+    assert.equal(brakeDecel(), 16);
+    assert.equal(fingerBrakeDecel(9, 0), 18);
+    assert.equal(restored.flickStrength, 0.4);
+    assert.equal(restored.flickCurve, 1);
+    assert.equal(shapeFlickSpeed(8), 3.2);
   } finally {
     resetReelTune(storage);
   }
@@ -261,7 +291,7 @@ test("the tune toggle opens and closes the panel", () => {
   assert.match(open, /aria-label="Next setting"/);
   assert.equal(open.includes("Flick stacking"), false);
   assert.equal(open.includes("Against climb"), false);
-  assert.match(open, /Default 30/);
+  assert.match(open, /Default 33/);
   assert.match(open, />Reset</);
   assert.match(open, /reel-tune-panel/);
   for (const [index, field] of REEL_TUNE_FIELDS.entries()) {
@@ -318,10 +348,12 @@ test("a grabbed throw is capped at top speed and lands the same on every reel", 
     const still = landed(-48, 0);
     const soft = landed(-2, 0);
     const spinning = landed(-48, -6);
-    assert.equal(still[0].velocity, -30);
+    assert.equal(still[0].velocity, -REEL_TUNE_DEFAULTS.firstFlick);
     assert.equal(soft[0].velocity, -2);
-    assert.deepEqual(spinning.map((run) => run.velocity), still.map((run) => run.velocity));
-    assert.deepEqual(spinning.map((run) => run.travel), still.map((run) => run.travel));
+    const stacked = -6 - REEL_TUNE_DEFAULTS.flickBoost;
+    assert.deepEqual(spinning.map((run) => run.velocity), [stacked, stacked, stacked]);
+    assert.equal(spinning[0].travel, spinning[1].travel);
+    assert.equal(spinning[1].travel, spinning[2].travel);
     assert.equal(still[0].travel, still[1].travel);
     assert.equal(still[1].travel, still[2].travel);
     for (const run of still) assert.equal(run.stop, Math.round(run.stop));

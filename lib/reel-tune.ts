@@ -64,7 +64,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 60,
     step: 1,
-    fallback: 30,
+    fallback: 33,
   },
   {
     key: "coastTime",
@@ -73,7 +73,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0,
     max: 5,
     step: 0.1,
-    fallback: 0,
+    fallback: 1.5,
   },
   {
     key: "autoBrake",
@@ -82,7 +82,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 40,
     step: 0.5,
-    fallback: 8,
+    fallback: 16,
   },
   {
     key: "flickStrength",
@@ -91,7 +91,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0.25,
     max: 3,
     step: 0.05,
-    fallback: 1,
+    fallback: 0.4,
   },
   {
     key: "flickCurve",
@@ -100,7 +100,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0.5,
     max: 4,
     step: 0.1,
-    fallback: 2,
+    fallback: 1,
   },
   {
     key: "firstFlick",
@@ -109,7 +109,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 60,
     step: 1,
-    fallback: 30,
+    fallback: 10,
   },
   {
     key: "flickBoost",
@@ -118,7 +118,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0,
     max: 60,
     step: 1,
-    fallback: 30,
+    fallback: 10,
   },
   {
     key: "still",
@@ -127,7 +127,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 40,
     step: 1,
-    fallback: 8,
+    fallback: 18,
   },
   {
     key: "light",
@@ -136,7 +136,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 40,
     step: 1,
-    fallback: 3,
+    fallback: 18,
   },
   {
     key: "against",
@@ -150,15 +150,15 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
 ];
 
 export const REEL_TUNE_DEFAULTS: ReelTune = {
-  maxSpeed: 30,
-  coastTime: 0,
-  autoBrake: 8,
-  flickStrength: 1,
-  flickCurve: 2,
-  firstFlick: 30,
-  flickBoost: 30,
-  still: 8,
-  light: 3,
+  maxSpeed: 33,
+  coastTime: 1.5,
+  autoBrake: 16,
+  flickStrength: 0.4,
+  flickCurve: 1,
+  firstFlick: 10,
+  flickBoost: 10,
+  still: 18,
+  light: 18,
   against: 33,
 };
 

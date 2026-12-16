@@ -21,7 +21,7 @@ import { COUNTS, REEL_ITEM_HEIGHT, WEIGHTS } from "@/lib/metals";
 import { canonicalNotch } from "@/lib/stretch";
 import { weightStretchBetween, weightStretchOrigin } from "@/lib/weight-stretch";
 import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
-import { resetReelTune, setReelTune } from "@/lib/reel-tune";
+import { getReelTune, resetReelTune, setReelTune } from "@/lib/reel-tune";
 import { METAL_ROLL_GRAY_MS, metalRollDurationMs } from "@/lib/count-roll";
 import { pullFrame, pullJitteredSpeed } from "@/lib/pull-spin";
 
@@ -79,8 +79,8 @@ function settle(input: {
   return plan;
 }
 
-test("the flick brake stays the light preset", () => {
-  assert.equal(brakeDecel(), 8);
+test("the flick brake is the settled auto brake", () => {
+  assert.equal(brakeDecel(), 16);
 });
 
 test("a flick release keeps the thrown speed and the old helper still clamps", () => {
@@ -151,11 +151,11 @@ test("an exact brake landing keeps today's deceleration", () => {
   const base = brakeDecel();
   const velocity = 8;
   const plan = settle({ position: 1, velocity, count: 40 });
-  assert.equal(plan.stop, 5);
+  assert.equal(plan.stop, 3);
   assert.ok(Math.abs(plan.decel - base) < 1e-9);
   assert.ok(Math.abs(plan.velocity - velocity) < 1e-9);
   const back = settle({ position: 5, velocity: -velocity, count: 40 });
-  assert.equal(back.stop, 1);
+  assert.equal(back.stop, 3);
   assert.ok(Math.abs(back.decel - base) < 1e-9);
 });
 
@@ -371,8 +371,9 @@ test("the count reel keeps a fast flick's release speed and lands on the predict
     assert.ok(Math.abs(cappedSpeed) <= REEL_SPEED_CAP + 1e-9, `capped frame ${cappedSpeed}`);
     assert.equal(Math.sign(first.velocity), Math.sign(thrownSpeed));
     const launch = Math.sign(thrownSpeed) * 40;
+    const coast = getReelTune().coastTime;
     const plan = planFlickLanding({
-      position: releasePosition,
+      position: releasePosition + Math.sign(launch) * Math.abs(launch) * coast,
       velocity: launch,
       decel: brakeDecel(),
       count: COUNTS.length,

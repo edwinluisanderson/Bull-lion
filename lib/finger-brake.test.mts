@@ -56,9 +56,9 @@ test("each finger-brake case uses the shared rates", () => {
   const dt = 1 / 60;
   const reel = 12;
   assert.equal(fingerBrakeKind(reel, 1.2), "light");
-  assert.equal(fingerBrakeDecel(reel, 1.2), FINGER_BRAKE_LIGHT);
+  assert.equal(fingerBrakeDecel(reel, 1.2), REEL_TUNE_DEFAULTS.light);
   assert.equal(fingerBrakeKind(reel, 0), "still");
-  assert.equal(fingerBrakeDecel(reel, 0), FINGER_BRAKE_STILL);
+  assert.equal(fingerBrakeDecel(reel, 0), REEL_TUNE_DEFAULTS.still);
   assert.equal(fingerBrakeKind(reel, -0.8), "oppose");
   assert.equal(fingerBrakeKind(reel, -6), "oppose");
   assert.equal(fingerBrakeDecel(reel, -6), fingerBrakeDecel(reel, -0.8));
@@ -73,7 +73,8 @@ test("each finger-brake case uses the shared rates", () => {
   const boost = stepFingerBrake({ position: 2, reelVelocity: reel, fingerVelocity: 18, dt });
   assert.ok(boost.velocity > reel, `boost ${boost.velocity}`);
   assert.ok(boost.velocity <= 18);
-  assert.ok(light.velocity < reel && light.velocity > still.velocity, `light ${light.velocity} still ${still.velocity}`);
+  assert.ok(light.velocity < reel, `light ${light.velocity}`);
+  assert.equal(light.velocity, still.velocity);
   assert.ok(still.velocity > opposeSlow.velocity, `still ${still.velocity} oppose ${opposeSlow.velocity}`);
   assert.equal(opposeSlow.velocity, opposeFast.velocity);
   assert.equal(boost.velocity, 18);
@@ -143,16 +144,16 @@ test("wind-up adds the flick and stops at the strobe cap", () => {
   try {
   assert.equal(windFlickSpeed(0, 10), 10);
   assert.equal(windFlickSpeed(0, -10), -10);
-  assert.equal(windFlickSpeed(0, 40), FLICK_TOP_SPEED);
-  assert.equal(windFlickSpeed(0, -80), -FLICK_TOP_SPEED);
+  assert.equal(windFlickSpeed(0, 40), getReelTune().maxSpeed);
+  assert.equal(windFlickSpeed(0, -80), -getReelTune().maxSpeed);
   assert.equal(windFlickSpeed(10, 4), 14);
   assert.equal(windFlickSpeed(10, 8), 18);
   assert.notEqual(windFlickSpeed(10, 4) - 10, windFlickSpeed(10, 8) - 10);
   assert.equal(windFlickSpeed(10, -6), -6);
-  assert.equal(windFlickSpeed(28, 10), FLICK_TOP_SPEED);
-  assert.equal(windFlickSpeed(-28, -10), -FLICK_TOP_SPEED);
-  assert.equal(windFlickSpeed(40, 10), FLICK_TOP_SPEED);
-  assert.equal(windFlickSpeed(-40, -5), -FLICK_TOP_SPEED);
+  assert.equal(windFlickSpeed(28, 10), getReelTune().maxSpeed);
+  assert.equal(windFlickSpeed(-28, -10), -getReelTune().maxSpeed);
+  assert.equal(windFlickSpeed(40, 10), getReelTune().maxSpeed);
+  assert.equal(windFlickSpeed(-40, -5), -getReelTune().maxSpeed);
   assert.equal(fingerStopsPerSecond([
     { t: 0, y: 0 },
     { t: 1000, y: FLICK_REFERENCE_FACE_PX },
@@ -354,8 +355,10 @@ test("a fast lift, a slow lift, and a brake release do not reverse", () => {
     assert.ok(Math.abs(braking.read().velocity) > FINGER_GRAB_SPEED);
     const atRelease = braking.read();
     braking.engine.pointerUp();
+    const coast = getReelTune().coastTime;
+    const dir = Math.sign(atRelease.velocity) || 1;
     const plan = planFlickLanding({
-      position: atRelease.position,
+      position: atRelease.position + dir * Math.abs(atRelease.velocity) * coast,
       velocity: atRelease.velocity,
       decel: brakeDecel(),
       count: COUNTS.length,
@@ -659,7 +662,7 @@ test("a finger on a pull stops that reel sooner than the untouched reels", () =>
     assert.ok(!pullFreeSpinning(elapsed), `still free spinning at ${elapsed}`);
     assert.ok(Math.abs(state[0].velocity) > 8, `brake had not started: ${state[0].velocity}`);
     engines[0].pointerDown(240, now, 0, 258);
-    const finger = FINGER_BRAKE_STILL;
+    const finger = REEL_TUNE_DEFAULTS.still;
     const pull = pullDecelForSpeed(pullJitteredSpeed(0), 0);
     const before = Math.abs(state[0].velocity);
     pump();
@@ -701,7 +704,7 @@ test("a finger on a pull stops that reel sooner than the untouched reels", () =>
   }
 });
 
-test("holding still brakes at a constant 8, so a faster reel takes longer", () => {
+test("holding still brakes at a constant 18, so a faster reel takes longer", () => {
   const dt = 1 / 60;
   const seconds = (speed: number) => {
     let velocity = speed;
@@ -716,12 +719,14 @@ test("holding still brakes at a constant 8, so a faster reel takes longer", () =
   };
   const medium = seconds(16);
   const top = seconds(FLICK_TOP_SPEED);
-  const expect = (speed: number) => (speed - FINGER_GRAB_SPEED) / FINGER_BRAKE_STILL;
+  const rate = REEL_TUNE_DEFAULTS.still;
+  const expect = (speed: number) => (speed - FINGER_GRAB_SPEED) / rate;
   assert.ok(Math.abs(medium - expect(16)) < 0.04, `medium ${medium}`);
   assert.ok(Math.abs(top - expect(FLICK_TOP_SPEED)) < 0.04, `top ${top}`);
-  assert.ok(medium > 1.8 && medium < 2.2, `medium flick ${medium}`);
-  assert.ok(top > 3.4 && top < 3.9, `top speed ${top}`);
+  assert.ok(medium > 0.7 && medium < 1.1, `medium flick ${medium}`);
+  assert.ok(top > 1.4 && top < 1.9, `top speed ${top}`);
   assert.ok(top / medium > 1.7, `fixed-time stop ${top} vs ${medium}`);
+  assert.equal(rate, 18);
   assert.equal(FINGER_BRAKE_STILL, 8);
   assert.equal(FINGER_BRAKE_LIGHT, 3);
   assert.equal(fingerBrakeDecel(20, -1), 11 + 22 * 1);
@@ -1060,7 +1065,7 @@ test("the same hard flick travels the same stops on metal, weight, and count", (
       assert.equal(run.speed, runs[0].speed, `${pxPerSec} ${run.name} speed`);
       assert.ok(Math.abs(run.travel - runs[0].travel) < 1e-6, `${pxPerSec} ${run.name} travel ${run.travel}`);
     }
-    assert.ok(Math.abs(runs[0].travel) > 20, `${pxPerSec} travel ${runs[0].travel}`);
+    assert.ok(Math.abs(runs[0].travel) > 15, `${pxPerSec} travel ${runs[0].travel}`);
   }
 });
 
@@ -1136,7 +1141,7 @@ test("touched-reel ticks use the 40ms gap and fill in as the reel slows", () => 
   const vibe = watchVibrate();
   const reel = clocked(40);
   try {
-    setReelTune({ firstFlick: 40 });
+    setReelTune({ firstFlick: 40, maxSpeed: 40, flickStrength: 1, flickCurve: 1, coastTime: 0, autoBrake: 8 });
     throwFromRest(reel, 40 * FLICK_REFERENCE_FACE_PX, 5_000);
     reel.pump(16);
     assert.ok(Math.abs(reel.read().velocity) > 25);
@@ -1552,7 +1557,7 @@ function v81FlickRelease(samples: { t: number; y: number }[]): number {
 }
 
 test("a fast flick matches v8.1 launch and stops on the same pointer sequence", () => {
-  setReelTune({ flickCurve: 1, flickStrength: 1 });
+  setReelTune({ flickCurve: 1, flickStrength: 1, coastTime: 0 });
   const slow = 0.35;
   const fast = 2.4;
   let y = 400;
@@ -1649,12 +1654,12 @@ test("a hard 360px down lands the same stops on every reel", () => {
   }
   const finger = Math.abs(end.y - dense[0].y);
   assert.ok(finger >= 330 && finger <= 390, `finger travel ${finger}`);
-  assert.ok(Math.abs(denseRuns[0].travel) > 20, `short hard down ${denseRuns[0].travel}`);
+  assert.ok(Math.abs(denseRuns[0].travel) > 15, `short hard down ${denseRuns[0].travel}`);
   resetReelTune(null);
 });
 
 test("one short interval does not set the release speed", () => {
-  setReelTune({ flickCurve: 1, flickStrength: 1 });
+  setReelTune({ flickCurve: 1, flickStrength: 1, firstFlick: 40, maxSpeed: 40 });
   const pxPerMs = 1.6;
   const even = lineSamples([0, 16, 32, 48, 64, 80, 96], pxPerMs);
   const last = even[even.length - 1];
@@ -1785,13 +1790,13 @@ test("max speed is the only cap on a flick, a stacked flick, a held throw, and t
   resetReelTune(null);
   try {
     const boost = stepFingerBrake({ position: 2, reelVelocity: 4, fingerVelocity: 80, dt: 1 / 60 });
-    assert.equal(boost.velocity, FLICK_TOP_SPEED);
+    assert.equal(boost.velocity, REEL_TUNE_DEFAULTS.maxSpeed);
     const moved = boost.position - 2;
     assert.ok(moved < 0.5, `boost jumped ${moved} faces`);
-    assert.ok(Math.abs(moved - ((4 + FLICK_TOP_SPEED) / 2) / 60) < 1e-9);
+    assert.ok(Math.abs(moved - ((4 + REEL_TUNE_DEFAULTS.maxSpeed) / 2) / 60) < 1e-9);
     setReelTune({ flickCurve: 1, flickStrength: 1 });
     assert.equal(windFlickSpeed(24, 2), 26);
-    assert.equal(windFlickSpeed(24, 20), FLICK_TOP_SPEED);
+    assert.equal(windFlickSpeed(24, 20), REEL_TUNE_DEFAULTS.maxSpeed);
     setReelTune({ flickBoost: 5, flickCurve: 1, flickStrength: 1 });
     assert.equal(windFlickSpeed(10, 4), 14);
     assert.equal(windFlickSpeed(10, 12), 15);
