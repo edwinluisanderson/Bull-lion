@@ -21,7 +21,9 @@ import {
   fingerStopsPerSecond,
   flickStopsPerSecond,
   coastReleaseMotion,
+  FLICK_BOOST_MIN_SPEED,
   FLICK_SAMPLE_WINDOW_MS,
+  FLICK_STILL_LIFT_MS,
   flickReleaseVelocity,
   releaseFlickSamples,
   firstFlickLaunch,
@@ -1625,20 +1627,23 @@ test("a hard 360px down lands the same stops on every reel", () => {
   const countEnd = countDelivered[countDelivered.length - 1];
   const countFast = [168, 176, 184].filter((t) => t < countEnd.t).map((t) => ({ t, y: 180 + pxPerMs * t }));
   const countUp = [...countDelivered, { t: countEnd.t + 55, y: countEnd.y }];
-  const denseRuns = CABINETS.map((cabinet) => playDelivered(cabinet, denseUp));
-  const countRuns = CABINETS.map((cabinet) =>
-    playDelivered(cabinet, countUp, (point) =>
-      point.t === countEnd.t
-        ? countFast.map((sample) => ({
-            type: "pointermove",
-            pointerId: 8,
-            clientY: sample.y,
-            timeStamp: sample.t,
-            cancelable: true,
-          }))
-        : [],
-    ),
-  );
+  const countMoving = [...countDelivered, { t: countEnd.t + 16, y: countEnd.y + pxPerMs * 16 }];
+  const coalesced = (point: { t: number }) =>
+    point.t === countEnd.t
+      ? countFast.map((sample) => ({
+          type: "pointermove",
+          pointerId: 8,
+          clientY: sample.y,
+          timeStamp: sample.t,
+          cancelable: true,
+        }))
+      : [];
+  const denseRuns = CABINETS.map((cabinet) => playDelivered(cabinet, dense));
+  const countRuns = CABINETS.map((cabinet) => playDelivered(cabinet, countMoving, coalesced));
+  for (const held of [denseUp, countUp]) {
+    const runs = CABINETS.map((cabinet) => playDelivered(cabinet, held, held === countUp ? coalesced : undefined));
+    for (const run of runs) assert.ok(Math.abs(run.travel) <= 0.5, `still lift traveled ${run.travel}`);
+  }
   for (const run of denseRuns) {
     assert.equal(run.launch, denseRuns[0].launch, `dense launch ${run.launch}`);
     assert.equal(run.travel, denseRuns[0].travel, `dense stops ${run.travel}`);
@@ -2527,6 +2532,106 @@ test("a slow same-way catch does not restore the old spin, and a real throw stil
       assert.ok(launched < 4, `relaunched ${reel.read().velocity} from ${spin}`);
     } finally {
       reel.restore();
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a 50ms still pause does not launch on any reel, and a moving lift still flicks", () => {
+  assert.equal(FLICK_STILL_LIFT_MS, 48);
+  const drag = [0, 16, 32].map((t) => ({ t, y: (2000 * t) / 1000 }));
+  const paused = releaseFlickSamples(drag, { t: 32 + 50, y: drag[drag.length - 1].y });
+  assert.equal(flickReleaseVelocity(paused), 0);
+  const moving = releaseFlickSamples(drag, { t: 48, y: drag[drag.length - 1].y + 32 });
+  assert.ok(Math.abs(flickReleaseVelocity(moving)) > 2, `moving lift ${flickReleaseVelocity(moving)}`);
+
+  const play = (count: number, holdMs: number) => {
+    const reel = clocked(count);
+    try {
+      let y = 240;
+      let time = 5_000;
+      reel.engine.pointerDown(y, time, 0, 258);
+      for (let step = 1; step <= 6; step += 1) {
+        time += 16;
+        y += (2000 * 16) / 1000;
+        reel.engine.pointerMove(y, time);
+      }
+      const placed = reel.read().position;
+      reel.engine.pointerUp(y, time + holdMs);
+      reel.pump(16);
+      const launched = reel.read().velocity;
+      for (let frame = 0; frame < 800 && reel.read().velocity !== 0; frame += 1) reel.pump(16);
+      return { placed, launched, settled: reel.read().position, velocity: reel.read().velocity };
+    } finally {
+      reel.restore();
+    }
+  };
+  resetReelTune(null);
+  try {
+    for (const count of [5, 16, 9]) {
+      const held = play(count, 50);
+      const nearest = Math.round(held.placed);
+      assert.equal(held.velocity, 0, `count ${count} still moving`);
+      assert.equal(held.settled, nearest, `count ${count} settled ${held.settled} from ${held.placed}`);
+      assert.ok(Math.abs(held.settled - held.placed) <= 0.5, `count ${count} launched ${held.settled - held.placed}`);
+      const flicked = play(count, 0);
+      assert.ok(Math.abs(flicked.launched) > 2, `count ${count} moving lift ${flicked.launched}`);
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a 150px/s same-way catch does not restore the old spin, and a fast throw still boosts", () => {
+  resetReelTune(null);
+  try {
+    const medium = flickStopsPerSecond(150);
+    assert.ok(Math.abs(medium) > 60 / FLICK_REFERENCE_FACE_PX);
+    assert.ok(Math.abs(medium) < FLICK_BOOST_MIN_SPEED, `medium ${medium}`);
+    const caught = planFingerRelease({
+      spinAtContact: -9.42,
+      braking: false,
+      reelVelocity: 0,
+      fingerVelocity: medium,
+    });
+    assert.ok(Math.abs(caught.velocity) < 2, `relaunched ${caught.velocity}`);
+    const thrown = planFingerRelease({
+      spinAtContact: -9.42,
+      braking: false,
+      reelVelocity: 0,
+      fingerVelocity: -16,
+    });
+    assert.ok(Math.abs(thrown.velocity) > 9.42, `boost ${thrown.velocity}`);
+
+    const catchReel = (count: number, pxPerSec: number) => {
+      const reel = clocked(count);
+      try {
+        throwFromRest(reel, (9.42 / REEL_TUNE_DEFAULTS.flickStrength) * REEL_ITEM_HEIGHT, 5_000);
+        reel.pump(16);
+        const spin = reel.read().velocity;
+        let y = 360;
+        let time = 8_000;
+        reel.engine.pointerDown(y, time, 40, 258);
+        for (let step = 1; step <= 12; step += 1) {
+          time += 16;
+          y += (pxPerSec * 16) / 1000;
+          reel.engine.pointerMove(y, time);
+          reel.pump(16);
+        }
+        for (let frame = 0; frame < 240 && Math.abs(reel.read().velocity) > 1; frame += 1) reel.pump(16);
+        reel.engine.pointerUp(y, time + 16);
+        reel.pump(16);
+        return { spin, launched: reel.read().velocity };
+      } finally {
+        reel.restore();
+      }
+    };
+    setReelTune({ coastTime: 0, coastBrake: 0 });
+    for (const count of [5, 16, 9]) {
+      const run = catchReel(count, 150);
+      assert.ok(run.spin < -8, `count ${count} spin ${run.spin}`);
+      assert.ok(Math.abs(run.launched) < 2, `count ${count} relaunched ${run.launched} from ${run.spin}`);
     }
   } finally {
     resetReelTune(null);

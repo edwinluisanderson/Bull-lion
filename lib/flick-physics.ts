@@ -33,10 +33,34 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
 export const FLICK_SAMPLE_WINDOW_MS = 96;
 
 /**
+ * A pointer-up this long after the previous sample, with the finger unmoved,
+ * is a stopped finger. Shorter than this is a late event on a flick that was
+ * still going: the v8.1 sequence's idle pointer-up is 40ms and must stay a flick.
+ */
+export const FLICK_STILL_LIFT_MS = 48;
+
+/**
+ * Raw faces/s. The saved contact spin is added only at or above this.
+ * 150 px/s is 1.74 faces/s and only clears the 0.4 flick line after shaping,
+ * so it is a catch, not a throw. 4 faces/s is 344 px/s, more than double that
+ * catch, and the same-way tests throw at 8–16.
+ */
+export const FLICK_BOOST_MIN_SPEED = 4;
+
+/**
  * Samples that can still set the release speed.
  * Older motion is dropped. The pointer-up is included even when it did not
  * move, so the window ends at the lift.
  */
+/** The finger was already still when it lifted, so the older swipe is not a flick. */
+export function stoppedBeforeLift(samples: { t: number; y: number }[]): boolean {
+  const finite = samples.filter((sample) => Number.isFinite(sample.t) && Number.isFinite(sample.y));
+  if (finite.length < 2) return false;
+  const last = finite[finite.length - 1];
+  const prev = finite[finite.length - 2];
+  return last.t - prev.t >= FLICK_STILL_LIFT_MS && Math.abs(last.y - prev.y) < 2;
+}
+
 export function releaseFlickSamples(
   samples: { t: number; y: number }[],
   up?: { t: number; y: number },
@@ -46,6 +70,7 @@ export function releaseFlickSamples(
     const last = stamped[stamped.length - 1];
     if (!last || last.t !== up.t || last.y !== up.y) stamped.push({ t: up.t, y: up.y });
   }
+  if (stoppedBeforeLift(stamped)) return stamped.slice(-2);
   const end = stamped[stamped.length - 1]?.t ?? 0;
   const start = end - FLICK_SAMPLE_WINDOW_MS;
   const recent = stamped.filter((sample) => sample.t >= start);
@@ -61,6 +86,7 @@ export function releaseFlickSamples(
  * gaps longer than 80ms; that estimate is not used for a flick.
  */
 export function flickReleaseVelocity(samples: { t: number; y: number }[]): number {
+  if (stoppedBeforeLift(samples)) return 0;
   const slope = pointerSlope(samples);
   if (slope === null) return 0;
   return flickStopsPerSecond(slope * 1000);
@@ -650,11 +676,10 @@ export function planFingerRelease(input: {
     if (input.braking) return { kind: "coast", velocity: reel };
     return { kind: "nearest", velocity: finger };
   }
-  // A slow catch can still read above the raw threshold. The saved spin is
-  // only added back for a throw whose shaped speed is itself a flick.
-  const realThrow = Math.abs(shapeFlickSpeed(finger)) >= FLICK_COAST_SPEED;
+  // A medium catch can clear the 0.4 flick line after shaping. The saved
+  // spin is only added for a throw that was clearly fast on its own.
   const stacked =
-    realThrow &&
+    Math.abs(finger) >= FLICK_BOOST_MIN_SPEED &&
     Math.abs(contact) > SPIN_CONTACT_EPSILON &&
     Math.sign(contact) === Math.sign(finger) &&
     Math.sign(finger) !== 0;

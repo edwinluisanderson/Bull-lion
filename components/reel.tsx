@@ -35,13 +35,12 @@ import { detentForStop } from "@/lib/spin-gate";
 import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
-  FINGER_STILL_SPEED,
   fingerStopsPerSecond,
   coastReleaseMotion,
   flickReleaseVelocity,
   planFingerRelease,
   releaseFlickSamples,
-  shapeFlickSpeed,
+  FLICK_BOOST_MIN_SPEED,
   planFlickLanding,
   stepFingerBrake,
 } from "@/lib/flick-physics";
@@ -828,9 +827,7 @@ export function createReelEngine(options: {
    */
   function grabFinger() {
     const finger = drag ? fingerStopsPerSecond(drag.samples) : 0;
-    const realThrow =
-      Math.abs(finger) > FINGER_STILL_SPEED && Math.abs(shapeFlickSpeed(finger)) >= FLICK_COAST_SPEED;
-    if (!realThrow) spinAtContact = 0;
+    if (Math.abs(finger) < FLICK_BOOST_MIN_SPEED) spinAtContact = 0;
     fingerBraking = false;
     pullAssist = null;
     if (!drag) {
