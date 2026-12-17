@@ -909,15 +909,18 @@ test("a same-way drag that stops in the hand lands on a lit center", () => {
               reel.engine.pointerMove(y, time);
               reel.pump(16);
             }
-            assert.ok(reel.read().velocity < -0.5, `already stopped ${reel.read().velocity}`);
             const forward = Math.sign(reel.read().velocity) || -1;
             let previous = reel.read().position;
-            for (let step = 0; step < 800 && reel.read().velocity !== 0; step += 1) {
+            for (
+              let step = 0;
+              step < 800 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+              step += 1
+            ) {
               time += 16;
               reel.engine.pointerMove(y, time);
               reel.pump(16);
               const next = reel.read().position;
-              if (Math.abs(next - previous) > 1e-8) {
+              if (Math.abs(next - previous) > 1e-8 && reel.read().velocity !== 0) {
                 assert.ok((next - previous) * forward >= -1e-8, `reversed ${previous} -> ${next}`);
               }
               previous = next;
@@ -929,6 +932,76 @@ test("a same-way drag that stops in the hand lands on a lit center", () => {
             reel.restore();
           }
         }
+      }
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a same-way hold with no pointer events, and a long drag, still land on center", () => {
+  resetReelTune(null);
+  setReelTune({ firstFlick: 40, maxSpeed: 40, flickStrength: 1, flickCurve: 1 });
+  try {
+    const centered = (reel: Clocked) => Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-6;
+    const settle = (reel: Clocked, forward: number) => {
+      let previous = reel.read().position;
+      for (let step = 0; step < 800 && (reel.read().velocity !== 0 || !centered(reel)); step += 1) {
+        reel.pump(16);
+        const next = reel.read().position;
+        if (Math.abs(next - previous) > 1e-8) {
+          assert.ok((next - previous) * forward >= -1e-8, `reversed ${previous} -> ${next}`);
+        }
+        previous = next;
+      }
+      assert.equal(reel.read().velocity, 0);
+      assert.ok(centered(reel), `off center ${reel.read().position}`);
+    };
+    for (const count of [9, 16, 5]) {
+      const reel = clocked(count);
+      const vibe = watchVibrate();
+      try {
+        throwFromRest(reel, 1400, 5_000);
+        reel.pump(16);
+        let y = 400;
+        let time = 8_000;
+        reel.engine.pointerDown(y, time, 0, 258);
+        for (let step = 0; step < 12; step += 1) {
+          time += 16;
+          y += (100 * 16) / 1000;
+          reel.engine.pointerMove(y, time);
+          reel.pump(16);
+        }
+        vibe.patterns.length = 0;
+        const forward = Math.sign(reel.read().velocity) || -1;
+        settle(reel, forward);
+        const landed = vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length;
+        assert.equal(landed, 1, `count ${count} landing buzzes ${vibe.patterns.join(",")}`);
+        reel.engine.pointerUp(y, time + 500);
+        reel.pump(16);
+        assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1, "lift clicked again");
+      } finally {
+        reel.restore();
+        vibe.restore();
+      }
+
+      const long = clocked(count);
+      try {
+        throwFromRest(long, 1400, 5_000);
+        long.pump(16);
+        let y = 400;
+        let time = 8_000;
+        long.engine.pointerDown(y, time, 0, 258);
+        for (let step = 0; step < 24; step += 1) {
+          time += 16;
+          y += (250 * 16) / 1000;
+          long.engine.pointerMove(y, time);
+          long.pump(16);
+        }
+        const forward = Math.sign(long.read().velocity) || -1;
+        settle(long, forward);
+      } finally {
+        long.restore();
       }
     }
   } finally {
@@ -1380,12 +1453,14 @@ test("touched-reel ticks use the 40ms gap and fill in as the reel slows", () => 
       const nextRound = Math.round(reel.read().position);
       slowStops += Math.abs(nextRound - rounded);
       rounded = nextRound;
-      if (vibe.patterns.length > before) slowTicks += vibe.patterns.length - before;
+      slowTicks += vibe.patterns.slice(before).filter((ms) => ms === HAPTIC_DETENT_MS).length;
       previous = reel.read().position;
     }
     assert.ok(slowStops >= 2, `slow stops ${slowStops}`);
     assert.equal(slowTicks, slowStops, `slow ticks ${slowTicks} of ${slowStops}`);
-    assert.ok(vibe.patterns.slice(slowStart).every((ms) => ms === HAPTIC_DETENT_MS));
+    const tail = vibe.patterns.slice(slowStart);
+    assert.ok(tail.every((ms) => ms === HAPTIC_DETENT_MS || ms === HAPTIC_REEL_LANDING_MS));
+    assert.ok(tail.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length <= 1);
   } finally {
     reel.restore();
     vibe.restore();

@@ -31,6 +31,13 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
  */
 export const FLICK_MOVE_PX = 2;
 
+/**
+ * A finger that has sent no sample more than {@link FLICK_MOVE_PX} from its
+ * hold point for this long, on the frame clock, is resting. A hold with no
+ * pointer events still counts.
+ */
+export const FINGER_REST_MS = 60;
+
 /** Half a metal face. A shorter stroke can only nudge. */
 export const FLICK_SHORT_STROKE_PX = FLICK_REFERENCE_FACE_PX / 2;
 
@@ -695,6 +702,25 @@ export function holdStillPlan(input: {
   }
   if (target === null) return keep;
   return decelOnto(position, velocity, base, target, dir);
+}
+
+/** The next lit face in `direction`, strictly ahead of `position`. */
+export function nextLitStop(
+  position: number,
+  direction: number,
+  count: number,
+  isEnabled: (index: number) => boolean,
+): number | null {
+  const dir = Math.sign(direction);
+  const faces = Math.max(0, Math.floor(count));
+  if (!dir || faces <= 0) return null;
+  const start = dir > 0 ? Math.floor(position) + 1 : Math.ceil(position) - 1;
+  for (let step = 0; step <= faces; step += 1) {
+    const index = start + dir * step;
+    if ((index - position) * dir <= 1e-4) continue;
+    if (isEnabled(modStop(index, faces))) return index;
+  }
+  return null;
 }
 
 function decelOnto(position: number, velocity: number, base: number, stop: number, dir: number): HoldStillPlan {

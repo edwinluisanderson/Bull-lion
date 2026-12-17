@@ -34,10 +34,14 @@ import { detentForStop } from "@/lib/spin-gate";
 import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
+  FINGER_REST_MS,
+  FLICK_MOVE_PX,
+  fingerBrakeKind,
   fingerStopsPerSecond,
   coastReleaseMotion,
   flickReleaseVelocity,
   flickSettleLine,
+  nextLitStop,
   planFingerRelease,
   stoppedBeforeLift,
   releaseFlickSamples,
@@ -306,6 +310,15 @@ export function createReelEngine(options: {
   let fingerBraking = false;
   /** Face a still finger is easing onto. Cleared when the finger moves or lifts. */
   let holdAim: number | null = null;
+  /** Y of the last sample that moved more than 2px. The frame clock measures the hold from here. */
+  let fingerHoldY: number | null = null;
+  let fingerMovedAt = 0;
+  /** Direction the reel was traveling before a same-way grab stopped it. */
+  let lastTravelDir = 0;
+  /** Same-way, against, or boost, from the last sample that was not a hold. */
+  let rideKind: "light" | "oppose" | "boost" | null = null;
+  /** The landing click already played when the reel rested under this finger. */
+  let fingerLanded = false;
   /**
    * Pull the finger landed on. Its deceleration keeps running and the finger
    * brake is added on top, so the touched reel stops before the others.
@@ -823,12 +836,86 @@ export function createReelEngine(options: {
   }
 
   /**
+   * A sample more than 2px from the hold point restarts the rest timer.
+   * The stamp is the frame clock (`performance.now`), the same clock `tick`
+   * receives, so a later frame can see 60ms pass with no new pointer event.
+   */
+  function noteFingerMotion(y: number) {
+    if (fingerHoldY == null || Math.abs(y - fingerHoldY) > FLICK_MOVE_PX) {
+      fingerHoldY = y;
+      fingerMovedAt = performance.now();
+      fingerLanded = false;
+    }
+  }
+
+  /**
+   * Resting if the samples already show a held finger, or the frame clock has
+   * gone {@link FINGER_REST_MS} since the last sample that moved more than 2px.
+   * The clock uses the animation timestamp, so a hold with no pointer events counts.
+   */
+  function fingerIsResting(now: number): boolean {
+    if (drag && stoppedBeforeLift(drag.samples)) return true;
+    return fingerMovedAt > 0 && now - fingerMovedAt >= FINGER_REST_MS;
+  }
+
+  function onLitCenter(pos: number): boolean {
+    const count = reelCount();
+    const nearest = Math.round(pos);
+    if (Math.abs(pos - nearest) > 1e-4) return false;
+    return count <= 0 || enabledExpanded(nearest);
+  }
+
+  /** One landing click when the reel rests under the finger. Lift does not play it again. */
+  function landUnderFinger() {
+    if (fingerLanded) return;
+    fingerLanded = true;
+    if (!landingWatch.played) {
+      landingWatch = armLandingWatch();
+      settleLanding();
+    }
+  }
+
+  /**
+   * The reel was grabbed between faces and the finger has since rested.
+   * Ease forward, in the last travel direction, onto the next lit stop.
+   * Against never does this.
+   */
+  function resumeRestEase() {
+    if (fingerLanded || !drag || rideKind === "oppose") return;
+    if (onLitCenter(position)) {
+      velocity = 0;
+      landUnderFinger();
+      return;
+    }
+    const dir = lastTravelDir || -1;
+    const stop = nextLitStop(position, dir, reelCount(), enabledExpanded);
+    if (stop == null) {
+      landUnderFinger();
+      return;
+    }
+    const distance = (stop - position) * dir;
+    if (!(distance > 1e-4)) {
+      velocity = 0;
+      setPos(stop);
+      landUnderFinger();
+      return;
+    }
+    if (!(Math.abs(velocity) > 1e-4)) {
+      const rate = Math.max(1, getReelTune().still);
+      velocity = dir * Math.sqrt(2 * rate * distance);
+    }
+    holdAim = stop;
+    fingerBraking = true;
+  }
+
+  /**
    * The brake has caught the finger. Later moves follow 1:1 from here.
    * A finger that was held still has settled the reel, so the spin from
    * contact is spent and a later flick on this press is a first flick.
    * A same-way swipe that grabbed because it caught the reel keeps that spin.
    */
   function grabFinger() {
+    if (Math.abs(velocity) > 1e-4) lastTravelDir = Math.sign(velocity);
     const finger = drag ? fingerStopsPerSecond(drag.samples) : 0;
     if (Math.abs(finger) < FLICK_BOOST_MIN_SPEED) spinAtContact = 0;
     fingerBraking = false;
@@ -852,25 +939,29 @@ export function createReelEngine(options: {
   }
 
   /** Brake toward the finger. Split a long frame so each stop can tick. */
-  function stepBrake(frameSeconds: number) {
+  function stepBrake(frameSeconds: number, now: number) {
     if (!drag || !fingerBraking) return;
     let left = frameSeconds;
     for (let guard = 0; guard < 64 && left > 1e-6 && fingerBraking; guard += 1) {
       const speed = Math.max(Math.abs(velocity), 1e-3);
       const dt = Math.min(left, REEL_MAX_FRAME_DT, 0.45 / speed);
       if (!(dt > 0)) return;
-      // The flick slope keeps a same-way drag after the finger has stopped,
-      // because a still tail is not part of a throw. A held finger is the
-      // same movement rule as a still lift: the tail after the last sample
-      // that moved at least 2px stays inside 2px. From there the look-ahead
-      // stop takes over while the reel is still moving.
-      const fingerVelocity = stoppedBeforeLift(drag.samples) ? 0 : fingerStopsPerSecond(drag.samples);
+      // The flick slope keeps a same-way drag after the finger has stopped.
+      // A hold is either the 2px sample tail or 60ms on the frame clock with
+      // no sample more than 2px from the hold point. Against does not hand
+      // over. From a rest, the look-ahead stop takes over.
+      const slope = fingerStopsPerSecond(drag.samples);
+      const movingKind = fingerBrakeKind(velocity, slope);
+      if (movingKind !== "still") rideKind = movingKind;
+      const resting = fingerIsResting(now) && rideKind !== "oppose";
+      const fingerVelocity = resting ? 0 : slope;
+      if (Math.abs(velocity) > 1e-4) lastTravelDir = Math.sign(velocity);
       const step = stepFingerBrake({
         position,
         reelVelocity: velocity,
         fingerVelocity,
         dt,
-        extraDecel: pullAssistDecel(performance.now()),
+        extraDecel: pullAssistDecel(now),
         count: reelCount(),
         isEnabled: enabledExpanded,
         holdStop: holdAim,
@@ -879,7 +970,9 @@ export function createReelEngine(options: {
       holdAim = step.stop;
       velocity = step.velocity;
       setPos(step.position);
+      if (Math.abs(velocity) > 1e-4) lastTravelDir = Math.sign(velocity);
       if (step.grab) {
+        if (resting) landUnderFinger();
         grabFinger();
         return;
       }
@@ -916,14 +1009,17 @@ export function createReelEngine(options: {
     if (pullClock && !pullSettled && phase !== "coast") phase = "coast";
     if (phase === "idle") return;
     if (phase === "drag") {
-      if (!fingerBraking) return;
       const brakeSeconds = Math.max(0, (now - last) / 1000);
       last = now;
       // Keep every millisecond. Capping the whole frame at 1/60 threw away
       // the tail of a 18–20ms paint and the realised brake ran 10–20% light.
       // stepBrake still splits that time into 1/60 substeps.
-      stepBrake(brakeSeconds);
-      if (fingerBraking && raf === 0) raf = requestAnimationFrame(tick);
+      // A grabbed reel with a resting finger is not braking, but the frame
+      // clock still has to run so a hold with no pointer events can ease
+      // onto the next lit face.
+      if (!fingerBraking && drag && !fingerLanded && fingerIsResting(now)) resumeRestEase();
+      if (fingerBraking) stepBrake(brakeSeconds, now);
+      if (drag && !fingerLanded && raf === 0) raf = requestAnimationFrame(tick);
       return;
     }
     const frameSeconds = Math.max(0, (now - last) / 1000);
@@ -1456,6 +1552,12 @@ export function createReelEngine(options: {
       spinAtContact = coasting ? velocity : 0;
       fingerBraking = coasting;
       holdAim = null;
+      fingerHoldY = null;
+      fingerMovedAt = 0;
+      lastTravelDir = Math.abs(velocity) > 1e-4 ? Math.sign(velocity) : 0;
+      rideKind = null;
+      fingerLanded = false;
+      noteFingerMotion(y);
       pullAssist = livePull
         ? { order: pullOrder, speed: pullSpeed, started: pullStarted > 0 ? pullStarted : time }
         : null;
@@ -1521,6 +1623,7 @@ export function createReelEngine(options: {
       if (recordSample) {
         drag.samples.push({ t: time, y });
         while (drag.samples.length > 16) drag.samples.shift();
+        noteFingerMotion(y);
       }
       // Still braking: the frame loop moves the reel. A grab follows 1:1.
       // Samples are updated first, so the next frame sees a faster finger.
@@ -1543,6 +1646,11 @@ export function createReelEngine(options: {
       flickCoastLeft = 0;
       fingerBraking = false;
       holdAim = null;
+      fingerHoldY = null;
+      fingerMovedAt = 0;
+      lastTravelDir = 0;
+      rideKind = null;
+      fingerLanded = false;
       spinAtContact = 0;
       stop();
       publishStretch(null);
@@ -1582,10 +1690,11 @@ export function createReelEngine(options: {
       }
       handedOff = false;
       if (phase !== "drag" || !drag) return;
+      const alreadyLanded = fingerLanded;
       const braking = fingerBraking;
       pullAssist = null;
       let releaseStamp: { t: number; y: number } | undefined;
-      if (Number.isFinite(y) && Number.isFinite(time)) {
+      if (!alreadyLanded && Number.isFinite(y) && Number.isFinite(time)) {
         const last = drag.samples[drag.samples.length - 1];
         const prev = drag.samples[drag.samples.length - 2] ?? last;
         const lift = last ? (y as number) - last.y : 0;
@@ -1598,14 +1707,23 @@ export function createReelEngine(options: {
         // A reversing lift does not become the flick. The time still ends the window.
         releaseStamp = { t: time as number, y: reverses && last ? last.y : (y as number) };
       }
-      const samples = releaseFlickSamples(drag.samples, releaseStamp);
+      const samples = alreadyLanded || !drag ? [] : releaseFlickSamples(drag.samples, releaseStamp);
       const contact = spinAtContact;
       drag = null;
       fingerBraking = false;
       holdAim = null;
+      fingerHoldY = null;
+      fingerMovedAt = 0;
+      rideKind = null;
       spinAtContact = 0;
       hapticClick();
       options.flushKinetics?.();
+      if (alreadyLanded) {
+        stop();
+        velocity = 0;
+        setPhase("idle");
+        return;
+      }
       const speed = options.isReduced() ? 0 : velocityFrom(samples);
       if (braking) {
         stop();
@@ -1835,6 +1953,11 @@ export function createReelEngine(options: {
       drag = null;
       fingerBraking = false;
       holdAim = null;
+      fingerHoldY = null;
+      fingerMovedAt = 0;
+      lastTravelDir = 0;
+      rideKind = null;
+      fingerLanded = false;
       spinAtContact = 0;
       setPhase("idle");
     },
