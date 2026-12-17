@@ -2507,6 +2507,12 @@ html[data-ball="cobalt"] .pull-ball {
   list-style: none;
 }
 
+/* An empty flex list still separates the plate and the board, so their 8px
+   margins cannot collapse and the chain stops short of the joint. */
+.split-rows:empty {
+  display: none;
+}
+
 .stack-card {
   /* 58.25px on the 320px phone column: two 17.125px flaps, two 3px edge stacks, the 2px row gap, and 8px padding. */
   --card-h: calc(100cqw * 58.25 / 292.8);
@@ -3203,6 +3209,16 @@ html[data-ball="cobalt"] .pull-ball {
 
 .stack-swipe.is-raised .stack-card {
   box-shadow: none;
+}
+
+/* The next board's chain hangs into this card. Keep those rings above the
+   raised face for the whole swipe. A lifted or reeled neighbor keeps its layer. */
+.stack-swipe.is-raised + .stack-swipe:not(.is-lifted):not(.is-remnant) {
+  z-index: 4;
+}
+
+.split-rows:has(> .stack-swipe.is-raised:last-child) + .split-total {
+  z-index: 4;
 }
 
 .stack-swipe-face.is-dragging {
@@ -4179,6 +4195,20 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   text-shadow: 0 1px 0 rgba(255, 246, 220, 0.75);
 }
 
+/* Visually hidden, independent of Tailwind's utility scan. A production
+   build must not let the lamp's "rounded" / "unlit" text paint. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
 .rounded-light {
   position: absolute;
   z-index: 4;
@@ -4759,35 +4789,45 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   pointer-events: none;
 }
 
-/* Dead center of the 16px brass strip: the 10px socket runs 3px to 13px. */
+/* Right brass strip, halfway up. Sunk violet glass, same chamfer as the Live Wire bulb. */
 .melt-figure .rounded-lamp {
   position: absolute;
   z-index: 5;
-  left: calc(var(--nixie-glass-overlap) / 2);
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  left: auto;
+  right: 3.05px;
+  top: calc(50% + 1.125px);
+  width: 12.15px;
+  height: 12.15px;
+  margin: -1.125px;
+  border-radius: 50%;
+  transform: translate(0, -50%);
   pointer-events: auto;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(255, 236, 196, 0.72) 0 18%, rgba(196, 146, 58, 0.2) 34%, transparent 42%),
-    radial-gradient(circle at 50% 58%, #120c08 0 34%, #2a1c10 46%, #6a4a1c 62%, #f0d48a 76%, #8a5a16 88%, #2c1a0c 100%);
-  box-shadow:
-    inset 0 0.8px 0.6px rgba(255, 244, 214, 0.72),
-    inset 0 -1.5px 1.8px rgba(18, 10, 4, 0.92),
-    inset 0 0 0 0.55px rgba(36, 20, 8, 0.8);
+  overflow: visible;
+  background: linear-gradient(135deg, #5a3a12 0%, #7a5420 30%, #b98a42 55%, #cfa75e 82%, #dcbb74 100%);
+  box-shadow: none;
 }
 
 .melt-figure .rounded-lamp::before {
   content: "";
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 5.5px;
-  height: 5.5px;
+  left: auto;
+  top: auto;
+  inset: 1.125px;
+  width: auto;
+  height: auto;
+  transform: none;
   border-radius: 50%;
-  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 50% 50%, #120a04 0 70%, #1e1208 100%);
+  box-shadow: inset 0.4px 0.5px 0.8px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.melt-figure .rounded-lamp::after {
+  content: "";
+  position: absolute;
+  inset: 1.89px;
+  border-radius: 50%;
   pointer-events: none;
 }
 
@@ -4795,40 +4835,97 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   cursor: default;
 }
 
-.melt-figure .rounded-lamp[data-lit="false"]::before {
-  background: radial-gradient(circle at 34% 30%, rgba(226, 216, 196, 0.62), rgba(92, 82, 70, 0.78) 46%, rgba(28, 22, 16, 0.95) 78%);
-  box-shadow:
-    inset 0 0.7px 0.7px rgba(255, 250, 236, 0.38),
-    inset 0 -1px 1.2px rgba(0, 0, 0, 0.72),
-    0 0 0 0.45px rgba(0, 0, 0, 0.62);
+.melt-figure .rounded-lamp[data-lit="false"]::after {
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.45) 0 0.55px, rgba(255, 255, 255, 0) 1.05px),
+    radial-gradient(circle at 36% 30%, #8a8094 0%, #5e5270 34%, #3f3450 68%, #221a30 100%);
+  box-shadow: inset -0.5px -0.6px 0.8px rgba(0, 0, 0, 0.3);
 }
 
 .melt-figure .rounded-lamp[data-lit="true"] {
-  box-shadow:
-    inset 0 0 2.4px rgba(255, 186, 64, 0.72),
-    inset 0 0.8px 0.6px rgba(255, 244, 214, 0.8),
-    inset 0 -1.5px 1.8px rgba(18, 10, 4, 0.92),
-    inset 0 0 0 0.55px rgba(36, 20, 8, 0.8);
+  box-shadow: 0 0 3.5px 0.5px rgba(170, 110, 255, 0.55);
 }
 
-.melt-figure .rounded-lamp[data-lit="true"]::before {
-  background: radial-gradient(circle at 34% 28%, #fff6d2, #ffc24a 40%, #e09018 68%, #7a3e08);
-  box-shadow:
-    inset 0 0.8px 0.7px rgba(255, 255, 236, 0.85),
-    inset 0 -0.6px 0.8px rgba(90, 40, 0, 0.45),
-    0 0 2px 0.4px rgba(255, 176, 48, 0.85);
+.melt-figure .rounded-lamp[data-lit="true"]::after {
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.95) 0 0.55px, rgba(255, 255, 255, 0) 1.05px),
+    radial-gradient(circle at 36% 30%, #f1e0ff 0%, #b77cff 30%, #7a3fe0 64%, #3a1580 100%);
+  box-shadow: inset -0.5px -0.6px 0.8px rgba(0, 0, 0, 0.3);
 }
 
 .melt-figure .rounded-exact {
   position: absolute;
   z-index: 5;
-  right: 28px;
-  left: 28px;
-  top: calc(var(--nixie-glass-overlap) + 4.8rem + 4px);
-  transform: none;
+  box-sizing: border-box;
+  left: calc(var(--nixie-glass-overlap) + 10px);
+  right: calc(var(--nixie-glass-overlap) + 10px);
+  top: calc(var(--nixie-glass-overlap) + 38.4px);
+  height: 48px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(214, 170, 92, 0.62);
+  background:
+    linear-gradient(180deg, rgba(255, 226, 170, 0.07) 0%, rgba(255, 226, 170, 0) 38%),
+    linear-gradient(180deg, rgba(30, 22, 14, 0.9) 0%, rgba(12, 8, 5, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 170, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.8),
+    inset 0 0 10px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    0 2px 6px rgba(0, 0, 0, 0.75);
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.rounded-exact-label {
+  display: none;
+}
+
+.melt-figure .rounded-exact-label {
+  display: block;
+  font-family: var(--font-display), Cinzel, Palatino, serif;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  text-transform: uppercase;
+  color: #b8904e;
+  text-shadow: 0 1px 0 rgba(255, 214, 140, 0.22), 0 -1px 0 rgba(0, 0, 0, 0.9);
+}
+
+.melt-figure .rounded-exact-amount {
+  display: block;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  font-family: var(--font-readout), ui-monospace, monospace;
+  font-size: 21px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: clip;
+  color: #fff1c8;
+  text-shadow:
+    0 0 3px rgba(255, 170, 70, 0.75),
+    0 0 9px rgba(255, 154, 60, 0.45),
+    0 0 18px rgba(255, 140, 40, 0.22);
+}
+
+.melt-figure .melt-wheels {
+  transition: filter 0.18s ease, opacity 0.18s ease;
+}
+
+.melt-figure:has(.rounded-exact) .melt-wheels {
+  filter: brightness(0.38) saturate(0.7);
 }
 
 .melt-exact-hit {
@@ -5983,15 +6080,15 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   .stack-download.is-raised linearGradient[id^="stack-down"][id$="r8edge"] stop { transition: none; }
 }
 
-/* Live Wire sits on the melt glass frame's bottom rail, between the lower screws.
-   The plate's own corner screws stay, and the strip under the glass stays empty.
+/* Live Wire sits on the melt glass frame's bottom rail, just inside the left
+   lower screw, and the words grow to the right. The plate's own corner screws stay.
    26px is 4px shorter than the old 30px row, so the plate drops by 4px. */
 .melt-figure > .lamp {
   right: auto;
   bottom: auto;
-  left: 50%;
+  left: 28.38px;
   top: calc(100% - var(--nixie-glass-overlap) / 2);
-  transform: translate(-50%, -50%);
+  transform: translate(0, -50%);
   z-index: 7;
   text-transform: none;
 }
@@ -6000,15 +6097,15 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   padding-bottom: 26px;
 }
 
-/* Glass bulb in a drilled hole. The 1.25px chamfer sits outside the 11px layout box
-   (13.5px painted, -1.25px margin). No raised rim and no drop shadow, only the
+/* Glass bulb in a drilled hole. The 1.125px chamfer sits outside the 9.9px layout box
+   (12.15px painted, -1.125px margin). No raised rim and no drop shadow, only the
    soft glow in the state color. */
 .melt-figure > .lamp i {
   position: relative;
   box-sizing: border-box;
-  width: 13.5px;
-  height: 13.5px;
-  margin: -1.25px;
+  width: 12.15px;
+  height: 12.15px;
+  margin: -1.125px;
   border-radius: 50%;
   background: linear-gradient(135deg, #5a3a12 0%, #7a5420 30%, #b98a42 55%, #cfa75e 82%, #dcbb74 100%);
   box-shadow: 0 0 3.5px 0.5px rgba(214, 255, 106, 0.55);
@@ -6017,7 +6114,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .melt-figure > .lamp i::before {
   content: "";
   position: absolute;
-  inset: 1.25px;
+  inset: 1.125px;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 50%, #120a04 0 70%, #1e1208 100%);
   box-shadow: inset 0.4px 0.5px 0.8px rgba(0, 0, 0, 0.9);
@@ -6026,7 +6123,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .melt-figure > .lamp i::after {
   content: "";
   position: absolute;
-  inset: 2.1px;
+  inset: 1.89px;
   border-radius: 50%;
   background:
     radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.95) 0 0.55px, rgba(255, 255, 255, 0) 1.05px),
@@ -6070,9 +6167,20 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 /* Words and the time share one inline group, in the lamp's own Cinzel.
-   A plain span would match `.lamp span` and fall back to the body serif. */
+   A plain span would match `.lamp span` and fall back to the body serif.
+   The nudge puts the bulb center on the cap-height midline. */
 .melt-figure > .lamp > .lamp-text,
 .melt-figure > .lamp > .lamp-text span {
   font-family: inherit;
   letter-spacing: inherit;
+}
+
+.melt-figure > .lamp > .lamp-text {
+  transform: translateY(0.76px);
+}
+
+@media (max-width: 360px) {
+  .melt-figure > .lamp > .lamp-text {
+    transform: translateY(1.52px);
+  }
 }
