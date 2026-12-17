@@ -1142,16 +1142,14 @@ test("a drift past the rest anchor returns 1:1", () => {
     const start = reel.read().position;
     reel.engine.pointerDown(400, 8_000, 0, 258);
     for (let step = 0; step < 8; step += 1) reel.pump(16);
-    reel.engine.pointerMove(401, 8_200);
+    reel.engine.pointerMove(403, 8_200);
     reel.pump(16);
-    reel.engine.pointerMove(399, 8_220);
-    for (let step = 0; step < 12; step += 1) reel.pump(16);
-    assert.ok(Math.abs(reel.read().position - start) < 1e-6, `wobble walked ${reel.read().position}`);
-    reel.engine.pointerMove(408, 8_400);
+    assert.equal(reel.read().position, start);
+    reel.engine.pointerMove(406, 8_220);
     const followed = reel.read().position;
-    const fingerPx = 8;
+    const fingerPx = 6;
     const reelPx = (start - followed) * REEL_ITEM_HEIGHT;
-    assert.ok(Math.abs(reelPx - fingerPx) < 2, `reel ${reelPx} finger ${fingerPx}`);
+    assert.ok(Math.abs(reelPx - fingerPx) < 0.5, `reel ${reelPx} finger ${fingerPx}`);
     assert.notEqual(followed, start);
   } finally {
     reel.restore();
@@ -1220,15 +1218,13 @@ test("a nudge from rest glides forward, and a touch stays put", () => {
                   const landed = reel.read();
                   assert.equal(landed.velocity, 0, `moving ${distance} ${duration} ${pause}`);
                   assert.ok(Math.abs(landed.position - Math.round(landed.position)) < 1e-4, `off ${landed.position}`);
-                  const pxPerSec = (distance / duration) * 1000;
-                  const slowLift = pause === 0 && pxPerSec < 34;
-                  const expected = slowLift ? 4 : faceOf(4 + reelDir * (gray + 1), count);
-                  if (!slowLift) assert.notEqual(faceOf(landed.position, count), 4);
+                  const expected = faceOf(4 + reelDir * (gray + 1), count);
                   assert.equal(
                     faceOf(landed.position, count),
                     expected,
                     `count ${count} dir ${dir} gray ${gray} ${distance}px ${duration}ms pause ${pause} gap ${gap} pos ${landed.position}`,
                   );
+                  assert.notEqual(faceOf(landed.position, count), 4);
                   assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
                 } finally {
                   reel.restore();
@@ -1263,6 +1259,131 @@ test("a nudge from rest glides forward, and a touch stays put", () => {
           } finally {
             reel.restore();
           }
+        }
+      }
+    }
+  }
+});
+
+test("gauge slow nudges and 30 px/s drags", () => {
+  const nudges = [
+    { px: 3, ms: 60, pause: 0 },
+    { px: 3, ms: 400, pause: 0 },
+    { px: 10, ms: 400, pause: 0 },
+    { px: 30, ms: 300, pause: 0 },
+    { px: 5, ms: 400, pause: 100 },
+  ];
+  const reels = [
+    { name: "count", count: 16, stretch: true },
+    { name: "metal", count: 5, stretch: false },
+    { name: "weight", count: 9, stretch: true },
+  ];
+  const misses: string[] = [];
+  for (const reelSpec of reels) {
+    for (const dir of [1, -1]) {
+      for (const nudge of nudges) {
+        const stretch: StretchConfig | null = reelSpec.stretch
+          ? { stops: Array.from({ length: reelSpec.count }, (_, index) => index), isValueEnabled: () => true }
+          : null;
+        const reel = clocked(reelSpec.count, { getStretch: () => stretch });
+        try {
+          let y = 400;
+          let time = 8_000;
+          reel.engine.pointerDown(y, time, 129, 258);
+          const steps = Math.max(1, Math.round(nudge.ms / 75));
+          for (let step = 0; step < steps; step += 1) {
+            y += (dir * nudge.px) / steps;
+            time += 75;
+            reel.engine.pointerMove(y, time);
+            reel.pump(75);
+          }
+          if (nudge.pause > 0) {
+            const frames = Math.ceil(nudge.pause / 16);
+            for (let frame = 0; frame < frames; frame += 1) reel.pump(16);
+            time += nudge.pause;
+          }
+          reel.engine.pointerUp(y, time);
+          settleLift(reel, -dir);
+          const landed = reel.read();
+          const expected = faceOf(4 + -dir * 1, reelSpec.count);
+          const face = faceOf(landed.position, reelSpec.count);
+          if (face !== expected) {
+            misses.push(`${reelSpec.name} ${nudge.px}/${nudge.ms}/${nudge.pause} dir ${dir} face ${face} want ${expected}`);
+          }
+        } finally {
+          reel.restore();
+        }
+      }
+      const stretch: StretchConfig | null = reelSpec.stretch
+        ? { stops: Array.from({ length: reelSpec.count }, (_, index) => index), isValueEnabled: () => true }
+        : null;
+      const reel = clocked(reelSpec.count, { getStretch: () => stretch });
+      try {
+        const start = reel.read().position;
+        let y = 400;
+        let time = 8_000;
+        reel.engine.pointerDown(y, time, 129, 258);
+        const distance = dir * 100;
+        const steps = Math.max(2, Math.round((100 / 30) * 1000 / 75));
+        let worst = 0;
+        for (let step = 1; step <= steps; step += 1) {
+          y = 400 + (distance * step) / steps;
+          time += 75;
+          reel.engine.pointerMove(y, time);
+          reel.pump(75);
+          const reelPx = (start - reel.read().position) * REEL_ITEM_HEIGHT;
+          const fingerPx = y - 400;
+          worst = Math.max(worst, Math.abs(reelPx - fingerPx));
+        }
+        if (worst >= 0.5) misses.push(`${reelSpec.name} 30px/s dir ${dir} lag ${worst.toFixed(2)}px`);
+      } finally {
+        reel.restore();
+      }
+    }
+  }
+  assert.deepEqual(misses, []);
+});
+
+test("no reel moves backward after a lift", () => {
+  const throws = [
+    { name: "gentle", distance: 90, gap: 140 },
+    { name: "fast", distance: 180, gap: 16 },
+    { name: "fast2", distance: 280, gap: 12 },
+  ];
+  for (const count of [16, 5, 9]) {
+    for (const dir of [1, -1]) {
+      for (const flick of throws) {
+        const reel = clocked(count);
+        try {
+          let y = 400;
+          let time = 8_000;
+          reel.engine.pointerDown(y, time, 0, 258);
+          const steps = 4;
+          for (let step = 0; step < steps; step += 1) {
+            y += (dir * flick.distance) / steps;
+            time += flick.gap;
+            reel.engine.pointerMove(y, time);
+            reel.pump(flick.gap);
+          }
+          reel.engine.pointerUp(y, time + 16);
+          const forward = -dir;
+          let previous = reel.read().position;
+          let peak = previous;
+          let backward = 0;
+          for (let step = 0; step < 400 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-6); step += 1) {
+            reel.pump(16);
+            const next = reel.read().position;
+            if ((next - peak) * forward > 0) peak = next;
+            const retreat = (next - peak) * forward;
+            if (retreat < -1e-9 && retreat > -1) backward = Math.min(backward, retreat);
+            const stepDelta = (next - previous) * forward;
+            if (stepDelta < -1e-9 && stepDelta > -1) backward = Math.min(backward, stepDelta);
+            previous = next;
+          }
+          assert.ok(backward >= -1e-9, `count ${count} ${flick.name} dir ${dir} backed ${backward}`);
+          assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-4);
+        } finally {
+          reel.restore();
         }
       }
     }

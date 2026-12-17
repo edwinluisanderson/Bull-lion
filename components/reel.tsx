@@ -976,18 +976,14 @@ export function createReelEngine(options: {
       return false;
     }
     const y = window.y;
+    // A rest that has begun holds until the finger leaves the 4px anchor.
+    // A one-way step inside that anchor is wobble, not a new drag.
+    if (restAnchor != null && y != null && Math.abs(y - restAnchor) <= FINGER_REST_SPREAD_PX + 1e-6) {
+      return true;
+    }
     if (window.steady) {
       restAnchor = null;
       return false;
-    }
-    // After a landing, wobble within 2px stays put. Before that, a steady drag follows.
-    if (
-      fingerLanded &&
-      restAnchor != null &&
-      y != null &&
-      Math.abs(y - restAnchor) <= FLICK_MOVE_PX + 1e-6
-    ) {
-      return true;
     }
     if (y == null) return true;
     if (restAnchor == null) restAnchor = y;
@@ -1052,6 +1048,27 @@ export function createReelEngine(options: {
    * Ease forward, in the last travel direction, onto the next lit stop.
    * Against never does this.
    */
+  /** Leave the face under the finger for the next lit stop. Does not ease backward. */
+  function leaveStartFace(dir: number) {
+    const stop = nextLitStop(position, dir, reelCount(), enabledExpanded);
+    if (stop == null || !(Math.abs(stop - position) > 1e-4)) {
+      velocity = 0;
+      setPos(nearestEnabledSlot(position));
+      setPhase("idle");
+      return;
+    }
+    const distance = Math.abs(stop - position);
+    const rate = Math.max(1, getReelTune().still);
+    flickTravelDir = dir;
+    flickStop = stop;
+    flickDecel = rate;
+    flickCoastLeft = 0;
+    velocity = dir * Math.sqrt(2 * rate * distance);
+    if (!landingWatch.played) landingWatch = armLandingWatch();
+    setPhase("coast");
+    schedule();
+  }
+
   function resumeRestEase() {
     if (fingerLanded || !drag || rideKind === "oppose") return;
     const drifted = fingerLastY == null ? 0 : Math.abs(fingerLastY - fingerDownY);
@@ -1937,9 +1954,19 @@ export function createReelEngine(options: {
       hapticClick();
       options.flushKinetics?.();
       if (alreadyLanded) {
+        const liftedNow = Number.isFinite(y) ? (y as number) : null;
+        const net = liftedNow == null ? 0 : liftedNow - downY;
+        const stillOnStart =
+          reelCount() > 0 &&
+          mod(Math.round(nearestEnabledSlot(position)), reelCount()) === mod(Math.round(startIndex), reelCount());
+        if (!(liftedNow != null && Math.abs(net) > FLICK_MOVE_PX && stillOnStart)) {
+          stop();
+          velocity = 0;
+          setPhase("idle");
+          return;
+        }
         stop();
-        velocity = 0;
-        setPhase("idle");
+        leaveStartFace(-Math.sign(net));
         return;
       }
       const speed = options.isReduced() ? 0 : velocityFrom(samples);
@@ -1999,7 +2026,8 @@ export function createReelEngine(options: {
         Math.abs(speed) > 1e-6 && recent.length >= 2
           ? Math.sign(recent[recent.length - 1].y - recent[0].y)
           : 0;
-      const finger = movingDir || (heldStill && onStart ? Math.sign(travel) : 0);
+      const netDir = Number.isFinite(y) && onStart && Math.abs(travel) > FLICK_MOVE_PX ? Math.sign(travel) : 0;
+      const finger = netDir || movingDir || (heldStill && onStart ? Math.sign(travel) : 0);
       const shortNudge = Math.abs(travel) > FLICK_MOVE_PX && Math.abs(travel) <= FLICK_REFERENCE_FACE_PX * 0.55;
       const along = finger ? -finger : Math.sign(speed);
       const directed =
@@ -2021,6 +2049,10 @@ export function createReelEngine(options: {
         const notch = nearestEnabledSlot(position);
         if (flickOwesLanding({ speed, position, notch, committed, count })) {
           landingWatch = armLandingWatch();
+        }
+        if (options.flickLookahead && !options.isReduced() && onStart && netDir) {
+          leaveStartFace(-netDir);
+          return;
         }
         if (options.flickLookahead && !options.isReduced()) {
           const plan = beginLookahead(directed, true);

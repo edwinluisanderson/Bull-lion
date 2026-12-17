@@ -83,6 +83,7 @@ test("nudges leave the start face and tiny touches stay", async ({ page }) => {
           const start = await read(page, label);
           const spot = await center(page, label);
           await pointerStroke(page, spot, dir * distance, gap, 160);
+          await page.waitForTimeout(100);
           await waitStill(page, label);
           const landed = await read(page, label);
           const ahead = dir === 1 ? -1 : 1;
@@ -193,6 +194,107 @@ test("a paused drag settles, then the next drag does not overshoot", async ({ pa
     const reelPx = (start.position - end.position) * FACE;
     expect(Math.abs(reelPx - (finger + offsetPx)), label).toBeLessThan(0.5);
     await point(page, "pointerup", spot.x, spot.y + finger);
+  }
+});
+
+test("gauge slow nudges and 30 px/s drags on a phone", async ({ page }) => {
+  const nudges = [
+    { px: 3, ms: 60, pause: 0 },
+    { px: 3, ms: 400, pause: 0 },
+    { px: 10, ms: 400, pause: 0 },
+    { px: 30, ms: 300, pause: 0 },
+    { px: 5, ms: 400, pause: 100 },
+  ];
+  for (const label of REELS) {
+    for (const dir of [1, -1]) {
+      for (const nudge of nudges) {
+        await waitStill(page, label);
+        const spot = await center(page, label);
+        const start = await read(page, label);
+        const count = await page.evaluate((name) => {
+          const node = document.querySelector(`[aria-label="${name} reel"]`);
+          return Number(node?.getAttribute("aria-valuemax")) + 1;
+        }, label);
+        await page.evaluate(
+          async ({ x, y, dy, ms, pause }) => {
+            const sleep = (gap: number) => new Promise((resolve) => setTimeout(resolve, gap));
+            const fire = (type: string, clientY: number) => {
+              const hit = document.elementFromPoint(x, y);
+              const slider = hit?.closest("[role=slider]") ?? window;
+              const target = type === "pointerdown" ? slider : window;
+              target.dispatchEvent(
+                new PointerEvent(type, {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: x,
+                  clientY,
+                  pointerId: 1,
+                  pointerType: "touch",
+                  button: 0,
+                  buttons: type === "pointerup" ? 0 : 1,
+                }),
+              );
+            };
+            const steps = Math.max(1, Math.round(ms / 75));
+            fire("pointerdown", y);
+            for (let step = 1; step <= steps; step += 1) {
+              await sleep(75);
+              fire("pointermove", y + (dy * step) / steps);
+            }
+            if (pause > 0) await sleep(pause);
+            fire("pointerup", y + dy);
+          },
+          { x: spot.x, y: spot.y, dy: dir * nudge.px, ms: nudge.ms, pause: nudge.pause },
+        );
+        await page.waitForTimeout(80);
+        await waitStill(page, label);
+        const landed = await read(page, label);
+        const ahead = dir === 1 ? -1 : 1;
+        const expected = (start.index + ahead + count) % count;
+        expect(landed.index, `${label} ${nudge.px}/${nudge.ms}/${nudge.pause} dir ${dir}`).toBe(expected);
+      }
+      await waitStill(page, label);
+      const spot = await center(page, label);
+      const worst = await page.evaluate(
+        async ({ name, x, y, dir }) => {
+          const sleep = (gap: number) => new Promise((resolve) => setTimeout(resolve, gap));
+          const fire = (type: string, clientY: number) => {
+            const hit = document.elementFromPoint(x, y);
+            const slider = hit?.closest("[role=slider]") ?? window;
+            const target = type === "pointerdown" ? slider : window;
+            target.dispatchEvent(
+              new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                clientX: x,
+                clientY,
+                pointerId: 1,
+                pointerType: "touch",
+                button: 0,
+                buttons: type === "pointerup" ? 0 : 1,
+              }),
+            );
+          };
+          const steps = Math.max(2, Math.round((100 / 30) * 1000 / 75));
+          const origin = window.__reelDebug?.reels[name]?.position ?? 0;
+          fire("pointerdown", y);
+          let worst = 0;
+          for (let step = 1; step <= steps; step += 1) {
+            await sleep(75);
+            const clientY = y + (dir * 100 * step) / steps;
+            fire("pointermove", clientY);
+            const position = window.__reelDebug?.reels[name]?.position ?? origin;
+            const reelPx = (origin - position) * 86;
+            const fingerPx = clientY - y;
+            worst = Math.max(worst, Math.abs(reelPx - fingerPx));
+          }
+          fire("pointerup", y + dir * 100);
+          return worst;
+        },
+        { name: label, x: spot.x, y: spot.y, dir },
+      );
+      expect(worst, `${label} 30px/s dir ${dir}`).toBeLessThan(0.5);
+    }
   }
 });
 
