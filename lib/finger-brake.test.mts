@@ -1076,6 +1076,85 @@ test("a jittering same-way hold still lands on center", () => {
   }
 });
 
+test("a slow steady drag from rest follows the finger", () => {
+  const face = REEL_ITEM_HEIGHT;
+  for (const count of [16, 5, 9]) {
+    for (const pxPerSec of [30, 60]) {
+      for (const dir of [1, -1]) {
+        const reel = clocked(count);
+        try {
+          const start = reel.read().position;
+          let y = 400;
+          reel.engine.pointerDown(y, 8_000, 0, 258);
+          for (let step = 0; step < 40; step += 1) {
+            y += dir * (pxPerSec * 16) / 1000;
+            reel.engine.pointerMove(y, 8_000 + (step + 1) * 16);
+            reel.pump(16);
+            const reelPx = (start - reel.read().position) * face;
+            const fingerPx = y - 400;
+            assert.ok(
+              Math.abs(reelPx - fingerPx) < 0.5,
+              `count ${count} ${pxPerSec} dir ${dir} step ${step} reel ${reelPx} finger ${fingerPx}`,
+            );
+          }
+        } finally {
+          reel.restore();
+        }
+      }
+    }
+  }
+});
+
+test("a slow drag that pauses lands on a lit center", () => {
+  for (const count of [16, 5, 9]) {
+    const reel = clocked(count);
+    try {
+      let y = 400;
+      reel.engine.pointerDown(y, 8_000, 0, 258);
+      for (let step = 0; step < 30; step += 1) {
+        y += (60 * 16) / 1000;
+        reel.engine.pointerMove(y, 8_000 + (step + 1) * 16);
+        reel.pump(16);
+      }
+      const forward = -1;
+      let previous = reel.read().position;
+      for (let step = 0; step < 800 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4); step += 1) {
+        reel.engine.pointerMove(y, 9_000 + step * 16);
+        reel.pump(16);
+        const next = reel.read().position;
+        if (Math.abs(next - previous) > 1e-8 && reel.read().velocity !== 0) {
+          assert.ok((next - previous) * forward >= -1e-8, `reversed ${previous} -> ${next}`);
+        }
+        previous = next;
+      }
+      assert.equal(reel.read().velocity, 0);
+      assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-6, `off center ${reel.read().position}`);
+    } finally {
+      reel.restore();
+    }
+  }
+});
+
+test("a drift past the rest anchor returns 1:1", () => {
+  const reel = clocked(16);
+  try {
+    const start = reel.read().position;
+    reel.engine.pointerDown(400, 8_000, 0, 258);
+    for (let step = 0; step < 8; step += 1) reel.pump(16);
+    reel.engine.pointerMove(403, 8_200);
+    reel.pump(16);
+    assert.equal(reel.read().position, start);
+    reel.engine.pointerMove(406, 8_220);
+    const followed = reel.read().position;
+    const fingerPx = 6;
+    const reelPx = (start - followed) * REEL_ITEM_HEIGHT;
+    assert.ok(Math.abs(reelPx - fingerPx) < 0.5, `reel ${reelPx} finger ${fingerPx}`);
+    assert.notEqual(followed, start);
+  } finally {
+    reel.restore();
+  }
+});
+
 test("the axial play rattle is gone", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.equal(css.includes("axial-play"), false);

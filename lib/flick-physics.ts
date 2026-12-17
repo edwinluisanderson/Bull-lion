@@ -40,8 +40,17 @@ export const FINGER_REST_MS = 60;
 /**
  * A rest is every sample in that window staying inside this spread,
  * max y minus min y. About 4px, so a ±2px wobble still counts as still.
+ * The same 4px is how far a finger may wander from the rest anchor
+ * before the hold ends and the reel follows 1:1 again.
  */
 export const FINGER_REST_SPREAD_PX = 4;
+
+/**
+ * Net travel inside the rest window, last sample minus first.
+ * Under this, with no continuing one-way step, the finger is not dragging.
+ * A steady drag at any speed stays above it or keeps stepping one way.
+ */
+export const FINGER_REST_DRIFT_PX = 2;
 
 /** Half a metal face. A shorter stroke can only nudge. */
 export const FLICK_SHORT_STROKE_PX = FLICK_REFERENCE_FACE_PX / 2;

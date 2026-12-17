@@ -34,6 +34,7 @@ import { detentForStop } from "@/lib/spin-gate";
 import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
+  FINGER_REST_DRIFT_PX,
   FINGER_REST_MS,
   FINGER_REST_SPREAD_PX,
   fingerBrakeKind,
@@ -43,7 +44,6 @@ import {
   flickSettleLine,
   nextLitStop,
   planFingerRelease,
-  stoppedBeforeLift,
   releaseFlickSamples,
   FLICK_BOOST_MIN_SPEED,
   planFlickLanding,
@@ -317,6 +317,8 @@ export function createReelEngine(options: {
   /** Last finger y, kept after the trace window drops it, so a later jump is still a move. */
   let fingerLastY: number | null = null;
   let fingerJumpAt = 0;
+  /** Finger y where the current rest began. A move past 4px from here is a drag. */
+  let restAnchor: number | null = null;
   /** Direction the reel was traveling before a same-way grab stopped it. */
   let lastTravelDir = 0;
   /** Same-way, against, or boost, from the last sample that was not a hold. */
@@ -840,29 +842,81 @@ export function createReelEngine(options: {
   }
 
   /**
-   * Every sample in the last {@link FINGER_REST_MS} stays inside
-   * {@link FINGER_REST_SPREAD_PX}. No samples in that window, and the last
-   * one older than the window, is a hold with no pointer events.
-   * Real travel beyond the spread is not a rest.
+   * Samples in the last {@link FINGER_REST_MS}. `steady` is one-way travel:
+   * no reversal, and either the net is at least {@link FINGER_REST_DRIFT_PX}
+   * or the newest step is still going that way. A 30 px/s drag nets under
+   * 2px in 60ms, and that continuing step is what keeps it a drag.
    */
-  function fingerSpreadResting(now: number): boolean {
-    if (fingerDownAt <= 0 || now - fingerDownAt < FINGER_REST_MS) return false;
-    if (fingerJumpAt > 0 && now - fingerJumpAt < FINGER_REST_MS) return false;
+  function fingerRestWindow(now: number): {
+    empty: boolean;
+    spread: number;
+    steady: boolean;
+    y: number | null;
+  } {
     const cutoff = now - FINGER_REST_MS;
     let min = Number.POSITIVE_INFINITY;
     let max = Number.NEGATIVE_INFINITY;
-    let inside = 0;
+    let count = 0;
+    let first = 0;
+    let last = 0;
+    let sign = 0;
+    let reversal = false;
+    let moving = false;
+    let lastStep = 0;
     for (const sample of fingerTrace) {
       if (sample.t < cutoff) continue;
-      inside += 1;
+      if (count === 0) first = sample.y;
+      else {
+        const dy = sample.y - last;
+        if (Math.abs(dy) > 1e-3) {
+          moving = true;
+          lastStep = dy;
+          const next = Math.sign(dy);
+          if (sign !== 0 && next !== sign) reversal = true;
+          sign = next;
+        }
+      }
+      last = sample.y;
+      count += 1;
       if (sample.y < min) min = sample.y;
       if (sample.y > max) max = sample.y;
     }
-    if (inside === 0) return true;
-    if (max - min > FINGER_REST_SPREAD_PX + 1e-6) return false;
-    const last = fingerTrace[fingerTrace.length - 1];
-    const prev = fingerTrace[fingerTrace.length - 2];
-    if (prev && Math.abs(last.y - prev.y) > FINGER_REST_SPREAD_PX) return false;
+    if (count === 0) return { empty: true, spread: 0, steady: false, y: fingerLastY };
+    const net = last - first;
+    const continuing = moving && !reversal && Math.abs(lastStep) > 1e-3 && Math.sign(lastStep) === Math.sign(net);
+    const steady = moving && !reversal && (Math.abs(net) >= FINGER_REST_DRIFT_PX - 1e-6 || continuing);
+    return { empty: false, spread: max - min, steady, y: last };
+  }
+
+  /**
+   * Resting when the 60ms window is quiet and the finger is not walking one way.
+   * Quiet means the spread is within 4px, or no sample arrived. Not walking
+   * means a reversal, or a net under 2px with no continuing step. No samples
+   * is a rest. Once resting, the y at the start is the anchor: more than 4px
+   * from it, or one step bigger than 4px, hands the reel back.
+   */
+  function fingerSpreadResting(now: number): boolean {
+    if (fingerDownAt <= 0 || now - fingerDownAt < FINGER_REST_MS) return false;
+    if (fingerJumpAt > 0 && now - fingerJumpAt < FINGER_REST_MS) {
+      restAnchor = null;
+      return false;
+    }
+    const window = fingerRestWindow(now);
+    if (!window.empty && window.spread > FINGER_REST_SPREAD_PX + 1e-6) {
+      restAnchor = null;
+      return false;
+    }
+    if (window.steady) {
+      restAnchor = null;
+      return false;
+    }
+    const y = window.y;
+    if (y == null) return true;
+    if (restAnchor == null) restAnchor = y;
+    if (Math.abs(y - restAnchor) > FINGER_REST_SPREAD_PX + 1e-6) {
+      restAnchor = null;
+      return false;
+    }
     return true;
   }
 
@@ -884,12 +938,10 @@ export function createReelEngine(options: {
   }
 
   /**
-   * Resting if the samples already show a held finger, or the last 60ms of
-   * the frame clock stays inside the spread. The clock uses the animation
-   * timestamp, so a hold with no pointer events counts.
+   * Resting on the frame clock. A hold with no pointer events counts.
+   * A steady one-way drag, however slow, does not.
    */
   function fingerIsResting(now: number): boolean {
-    if (drag && stoppedBeforeLift(drag.samples)) return true;
     return fingerSpreadResting(now);
   }
 
@@ -1602,6 +1654,7 @@ export function createReelEngine(options: {
       fingerTrace = [];
       fingerLastY = null;
       fingerJumpAt = 0;
+      restAnchor = null;
       fingerDownAt = performance.now();
       lastTravelDir = Math.abs(velocity) > 1e-4 ? Math.sign(velocity) : 0;
       rideKind = null;
@@ -1677,7 +1730,10 @@ export function createReelEngine(options: {
       // Still braking: the frame loop moves the reel. A grab follows 1:1.
       // Samples are updated first, so the next frame sees a faster finger.
       // A rest, including ±2px wobble, does not drag the reel off the landing.
-      if (fingerBraking || fingerIsResting(performance.now())) return;
+      if (fingerBraking || fingerIsResting(performance.now())) {
+        if (!fingerBraking && !fingerLanded) schedule();
+        return;
+      }
       setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
     },
     pointerCancel() {
@@ -1699,6 +1755,7 @@ export function createReelEngine(options: {
       fingerTrace = [];
       fingerLastY = null;
       fingerJumpAt = 0;
+      restAnchor = null;
       fingerDownAt = 0;
       lastTravelDir = 0;
       rideKind = null;
@@ -1767,6 +1824,7 @@ export function createReelEngine(options: {
       fingerTrace = [];
       fingerLastY = null;
       fingerJumpAt = 0;
+      restAnchor = null;
       fingerDownAt = 0;
       rideKind = null;
       spinAtContact = 0;
@@ -2010,6 +2068,7 @@ export function createReelEngine(options: {
       fingerTrace = [];
       fingerLastY = null;
       fingerJumpAt = 0;
+      restAnchor = null;
       fingerDownAt = 0;
       lastTravelDir = 0;
       rideKind = null;
