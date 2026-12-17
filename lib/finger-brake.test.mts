@@ -196,6 +196,7 @@ type Clocked = {
 function clocked(count: number, extras?: {
   onStretchFrame?: (frame: StretchFrame | null) => void;
   getStretch?: () => StretchConfig | null;
+  isEnabled?: (index: number) => boolean;
 }): Clocked {
   const queued: { callback: FrameRequestCallback; id: number }[] = [];
   let nextId = 1;
@@ -226,7 +227,7 @@ function clocked(count: number, extras?: {
     onIndex() {},
     onMotion() {},
     isReduced: () => false,
-    isEnabled: allOn,
+    isEnabled: extras?.isEnabled ?? allOn,
     getStretch: extras?.getStretch ?? (() => null),
     onPieces() {},
     onStretchFrame: extras?.onStretchFrame ?? (() => {}),
@@ -1152,6 +1153,285 @@ test("a drift past the rest anchor returns 1:1", () => {
     assert.notEqual(followed, start);
   } finally {
     reel.restore();
+  }
+});
+
+function faceOf(position: number, count: number): number {
+  return ((Math.round(position) % count) + count) % count;
+}
+
+function settleLift(reel: Clocked, forward: number) {
+  let previous = reel.read().position;
+  for (
+    let step = 0;
+    step < 400 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+    step += 1
+  ) {
+    reel.pump(16);
+    const next = reel.read().position;
+    if (Math.abs(next - previous) > 1e-8 && reel.read().velocity !== 0) {
+      assert.ok((next - previous) * forward >= -0.05, `backed up ${previous} -> ${next}`);
+    }
+    previous = next;
+  }
+}
+
+test("a nudge from rest glides forward, and a touch stays put", () => {
+  const distances = [3, 12, 45];
+  const durations = [60, 200, 400];
+  const pauses = [0, 100, 150, 300];
+  const gaps = [8, 80];
+  for (const count of [16, 5, 9]) {
+    for (const gap of gaps) {
+      for (const dir of [1, -1]) {
+        for (const gray of [0, 1, 2]) {
+          for (const distance of distances) {
+            for (const duration of durations) {
+              for (const pause of pauses) {
+                const reelDir = -dir;
+                const blocked = new Set<number>();
+                for (let ahead = 1; ahead <= gray; ahead += 1) {
+                  blocked.add(faceOf(4 + reelDir * ahead, count));
+                }
+                const reel = clocked(count, {
+                  isEnabled: (index) => !blocked.has(faceOf(index, count)),
+                });
+                const vibe = watchVibrate();
+                try {
+                  let y = 400;
+                  let time = 8_000;
+                  reel.engine.pointerDown(y, time, 0, 258);
+                  const steps = Math.max(1, Math.round(duration / gap));
+                  for (let step = 0; step < steps; step += 1) {
+                    y += (dir * distance) / steps;
+                    time += gap;
+                    reel.engine.pointerMove(y, time);
+                    reel.pump(gap);
+                  }
+                  if (pause > 0) {
+                    const frames = Math.ceil(pause / 16);
+                    for (let frame = 0; frame < frames; frame += 1) reel.pump(16);
+                    time += pause;
+                  }
+                  reel.engine.pointerUp(y, time);
+                  settleLift(reel, reelDir);
+                  const landed = reel.read();
+                  assert.equal(landed.velocity, 0, `moving ${distance} ${duration} ${pause}`);
+                  assert.ok(Math.abs(landed.position - Math.round(landed.position)) < 1e-4, `off ${landed.position}`);
+                  const expected = faceOf(4 + reelDir * (gray + 1), count);
+                  assert.equal(
+                    faceOf(landed.position, count),
+                    expected,
+                    `count ${count} dir ${dir} gray ${gray} ${distance}px ${duration}ms pause ${pause} gap ${gap} pos ${landed.position}`,
+                  );
+                  assert.notEqual(faceOf(landed.position, count), 4);
+                  assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
+                } finally {
+                  reel.restore();
+                  vibe.restore();
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const count of [16, 5, 9]) {
+    for (const gap of gaps) {
+      for (const dir of [1, -1]) {
+        for (const distance of [0, 1, 2]) {
+          const reel = clocked(count);
+          try {
+            let y = 400;
+            let time = 8_000;
+            reel.engine.pointerDown(y, time, 0, 258);
+            if (distance > 0) {
+              y += dir * distance;
+              time += gap;
+              reel.engine.pointerMove(y, time);
+              reel.pump(gap);
+            }
+            reel.engine.pointerUp(y, time + 40);
+            settleLift(reel, -dir);
+            assert.equal(reel.read().velocity, 0);
+            assert.equal(faceOf(reel.read().position, count), 4, `left start ${distance}px`);
+          } finally {
+            reel.restore();
+          }
+        }
+      }
+    }
+  }
+});
+
+test("a flick after lift never backs up", () => {
+  for (const count of [16, 5, 9]) {
+    for (const gap of [8, 80]) {
+      for (const dir of [1, -1]) {
+        for (const distance of [30, 60, 90, 180]) {
+          const reel = clocked(count);
+          const vibe = watchVibrate();
+          try {
+            let y = 400;
+            let time = 8_000;
+            reel.engine.pointerDown(y, time, 0, 258);
+            const steps = distance >= 180 ? 4 : 2;
+            for (let step = 0; step < steps; step += 1) {
+              y += (dir * distance) / steps;
+              time += gap;
+              reel.engine.pointerMove(y, time);
+              reel.pump(gap);
+            }
+            const atLift = reel.read().position;
+            reel.engine.pointerUp(y, time + 16);
+            const reelDir = -dir;
+            let previous = atLift;
+            let extreme = atLift;
+            for (
+              let step = 0;
+              step < 400 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+              step += 1
+            ) {
+              reel.pump(16);
+              const next = reel.read();
+              if (next.velocity !== 0 && (next.position - previous) * reelDir < -1e-4) {
+                assert.fail(`backed ${previous} -> ${next.position}`);
+              }
+              if ((next.position - extreme) * reelDir > 0) extreme = next.position;
+              previous = next.position;
+            }
+            const landed = reel.read();
+            assert.equal(landed.velocity, 0);
+            assert.ok(Math.abs(landed.position - Math.round(landed.position)) < 1e-4, `off ${landed.position}`);
+            assert.equal(faceOf(landed.position, count), faceOf(extreme, count), `wrapped back ${extreme} -> ${landed.position}`);
+            assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
+          } finally {
+            reel.restore();
+            vibe.restore();
+          }
+        }
+      }
+    }
+  }
+});
+
+test("a slow drag with sparse events follows the finger", () => {
+  for (const count of [16, 5, 9]) {
+    for (const pxPerSec of [30, 60]) {
+      for (const dir of [1, -1]) {
+        for (const gap of [70, 80, 85]) {
+          const reel = clocked(count);
+          try {
+            const start = reel.read().position;
+            let y = 400;
+            let time = 8_000;
+            reel.engine.pointerDown(y, time, 0, 258);
+            for (let step = 0; step < 12; step += 1) {
+              y += dir * (pxPerSec * gap) / 1000;
+              time += gap;
+              reel.engine.pointerMove(y, time);
+              reel.pump(gap);
+              const reelPx = (start - reel.read().position) * REEL_ITEM_HEIGHT;
+              const fingerPx = y - 400;
+              assert.ok(
+                Math.abs(reelPx - fingerPx) < 0.5,
+                `count ${count} ${pxPerSec} gap ${gap} dir ${dir} reel ${reelPx} finger ${fingerPx}`,
+              );
+            }
+          } finally {
+            reel.restore();
+          }
+        }
+      }
+    }
+  }
+});
+
+test("a drag that pauses then drags again does not run ahead", () => {
+  for (const count of [16, 5, 9]) {
+    for (const gap of [8, 80]) {
+      const reel = clocked(count);
+      try {
+        const start = reel.read().position;
+        let y = 400;
+        let time = 8_000;
+        reel.engine.pointerDown(y, time, 0, 258);
+        const steps = Math.max(2, Math.round(280 / gap));
+        for (let step = 0; step < steps; step += 1) {
+          y += 36 / steps;
+          time += gap;
+          reel.engine.pointerMove(y, time);
+          reel.pump(gap);
+        }
+        const dragged = reel.read().position;
+        for (let frame = 0; frame < 25; frame += 1) reel.pump(16);
+        time += 400;
+        const landed = reel.read().position;
+        assert.ok(Math.abs(landed - Math.round(landed)) < 1e-4, `pause missed ${landed}`);
+        const landingOffsetPx = (dragged - landed) * REEL_ITEM_HEIGHT;
+        const more = Math.max(2, Math.round(240 / gap));
+        for (let step = 0; step < more; step += 1) {
+          y += 28 / more;
+          time += gap;
+          reel.engine.pointerMove(y, time);
+          reel.pump(gap);
+        }
+        const fingerNet = y - 400;
+        const reelPx = (start - reel.read().position) * REEL_ITEM_HEIGHT;
+        const expected = fingerNet + landingOffsetPx;
+        assert.ok(Math.abs(reelPx - expected) < 0.5, `reel ${reelPx} expected ${expected} offset ${landingOffsetPx}`);
+      } finally {
+        reel.restore();
+      }
+    }
+  }
+});
+
+test("a sparse hold lands on center with one click", () => {
+  for (const count of [16, 5, 9]) {
+    for (const gap of [70, 80, 85]) {
+      for (const jitter of [false, true]) {
+        const reel = clocked(count);
+        const vibe = watchVibrate();
+        try {
+          throwFromRest(reel, 1400, 5_000);
+          reel.pump(16);
+          let y = 400;
+          let time = 8_000;
+          reel.engine.pointerDown(y, time, 0, 258);
+          for (let step = 0; step < 8; step += 1) {
+            time += gap;
+            y += (100 * gap) / 1000;
+            reel.engine.pointerMove(y, time);
+            reel.pump(gap);
+          }
+          vibe.patterns.length = 0;
+          let flip = 1;
+          for (
+            let step = 0;
+            step < 800 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+            step += 1
+          ) {
+            if (jitter) {
+              flip = -flip;
+              time += gap;
+              reel.engine.pointerMove(y + flip * 2, time);
+            }
+            reel.pump(jitter ? gap : 16);
+          }
+          assert.equal(reel.read().velocity, 0);
+          assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-4, `off ${reel.read().position} gap ${gap}`);
+          assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
+          reel.engine.pointerUp(y, time + 400);
+          reel.pump(16);
+          assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
+        } finally {
+          reel.restore();
+          vibe.restore();
+        }
+      }
+    }
   }
 });
 

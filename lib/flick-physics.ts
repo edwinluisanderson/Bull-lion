@@ -38,6 +38,14 @@ export const FLICK_MOVE_PX = 2;
 export const FINGER_REST_MS = 60;
 
 /**
+ * An empty rest window is a still finger only after this long with no pointer
+ * event. Browser moves often arrive 67–83ms apart, which is longer than
+ * {@link FINGER_REST_MS}, so a shorter gap must not count as a hold.
+ * A press that never moves starts this clock at the touch-down.
+ */
+export const FINGER_REST_EMPTY_MS = 120;
+
+/**
  * A rest is every sample in that window staying inside this spread,
  * max y minus min y. About 4px, so a ±2px wobble still counts as still.
  * The same 4px is how far a finger may wander from the rest anchor
