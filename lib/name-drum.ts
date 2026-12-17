@@ -10,7 +10,6 @@
  */
 
 import { METAL_CATALOG } from "@/lib/metals";
-import { playReelClick } from "@/lib/reel-click";
 
 export const NAME_DRUM_CUT_W = 212;
 export const NAME_DRUM_CUT_H = 46;
@@ -133,19 +132,14 @@ export function subscribeNameDrum(listener: () => void): () => void {
 }
 
 /**
- * A dull pawl tick on the reels channel, and only on a half-stop.
- * The reel already ticks the integers, and playReelClick drops anything
- * inside its gap, so the two do not stack.
+ * The name roller is display-only. It follows the metal reel and makes no sound.
+ * `play` is for tests that watch a half-stop crossing. The live call does not pass one.
  */
-export function noteNameDrumMotion(position: number, play: () => void = playNameDrumTick): void {
+export function noteNameDrumMotion(position: number, play?: () => void): void {
   const previous = lastMotion;
   lastMotion = position;
   if (previous === null || !nameDrumHalfStopCrossed(previous, position)) return;
-  play();
-}
-
-export function playNameDrumTick(): void {
-  playReelClick(false, true);
+  play?.();
 }
 
 export function resetNameDrumForTests(): void {

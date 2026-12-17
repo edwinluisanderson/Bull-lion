@@ -32,11 +32,16 @@ export function flickStopsPerSecond(pxPerSecond: number): number {
 export const FLICK_MOVE_PX = 2;
 
 /**
- * A finger that has sent no sample more than {@link FLICK_MOVE_PX} from its
- * hold point for this long, on the frame clock, is resting. A hold with no
- * pointer events still counts.
+ * How long the frame clock watches before a finger counts as resting.
+ * A hold with no pointer events still counts once this long has passed.
  */
 export const FINGER_REST_MS = 60;
+
+/**
+ * A rest is every sample in that window staying inside this spread,
+ * max y minus min y. About 4px, so a ±2px wobble still counts as still.
+ */
+export const FINGER_REST_SPREAD_PX = 4;
 
 /** Half a metal face. A shorter stroke can only nudge. */
 export const FLICK_SHORT_STROKE_PX = FLICK_REFERENCE_FACE_PX / 2;

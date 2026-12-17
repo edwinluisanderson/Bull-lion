@@ -1009,6 +1009,73 @@ test("a same-way hold with no pointer events, and a long drag, still land on cen
   }
 });
 
+test("a jittering same-way hold still lands on center", () => {
+  resetReelTune(null);
+  setReelTune({ firstFlick: 40, maxSpeed: 40, flickStrength: 1, flickCurve: 1 });
+  try {
+    const centered = (reel: Clocked) => Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-6;
+    for (const count of [9, 16, 5]) {
+      for (const moves of [8, 24]) {
+        const reel = clocked(count);
+        const vibe = watchVibrate();
+        try {
+          throwFromRest(reel, 1400, 5_000);
+          reel.pump(16);
+          let y = 400;
+          let time = 8_000;
+          reel.engine.pointerDown(y, time, 0, 258);
+          const pxPerSec = moves >= 24 ? 250 : 100;
+          for (let step = 0; step < moves; step += 1) {
+            time += 16;
+            y += (pxPerSec * 16) / 1000;
+            reel.engine.pointerMove(y, time);
+            reel.pump(16);
+          }
+          vibe.patterns.length = 0;
+          const forward = Math.sign(reel.read().velocity) || -1;
+          let previous = reel.read().position;
+          let flip = 1;
+          for (let step = 0; step < 800 && (reel.read().velocity !== 0 || !centered(reel)); step += 1) {
+            flip = -flip;
+            time += 16;
+            reel.engine.pointerMove(y + flip * 2, time);
+            reel.pump(16);
+            const next = reel.read().position;
+            if (Math.abs(next - previous) > 1e-8) {
+              assert.ok((next - previous) * forward >= -1e-8, `reversed ${previous} -> ${next}`);
+            }
+            previous = next;
+          }
+          assert.equal(reel.read().velocity, 0, `count ${count} moves ${moves}`);
+          assert.ok(centered(reel), `off center ${reel.read().position} count ${count} moves ${moves}`);
+          const parked = reel.read().position;
+          for (let step = 0; step < 12; step += 1) {
+            flip = -flip;
+            time += 16;
+            reel.engine.pointerMove(y + flip * 2, time);
+            reel.pump(16);
+          }
+          assert.equal(reel.read().position, parked, `wobble pulled ${reel.read().position}`);
+          assert.equal(reel.read().velocity, 0);
+          assert.equal(
+            vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length,
+            1,
+            `landing ${vibe.patterns.join(",")}`,
+          );
+          reel.engine.pointerUp(y, time + 400);
+          reel.pump(16);
+          assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
+        } finally {
+          reel.restore();
+          vibe.restore();
+        }
+      }
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
 test("the axial play rattle is gone", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.equal(css.includes("axial-play"), false);

@@ -35,7 +35,7 @@ import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
   FINGER_REST_MS,
-  FLICK_MOVE_PX,
+  FINGER_REST_SPREAD_PX,
   fingerBrakeKind,
   fingerStopsPerSecond,
   coastReleaseMotion,
@@ -310,9 +310,13 @@ export function createReelEngine(options: {
   let fingerBraking = false;
   /** Face a still finger is easing onto. Cleared when the finger moves or lifts. */
   let holdAim: number | null = null;
-  /** Y of the last sample that moved more than 2px. The frame clock measures the hold from here. */
-  let fingerHoldY: number | null = null;
-  let fingerMovedAt = 0;
+  /** Recent finger samples, stamped on the frame clock. The rest looks at the last 60ms. */
+  let fingerTrace: { y: number; t: number }[] = [];
+  /** Frame-clock time of this press. A rest needs a full 60ms of contact. */
+  let fingerDownAt = 0;
+  /** Last finger y, kept after the trace window drops it, so a later jump is still a move. */
+  let fingerLastY: number | null = null;
+  let fingerJumpAt = 0;
   /** Direction the reel was traveling before a same-way grab stopped it. */
   let lastTravelDir = 0;
   /** Same-way, against, or boost, from the last sample that was not a hold. */
@@ -836,26 +840,57 @@ export function createReelEngine(options: {
   }
 
   /**
-   * A sample more than 2px from the hold point restarts the rest timer.
-   * The stamp is the frame clock (`performance.now`), the same clock `tick`
-   * receives, so a later frame can see 60ms pass with no new pointer event.
+   * Every sample in the last {@link FINGER_REST_MS} stays inside
+   * {@link FINGER_REST_SPREAD_PX}. No samples in that window, and the last
+   * one older than the window, is a hold with no pointer events.
+   * Real travel beyond the spread is not a rest.
+   */
+  function fingerSpreadResting(now: number): boolean {
+    if (fingerDownAt <= 0 || now - fingerDownAt < FINGER_REST_MS) return false;
+    if (fingerJumpAt > 0 && now - fingerJumpAt < FINGER_REST_MS) return false;
+    const cutoff = now - FINGER_REST_MS;
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    let inside = 0;
+    for (const sample of fingerTrace) {
+      if (sample.t < cutoff) continue;
+      inside += 1;
+      if (sample.y < min) min = sample.y;
+      if (sample.y > max) max = sample.y;
+    }
+    if (inside === 0) return true;
+    if (max - min > FINGER_REST_SPREAD_PX + 1e-6) return false;
+    const last = fingerTrace[fingerTrace.length - 1];
+    const prev = fingerTrace[fingerTrace.length - 2];
+    if (prev && Math.abs(last.y - prev.y) > FINGER_REST_SPREAD_PX) return false;
+    return true;
+  }
+
+  /**
+   * A new sample on the frame clock. Wobble inside the spread keeps a rest.
+   * Travel beyond it ends the rest and lets the finger take the reel again.
    */
   function noteFingerMotion(y: number) {
-    if (fingerHoldY == null || Math.abs(y - fingerHoldY) > FLICK_MOVE_PX) {
-      fingerHoldY = y;
-      fingerMovedAt = performance.now();
+    const t = performance.now();
+    if (fingerLastY != null && Math.abs(y - fingerLastY) > FINGER_REST_SPREAD_PX) fingerJumpAt = t;
+    fingerLastY = y;
+    fingerTrace.push({ y, t });
+    const cutoff = t - FINGER_REST_MS;
+    while (fingerTrace.length > 1 && fingerTrace[0].t < cutoff) fingerTrace.shift();
+    if (!fingerSpreadResting(t)) {
       fingerLanded = false;
+      holdAim = null;
     }
   }
 
   /**
-   * Resting if the samples already show a held finger, or the frame clock has
-   * gone {@link FINGER_REST_MS} since the last sample that moved more than 2px.
-   * The clock uses the animation timestamp, so a hold with no pointer events counts.
+   * Resting if the samples already show a held finger, or the last 60ms of
+   * the frame clock stays inside the spread. The clock uses the animation
+   * timestamp, so a hold with no pointer events counts.
    */
   function fingerIsResting(now: number): boolean {
     if (drag && stoppedBeforeLift(drag.samples)) return true;
-    return fingerMovedAt > 0 && now - fingerMovedAt >= FINGER_REST_MS;
+    return fingerSpreadResting(now);
   }
 
   function onLitCenter(pos: number): boolean {
@@ -951,8 +986,20 @@ export function createReelEngine(options: {
       // no sample more than 2px from the hold point. Against does not hand
       // over. From a rest, the look-ahead stop takes over.
       const slope = fingerStopsPerSecond(drag.samples);
-      const movingKind = fingerBrakeKind(velocity, slope);
-      if (movingKind !== "still") rideKind = movingKind;
+      // Wobble inside the spread has almost no net travel, so it must not
+      // replace a same-way ride with an against brake.
+      const cutoff = now - FINGER_REST_MS;
+      let net = 0;
+      let previousY: number | null = null;
+      for (const sample of fingerTrace) {
+        if (sample.t < cutoff) continue;
+        if (previousY != null) net = sample.y - previousY;
+        else previousY = sample.y;
+      }
+      if (previousY != null && Math.abs(net) > FINGER_REST_SPREAD_PX) {
+        const movingKind = fingerBrakeKind(velocity, slope);
+        if (movingKind !== "still") rideKind = movingKind;
+      }
       const resting = fingerIsResting(now) && rideKind !== "oppose";
       const fingerVelocity = resting ? 0 : slope;
       if (Math.abs(velocity) > 1e-4) lastTravelDir = Math.sign(velocity);
@@ -1552,8 +1599,10 @@ export function createReelEngine(options: {
       spinAtContact = coasting ? velocity : 0;
       fingerBraking = coasting;
       holdAim = null;
-      fingerHoldY = null;
-      fingerMovedAt = 0;
+      fingerTrace = [];
+      fingerLastY = null;
+      fingerJumpAt = 0;
+      fingerDownAt = performance.now();
       lastTravelDir = Math.abs(velocity) > 1e-4 ? Math.sign(velocity) : 0;
       rideKind = null;
       fingerLanded = false;
@@ -1627,7 +1676,8 @@ export function createReelEngine(options: {
       }
       // Still braking: the frame loop moves the reel. A grab follows 1:1.
       // Samples are updated first, so the next frame sees a faster finger.
-      if (fingerBraking) return;
+      // A rest, including ±2px wobble, does not drag the reel off the landing.
+      if (fingerBraking || fingerIsResting(performance.now())) return;
       setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
     },
     pointerCancel() {
@@ -1646,8 +1696,10 @@ export function createReelEngine(options: {
       flickCoastLeft = 0;
       fingerBraking = false;
       holdAim = null;
-      fingerHoldY = null;
-      fingerMovedAt = 0;
+      fingerTrace = [];
+      fingerLastY = null;
+      fingerJumpAt = 0;
+      fingerDownAt = 0;
       lastTravelDir = 0;
       rideKind = null;
       fingerLanded = false;
@@ -1712,8 +1764,10 @@ export function createReelEngine(options: {
       drag = null;
       fingerBraking = false;
       holdAim = null;
-      fingerHoldY = null;
-      fingerMovedAt = 0;
+      fingerTrace = [];
+      fingerLastY = null;
+      fingerJumpAt = 0;
+      fingerDownAt = 0;
       rideKind = null;
       spinAtContact = 0;
       hapticClick();
@@ -1953,8 +2007,10 @@ export function createReelEngine(options: {
       drag = null;
       fingerBraking = false;
       holdAim = null;
-      fingerHoldY = null;
-      fingerMovedAt = 0;
+      fingerTrace = [];
+      fingerLastY = null;
+      fingerJumpAt = 0;
+      fingerDownAt = 0;
       lastTravelDir = 0;
       rideKind = null;
       fingerLanded = false;
