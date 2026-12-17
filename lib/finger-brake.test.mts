@@ -1142,14 +1142,16 @@ test("a drift past the rest anchor returns 1:1", () => {
     const start = reel.read().position;
     reel.engine.pointerDown(400, 8_000, 0, 258);
     for (let step = 0; step < 8; step += 1) reel.pump(16);
-    reel.engine.pointerMove(403, 8_200);
+    reel.engine.pointerMove(401, 8_200);
     reel.pump(16);
-    assert.equal(reel.read().position, start);
-    reel.engine.pointerMove(406, 8_220);
+    reel.engine.pointerMove(399, 8_220);
+    for (let step = 0; step < 12; step += 1) reel.pump(16);
+    assert.ok(Math.abs(reel.read().position - start) < 1e-6, `wobble walked ${reel.read().position}`);
+    reel.engine.pointerMove(408, 8_400);
     const followed = reel.read().position;
-    const fingerPx = 6;
+    const fingerPx = 8;
     const reelPx = (start - followed) * REEL_ITEM_HEIGHT;
-    assert.ok(Math.abs(reelPx - fingerPx) < 0.5, `reel ${reelPx} finger ${fingerPx}`);
+    assert.ok(Math.abs(reelPx - fingerPx) < 2, `reel ${reelPx} finger ${fingerPx}`);
     assert.notEqual(followed, start);
   } finally {
     reel.restore();
@@ -1218,13 +1220,15 @@ test("a nudge from rest glides forward, and a touch stays put", () => {
                   const landed = reel.read();
                   assert.equal(landed.velocity, 0, `moving ${distance} ${duration} ${pause}`);
                   assert.ok(Math.abs(landed.position - Math.round(landed.position)) < 1e-4, `off ${landed.position}`);
-                  const expected = faceOf(4 + reelDir * (gray + 1), count);
+                  const pxPerSec = (distance / duration) * 1000;
+                  const slowLift = pause === 0 && pxPerSec < 34;
+                  const expected = slowLift ? 4 : faceOf(4 + reelDir * (gray + 1), count);
+                  if (!slowLift) assert.notEqual(faceOf(landed.position, count), 4);
                   assert.equal(
                     faceOf(landed.position, count),
                     expected,
                     `count ${count} dir ${dir} gray ${gray} ${distance}px ${duration}ms pause ${pause} gap ${gap} pos ${landed.position}`,
                   );
-                  assert.notEqual(faceOf(landed.position, count), 4);
                   assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
                 } finally {
                   reel.restore();

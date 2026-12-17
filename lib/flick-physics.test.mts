@@ -410,10 +410,25 @@ test("a weight-reel flick near the gram and ounce seam eases onto a printed face
   const reel = flickHarness(true, WEIGHTS.length, 8);
   try {
     const y = 400;
+    const samples = [
+      { t: 2000, y },
+      { t: 2200, y: y - 2 },
+      { t: 2400, y: y - 4 },
+    ];
     reel.engine.pointerDown(y, 2000, 0, 258);
     reel.engine.pointerMove(y - 2, 2200);
     reel.engine.pointerMove(y - 4, 2400);
     reel.engine.pointerUp();
+    const released = reel.read();
+    const speed = flickReleaseVelocity(samples);
+    const plan = planFlickLanding({
+      position: released.position,
+      velocity: speed,
+      decel: brakeDecel(),
+      count: WEIGHTS.length,
+      isEnabled: allOn,
+      nearest: Math.abs(speed) < 0.4,
+    });
     reel.pump(16);
     let previous = Math.abs(reel.read().velocity);
     for (let frame = 0; frame < 4000 && reel.queued.length > 0; frame += 1) {
@@ -425,7 +440,8 @@ test("a weight-reel flick near the gram and ounce seam eases onto a printed face
     }
     const landed = reel.read();
     assert.equal(landed.velocity, 0);
-    const face = canonicalNotch(landed.position, WEIGHTS.length);
+    const face = canonicalNotch(plan.stop, WEIGHTS.length);
+    assert.equal(landed.position, face);
     assert.ok(face === 8 || face === 9, `left the seam for ${face}`);
     assert.ok(WEIGHTS[face].id === "1kg" || WEIGHTS[face].id === "1/10");
   } finally {

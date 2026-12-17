@@ -303,6 +303,8 @@ export function createReelEngine(options: {
   /** Locked at flick release. The handle pull does not write this. */
   let flickStop: number | null = null;
   let flickDecel = 0;
+  /** Sign of the lift. Later coast steps may not move against it. */
+  let flickTravelDir = 0;
   /** Seconds of unchanged speed left before the auto brake. 0 is today's release. */
   let flickCoastLeft = 0;
   /**
@@ -740,6 +742,7 @@ export function createReelEngine(options: {
     flickStop = plan.stop;
     flickDecel = plan.decel;
     flickCoastLeft = coast;
+    flickTravelDir = Math.sign(releaseVelocity) || Math.sign(plan.velocity);
     velocity = coast > 0 ? releaseVelocity : plan.velocity;
     glideTarget = null;
     return plan;
@@ -764,6 +767,25 @@ export function createReelEngine(options: {
         flickCoastLeft -= dt;
         left -= dt;
         velocity = step.velocity;
+        if (flickTravelDir && (step.position - position) * flickTravelDir < -1e-4) {
+          flickCoastLeft = 0;
+          const plan = planFlickLanding({
+            position,
+            velocity: flickTravelDir * 1e-4,
+            decel: brakeDecel(),
+            count: reelCount(),
+            isEnabled: enabledExpanded,
+            nearest: true,
+          });
+          flickStop = plan.stop;
+          flickDecel = plan.decel;
+          velocity = plan.velocity;
+          if (!(Math.abs(plan.stop - position) > 1e-4) || !(Math.abs(plan.velocity) > 1e-6)) {
+            finishFlickLanding(plan.stop);
+            return;
+          }
+          continue;
+        }
         if (coastBrake > 0 && step.velocity === 0) {
           flickCoastLeft = 0;
           const plan = planFlickLanding({
@@ -800,6 +822,24 @@ export function createReelEngine(options: {
         decel: flickDecel,
       });
       left -= dt;
+      if (flickTravelDir && (step.position - position) * flickTravelDir < -1e-4) {
+        const plan = planFlickLanding({
+          position,
+          velocity: flickTravelDir * 1e-4,
+          decel: brakeDecel(),
+          count: reelCount(),
+          isEnabled: enabledExpanded,
+          nearest: true,
+        });
+        flickStop = plan.stop;
+        flickDecel = plan.decel;
+        velocity = plan.velocity;
+        if (!(Math.abs(plan.stop - position) > 1e-4)) {
+          finishFlickLanding(plan.stop);
+          return;
+        }
+        continue;
+      }
       velocity = step.velocity;
       if (step.done) {
         finishFlickLanding(target);
@@ -936,12 +976,18 @@ export function createReelEngine(options: {
       return false;
     }
     const y = window.y;
-    if (restAnchor != null && y != null && Math.abs(y - restAnchor) <= FINGER_REST_SPREAD_PX + 1e-6) {
-      return true;
-    }
     if (window.steady) {
       restAnchor = null;
       return false;
+    }
+    // After a landing, wobble within 2px stays put. Before that, a steady drag follows.
+    if (
+      fingerLanded &&
+      restAnchor != null &&
+      y != null &&
+      Math.abs(y - restAnchor) <= FLICK_MOVE_PX + 1e-6
+    ) {
+      return true;
     }
     if (y == null) return true;
     if (restAnchor == null) restAnchor = y;
@@ -1008,12 +1054,18 @@ export function createReelEngine(options: {
    */
   function resumeRestEase() {
     if (fingerLanded || !drag || rideKind === "oppose") return;
-    if (onLitCenter(position)) {
+    const drifted = fingerLastY == null ? 0 : Math.abs(fingerLastY - fingerDownY);
+    if (onLitCenter(position) || drifted <= FLICK_MOVE_PX) {
+      const home = nearestEnabledSlot(position);
       velocity = 0;
+      if (Math.abs(position - home) > 1e-4) setPos(home);
       landUnderFinger();
       return;
     }
-    const dir = lastTravelDir || -1;
+    const pushed =
+      lastTravelDir ||
+      (fingerLastY != null && fingerLastY !== fingerDownY ? -Math.sign(fingerLastY - fingerDownY) : 0);
+    const dir = pushed || -1;
     const stop = nextLitStop(position, dir, reelCount(), enabledExpanded);
     if (stop == null) {
       landUnderFinger();
@@ -1737,6 +1789,10 @@ export function createReelEngine(options: {
         gesture = "pending";
         holdTimer = setTimeout(() => {
           if (!drag || gesture !== "pending") return;
+          if (Math.abs((fingerLastY ?? drag.originY) - drag.originY) > FLICK_MOVE_PX) {
+            gesture = "drag";
+            return;
+          }
           engageStretch();
         }, STRETCH_HOLD_MS);
       }
@@ -1750,17 +1806,19 @@ export function createReelEngine(options: {
       }
       if (gesture === "pending") {
         const travel = Math.abs(y - drag.originY);
-        const elapsed = time - drag.originTime;
-        const next = nextGestureMode(gesture, elapsed, travel);
-        if (next === "stretch") {
-          clearHold();
-          engageStretch();
-          moveStretch(y, time);
-          return;
-        }
-        if (next === "drag") {
+        // A move past 2px is a nudge or a drag. Stretch stays a still hold.
+        if (travel > FLICK_MOVE_PX) {
           gesture = "drag";
           clearHold();
+        } else {
+          const elapsed = time - drag.originTime;
+          const next = nextGestureMode(gesture, elapsed, travel);
+          if (next === "stretch") {
+            clearHold();
+            engageStretch();
+            moveStretch(y, time);
+            return;
+          }
         }
       }
       if (recordSample) {
@@ -1768,6 +1826,7 @@ export function createReelEngine(options: {
         while (drag.samples.length > 16) drag.samples.shift();
         noteFingerMotion(y);
       }
+      if (!fingerLanded) schedule();
       // Still braking: the frame loop moves the reel. A grab follows 1:1.
       // Samples are updated first, so the next frame sees a faster finger.
       // A rest, including ±2px wobble, does not drag the reel off the landing.
@@ -1926,12 +1985,21 @@ export function createReelEngine(options: {
       const recent = samples.slice(-4);
       const lifted = Number.isFinite(y) ? (y as number) : recent[recent.length - 1]?.y;
       const travel = lifted == null ? 0 : lifted - downY;
-      const recentDir =
-        recent.length >= 2 ? Math.sign(recent[recent.length - 1].y - recent[0].y) : 0;
+      const lastSample = samples[samples.length - 1];
+      const heldStill =
+        Math.abs(travel) > FLICK_MOVE_PX &&
+        lastSample != null &&
+        Number.isFinite(time) &&
+        (time as number) - lastSample.t >= 80 &&
+        lifted != null &&
+        Math.abs(lifted - lastSample.y) <= FLICK_MOVE_PX;
       const nearestNow = nearestEnabledSlot(position);
-      const sameFace =
-        count > 0 && mod(Math.round(nearestNow), count) === mod(Math.round(startIndex), count);
-      const finger = Math.abs(travel) > FLICK_MOVE_PX && sameFace ? recentDir || Math.sign(travel) : 0;
+      const onStart = count > 0 && mod(Math.round(nearestNow), count) === mod(Math.round(startIndex), count);
+      const movingDir =
+        Math.abs(speed) > 1e-6 && recent.length >= 2
+          ? Math.sign(recent[recent.length - 1].y - recent[0].y)
+          : 0;
+      const finger = movingDir || (heldStill && onStart ? Math.sign(travel) : 0);
       const shortNudge = Math.abs(travel) > FLICK_MOVE_PX && Math.abs(travel) <= FLICK_REFERENCE_FACE_PX * 0.55;
       const along = finger ? -finger : Math.sign(speed);
       const directed =
@@ -2180,6 +2248,25 @@ function paintDragFollow(viewport: HTMLElement, position: number, view: DragView
   });
 }
 
+type ReelDebugReel = { position: number; velocity: number; index: number };
+
+type ReelDebugApi = {
+  reels: Record<string, ReelDebugReel>;
+  setDisabled: (label: string, indices: number[]) => void;
+};
+
+declare global {
+  interface Window {
+    __reelDebug?: ReelDebugApi;
+  }
+}
+
+function reelDebugOn(): boolean {
+  if (typeof window === "undefined") return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  return new URLSearchParams(window.location.search).get("debug") === "1";
+}
+
 export function Reel({
   label,
   items,
@@ -2259,6 +2346,8 @@ export function Reel({
   const appliedRoll = useRef(0);
   const countRef = useRef(items.length);
   const itemsRef = useRef(items);
+  const disabledRef = useRef<Set<number>>(new Set());
+  const labelRef = useRef(label);
   const listenerRef = useRef({
     onIndex,
     onMotion,
@@ -2324,8 +2413,32 @@ export function Reel({
   listenerRef.current.onGuest = setGuestDraw;
 
   useEffect(() => {
+    labelRef.current = label;
+  }, [label]);
+
+  useEffect(() => {
     countRef.current = items.length;
   }, [items.length]);
+
+  useEffect(() => {
+    if (!reelDebugOn()) return;
+    const api: ReelDebugApi = (window.__reelDebug ??= {
+      reels: {},
+      setDisabled(name, indices) {
+        window.dispatchEvent(new CustomEvent("reel-debug-disabled", { detail: { name, indices } }));
+      },
+    });
+    const onDisabled = (event: Event) => {
+      const detail = (event as CustomEvent<{ name: string; indices: number[] }>).detail;
+      if (!detail || detail.name !== labelRef.current) return;
+      disabledRef.current = new Set(detail.indices);
+    };
+    window.addEventListener("reel-debug-disabled", onDisabled);
+    return () => {
+      window.removeEventListener("reel-debug-disabled", onDisabled);
+      delete api.reels[labelRef.current];
+    };
+  }, []);
 
   useEffect(() => {
     listenerRef.current.onIndex = onIndex;
@@ -2337,8 +2450,21 @@ export function Reel({
 
   useEffect(() => {
     const gate = kineticsGate.current;
+    const publishDebug = (next: number, speed: number) => {
+      if (!reelDebugOn()) return;
+      const api: ReelDebugApi = (window.__reelDebug ??= {
+        reels: {},
+        setDisabled(name, indices) {
+          window.dispatchEvent(new CustomEvent("reel-debug-disabled", { detail: { name, indices } }));
+        },
+      });
+      const count = itemsRef.current.length;
+      const index = count > 0 ? mod(Math.round(next), count) : 0;
+      api.reels[labelRef.current] = { position: next, velocity: speed, index };
+    };
     const publish = (next: number, speed: number) => {
       setKinetics({ position: next, velocity: speed });
+      publishDebug(next, speed);
       const index = lampIndexRef.current;
       if (index !== undefined) setWheelLampSpeed(index, speed);
     };
@@ -2347,6 +2473,7 @@ export function Reel({
       setKinetics: publish,
       deferKinetics: (next, speed) => {
         gate.pending = { position: next, velocity: speed };
+        publishDebug(next, speed);
         const viewport = viewportRef.current;
         if (viewport) paintDragFollow(viewport, next, dragView.current);
       },
@@ -2365,7 +2492,9 @@ export function Reel({
       isReduced: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       isEnabled: (index) => {
         const list = itemsRef.current;
-        return !list[mod(index, list.length)]?.disabled;
+        const at = mod(index, list.length);
+        if (disabledRef.current.has(at)) return false;
+        return !list[at]?.disabled;
       },
       getStretch: () => stretchRef.current,
       onPieces: (pieces) => listenerRef.current.onPieces?.(pieces),
@@ -2377,6 +2506,7 @@ export function Reel({
       flickLookahead: true,
     });
     engineRef.current = engine;
+    publishDebug(initialIndex, 0);
     return () => {
       if (gate.raf) cancelAnimationFrame(gate.raf);
       gate.raf = 0;
