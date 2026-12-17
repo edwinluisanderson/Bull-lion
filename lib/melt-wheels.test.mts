@@ -261,8 +261,8 @@ test("the pilot lamp stays mounted on the window seam and either tap opens the e
   assert.match(css, /\.melt-figure \.rounded-lamp::before \{[^}]*inset 0\.4px 0\.5px 0\.8px rgba\(0, 0, 0, 0\.9\)/);
   assert.match(css, /\.melt-figure \.rounded-lamp\[data-lit="false"\]::after \{[^}]*#8a8094 0%, #5e5270 34%, #3f3450 68%, #221a30 100%/);
   assert.match(css, /\.melt-figure \.rounded-lamp\[data-lit="true"\]::after \{[^}]*#f1e0ff 0%, #b77cff 30%, #7a3fe0 64%, #3a1580 100%/);
-  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*top:\s*calc\(var\(--nixie-glass-overlap\) \+ 4\.8rem \+ 4px\)/);
-  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*left:\s*28px/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*top:\s*calc\(var\(--nixie-glass-overlap\) \+ 38\.4px\)/);
+  assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*left:\s*calc\(var\(--nixie-glass-overlap\) \+ 10px\)/);
   assert.match(css, /\.melt-figure \.rounded-exact \{[^}]*pointer-events:\s*none/);
   assert.match(css, /\.melt-exact-hit \{[^}]*height:\s*calc\(4\.8rem - 12px\)/);
   assert.match(css, /\.rounded-lamp \{[^}]*border-radius:\s*50%/);
