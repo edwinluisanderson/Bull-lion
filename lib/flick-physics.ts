@@ -5,7 +5,7 @@ import {
   nearestEnabledNotch,
   PAYLINE_STOP_PX,
 } from "@/lib/drum";
-import { getReelTune } from "@/lib/reel-tune";
+import { getReelTune, REEL_TUNE_DEFAULTS } from "@/lib/reel-tune";
 import { FLICK_COAST_SPEED } from "@/lib/reel-landing";
 
 /**
@@ -127,7 +127,7 @@ function lastStroke(samples: FlickSample[]): FlickSample[] {
     if (direction !== 0 && next !== direction) start = index - 1;
     direction = next;
   }
-  const slowPxPerMs = (FLICK_COAST_SPEED * FLICK_REFERENCE_FACE_PX) / 1000;
+  const slowPxPerMs = (strokeTune().line * FLICK_REFERENCE_FACE_PX) / 1000;
   while (start < samples.length - 1) {
     const dt = samples[start + 1].t - samples[start].t;
     const dy = samples[start + 1].y - samples[start].y;
@@ -137,13 +137,38 @@ function lastStroke(samples: FlickSample[]): FlickSample[] {
   return samples.slice(start);
 }
 
+/**
+ * The live stroke judge. Defaults use the same constants as round 11b.
+ */
+function strokeTune(): { line: number; knee: number; shortPx: number; longPx: number } {
+  const tune = getReelTune();
+  const line = tune.flickLine === REEL_TUNE_DEFAULTS.flickLine ? FLICK_COAST_SPEED : tune.flickLine;
+  const knee = line === FLICK_COAST_SPEED ? FLICK_SPEED_KNEE : line * (FLICK_SPEED_KNEE / FLICK_COAST_SPEED);
+  const shortPx =
+    tune.shortStroke === REEL_TUNE_DEFAULTS.shortStroke
+      ? FLICK_SHORT_STROKE_PX
+      : tune.shortStroke * FLICK_REFERENCE_FACE_PX;
+  let longPx =
+    tune.longStroke === REEL_TUNE_DEFAULTS.longStroke
+      ? FLICK_LONG_STROKE_PX
+      : tune.longStroke * FLICK_REFERENCE_FACE_PX;
+  if (!(longPx > shortPx)) longPx = shortPx + 0.1 * FLICK_REFERENCE_FACE_PX;
+  return { line, knee, shortPx, longPx };
+}
+
+/** The average-speed line the last stroke must clear before it throws. */
+export function flickSettleLine(): number {
+  return strokeTune().line;
+}
+
 /** How much of the stroke average a stroke of this length may throw, in faces/s. */
 function strokeCeiling(lengthPx: number): number {
   if (!(lengthPx > 0)) return 0;
-  if (lengthPx <= FLICK_SHORT_STROKE_PX) return FLICK_SHORT_NUDGE;
-  if (lengthPx >= FLICK_LONG_STROKE_PX) return FLICK_LONG_RAW;
-  const span = FLICK_LONG_STROKE_PX - FLICK_SHORT_STROKE_PX;
-  const grew = smoothstep((lengthPx - FLICK_SHORT_STROKE_PX) / span);
+  const { shortPx, longPx } = strokeTune();
+  if (lengthPx <= shortPx) return FLICK_SHORT_NUDGE;
+  if (lengthPx >= longPx) return FLICK_LONG_RAW;
+  const span = longPx - shortPx;
+  const grew = smoothstep((lengthPx - shortPx) / span);
   return FLICK_SHORT_NUDGE + grew * (FLICK_LONG_RAW - FLICK_SHORT_NUDGE);
 }
 
@@ -153,11 +178,12 @@ function strokeCeiling(lengthPx: number): number {
  * where the throw is the average itself, and a short stroke keeps the ceiling low.
  */
 function scaleThrow(average: number, lengthPx: number): number {
+  const { line, knee } = strokeTune();
   const mag = Math.abs(average);
-  if (!(mag > FLICK_COAST_SPEED)) return 0;
-  const span = FLICK_SPEED_KNEE - FLICK_COAST_SPEED;
-  const grew = smoothstep((mag - FLICK_COAST_SPEED) / span);
-  const gained = FLICK_COAST_SPEED + grew * (mag - FLICK_COAST_SPEED);
+  if (!(mag > line)) return 0;
+  const span = knee - line;
+  const grew = !(span > 0) ? 1 : smoothstep((mag - line) / span);
+  const gained = line + grew * (mag - line);
   const capped = Math.min(gained, strokeCeiling(lengthPx));
   return Math.sign(average) * capped;
 }
@@ -781,7 +807,7 @@ export function planFingerRelease(input: {
   const finger = Number.isFinite(input.fingerVelocity) ? input.fingerVelocity : 0;
   const reel = Number.isFinite(input.reelVelocity) ? input.reelVelocity : 0;
   const contact = Number.isFinite(input.spinAtContact) ? input.spinAtContact : 0;
-  const fast = Math.abs(finger) >= FLICK_COAST_SPEED;
+  const fast = Math.abs(finger) >= strokeTune().line;
   if (!fast) {
     if (input.braking) return { kind: "coast", velocity: reel };
     return { kind: "nearest", velocity: finger };

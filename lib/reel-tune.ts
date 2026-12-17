@@ -44,6 +44,12 @@ export type ReelTune = {
   light: number;
   /** Against the spin. One flat rate, faces per second squared. */
   against: number;
+  /** Average speed below which the last stroke settles instead of throwing. */
+  flickLine: number;
+  /** Stroke length, in metal faces, at or below which the throw stays a nudge. */
+  shortStroke: number;
+  /** Stroke length, in metal faces, at or above which the throw can reach First flick. */
+  longStroke: number;
 };
 
 type FieldKey = keyof ReelTune;
@@ -158,6 +164,33 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     step: 1,
     fallback: 33,
   },
+  {
+    key: "flickLine",
+    label: "Flick line (faces/sec)",
+    detail: "Average speed below which the last stroke settles on the nearest face. The ramp up to a full throw follows this line.",
+    min: 0,
+    max: 3,
+    step: 0.1,
+    fallback: 0.4,
+  },
+  {
+    key: "shortStroke",
+    label: "Short stroke (faces)",
+    detail: "At or below this length the throw stays a gentle nudge. Measured in metal faces.",
+    min: 0.1,
+    max: 2,
+    step: 0.1,
+    fallback: 0.5,
+  },
+  {
+    key: "longStroke",
+    label: "Long stroke (faces)",
+    detail: "At or above this length a fast stroke can reach First flick. Kept above Short stroke. Measured in metal faces.",
+    min: 0.5,
+    max: 5,
+    step: 0.1,
+    fallback: 2,
+  },
 ];
 
 export const REEL_TUNE_DEFAULTS: ReelTune = {
@@ -172,6 +205,9 @@ export const REEL_TUNE_DEFAULTS: ReelTune = {
   still: 18,
   light: 18,
   against: 33,
+  flickLine: 0.4,
+  shortStroke: 0.5,
+  longStroke: 2,
 };
 
 export type ScreenBox = { left: number; top: number; right: number; bottom: number };
@@ -202,8 +238,21 @@ export function clampTuneValue(key: FieldKey, value: unknown): number {
   return roundStep(clamped, spec.step);
 }
 
+/** Long stroke stays at least one Short stroke step above Short stroke. */
+function separateStrokes(shortStroke: number, longStroke: number): { shortStroke: number; longStroke: number } {
+  const gap = REEL_TUNE_FIELDS.find((field) => field.key === "shortStroke")?.step ?? 0.1;
+  if (longStroke >= shortStroke + gap - 1e-9) return { shortStroke, longStroke };
+  const raised = clampTuneValue("longStroke", shortStroke + gap);
+  if (raised >= shortStroke + gap - 1e-9) return { shortStroke, longStroke: raised };
+  return { shortStroke: clampTuneValue("shortStroke", longStroke - gap), longStroke };
+}
+
 export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune {
   const source = input ?? {};
+  const strokes = separateStrokes(
+    clampTuneValue("shortStroke", source.shortStroke ?? REEL_TUNE_DEFAULTS.shortStroke),
+    clampTuneValue("longStroke", source.longStroke ?? REEL_TUNE_DEFAULTS.longStroke),
+  );
   return {
     maxSpeed: clampTuneValue("maxSpeed", source.maxSpeed ?? REEL_TUNE_DEFAULTS.maxSpeed),
     coastTime: clampTuneValue("coastTime", source.coastTime ?? REEL_TUNE_DEFAULTS.coastTime),
@@ -216,6 +265,9 @@ export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune
     still: clampTuneValue("still", source.still ?? REEL_TUNE_DEFAULTS.still),
     light: clampTuneValue("light", source.light ?? REEL_TUNE_DEFAULTS.light),
     against: clampTuneValue("against", source.against ?? REEL_TUNE_DEFAULTS.against),
+    flickLine: clampTuneValue("flickLine", source.flickLine ?? REEL_TUNE_DEFAULTS.flickLine),
+    shortStroke: strokes.shortStroke,
+    longStroke: strokes.longStroke,
   };
 }
 

@@ -60,7 +60,7 @@ function memoryStorage(): TuneStorage & { dump(): string | null } {
 test("tuning defaults are the plain-unit rates", () => {
   resetReelTune(null);
   assert.equal(REEL_TUNE_STORAGE_KEY, "bull-lion.reel-tune.v4");
-  assert.equal(REEL_TUNE_FIELDS.length, 11);
+  assert.equal(REEL_TUNE_FIELDS.length, 14);
   assert.equal(REEL_TUNE_FIELDS.map((field) => field.label).some((label) => label.startsWith("Edge")), false);
   assert.equal(
     REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickStrength"),
@@ -97,6 +97,21 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(MEDIUM_AGAINST_FACES_PER_SEC, 1);
   assert.equal(REEL_TUNE_DEFAULTS.against, FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * MEDIUM_AGAINST_FACES_PER_SEC);
   assert.equal(REEL_TUNE_DEFAULTS.against, 33);
+  assert.equal(REEL_TUNE_DEFAULTS.flickLine, 0.4);
+  assert.equal(REEL_TUNE_DEFAULTS.shortStroke, 0.5);
+  assert.equal(REEL_TUNE_DEFAULTS.longStroke, 2);
+  assert.equal(
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickLine"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "against") + 1,
+  );
+  assert.equal(
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "shortStroke"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickLine") + 1,
+  );
+  assert.equal(
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "longStroke"),
+    REEL_TUNE_FIELDS.findIndex((field) => field.key === "shortStroke") + 1,
+  );
   assert.equal(REEL_SPEED_CAP, 20);
   assert.equal(brakeDecel(), 16);
   assert.equal(fingerBrakeDecel(12, 0), 18);
@@ -108,7 +123,7 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(windFlickSpeed(0, 40), 33);
   for (const field of REEL_TUNE_FIELDS) {
     if (field.label.includes("(")) {
-      assert.match(field.label, /\((faces\/sec²|faces\/sec lost per sec|faces\/sec|sec)\)/);
+      assert.match(field.label, /\((faces\/sec²|faces\/sec lost per sec|faces\/sec|sec|faces)\)/);
     }
     assert.equal(field.fallback, REEL_TUNE_DEFAULTS[field.key]);
   }
@@ -191,6 +206,15 @@ test("tuning clamps zero, negative, and runaway values", () => {
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastTime", 1).coastTime, 2.1);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "autoBrake", -1).autoBrake, 15.5);
     assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, coastTime: 0 }, "coastTime", -1).coastTime, 0);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickLine", 1).flickLine, 0.5);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "shortStroke", -1).shortStroke, 0.4);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "longStroke", 1).longStroke, 2.1);
+    const crossed = stepReelTune({ ...REEL_TUNE_DEFAULTS, shortStroke: 1.5, longStroke: 1.6 }, "shortStroke", 1);
+    assert.equal(crossed.shortStroke, 1.6);
+    assert.equal(crossed.longStroke, 1.7);
+    const held = stepReelTune({ ...REEL_TUNE_DEFAULTS, shortStroke: 1.5, longStroke: 1.6 }, "longStroke", -1);
+    assert.equal(held.shortStroke, 1.5);
+    assert.equal(held.longStroke, 1.6);
   } finally {
     resetReelTune(storage);
   }
@@ -230,6 +254,9 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(without.flickStrength, 0.4);
     assert.equal(without.flickCurve, 1);
     assert.equal(without.coastBrake, 3);
+    assert.equal(without.flickLine, 0.4);
+    assert.equal(without.shortStroke, 0.5);
+    assert.equal(without.longStroke, 2);
     const saved = readStoredTune(JSON.stringify({
       v: 4,
       values: {
@@ -256,6 +283,21 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(saved.still, 18);
     assert.equal(saved.light, 18);
     assert.equal(saved.against, 33);
+    assert.equal(saved.flickLine, 0.4);
+    assert.equal(saved.shortStroke, 0.5);
+    assert.equal(saved.longStroke, 2);
+    const tuned = readStoredTune(JSON.stringify({
+      v: 4,
+      values: { flickLine: 1.2, shortStroke: 1, longStroke: 3, still: 14 },
+    }));
+    assert.equal(tuned.flickLine, 1.2);
+    assert.equal(tuned.shortStroke, 1);
+    assert.equal(tuned.longStroke, 3);
+    assert.equal(tuned.still, 14);
+    assert.equal(tuned.maxSpeed, 33);
+    const inverted = readStoredTune(JSON.stringify({ v: 4, values: { shortStroke: 2, longStroke: 0.5 } }));
+    assert.equal(inverted.shortStroke, 2);
+    assert.equal(inverted.longStroke, 2.1);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":4'), true);
     assert.equal(serializeTune(REEL_TUNE_DEFAULTS).includes('"v":3'), false);
   } finally {
@@ -276,6 +318,9 @@ test("the settled defaults and Reset are Edwin's tune", () => {
     still: 18,
     light: 18,
     against: 33,
+    flickLine: 0.4,
+    shortStroke: 0.5,
+    longStroke: 2,
   };
   const storage = memoryStorage();
   try {

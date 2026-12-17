@@ -27,6 +27,7 @@ import {
   FLICK_SHORT_NUDGE,
   FLICK_SHORT_STROKE_PX,
   flickReleaseVelocity,
+  flickSettleLine,
   releaseFlickSamples,
   firstFlickLaunch,
   planFingerRelease,
@@ -2626,6 +2627,44 @@ test("a finger flick is the last stroke, ramped by its average and its length", 
     ];
     assert.equal(flickReleaseVelocity(hold(100)), 0);
     assert.equal(flickReleaseVelocity(hold(300)), 0);
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("flick line, short stroke, and long stroke change the throw and stay ordered", () => {
+  resetReelTune(null);
+  try {
+    const at = (facesPerSec: number, px: number) =>
+      Math.abs(flickReleaseVelocity(strokeSamples(px, (px / (facesPerSec * FLICK_REFERENCE_FACE_PX)) * 1000)));
+    const slow = at(0.6, 200);
+    assert.ok(slow > 0 && slow < 1, `default slow throw ${slow}`);
+    setReelTune({ flickLine: 1 });
+    assert.equal(flickSettleLine(), 1);
+    assert.equal(at(0.6, 200), 0, "a higher flick line settles the slow stroke");
+    const atKnee = at(5, 200);
+    assert.ok(Math.abs(atKnee - 5) < 0.05, `knee followed the line at ${atKnee}`);
+
+    resetReelTune(null);
+    const longer = Math.abs(flickReleaseVelocity(strokeSamples(80, 40)));
+    assert.ok(longer > FLICK_SHORT_NUDGE, `default 80px ${longer}`);
+    setReelTune({ shortStroke: 1.2 });
+    const capped = Math.abs(flickReleaseVelocity(strokeSamples(80, 40)));
+    assert.ok(Math.abs(capped - FLICK_SHORT_NUDGE) < 1e-9, `short stroke capped ${capped}`);
+
+    resetReelTune(null);
+    const oneFace = FLICK_REFERENCE_FACE_PX;
+    const before = Math.abs(firstFlickLaunch(flickReleaseVelocity(strokeSamples(oneFace, 40))));
+    assert.ok(before < REEL_TUNE_DEFAULTS.firstFlick, `default one-face launch ${before}`);
+    setReelTune({ longStroke: 1 });
+    const after = Math.abs(firstFlickLaunch(flickReleaseVelocity(strokeSamples(oneFace, 40))));
+    assert.equal(after, REEL_TUNE_DEFAULTS.firstFlick);
+
+    setReelTune({ shortStroke: 1.5, longStroke: 0.5 });
+    assert.equal(getReelTune().shortStroke, 1.5);
+    assert.equal(getReelTune().longStroke, 1.6);
+    const between = Math.abs(flickReleaseVelocity(strokeSamples(133, 40)));
+    assert.ok(between < FLICK_LONG_RAW, `clamped long kept the ceiling at ${between}`);
   } finally {
     resetReelTune(null);
   }

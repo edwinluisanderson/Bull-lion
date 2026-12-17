@@ -25,7 +25,6 @@ import {
   armLandingWatch,
   clearLandingWatch,
   commitReelStop,
-  FLICK_COAST_SPEED,
   flickOwesLanding,
   playSettledLanding,
   settleReelLanding,
@@ -38,6 +37,7 @@ import {
   fingerStopsPerSecond,
   coastReleaseMotion,
   flickReleaseVelocity,
+  flickSettleLine,
   planFingerRelease,
   releaseFlickSamples,
   FLICK_BOOST_MIN_SPEED,
@@ -1628,7 +1628,7 @@ export function createReelEngine(options: {
           : Math.abs(speed) > 1e-6
             ? speed
             : along * 1e-4;
-      if (options.isReduced() || Math.abs(speed) < FLICK_COAST_SPEED) {
+      if (options.isReduced() || Math.abs(speed) < flickSettleLine()) {
         const notch = nearestEnabledSlot(position);
         if (flickOwesLanding({ speed, position, notch, committed, count })) {
           landingWatch = armLandingWatch();
