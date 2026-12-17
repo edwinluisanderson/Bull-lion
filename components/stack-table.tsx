@@ -1138,8 +1138,7 @@ export function StackTable({
         </button>
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
-      <ul className="split-rows">
-        {shown.map((line, index) => {
+      <ul className="split-rows">{shown.map((line, index) => {
           const blank = line == null;
           const dropping = line != null && (payingId === line.id || loweringId === line.id);
           const melt = blank ? null : rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty);
@@ -1319,8 +1318,7 @@ export function StackTable({
             </div>
             </SwipeCard>
           );
-        })}
-      </ul>
+        })}</ul>
       <div
         ref={totalNode}
         className={`split-total${cover?.phase === "slide" ? " is-rising" : ""}${cover?.phase === "slide" && !cover.tail ? " is-cover-front" : ""}${cover?.phase === "slide" && cover.tail ? " is-rise" : ""}`}
