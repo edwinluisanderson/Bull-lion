@@ -743,21 +743,22 @@ test("holding still brakes at a constant 20, so a faster reel takes longer", () 
   assert.equal(fingerBrakeDecel(20, -1), 42);
 });
 
-test("a still finger looks ahead to the center, and same-way then still hands over", () => {
+test("a still finger looks ahead to the next lit stop, including a slow hold", () => {
   resetReelTune(null);
   const dt = 1 / 60;
   const rate = REEL_TUNE_DEFAULTS.still;
   const counts = [5, 16, 9];
-  let maxDelta = 0;
+  let maxGlide = 0;
   const run = (speed: number, count: number, isEnabled: (index: number) => boolean = () => true, start = 0.2) => {
     let position = start;
     let velocity = speed;
     let stop: number | null = null;
-    let peak = 0;
-    const natural = position + (speed * speed) / (2 * rate);
+    const natural = position + (Math.sign(speed) || 1) * ((speed * speed) / (2 * rate));
     const dir = Math.sign(speed) || 1;
-    for (let frame = 0; frame < 4000; frame += 1) {
+    const aimed: number[] = [];
+    for (let frame = 0; frame < 8000; frame += 1) {
       const before = velocity;
+      const previous = position;
       const step = stepFingerBrake({
         position,
         reelVelocity: velocity,
@@ -767,39 +768,58 @@ test("a still finger looks ahead to the center, and same-way then still hands ov
         isEnabled,
         holdStop: stop,
       });
-      if (Math.abs(step.position - position) > 1e-8) {
-        assert.ok((step.position - position) * dir >= -1e-8, `backed up to ${step.position}`);
+      if (Math.abs(step.position - previous) > 1e-8) {
+        assert.ok((step.position - previous) * dir >= -1e-8, `backed up to ${step.position}`);
       }
       assert.ok(step.velocity === 0 || step.velocity * dir > 0, `reversed ${step.velocity}`);
       assert.ok(Math.abs(step.velocity) <= Math.abs(before) + 1e-6, `sped up to ${step.velocity}`);
-      peak = Math.max(peak, Math.abs(step.decel - rate));
+      if (step.stop != null) {
+        aimed.push(step.stop);
+        assert.equal(isEnabled(((step.stop % count) + count) % count), true, `gray target ${step.stop}`);
+        assert.ok((step.stop - previous) * dir > 0, `target behind ${step.stop}`);
+      }
       position = step.position;
       velocity = step.velocity;
       stop = step.stop;
       if (step.grab) break;
     }
-    return { position, velocity, natural, peak };
+    return { position, velocity, natural, aimed };
   };
   try {
-    for (const speed of [4, 12, 28]) {
+    for (let speed = 0.5; speed <= 5.0001; speed += 0.1) {
       const lands = counts.map((count) => run(speed, count));
       for (const land of lands) {
         assert.equal(land.velocity, 0, `speed ${speed}`);
-        assert.ok(Math.abs(land.position - Math.round(land.position)) < 1e-6, `off center ${land.position}`);
-        assert.ok(Math.abs(land.position - land.natural) <= 0.5 + 1e-6, `${speed} at ${land.position} natural ${land.natural}`);
-        maxDelta = Math.max(maxDelta, land.peak);
+        assert.ok(Math.abs(land.position - Math.round(land.position)) < 1e-6, `off center ${land.position} at ${speed}`);
+        assert.ok((land.position - 0.2) * Math.sign(speed) > 0, `not ahead ${land.position}`);
+        maxGlide = Math.max(maxGlide, Math.abs(land.position - land.natural));
       }
       assert.equal(lands[0].position, lands[1].position);
       assert.equal(lands[1].position, lands[2].position);
     }
+    assert.ok(maxGlide > 0.5 && maxGlide < 1, `extra glide ${maxGlide}`);
 
-    const graySpeed = Math.sqrt(2 * rate * 2.4);
     const gray = (index: number) => ((index % 9) + 9) % 9 !== 3;
-    const grayLand = run(graySpeed, 9, gray);
-    assert.equal(grayLand.velocity, 0);
-    assert.ok(Math.abs(grayLand.position - Math.round(grayLand.position)) < 1e-6, `gray center ${grayLand.position}`);
-    assert.notEqual(((Math.round(grayLand.position) % 9) + 9) % 9, 3);
-    maxDelta = Math.max(maxDelta, grayLand.peak);
+    for (let speed = 0.5; speed <= 5.0001; speed += 0.25) {
+      const land = run(speed, 9, gray);
+      assert.equal(land.velocity, 0);
+      assert.notEqual(((Math.round(land.position) % 9) + 9) % 9, 3, `landed gray at ${speed}`);
+      assert.ok(land.aimed.every((stop) => ((stop % 9) + 9) % 9 !== 3));
+    }
+
+    const allGray = () => false;
+    let plain = 0.2;
+    let plainSpeed = 3;
+    for (let frame = 0; frame < 4000; frame += 1) {
+      const step = stepFingerBrake({ position: plain, reelVelocity: plainSpeed, fingerVelocity: 0, dt });
+      plain = step.position;
+      plainSpeed = step.velocity;
+      if (step.grab) break;
+    }
+    const blocked = run(3, 9, allGray);
+    assert.equal(blocked.aimed.length, 0);
+    assert.ok(Math.abs(blocked.position - plain) < 1e-6, `aimed on gray ${blocked.position} vs ${plain}`);
+    assert.ok(Math.abs(blocked.position - Math.round(blocked.position)) > 0.05, `centered on gray ${blocked.position}`);
 
     let position = 0.2;
     let velocity = 12;
@@ -822,8 +842,7 @@ test("a still finger looks ahead to the center, and same-way then still hands ov
       stop = step.stop;
     }
     assert.ok(velocity > 4, `reel already matched ${velocity}`);
-    const handed = position + (velocity * velocity) / (2 * rate);
-    for (let frame = 0; frame < 4000; frame += 1) {
+    for (let frame = 0; frame < 8000; frame += 1) {
       const before = velocity;
       const step = stepFingerBrake({
         position,
@@ -836,7 +855,6 @@ test("a still finger looks ahead to the center, and same-way then still hands ov
       });
       assert.ok(step.velocity === 0 || step.velocity > 0, `handoff reversed ${step.velocity}`);
       assert.ok(Math.abs(step.velocity) <= Math.abs(before) + 1e-6);
-      maxDelta = Math.max(maxDelta, Math.abs(step.decel - rate));
       position = step.position;
       velocity = step.velocity;
       stop = step.stop;
@@ -844,7 +862,6 @@ test("a still finger looks ahead to the center, and same-way then still hands ov
     }
     assert.equal(velocity, 0);
     assert.ok(Math.abs(position - Math.round(position)) < 1e-6, `handoff ${position}`);
-    assert.ok(Math.abs(position - handed) <= 0.5 + 1e-6, `handoff ${position} natural ${handed}`);
 
     position = 0.2;
     velocity = 12;
@@ -866,7 +883,54 @@ test("a still finger looks ahead to the center, and same-way then still hands ov
     }
     assert.ok(Math.abs(position - Math.round(position)) > 0.05, `against snapped to ${position}`);
     assert.ok(Math.abs(position - againstNatural) < 0.02, `against ${position} vs ${againstNatural}`);
-    assert.ok(Math.abs(maxDelta - 10) < 1e-6, `max decel change ${maxDelta}`);
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a same-way drag that stops in the hand lands on a lit center", () => {
+  resetReelTune(null);
+  setReelTune({ firstFlick: 40, maxSpeed: 40, flickStrength: 1, flickCurve: 1 });
+  try {
+    for (const count of [9, 16, 5]) {
+      for (const pxPerSec of [100, 250]) {
+        for (const frames of [6, 12, 24]) {
+          const reel = clocked(count);
+          try {
+            throwFromRest(reel, 1400, 5_000);
+            reel.pump(16);
+            assert.ok(reel.read().velocity < -2, `spin ${reel.read().velocity}`);
+            let y = 400;
+            let time = 8_000;
+            reel.engine.pointerDown(y, time, 0, 258);
+            for (let step = 0; step < frames; step += 1) {
+              time += 16;
+              y += (pxPerSec * 16) / 1000;
+              reel.engine.pointerMove(y, time);
+              reel.pump(16);
+            }
+            assert.ok(reel.read().velocity < -0.5, `already stopped ${reel.read().velocity}`);
+            const forward = Math.sign(reel.read().velocity) || -1;
+            let previous = reel.read().position;
+            for (let step = 0; step < 800 && reel.read().velocity !== 0; step += 1) {
+              time += 16;
+              reel.engine.pointerMove(y, time);
+              reel.pump(16);
+              const next = reel.read().position;
+              if (Math.abs(next - previous) > 1e-8) {
+                assert.ok((next - previous) * forward >= -1e-8, `reversed ${previous} -> ${next}`);
+              }
+              previous = next;
+            }
+            const landed = reel.read();
+            assert.equal(landed.velocity, 0);
+            assert.ok(Math.abs(landed.position - Math.round(landed.position)) < 1e-6, `off center ${landed.position}`);
+          } finally {
+            reel.restore();
+          }
+        }
+      }
+    }
   } finally {
     resetReelTune(null);
   }

@@ -39,6 +39,7 @@ import {
   flickReleaseVelocity,
   flickSettleLine,
   planFingerRelease,
+  stoppedBeforeLift,
   releaseFlickSamples,
   FLICK_BOOST_MIN_SPEED,
   planFlickLanding,
@@ -858,10 +859,16 @@ export function createReelEngine(options: {
       const speed = Math.max(Math.abs(velocity), 1e-3);
       const dt = Math.min(left, REEL_MAX_FRAME_DT, 0.45 / speed);
       if (!(dt > 0)) return;
+      // The flick slope keeps a same-way drag after the finger has stopped,
+      // because a still tail is not part of a throw. A held finger is the
+      // same movement rule as a still lift: the tail after the last sample
+      // that moved at least 2px stays inside 2px. From there the look-ahead
+      // stop takes over while the reel is still moving.
+      const fingerVelocity = stoppedBeforeLift(drag.samples) ? 0 : fingerStopsPerSecond(drag.samples);
       const step = stepFingerBrake({
         position,
         reelVelocity: velocity,
-        fingerVelocity: fingerStopsPerSecond(drag.samples),
+        fingerVelocity,
         dt,
         extraDecel: pullAssistDecel(performance.now()),
         count: reelCount(),

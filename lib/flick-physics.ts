@@ -645,14 +645,14 @@ export type HoldStillPlan = {
 
 /**
  * Where a finger held still should come to rest.
- * The natural rest is `v² / (2 × rate)`. The target is the enabled stop nearest
- * that rest, and a lit stop stays within half a stop of it. Deceleration is
- * `v² / (2 × distance)`, so speed is 0 at the center. Pass `locked` back in
- * on the next step so the face does not change under the finger.
- * A gray rest uses the aim-ahead search: the lit face still ahead that sits
- * closest to the natural rest. That face can be more than half a stop away,
- * because the wheel does not stop on gray and does not reverse. If no lit
- * face is ahead, the plain Hold-still rate is kept.
+ * The natural rest is `v² / (2 × rate)`. The target is the lit stop ahead of
+ * the reel, in its direction of travel, that sits closest to that rest.
+ * A stop behind the reel is never used, so the wheel does not reverse.
+ * There is no half-stop cap: a slow hold may glide almost one extra stop
+ * to reach the next lit face. Deceleration is `v² / (2 × distance)`, so
+ * speed is 0 at the center. Pass `locked` back in on the next step so the
+ * face does not change under the finger. A gray face is never a target.
+ * If no lit face is ahead, the plain Hold-still rate is kept.
  */
 export function holdStillPlan(input: {
   position: number;
@@ -670,41 +670,27 @@ export function holdStillPlan(input: {
   const dir = Math.sign(velocity);
   if (!dir || !(base > 0) || count <= 0) return keep;
 
-  const ahead = (index: number) => (index - position) * dir >= -1e-6;
   const enabledAt = (index: number) => isEnabled(modStop(index, count));
+  const travel = (index: number) => (index - position) * dir;
   const locked = input.locked;
-  if (locked != null && Number.isFinite(locked) && ahead(locked) && enabledAt(locked)) {
+  if (locked != null && Number.isFinite(locked) && enabledAt(locked) && travel(locked) >= -1e-6) {
     return decelOnto(position, velocity, base, locked, dir);
   }
 
   const rest = coastRestPosition(position, velocity, base);
-  const floor = Math.floor(rest);
-  const frac = rest - floor;
-  let natural = frac >= 0.5 ? floor + 1 : floor;
-  if ((natural - position) * dir < -1e-6) natural += dir;
-
   let target: number | null = null;
-  const nearRest = (index: number) => Math.abs(index - rest) <= 0.5 + 1e-6;
-  if (enabledAt(natural) && ahead(natural) && nearRest(natural)) {
-    target = natural;
-  } else if (!enabledAt(natural)) {
-    const nearest = nearestEnabledNotch(rest, count, isEnabled);
-    if (ahead(nearest) && nearRest(nearest)) {
-      target = nearest;
-    } else {
-      // Same forward search as the aim-ahead glide: closest lit face still in front.
-      let best = Number.POSITIVE_INFINITY;
-      const start = dir > 0 ? Math.floor(position) + 1 : Math.ceil(position) - 1;
-      for (let step = 0; step <= count; step += 1) {
-        const index = start + dir * step;
-        if ((index - position) * dir <= 1e-4) continue;
-        if (!enabledAt(index)) continue;
-        const score = Math.abs(index - rest);
-        if (score < best) {
-          best = score;
-          target = index;
-        }
-      }
+  let best = Number.POSITIVE_INFINITY;
+  let bestTravel = Number.POSITIVE_INFINITY;
+  const start = dir > 0 ? Math.floor(position) + 1 : Math.ceil(position) - 1;
+  for (let step = 0; step <= count; step += 1) {
+    const index = start + dir * step;
+    const along = travel(index);
+    if (!(along > 1e-4) || !enabledAt(index)) continue;
+    const score = Math.abs(index - rest);
+    if (score < best - 1e-9 || (Math.abs(score - best) <= 1e-9 && along < bestTravel)) {
+      best = score;
+      bestTravel = along;
+      target = index;
     }
   }
   if (target === null) return keep;
@@ -713,7 +699,7 @@ export function holdStillPlan(input: {
 
 function decelOnto(position: number, velocity: number, base: number, stop: number, dir: number): HoldStillPlan {
   const distance = (stop - position) * dir;
-  if (!(distance > 1e-4)) return { decel: base, stop };
+  if (!(distance > 1e-6)) return { decel: base, stop };
   const speed = Math.abs(velocity);
   return { decel: (speed * speed) / (2 * distance), stop };
 }
@@ -786,7 +772,11 @@ export function stepFingerBrake(input: {
         })
       : null;
   const dir = Math.sign(reelVelocity);
-  const aiming = aim?.stop != null && dir !== 0 && (aim.stop - position) * dir > 1e-4;
+  const aimGap = aim?.stop != null && dir !== 0 ? (aim.stop - position) * dir : null;
+  if (aim?.stop != null && aimGap != null && aimGap <= 1e-4 && aimGap > -1e-3) {
+    return { position: aim.stop, velocity: fingerVelocity, grab: true, decel: aim.decel, stop: null };
+  }
+  const aiming = aimGap != null && aimGap > 1e-4;
   if (
     !aiming &&
     (Math.abs(reelVelocity) <= FINGER_GRAB_SPEED || Math.abs(reelVelocity - fingerVelocity) <= FINGER_GRAB_SPEED)
