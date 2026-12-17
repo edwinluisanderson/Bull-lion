@@ -303,6 +303,8 @@ export function createReelEngine(options: {
    * this false and grab immediately.
    */
   let fingerBraking = false;
+  /** Face a still finger is easing onto. Cleared when the finger moves or lifts. */
+  let holdAim: number | null = null;
   /**
    * Pull the finger landed on. Its deceleration keeps running and the finger
    * brake is added on top, so the touched reel stops before the others.
@@ -829,6 +831,7 @@ export function createReelEngine(options: {
     const finger = drag ? fingerStopsPerSecond(drag.samples) : 0;
     if (Math.abs(finger) < FLICK_BOOST_MIN_SPEED) spinAtContact = 0;
     fingerBraking = false;
+    holdAim = null;
     pullAssist = null;
     if (!drag) {
       velocity = 0;
@@ -861,8 +864,12 @@ export function createReelEngine(options: {
         fingerVelocity: fingerStopsPerSecond(drag.samples),
         dt,
         extraDecel: pullAssistDecel(performance.now()),
+        count: reelCount(),
+        isEnabled: enabledExpanded,
+        holdStop: holdAim,
       });
       left -= dt;
+      holdAim = step.stop;
       velocity = step.velocity;
       setPos(step.position);
       if (step.grab) {
@@ -1441,6 +1448,7 @@ export function createReelEngine(options: {
         (livePull || spun);
       spinAtContact = coasting ? velocity : 0;
       fingerBraking = coasting;
+      holdAim = null;
       pullAssist = livePull
         ? { order: pullOrder, speed: pullSpeed, started: pullStarted > 0 ? pullStarted : time }
         : null;
@@ -1527,6 +1535,7 @@ export function createReelEngine(options: {
       flickStop = null;
       flickCoastLeft = 0;
       fingerBraking = false;
+      holdAim = null;
       spinAtContact = 0;
       stop();
       publishStretch(null);
@@ -1586,6 +1595,7 @@ export function createReelEngine(options: {
       const contact = spinAtContact;
       drag = null;
       fingerBraking = false;
+      holdAim = null;
       spinAtContact = 0;
       hapticClick();
       options.flushKinetics?.();
@@ -1817,6 +1827,7 @@ export function createReelEngine(options: {
       stop();
       drag = null;
       fingerBraking = false;
+      holdAim = null;
       spinAtContact = 0;
       setPhase("idle");
     },

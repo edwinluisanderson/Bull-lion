@@ -17,7 +17,8 @@ export const MEDIUM_FLICK_FACES_PER_SEC = 8;
 /**
  * A medium backward drag is 1 face per second: above the 0.2 still
  * threshold, and a steady drag rather than a flick.
- * Today's against brake was 11 + 22×v, which is 33 at this speed.
+ * The old against brake was 11 + 22×v, which is 33 at this speed.
+ * The live default is a flat 42.
  */
 export const MEDIUM_AGAINST_FACES_PER_SEC = 1;
 
@@ -108,7 +109,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0.25,
     max: 3,
     step: 0.05,
-    fallback: 0.4,
+    fallback: 1,
   },
   {
     key: "flickCurve",
@@ -144,7 +145,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 40,
     step: 1,
-    fallback: 18,
+    fallback: 20,
   },
   {
     key: "light",
@@ -153,7 +154,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 40,
     step: 1,
-    fallback: 18,
+    fallback: 20,
   },
   {
     key: "against",
@@ -162,7 +163,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 80,
     step: 1,
-    fallback: 33,
+    fallback: 42,
   },
   {
     key: "flickLine",
@@ -198,13 +199,13 @@ export const REEL_TUNE_DEFAULTS: ReelTune = {
   coastTime: 2,
   coastBrake: 3,
   autoBrake: 16,
-  flickStrength: 0.4,
+  flickStrength: 1,
   flickCurve: 1,
   firstFlick: 10,
   flickBoost: 10,
-  still: 18,
-  light: 18,
-  against: 33,
+  still: 20,
+  light: 20,
+  against: 42,
   flickLine: 0.4,
   shortStroke: 0.5,
   longStroke: 2,

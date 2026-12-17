@@ -344,8 +344,7 @@ test("a fast lift, a slow lift, and a brake release do not reverse", () => {
     for (let frame = 0; frame < 180 && Math.abs(slow.read().velocity) > 0.001; frame += 1) slow.pump(16);
     assert.equal(slow.read().velocity, 0);
     const origin = slow.read().position;
-    slow.engine.pointerMove(300 + 12, 8_400);
-    slow.engine.pointerMove(300 + 20, 8_800);
+    slow.engine.pointerMove(300 + 50, 10_000);
     slow.engine.pointerUp();
     const trace = coastTrace(slow);
     assertForward([origin, ...trace], -1);
@@ -715,7 +714,7 @@ test("a finger on a pull stops that reel sooner than the untouched reels", () =>
   }
 });
 
-test("holding still brakes at a constant 18, so a faster reel takes longer", () => {
+test("holding still brakes at a constant 20, so a faster reel takes longer", () => {
   const dt = 1 / 60;
   const seconds = (speed: number) => {
     let velocity = speed;
@@ -737,10 +736,140 @@ test("holding still brakes at a constant 18, so a faster reel takes longer", () 
   assert.ok(medium > 0.7 && medium < 1.1, `medium flick ${medium}`);
   assert.ok(top > 1.4 && top < 1.9, `top speed ${top}`);
   assert.ok(top / medium > 1.7, `fixed-time stop ${top} vs ${medium}`);
-  assert.equal(rate, 18);
+  assert.equal(rate, 20);
   assert.equal(FINGER_BRAKE_STILL, 8);
   assert.equal(FINGER_BRAKE_LIGHT, 3);
-  assert.equal(fingerBrakeDecel(20, -1), 11 + 22 * 1);
+  assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1, 33);
+  assert.equal(fingerBrakeDecel(20, -1), 42);
+});
+
+test("a still finger looks ahead to the center, and same-way then still hands over", () => {
+  resetReelTune(null);
+  const dt = 1 / 60;
+  const rate = REEL_TUNE_DEFAULTS.still;
+  const counts = [5, 16, 9];
+  let maxDelta = 0;
+  const run = (speed: number, count: number, isEnabled: (index: number) => boolean = () => true, start = 0.2) => {
+    let position = start;
+    let velocity = speed;
+    let stop: number | null = null;
+    let peak = 0;
+    const natural = position + (speed * speed) / (2 * rate);
+    const dir = Math.sign(speed) || 1;
+    for (let frame = 0; frame < 4000; frame += 1) {
+      const before = velocity;
+      const step = stepFingerBrake({
+        position,
+        reelVelocity: velocity,
+        fingerVelocity: 0,
+        dt,
+        count,
+        isEnabled,
+        holdStop: stop,
+      });
+      if (Math.abs(step.position - position) > 1e-8) {
+        assert.ok((step.position - position) * dir >= -1e-8, `backed up to ${step.position}`);
+      }
+      assert.ok(step.velocity === 0 || step.velocity * dir > 0, `reversed ${step.velocity}`);
+      assert.ok(Math.abs(step.velocity) <= Math.abs(before) + 1e-6, `sped up to ${step.velocity}`);
+      peak = Math.max(peak, Math.abs(step.decel - rate));
+      position = step.position;
+      velocity = step.velocity;
+      stop = step.stop;
+      if (step.grab) break;
+    }
+    return { position, velocity, natural, peak };
+  };
+  try {
+    for (const speed of [4, 12, 28]) {
+      const lands = counts.map((count) => run(speed, count));
+      for (const land of lands) {
+        assert.equal(land.velocity, 0, `speed ${speed}`);
+        assert.ok(Math.abs(land.position - Math.round(land.position)) < 1e-6, `off center ${land.position}`);
+        assert.ok(Math.abs(land.position - land.natural) <= 0.5 + 1e-6, `${speed} at ${land.position} natural ${land.natural}`);
+        maxDelta = Math.max(maxDelta, land.peak);
+      }
+      assert.equal(lands[0].position, lands[1].position);
+      assert.equal(lands[1].position, lands[2].position);
+    }
+
+    const graySpeed = Math.sqrt(2 * rate * 2.4);
+    const gray = (index: number) => ((index % 9) + 9) % 9 !== 3;
+    const grayLand = run(graySpeed, 9, gray);
+    assert.equal(grayLand.velocity, 0);
+    assert.ok(Math.abs(grayLand.position - Math.round(grayLand.position)) < 1e-6, `gray center ${grayLand.position}`);
+    assert.notEqual(((Math.round(grayLand.position) % 9) + 9) % 9, 3);
+    maxDelta = Math.max(maxDelta, grayLand.peak);
+
+    let position = 0.2;
+    let velocity = 12;
+    let stop: number | null = null;
+    for (let frame = 0; frame < 10; frame += 1) {
+      const step = stepFingerBrake({
+        position,
+        reelVelocity: velocity,
+        fingerVelocity: 4,
+        dt,
+        count: 9,
+        isEnabled: () => true,
+        holdStop: stop,
+      });
+      assert.equal(step.decel, REEL_TUNE_DEFAULTS.light);
+      assert.equal(step.stop, null);
+      assert.equal(step.grab, false);
+      position = step.position;
+      velocity = step.velocity;
+      stop = step.stop;
+    }
+    assert.ok(velocity > 4, `reel already matched ${velocity}`);
+    const handed = position + (velocity * velocity) / (2 * rate);
+    for (let frame = 0; frame < 4000; frame += 1) {
+      const before = velocity;
+      const step = stepFingerBrake({
+        position,
+        reelVelocity: velocity,
+        fingerVelocity: 0,
+        dt,
+        count: 9,
+        isEnabled: () => true,
+        holdStop: stop,
+      });
+      assert.ok(step.velocity === 0 || step.velocity > 0, `handoff reversed ${step.velocity}`);
+      assert.ok(Math.abs(step.velocity) <= Math.abs(before) + 1e-6);
+      maxDelta = Math.max(maxDelta, Math.abs(step.decel - rate));
+      position = step.position;
+      velocity = step.velocity;
+      stop = step.stop;
+      if (step.grab) break;
+    }
+    assert.equal(velocity, 0);
+    assert.ok(Math.abs(position - Math.round(position)) < 1e-6, `handoff ${position}`);
+    assert.ok(Math.abs(position - handed) <= 0.5 + 1e-6, `handoff ${position} natural ${handed}`);
+
+    position = 0.2;
+    velocity = 12;
+    const againstNatural = position + (velocity * velocity) / (2 * REEL_TUNE_DEFAULTS.against);
+    for (let frame = 0; frame < 4000; frame += 1) {
+      const step = stepFingerBrake({
+        position,
+        reelVelocity: velocity,
+        fingerVelocity: -2,
+        dt,
+        count: 9,
+        isEnabled: () => true,
+      });
+      assert.equal(step.decel, REEL_TUNE_DEFAULTS.against);
+      assert.equal(step.stop, null);
+      position = step.position;
+      velocity = step.velocity;
+      if (step.grab) break;
+    }
+    assert.ok(Math.abs(position - Math.round(position)) > 0.05, `against snapped to ${position}`);
+    assert.ok(Math.abs(position - againstNatural) < 0.02, `against ${position} vs ${againstNatural}`);
+    assert.ok(Math.abs(maxDelta - 10) < 1e-6, `max decel change ${maxDelta}`);
+  } finally {
+    resetReelTune(null);
+  }
 });
 
 test("the axial play rattle is gone", () => {
@@ -979,7 +1108,8 @@ test("an opposing drag uses one flat brake", () => {
     assert.equal(step.decel, expected);
     assert.ok(Math.abs(step.velocity - (12 - expected * dt)) < 1e-9, `${finger} -> ${step.velocity}`);
   }
-  assert.equal(REEL_TUNE_DEFAULTS.against, FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1);
+  assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1, 33);
+  assert.equal(REEL_TUNE_DEFAULTS.against, 42);
 });
 
 test("once grabbed, finger travel and reel travel are the same", () => {
@@ -1172,18 +1302,20 @@ test("touched-reel ticks use the 40ms gap and fill in as the reel slows", () => 
     assert.ok(fastTicks < fastStops, `gap did not thin ${fastTicks} ticks for ${fastStops} stops`);
     let slowStops = 0;
     let slowTicks = 0;
+    let rounded = Math.round(previous);
     const slowStart = vibe.patterns.length;
-    for (let frame = 0; frame < 500 && Math.abs(reel.read().velocity) > 0.5; frame += 1) {
-      if (Math.abs(reel.read().velocity) > 8) {
+    for (let frame = 0; frame < 800 && reel.read().velocity !== 0; frame += 1) {
+      if (Math.abs(reel.read().velocity) > 12) {
         reel.pump(16);
         previous = reel.read().position;
+        rounded = Math.round(previous);
         continue;
       }
       const before = vibe.patterns.length;
-      const at = previous;
-      reel.pump(50);
-      const passed = stopsCrossed(at, reel.read().position).length;
-      slowStops += passed;
+      reel.pump(16);
+      const nextRound = Math.round(reel.read().position);
+      slowStops += Math.abs(nextRound - rounded);
+      rounded = nextRound;
       if (vibe.patterns.length > before) slowTicks += vibe.patterns.length - before;
       previous = reel.read().position;
     }
