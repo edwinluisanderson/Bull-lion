@@ -349,10 +349,11 @@ test("each haptic call site keeps the duration that belongs to it", () => {
   const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
   const page = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 
-  assert.match(reel, /if \(detent\.haptic\) hapticDetent\(\)/);
+  assert.match(reel, /if \(detent\.haptic && phase !== "coast" && phase !== "ice"\) hapticDetent\(\)/);
   assert.equal(reel.includes("hapticClick(false)"), false);
   assert.equal(reel.includes("hapticClick(true)"), false);
   assert.equal(reel.match(/hapticClick\(\)/g)?.length, 4);
+  assert.equal(reel.includes("beginEdgeStop"), false);
   assert.match(reel, /pointerUp\([^)]*\) \{[\s\S]*?\n      hapticClick\(\);/);
   assert.match(reel, /step\(direction\) \{\n[\s\S]*?\n      hapticClick\(\);/);
   assert.match(reel, /jump\(index\) \{\n[\s\S]*?\n      hapticClick\(\);/);

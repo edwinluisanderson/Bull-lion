@@ -378,19 +378,19 @@ test("a re-pull and a second pull both take the reel", () => {
   }
 });
 
-test("a finger takes the reel once the stop time has arrived", () => {
+test("a finger during a pull takes that reel without jumping it", () => {
   withReel(0, (reel) => {
     reel.engine.lever(0);
     reel.pump(16);
     const spinning = reel.read().position;
+    const launched = reel.read().velocity;
     reel.engine.pointerDown(400, 8_016 + 100, 40, 200);
-    reel.engine.pointerMove(400 + REEL_ITEM_HEIGHT * 2, 8_016 + 140);
+    reel.engine.pointerMove(400, 8_016 + 140);
     assert.equal(reel.read().position, spinning);
-    const landedTime = 8_016 + PULL_LIGHT_STOP_S[0] * 1000 + 30;
-    reel.engine.pointerDown(400, landedTime, 40, 200);
-    reel.engine.pointerMove(400 + REEL_ITEM_HEIGHT * 2, landedTime + 40);
-    assert.ok(Math.abs(reel.read().position - spinning) > 0.5);
     assert.equal(reel.engine.debugState().owner, "finger");
+    assert.equal(reel.engine.debugState().pullClock, false);
+    reel.pump(16);
+    assert.ok(Math.abs(reel.read().velocity) < Math.abs(launched) - 0.05);
     assert.equal(reel.engine.debugState().pullClock, false);
   });
 });
@@ -561,7 +561,6 @@ test("a jump during the pull does not take the count reel", () => {
       pullRandom: () => 0,
     });
     engine.lever(2);
-    engine.pointerDown(10, now, 40, 200);
     for (let step = 0; step < 40; step += 1) {
       const batch = queued.splice(0, queued.length);
       now += 50;

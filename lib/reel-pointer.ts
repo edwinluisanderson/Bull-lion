@@ -24,7 +24,7 @@ export type ReelPointerHost = {
 
 export type ReelPointerEngine = {
   pointerDown(y: number, time: number, localY?: number, height?: number): void;
-  pointerMove(y: number, time: number): void;
+  pointerMove(y: number, time: number, recordSample?: boolean): void;
   pointerUp(y?: number, time?: number): void;
   /** Second finger. Put the reel back. Do not fling. */
   pointerCancel?(): void;
@@ -79,9 +79,15 @@ export function beginReelPointer(input: {
     if (moveEvent.pointerId !== pointerId) return;
     input.onType?.("pointermove");
     if (moveEvent.cancelable) moveEvent.preventDefault?.();
+    // Coalesced points carry the finger's own clock. The delivered event can
+    // be a paint later. Both go into the sample list; the release fit uses
+    // the final motion, so one short fragment cannot set the speed.
     const points = moveEvent.getCoalescedEvents?.() ?? [];
-    const list = points.length > 0 ? points : [moveEvent];
-    for (const point of list) engine?.pointerMove(point.clientY, point.timeStamp);
+    for (const point of points) engine?.pointerMove(point.clientY, point.timeStamp);
+    const last = points[points.length - 1];
+    if (!last || last.timeStamp !== moveEvent.timeStamp || last.clientY !== moveEvent.clientY) {
+      engine?.pointerMove(moveEvent.clientY, moveEvent.timeStamp);
+    }
   };
   const onUp = (upEvent: ReelPointerEvent) => {
     if (upEvent.pointerId !== pointerId) return;
