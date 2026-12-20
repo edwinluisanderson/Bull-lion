@@ -4928,6 +4928,25 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   filter: brightness(0.38) saturate(0.7);
 }
 
+/* Exact Melt uplight: soft violet uplight inside the sunken melt window, behind the plate.
+   Violet matches the lit overflow lamp: bulb mid stop #b77cff and lamp glow rgba(170, 110, 255). */
+.melt-figure .melt-wheels-bezel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  background:
+    radial-gradient(ellipse 140px 8.5px at 50% 62.4px, rgba(183, 124, 255, 0.62) 0%, rgba(170, 110, 255, 0.34) 45%, rgba(170, 110, 255, 0) 100%),
+    radial-gradient(ellipse 6.5px 26px at 10px 72%, rgba(170, 110, 255, 0.42) 0%, rgba(170, 110, 255, 0) 100%),
+    radial-gradient(ellipse 6.5px 26px at calc(100% - 10px) 72%, rgba(170, 110, 255, 0.42) 0%, rgba(170, 110, 255, 0) 100%);
+}
+
+.melt-figure:has(.rounded-exact) .melt-wheels-bezel::after {
+  opacity: 1;
+}
+
 .melt-exact-hit {
   position: absolute;
   z-index: 3;
