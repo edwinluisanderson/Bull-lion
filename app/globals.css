@@ -965,6 +965,7 @@ button,
   right: calc(-1 * var(--side) + 4px);
   width: 48px;
   height: 48px;
+  pointer-events: none;
 }
 
 .pull-rig {
@@ -1093,6 +1094,7 @@ button,
     0 6px 8px rgba(0, 0, 0, 0.45);
   cursor: grab;
   touch-action: none;
+  pointer-events: auto;
 }
 
 /* Invisible grab ring. 12px past the visible ball, never under 48px.

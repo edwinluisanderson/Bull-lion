@@ -68,6 +68,7 @@ import { playStretchPop, unlockStretchPops } from "@/lib/stretch-pop";
 import { stretchPopCount } from "@/lib/stretch-pops";
 import { DRUM_WINDOW, REST_DRUM } from "@/lib/drum-housing";
 import { noteNameDrumMotion, publishNameDrum } from "@/lib/name-drum";
+import { reelNeedleFreeSpin, type ReelSpinFrame } from "@/lib/gauge-spin";
 import { REEL_ITEM_HEIGHT } from "@/lib/metals";
 import {
   STRETCH_HOLD_MS,
@@ -102,6 +103,7 @@ import {
   closeStretchGlow,
   createStretchGlowMemory,
   noteStretchGlow,
+  stopsAlreadyShowing,
   stretchLayout,
   stretchRowClip,
   stepStretchGlow,
@@ -240,6 +242,8 @@ export function createReelEngine(options: {
   deferKinetics?: (position: number, velocity: number) => void;
   /** Paint the deferred drag position before a flick starts. */
   flushKinetics?: () => void;
+  /** Fractional position while a flick, finger brake, or handle pull owns the reel. */
+  onFreeSpin?: (frame: ReelSpinFrame) => void;
 }): Engine {
   let position = options.initialIndex;
   let phase: Phase = "idle";
@@ -423,6 +427,15 @@ export function createReelEngine(options: {
       setAudioSpin(false);
       pullSpin = false;
     }
+    publishFreeSpin();
+  }
+
+  let freeSpinOn = false;
+  function publishFreeSpin() {
+    const active = reelNeedleFreeSpin({ phase, braking: fingerBraking });
+    if (!active && !freeSpinOn) return;
+    freeSpinOn = active;
+    options.onFreeSpin?.({ position, velocity, count: reelCount(), active });
   }
 
   function reelCount(): number {
@@ -1200,6 +1213,7 @@ export function createReelEngine(options: {
     fingerBraking = false;
     holdAim = null;
     pullAssist = null;
+    publishFreeSpin();
     if (!drag) {
       velocity = 0;
       options.setKinetics(position, 0);
@@ -1402,6 +1416,7 @@ export function createReelEngine(options: {
       raf = requestAnimationFrame(tick);
     }
     } finally {
+      publishFreeSpin();
       if (pullClock && !pullSettled && raf === 0) raf = requestAnimationFrame(tick);
     }
   }
@@ -1527,6 +1542,12 @@ export function createReelEngine(options: {
       centered: layout.centered,
       stops,
       sequence,
+      present: stopsAlreadyShowing({
+        run: guest?.run?.length ? guest.run : guest ? [guest.value] : null,
+        anchor: stretchOrigin?.anchor,
+        lower: stretchOrigin?.lower,
+        upper: stretchOrigin?.upper,
+      }),
     });
     glowMemory = noted.memory;
     publishStretch({
@@ -2523,6 +2544,7 @@ export function Reel({
   onMotion,
   onGestureMotion,
   onCruise,
+  onFreeSpin,
   onPieces,
   stretch = null,
   centerPieces = null,
@@ -2549,6 +2571,8 @@ export function Reel({
   onGestureMotion?: (moving: boolean) => void;
   /** Fast flick or lever pull. A slow drag stays false. */
   onCruise?: (cruising: boolean) => void;
+  /** Position while a flick, finger brake, or handle pull is moving this reel. */
+  onFreeSpin?: (frame: ReelSpinFrame) => void;
   onPieces?: (pieces: number) => void;
   stretch?: StretchConfig | null;
   centerPieces?: number | null;
@@ -2596,6 +2620,7 @@ export function Reel({
     onMotion,
     onGestureMotion,
     onCruise,
+    onFreeSpin,
     onPieces,
     onStretchFrame: (_frame: StretchFrame | null) => {},
     onGuest: (_guest: GuestCount | null) => {},
@@ -2688,8 +2713,9 @@ export function Reel({
     listenerRef.current.onMotion = onMotion;
     listenerRef.current.onGestureMotion = onGestureMotion;
     listenerRef.current.onCruise = onCruise;
+    listenerRef.current.onFreeSpin = onFreeSpin;
     listenerRef.current.onPieces = onPieces;
-  }, [onIndex, onMotion, onGestureMotion, onCruise, onPieces]);
+  }, [onIndex, onMotion, onGestureMotion, onCruise, onFreeSpin, onPieces]);
 
   useEffect(() => {
     const gate = kineticsGate.current;
@@ -2737,6 +2763,7 @@ export function Reel({
       onMotion: (moving) => listenerRef.current.onMotion(moving),
       onGestureMotion: (moving) => listenerRef.current.onGestureMotion?.(moving),
       onCruise: (cruising) => listenerRef.current.onCruise?.(cruising),
+      onFreeSpin: (frame) => listenerRef.current.onFreeSpin?.(frame),
       isReduced: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       isEnabled: (index) => {
         const list = itemsRef.current;
@@ -2965,7 +2992,7 @@ export function Reel({
                   <span className="symbol-detail">
                     {(stretch?.label?.(row.value) ?? countFace(row.value)).detail}
                   </span>
-                  {row.role === "pin" && rimOpacity > 0 ? (
+                  {row.centered && rimOpacity > 0 ? (
                     <span
                       className="stretch-rim"
                       data-edge={stretchFrame.rim.edge}
