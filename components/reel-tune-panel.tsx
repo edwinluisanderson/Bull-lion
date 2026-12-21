@@ -4,12 +4,20 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 
 import { scrollPageTo } from "@/components/page-snap";
 import {
+  HALO_TUNE_DEFAULTS,
+  HALO_TUNE_FIELDS,
+  type HaloTune,
+  stepHaloTune,
+} from "@/lib/halo-fade";
+import {
   REEL_TUNE_DEFAULTS,
   REEL_TUNE_FIELDS,
   type ReelTune,
+  clientHaloTune,
   clientReelTune,
   rectsOverlap,
   resetReelTune,
+  setHaloTune,
   setReelTune,
   stepReelTune,
   subscribeReelTune,
@@ -17,6 +25,26 @@ import {
 } from "@/lib/reel-tune";
 
 const REEL_IDS = ["reel-metal", "reel-weight", "reel-count"];
+
+type PanelField =
+  | { kind: "reel"; key: keyof ReelTune; label: string; fallback: number }
+  | { kind: "halo"; key: keyof HaloTune; label: string; fallback: number };
+
+/** Physics rows first, in their existing order, then the three halo sliders. */
+const PANEL_FIELDS: readonly PanelField[] = [
+  ...REEL_TUNE_FIELDS.map((field) => ({
+    kind: "reel" as const,
+    key: field.key,
+    label: field.label,
+    fallback: field.fallback,
+  })),
+  ...HALO_TUNE_FIELDS.map((field) => ({
+    kind: "halo" as const,
+    key: field.key,
+    label: field.label,
+    fallback: field.fallback,
+  })),
+];
 
 /** Page position that centres all three reels in the band above the open dock, or null if they already fit there. */
 function reelsTargetScroll(dockTop: number): number | null {
@@ -38,6 +66,7 @@ export function ReelTunePanel() {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const tune = useSyncExternalStore(subscribeReelTune, clientReelTune, () => REEL_TUNE_DEFAULTS);
+  const halo = useSyncExternalStore(subscribeReelTune, clientHaloTune, () => HALO_TUNE_DEFAULTS);
   const dockRef = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<number | null>(null);
 
@@ -115,9 +144,11 @@ export function ReelTunePanel() {
       open={open}
       index={index}
       tune={tune}
-      onStep={(dir) => setIndex((i) => (i + dir + REEL_TUNE_FIELDS.length) % REEL_TUNE_FIELDS.length)}
+      halo={halo}
+      onStep={(dir) => setIndex((i) => (i + dir + PANEL_FIELDS.length) % PANEL_FIELDS.length)}
       onToggle={() => setOpen((value) => toggleReelPanel(value))}
       onTune={(next) => setReelTune(next)}
+      onHalo={(next) => setHaloTune(next)}
       onReset={() => resetReelTune()}
     />
   );
@@ -128,21 +159,30 @@ export function ReelTuneDock({
   open,
   index,
   tune,
+  halo = HALO_TUNE_DEFAULTS,
   onStep,
   onToggle,
   onTune,
+  onHalo,
   onReset,
 }: {
   dockRef?: Ref<HTMLDivElement>;
   open: boolean;
   index?: number;
   tune: ReelTune;
+  halo?: HaloTune;
   onStep?: (dir: -1 | 1) => void;
   onToggle: () => void;
   onTune: (next: Partial<ReelTune>) => void;
+  onHalo?: (next: HaloTune) => void;
   onReset: () => void;
 }) {
-  const field = REEL_TUNE_FIELDS[index ?? 0];
+  const field = PANEL_FIELDS[index ?? 0] ?? PANEL_FIELDS[0];
+  const value = field.kind === "reel" ? tune[field.key] : halo[field.key];
+  const step = (direction: -1 | 1) => {
+    if (field.kind === "reel") onTune(stepReelTune(tune, field.key, direction));
+    else onHalo?.(stepHaloTune(halo, field.key, direction));
+  };
   return (
     <div className="reel-tune-dock" data-open={open ? "true" : "false"} ref={dockRef}>
       {!open ? (
@@ -175,7 +215,7 @@ export function ReelTuneDock({
               type="button"
               className="reel-tune-step"
               aria-label={`Decrease ${field.label}`}
-              onClick={() => onTune(stepReelTune(tune, field.key, -1))}
+              onClick={() => step(-1)}
             >
               −
             </button>
@@ -183,17 +223,19 @@ export function ReelTuneDock({
               className="reel-tune-value"
               aria-labelledby={`reel-tune-${field.key}`}
               inputMode="decimal"
-              value={tune[field.key]}
+              value={value}
               onChange={(event) => {
                 const next = Number(event.target.value);
-                if (Number.isFinite(next)) onTune({ [field.key]: next });
+                if (!Number.isFinite(next)) return;
+                if (field.kind === "reel") onTune({ [field.key]: next });
+                else onHalo?.({ ...halo, [field.key]: next });
               }}
             />
             <button
               type="button"
               className="reel-tune-step"
               aria-label={`Increase ${field.label}`}
-              onClick={() => onTune(stepReelTune(tune, field.key, 1))}
+              onClick={() => step(1)}
             >
               +
             </button>

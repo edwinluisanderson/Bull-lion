@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 
 import {
   camPastNotch,
@@ -53,7 +53,8 @@ import {
   planFlickLanding,
   stepFingerBrake,
 } from "@/lib/flick-physics";
-import { getReelTune } from "@/lib/reel-tune";
+import { HALO_TUNE_DEFAULTS, haloReel, reelHaloPaint, type HaloPaint, type HaloReel } from "@/lib/halo-fade";
+import { clientHaloTune, getHaloTune, getReelTune, subscribeReelTune } from "@/lib/reel-tune";
 import { pullDecelForSpeed, pullFrame, pullFreeSpinning, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { paintReelWindow, reelWindowRows } from "@/lib/reel-window";
@@ -2459,6 +2460,8 @@ type DragView = {
   stretching: boolean;
   guest: GuestCount | null;
   centerOverride: { mark: string; detail: string } | null;
+  /** Which window this drag belongs to. Omitted views keep the metal tint path. */
+  reel?: HaloReel;
 };
 
 /** Live face the metal name roller should show while a drag paints between stops. */
@@ -2468,8 +2471,23 @@ export function dragFollowShown(position: number, view: DragView): number {
   return projected - view.bend / STOP_DEGREES;
 }
 
+function centeredHaloStyle(paint: HaloPaint): CSSProperties {
+  return {
+    opacity: paint.opacity,
+    pointerEvents: "none",
+    "--halo": paint.color,
+  } as CSSProperties;
+}
+
+function applyCenteredHalo(viewport: HTMLElement, paint: HaloPaint) {
+  const halo = viewport.querySelector(".reel-halo");
+  if (!(halo instanceof HTMLElement)) return;
+  halo.style.opacity = String(paint.opacity);
+  halo.style.setProperty("--halo", paint.color);
+}
+
 /** Move the faces with the finger without waiting on a React render. */
-function paintDragFollow(viewport: HTMLElement, position: number, view: DragView) {
+function paintDragFollow(viewport: HTMLElement, position: number, view: DragView, velocity = 0) {
   if (view.stretching || view.items.length === 0) return;
   const shown = dragFollowShown(position, view);
   paintReelWindow(viewport, {
@@ -2478,6 +2496,19 @@ function paintDragFollow(viewport: HTMLElement, position: number, view: DragView
     devicePixelRatio: window.devicePixelRatio || 1,
     centerOverride: view.centerOverride,
   });
+  const tune = getHaloTune();
+  applyCenteredHalo(
+    viewport,
+    reelHaloPaint({
+      reel: view.reel ?? "metal",
+      shown,
+      items: view.items,
+      velocity,
+      fadeStart: tune.haloFadeStart,
+      fullyGone: tune.haloFullyGone,
+      gapDimPercent: tune.haloGapDim,
+    }),
+  );
 }
 
 type ReelDebugReel = { position: number; velocity: number; index: number };
@@ -2555,6 +2586,7 @@ export function Reel({
   debug?: boolean;
 }) {
   const [kinetics, setKinetics] = useState({ position: initialIndex, velocity: 0 });
+  const haloTune = useSyncExternalStore(subscribeReelTune, clientHaloTune, () => HALO_TUNE_DEFAULTS);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const dragView = useRef<DragView>({
     items: [],
@@ -2562,6 +2594,7 @@ export function Reel({
     stretching: false,
     guest: null,
     centerOverride: null,
+    reel: haloReel(label),
   });
   const position = kinetics.position;
   const velocity = kinetics.velocity;
@@ -2707,7 +2740,7 @@ export function Reel({
         gate.pending = { position: next, velocity: speed };
         publishDebug(next, speed);
         const viewport = viewportRef.current;
-        if (viewport) paintDragFollow(viewport, next, dragView.current);
+        if (viewport) paintDragFollow(viewport, next, dragView.current, speed);
         if (driveNameDrum) {
           const shownNow = dragFollowShown(next, dragView.current);
           publishNameDrum(shownNow, speed);
@@ -2815,8 +2848,9 @@ export function Reel({
       stretching: stretchFrame != null,
       guest: drawingGuest && guestDraw ? guestDraw : null,
       centerOverride,
+      reel: haloReel(label),
     };
-  }, [viewItems, bendDegrees, stretchFrame, drawingGuest, guestDraw, centerOverride]);
+  }, [viewItems, bendDegrees, stretchFrame, drawingGuest, guestDraw, centerOverride, label]);
   useLayoutEffect(() => {
     if (!driveNameDrum) return;
     publishNameDrum(shown, velocity);
@@ -2827,6 +2861,18 @@ export function Reel({
   const activeSymbol = viewItems[active];
   const rolling = Math.abs(velocity) > 1.2;
   const smear = rolling ? Math.min(8, Math.abs(velocity) * 0.16) : 0;
+  const halo = reelHaloPaint({
+    reel: haloReel(label),
+    shown,
+    items: viewItems,
+    velocity,
+    fadeStart: haloTune.haloFadeStart,
+    fullyGone: haloTune.haloFullyGone,
+    gapDimPercent: haloTune.haloGapDim,
+    stretchRows: stretchFrame?.rows ?? null,
+    itemHeight: REEL_ITEM_HEIGHT,
+    stretchLit: stretch?.isValueEnabled ?? null,
+  });
   const runIndex =
     guestDraw?.run?.length && guestDraw.insertAfter != null
       ? Math.round(position) - (guestDraw.insertAfter + 1)
@@ -2933,9 +2979,6 @@ export function Reel({
                   style={{
                     opacity: 1,
                     background: "#1a130e",
-                    boxShadow: row.centered
-                      ? "inset 0 0 0 1px color-mix(in srgb, var(--melt-digit) 95%, transparent), 0 0 16px var(--melt-digit-glow)"
-                      : "inset 0 0 0 1px rgba(198, 161, 90, 0.38)",
                   }}
                 >
                   <span className="symbol-mark" style={{ color: row.centered ? "var(--melt-digit)" : "#f0e2c4" }}>
@@ -2988,12 +3031,7 @@ export function Reel({
                 style={{
                   filter: `brightness(${row.brightness})`,
                   ...(settledPlateStyle() ?? {}),
-                  boxShadow:
-                    smear > 0.4
-                      ? `0 ${smearY}px ${smear}px rgba(0, 0, 0, 0.35)`
-                      : !row.disabled && isActive && row.tint
-                        ? `inset 0 0 0 1px ${row.tint}, 0 0 16px color-mix(in srgb, ${row.tint} 20%, transparent)`
-                        : undefined,
+                  boxShadow: smear > 0.4 ? `0 ${smearY}px ${smear}px rgba(0, 0, 0, 0.35)` : undefined,
                 }}
               >
                 <span
@@ -3009,6 +3047,11 @@ export function Reel({
         })}
         </div>
         </div>
+        <div
+          className="reel-halo"
+          aria-hidden="true"
+          style={centeredHaloStyle(halo)}
+        />
         <div className="reel-drum-shade" style={{ top: REST_DRUM.top, height: REST_DRUM.height }} />
       </div>
     </div>
