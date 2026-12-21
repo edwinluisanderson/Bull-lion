@@ -181,8 +181,9 @@ test("a paused drag settles, then the next drag does not overshoot", async ({ pa
     }
     const dragged = await read(page, label);
     await page.waitForTimeout(400);
-    await waitStill(page, label);
     const landed = await read(page, label);
+    expect(Math.abs(landed.position - dragged.position), `${label} moved during the pause`).toBeLessThan(0.02);
+    expect(Math.abs(landed.velocity), `${label} tugged during the pause`).toBeLessThan(1e-3);
     const offsetPx = (dragged.position - landed.position) * FACE;
     const more = 30;
     for (let step = 1; step <= 3; step += 1) {

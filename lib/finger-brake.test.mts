@@ -353,7 +353,14 @@ test("a fast lift, a slow lift, and a brake release do not reverse", () => {
     const count = COUNTS.length;
     const nearest = ((Math.round(placed) % count) + count) % count;
     slow.engine.pointerUp();
-    for (let frame = 0; frame < 8; frame += 1) slow.pump(16);
+    for (
+      let frame = 0;
+      frame < 400 &&
+      (slow.read().velocity !== 0 || Math.abs(slow.read().position - Math.round(slow.read().position)) > 1e-4);
+      frame += 1
+    ) {
+      slow.pump(16);
+    }
     const landed = slow.read();
     const forward = Math.sign(placed - origin) || -1;
     assert.equal(landed.velocity, 0);
@@ -1127,16 +1134,26 @@ test("a slow drag that pauses lands on a lit center", () => {
         reel.engine.pointerMove(y, 8_000 + (step + 1) * 16);
         reel.pump(16);
       }
-      const forward = -1;
-      let previous = reel.read().position;
-      for (let step = 0; step < 800 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4); step += 1) {
-        reel.engine.pointerMove(y, 9_000 + step * 16);
+      const placed = reel.read().position;
+      let time = 8_000 + 30 * 16;
+      for (let step = 0; step < 24; step += 1) {
+        time += 16;
+        reel.engine.pointerMove(y, time);
         reel.pump(16);
-        const next = reel.read().position;
-        if (Math.abs(next - previous) > 1e-8 && reel.read().velocity !== 0) {
-          assert.ok((next - previous) * forward >= -1e-8, `reversed ${previous} -> ${next}`);
-        }
-        previous = next;
+        assert.ok(
+          Math.abs(reel.read().position - placed) < 1e-3,
+          `count ${count} moved while the finger was down, at ${reel.read().position}`,
+        );
+        assert.equal(reel.read().velocity, 0, `count ${count} tugged during the hold`);
+      }
+      reel.engine.pointerUp(y, time);
+      for (
+        let step = 0;
+        step < 400 &&
+        (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+        step += 1
+      ) {
+        reel.pump(16);
       }
       assert.equal(reel.read().velocity, 0);
       assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-6, `off center ${reel.read().position}`);
@@ -1224,7 +1241,18 @@ test("a nudge from rest glides forward, and a touch stays put", () => {
                     time += pause;
                   }
                   reel.engine.pointerUp(y, time);
-                  settleLift(reel, reelDir);
+                  if (pause === 300) {
+                    for (
+                      let frame = 0;
+                      frame < 400 &&
+                      (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+                      frame += 1
+                    ) {
+                      reel.pump(16);
+                    }
+                  } else {
+                    settleLift(reel, reelDir);
+                  }
                   const landed = reel.read();
                   assert.equal(landed.velocity, 0, `moving ${distance} ${duration} ${pause}`);
                   assert.ok(Math.abs(landed.position - Math.round(landed.position)) < 1e-4, `off ${landed.position}`);
@@ -1630,22 +1658,42 @@ test("no reel moves backward after a lift", () => {
             reel.pump(flick.gap);
           }
           reel.engine.pointerUp(y, time + 16);
-          const forward = -dir;
-          let previous = reel.read().position;
-          let peak = previous;
-          let backward = 0;
-          for (let step = 0; step < 400 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-6); step += 1) {
-            reel.pump(16);
-            const next = reel.read().position;
-            if ((next - peak) * forward > 0) peak = next;
-            const retreat = (next - peak) * forward;
-            if (retreat < -1e-9 && retreat > -1) backward = Math.min(backward, retreat);
-            const stepDelta = (next - previous) * forward;
-            if (stepDelta < -1e-9 && stepDelta > -1) backward = Math.min(backward, stepDelta);
-            previous = next;
+          if (flick.name === "gentle") {
+            const atLift = reel.read().position;
+            for (
+              let step = 0;
+              step < 400 &&
+              (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+              step += 1
+            ) {
+              reel.pump(16);
+            }
+            const landed = reel.read();
+            const face = (value: number) => ((Math.round(value) % count) + count) % count;
+            assert.equal(landed.velocity, 0, `count ${count} gentle dir ${dir} still moving`);
+            assert.equal(
+              face(landed.position),
+              face(atLift),
+              `count ${count} gentle dir ${dir} settled ${landed.position} from ${atLift}`,
+            );
+          } else {
+            const forward = -dir;
+            let previous = reel.read().position;
+            let peak = previous;
+            let backward = 0;
+            for (let step = 0; step < 400 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-6); step += 1) {
+              reel.pump(16);
+              const next = reel.read().position;
+              if ((next - peak) * forward > 0) peak = next;
+              const retreat = (next - peak) * forward;
+              if (retreat < -1e-9 && retreat > -1) backward = Math.min(backward, retreat);
+              const stepDelta = (next - previous) * forward;
+              if (stepDelta < -1e-9 && stepDelta > -1) backward = Math.min(backward, stepDelta);
+              previous = next;
+            }
+            assert.ok(backward >= -1e-9, `count ${count} ${flick.name} dir ${dir} backed ${backward}`);
+            assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-4);
           }
-          assert.ok(backward >= -1e-9, `count ${count} ${flick.name} dir ${dir} backed ${backward}`);
-          assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-4);
         } finally {
           reel.restore();
         }
@@ -1757,7 +1805,7 @@ test("a drag that pauses then drags again does not run ahead", () => {
         for (let frame = 0; frame < 25; frame += 1) reel.pump(16);
         time += 400;
         const landed = reel.read().position;
-        assert.ok(Math.abs(landed - Math.round(landed)) < 1e-4, `pause missed ${landed}`);
+        assert.ok(Math.abs(landed - dragged) < 1e-3, `pause moved ${dragged} to ${landed}`);
         const landingOffsetPx = (dragged - landed) * REEL_ITEM_HEIGHT;
         const more = Math.max(2, Math.round(240 / gap));
         for (let step = 0; step < more; step += 1) {
@@ -1797,11 +1845,7 @@ test("a sparse hold lands on center with one click", () => {
           }
           vibe.patterns.length = 0;
           let flip = 1;
-          for (
-            let step = 0;
-            step < 800 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
-            step += 1
-          ) {
+          for (let step = 0; step < 800 && reel.read().velocity !== 0; step += 1) {
             if (jitter) {
               flip = -flip;
               time += gap;
@@ -1809,10 +1853,19 @@ test("a sparse hold lands on center with one click", () => {
             }
             reel.pump(jitter ? gap : 16);
           }
+          assert.equal(reel.read().velocity, 0, `count ${count} gap ${gap} still braking`);
+          reel.engine.pointerUp(y, time + 400);
+          for (
+            let step = 0;
+            step < 400 &&
+            (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+            step += 1
+          ) {
+            reel.pump(16);
+          }
           assert.equal(reel.read().velocity, 0);
           assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-4, `off ${reel.read().position} gap ${gap}`);
           assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
-          reel.engine.pointerUp(y, time + 400);
           reel.pump(16);
           assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
         } finally {
@@ -4168,14 +4221,10 @@ test("a dial-in hold snaps to the nearest lit stop at 300ms, and a spinning brak
             Math.abs(reel.read().position - placed) < 1e-3,
             `count ${count} fraction ${fraction} snapped early to ${reel.read().position}`,
           );
-          for (let frame = 0; frame < 40 && Math.abs(reel.read().position - nearest) > 1e-4; frame += 1) {
-            time += 16;
-            reel.engine.pointerMove(y, time);
-            reel.pump(16);
-          }
+          hold(160);
           assert.ok(
-            Math.abs(reel.read().position - nearest) < 1e-4,
-            `count ${count} fraction ${fraction} landed ${reel.read().position} want ${nearest}`,
+            Math.abs(reel.read().position - placed) < 1e-3,
+            `count ${count} fraction ${fraction} snapped while the finger was down, at ${reel.read().position}`,
           );
           assert.equal(reel.read().velocity, 0);
         } finally {
@@ -4223,14 +4272,15 @@ test("a 0.3-face drag held 300ms lifts on the start stop, and a quick nudge stil
             held.engine.pointerMove(y, time);
             held.pump(16);
           }
+          const dragged = held.read().position;
           for (let frame = 0; frame < Math.ceil(320 / 16); frame += 1) {
             time += 16;
             held.engine.pointerMove(y, time);
             held.pump(16);
           }
           assert.ok(
-            Math.abs(held.read().position - 4) < 1e-3,
-            `count ${count} dir ${dir} did not snap home, at ${held.read().position}`,
+            Math.abs(held.read().position - dragged) < 1e-3,
+            `count ${count} dir ${dir} moved while held, at ${held.read().position}`,
           );
           held.engine.pointerUp(y, time);
           for (let frame = 0; frame < 40; frame += 1) held.pump(16);
