@@ -2,7 +2,11 @@
  * Live reel physics for the tuning panel.
  * A value equal to its default takes the same path as that constant.
  * v1, v2, and v3 payloads are ignored. The handle pull does not read these.
+ * Halo sliders share this v4 payload and are not part of {@link ReelTune}.
+ * A saved tune that omits them keeps these physics values and uses the halo defaults.
  */
+
+import { clampHaloTune, HALO_TUNE_DEFAULTS, type HaloTune } from "@/lib/halo-fade";
 
 export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v4";
 
@@ -309,7 +313,27 @@ export function serializeTune(tune: ReelTune): string {
   return JSON.stringify({ v: 4, values: clampTune(tune) });
 }
 
+/** Physics plus halo sliders. The physics-only serializer stays {@link serializeTune}. */
+function serializeStored(tune: ReelTune, halo: HaloTune): string {
+  return JSON.stringify({ v: 4, values: { ...clampTune(tune), ...clampHaloTune(halo) } });
+}
+
+/** Halo sliders from a v4 payload. Missing or older payloads use the halo defaults. */
+export function readStoredHalo(raw: string | null): HaloTune {
+  if (!raw) return clampHaloTune(HALO_TUNE_DEFAULTS);
+  try {
+    const parsed = JSON.parse(raw) as { v?: unknown; values?: unknown };
+    if (!parsed || parsed.v !== 4 || !parsed.values || typeof parsed.values !== "object") {
+      return clampHaloTune(HALO_TUNE_DEFAULTS);
+    }
+    return clampHaloTune(parsed.values as Partial<HaloTune>);
+  } catch {
+    return clampHaloTune(HALO_TUNE_DEFAULTS);
+  }
+}
+
 let current: ReelTune = clampTune(REEL_TUNE_DEFAULTS);
+let haloCurrent: HaloTune = clampHaloTune(HALO_TUNE_DEFAULTS);
 const listeners = new Set<() => void>();
 let hydrated = false;
 
@@ -333,22 +357,36 @@ export function getReelTune(): ReelTune {
   return current;
 }
 
+export function getHaloTune(): HaloTune {
+  return haloCurrent;
+}
+
+function writeStored(storage: TuneStorage | null): void {
+  if (!storage) return;
+  try {
+    storage.setItem(REEL_TUNE_STORAGE_KEY, serializeStored(current, haloCurrent));
+  } catch {
+    /* Storage can be full or blocked. The live value still applies. */
+  }
+}
+
 export function setReelTune(next: Partial<ReelTune>, storage?: TuneStorage | null): ReelTune {
   current = clampTune({ ...current, ...next });
-  const target = storage === undefined ? browserStorage() : storage;
-  if (target) {
-    try {
-      target.setItem(REEL_TUNE_STORAGE_KEY, serializeTune(current));
-    } catch {
-      /* Storage can be full or blocked. The live value still applies. */
-    }
-  }
+  writeStored(storage === undefined ? browserStorage() : storage);
   emit();
   return getReelTune();
 }
 
+export function setHaloTune(next: Partial<HaloTune>, storage?: TuneStorage | null): HaloTune {
+  haloCurrent = clampHaloTune({ ...haloCurrent, ...next });
+  writeStored(storage === undefined ? browserStorage() : storage);
+  emit();
+  return getHaloTune();
+}
+
 export function resetReelTune(storage?: TuneStorage | null): ReelTune {
   current = clampTune(REEL_TUNE_DEFAULTS);
+  haloCurrent = clampHaloTune(HALO_TUNE_DEFAULTS);
   const target = storage === undefined ? browserStorage() : storage;
   if (target) {
     try {
@@ -372,6 +410,7 @@ export function hydrateReelTune(storage?: TuneStorage | null): ReelTune {
     }
   }
   current = readStoredTune(raw);
+  haloCurrent = readStoredHalo(raw);
   hydrated = true;
   return getReelTune();
 }
@@ -380,6 +419,12 @@ export function hydrateReelTune(storage?: TuneStorage | null): ReelTune {
 export function clientReelTune(): ReelTune {
   if (!hydrated) return hydrateReelTune();
   return current;
+}
+
+/** Halo snapshot. Shares the physics hydrate so one stored payload fills both. */
+export function clientHaloTune(): HaloTune {
+  if (!hydrated) hydrateReelTune();
+  return haloCurrent;
 }
 
 /** Open or close the tuning panel. */

@@ -405,7 +405,9 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 5000 });
   await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
-  await page.getByRole("button", { name: "Previous setting" }).click();
+  for (let step = 0; step < 4; step += 1) {
+    await page.getByRole("button", { name: "Previous setting" }).click();
+  }
   await expect(page.locator(".reel-tune-label")).toHaveText("Min spin speed (faces/sec)");
   await expect(page.locator(".reel-tune-value")).toHaveValue("0");
   await page.getByRole("button", { name: "Increase Min spin speed (faces/sec)" }).click();
@@ -421,7 +423,9 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 5000 });
   await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
-  await page.getByRole("button", { name: "Previous setting" }).click();
+  for (let step = 0; step < 4; step += 1) {
+    await page.getByRole("button", { name: "Previous setting" }).click();
+  }
   await expect(page.locator(".reel-tune-value")).toHaveValue("4");
 });
 

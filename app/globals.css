@@ -905,6 +905,27 @@ button,
   pointer-events: none;
 }
 
+/* Stationary payline halo. The same box on every reel, so the three sit on one line. */
+.reel-halo {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: 4px;
+  left: 4px;
+  height: calc(100% / 3 - 8px);
+  border-radius: 8px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 20%,
+    color-mix(in srgb, var(--halo, #f0d78c) 20%, transparent),
+    transparent 62%
+  );
+  box-shadow:
+    inset 0 0 0 1px var(--halo, #f0d78c),
+    0 0 16px color-mix(in srgb, var(--halo, #f0d78c) 20%, transparent);
+}
+
 .reel-viewport.is-stretching {
   background: transparent;
 }
@@ -1201,9 +1222,7 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .symbol-plate.is-active {
-  background:
-    radial-gradient(circle at 50% 20%, rgba(255, 214, 120, 0.2), transparent 62%),
-    #2a1c10;
+  background: #2a1c10;
   opacity: 1;
 }
 
