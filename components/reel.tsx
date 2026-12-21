@@ -68,6 +68,7 @@ import { playStretchPop, unlockStretchPops } from "@/lib/stretch-pop";
 import { stretchPopCount } from "@/lib/stretch-pops";
 import { DRUM_WINDOW, REST_DRUM } from "@/lib/drum-housing";
 import { noteNameDrumMotion, publishNameDrum } from "@/lib/name-drum";
+import { reelNeedleFreeSpin, type ReelSpinFrame } from "@/lib/gauge-spin";
 import { REEL_ITEM_HEIGHT } from "@/lib/metals";
 import {
   STRETCH_HOLD_MS,
@@ -102,9 +103,9 @@ import {
   closeStretchGlow,
   createStretchGlowMemory,
   noteStretchGlow,
+  stopsAlreadyShowing,
   stretchLayout,
   stretchRowClip,
-  stepStretchGlow,
   type StretchGlowMemory,
   valueAfterRelease,
   visibleTriple,
@@ -240,6 +241,8 @@ export function createReelEngine(options: {
   deferKinetics?: (position: number, velocity: number) => void;
   /** Paint the deferred drag position before a flick starts. */
   flushKinetics?: () => void;
+  /** Fractional position while a flick, finger brake, or handle pull owns the reel. */
+  onFreeSpin?: (frame: ReelSpinFrame) => void;
 }): Engine {
   let position = options.initialIndex;
   let phase: Phase = "idle";
@@ -423,6 +426,15 @@ export function createReelEngine(options: {
       setAudioSpin(false);
       pullSpin = false;
     }
+    publishFreeSpin();
+  }
+
+  let freeSpinOn = false;
+  function publishFreeSpin() {
+    const active = reelNeedleFreeSpin({ phase, braking: fingerBraking });
+    if (!active && !freeSpinOn) return;
+    freeSpinOn = active;
+    options.onFreeSpin?.({ position, velocity, count: reelCount(), active });
   }
 
   function reelCount(): number {
@@ -1200,6 +1212,7 @@ export function createReelEngine(options: {
     fingerBraking = false;
     holdAim = null;
     pullAssist = null;
+    publishFreeSpin();
     if (!drag) {
       velocity = 0;
       options.setKinetics(position, 0);
@@ -1402,6 +1415,7 @@ export function createReelEngine(options: {
       raf = requestAnimationFrame(tick);
     }
     } finally {
+      publishFreeSpin();
       if (pullClock && !pullSettled && raf === 0) raf = requestAnimationFrame(tick);
     }
   }
@@ -1527,13 +1541,19 @@ export function createReelEngine(options: {
       centered: layout.centered,
       stops,
       sequence,
+      present: stopsAlreadyShowing({
+        run: guest?.run?.length ? guest.run : guest ? [guest.value] : null,
+        anchor: stretchOrigin?.anchor,
+        lower: stretchOrigin?.lower,
+        upper: stretchOrigin?.upper,
+      }),
     });
     glowMemory = noted.memory;
     publishStretch({
       direction,
       rows: layout.rows,
       centered: layout.centered,
-      rim: noted.rim,
+      rim: layout.passing ? { ...noted.rim, opacity: 0 } : noted.rim,
     });
     options.onPieces(layout.centered);
   }
@@ -2523,6 +2543,7 @@ export function Reel({
   onMotion,
   onGestureMotion,
   onCruise,
+  onFreeSpin,
   onPieces,
   stretch = null,
   centerPieces = null,
@@ -2549,6 +2570,8 @@ export function Reel({
   onGestureMotion?: (moving: boolean) => void;
   /** Fast flick or lever pull. A slow drag stays false. */
   onCruise?: (cruising: boolean) => void;
+  /** Position while a flick, finger brake, or handle pull is moving this reel. */
+  onFreeSpin?: (frame: ReelSpinFrame) => void;
   onPieces?: (pieces: number) => void;
   stretch?: StretchConfig | null;
   centerPieces?: number | null;
@@ -2596,6 +2619,7 @@ export function Reel({
     onMotion,
     onGestureMotion,
     onCruise,
+    onFreeSpin,
     onPieces,
     onStretchFrame: (_frame: StretchFrame | null) => {},
     onGuest: (_guest: GuestCount | null) => {},
@@ -2609,46 +2633,9 @@ export function Reel({
   lampIndexRef.current = lampIndex;
   const kineticsGate = useRef({ raf: 0, pending: null as { position: number; velocity: number } | null });
   const [stretchFrame, setStretchFrame] = useState<StretchFrame | null>(null);
-  const glowTarget = stretchFrame?.rim.opacity ?? 0;
-  const [glowDisplayed, setGlowDisplayed] = useState(0);
-  if (!stretchFrame && glowDisplayed !== 0) setGlowDisplayed(0);
-  else if (glowTarget > 0 && glowDisplayed !== glowTarget) setGlowDisplayed(glowTarget);
-  const glowFrom = useRef(0);
-  const glowAt = useRef(0);
-  const stretching = stretchFrame != null;
-  useLayoutEffect(() => {
-    if (!stretching || glowTarget > 0) {
-      if (!stretching) {
-        glowFrom.current = 0;
-        glowAt.current = 0;
-      } else {
-        glowFrom.current = glowTarget;
-        glowAt.current = 0;
-      }
-      return;
-    }
-    if (!(glowFrom.current > 0)) return;
-    if (glowAt.current === 0) glowAt.current = performance.now();
-    let raf = 0;
-    const tick = (now: number) => {
-      const step = stepStretchGlow({
-        shown: glowFrom.current,
-        target: 0,
-        fade: { from: glowFrom.current, startedAt: glowAt.current },
-        now,
-      });
-      setGlowDisplayed(step.opacity);
-      if (step.opacity > 0) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      glowFrom.current = 0;
-      glowAt.current = 0;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [stretching, glowTarget]);
-  const rimOpacity = !stretchFrame || glowTarget > 0 ? glowTarget : glowDisplayed;
+  // Live target only. Carrying the previous face through the 200ms fade painted
+  // that glow on the next centered stop for ~216ms, including an existing 76.
+  const rimOpacity = stretchFrame?.rim.opacity ?? 0;
   const [guestDraw, setGuestDraw] = useState<GuestCount | null>(null);
   itemsRef.current = items;
   stretchRef.current = stretch;
@@ -2688,8 +2675,9 @@ export function Reel({
     listenerRef.current.onMotion = onMotion;
     listenerRef.current.onGestureMotion = onGestureMotion;
     listenerRef.current.onCruise = onCruise;
+    listenerRef.current.onFreeSpin = onFreeSpin;
     listenerRef.current.onPieces = onPieces;
-  }, [onIndex, onMotion, onGestureMotion, onCruise, onPieces]);
+  }, [onIndex, onMotion, onGestureMotion, onCruise, onFreeSpin, onPieces]);
 
   useEffect(() => {
     const gate = kineticsGate.current;
@@ -2737,6 +2725,7 @@ export function Reel({
       onMotion: (moving) => listenerRef.current.onMotion(moving),
       onGestureMotion: (moving) => listenerRef.current.onGestureMotion?.(moving),
       onCruise: (cruising) => listenerRef.current.onCruise?.(cruising),
+      onFreeSpin: (frame) => listenerRef.current.onFreeSpin?.(frame),
       isReduced: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       isEnabled: (index) => {
         const list = itemsRef.current;
@@ -2943,6 +2932,7 @@ export function Reel({
               <div
                 key={`${row.role}-${row.value}`}
                 className="symbol"
+                data-stretch-role={row.role}
                 style={{
                   height: REEL_ITEM_HEIGHT,
                   zIndex: row.role === "pin" ? 8 : 3,

@@ -65,14 +65,14 @@ function Defs({ id, x1, y1, x2, y2, fcx, fcy, fr }: { id: string; x1: number; y1
 }
 
 /** Lance needle drawn pointing up from (cx, cy) with tip at (cx, cy - len). */
-function Needle({ cx, cy, len, angle, s, tail = 6 }: { cx: number; cy: number; len: number; angle: number; s: number; tail?: number }) {
+function Needle({ cx, cy, len, angle, s, tail = 6, tracking = false }: { cx: number; cy: number; len: number; angle: number; s: number; tail?: number; tracking?: boolean }) {
   const tip = cy - len;
   const d =
     `M ${cx} ${tip} L ${cx + 1.0 * s} ${tip + 9 * s} L ${cx + 2.6 * s} ${tip + 11.5 * s} L ${cx + 1.15 * s} ${tip + 13.5 * s}` +
     ` L ${cx + 1.9 * s} ${cy} L ${cx} ${cy + tail * s} L ${cx - 1.9 * s} ${cy} L ${cx - 1.15 * s} ${tip + 13.5 * s}` +
     ` L ${cx - 2.6 * s} ${tip + 11.5 * s} L ${cx - 1.0 * s} ${tip + 9 * s} Z`;
   return (
-    <g className="gauge-needle" style={needlePivotStyle(angle, cx, cy)}>
+    <g className="gauge-needle" style={{ ...needlePivotStyle(angle, cx, cy), ...(tracking ? { transition: "none" } : {}) }}>
       <g transform={`translate(${1.1 * s} ${1.6 * s})`} opacity="0.28">
         <path d={d} fill="#2b1a08" />
       </g>
@@ -146,7 +146,7 @@ function lance(cx: number, cy: number, len: number, s: number, tail: number) {
  * MOCKUP: bolder METAL needles. 1 = longer (halfway into the symbol band), 1.5x thicker, ivory halo.
  * 2 = 1 + #ff7a1a tip on the outer third. 3 = 1 but full length to the segment edge, counterweight, big hub.
  */
-function SegNeedle({ id, cx, cy, angle, variant, rIn, rOut }: { id: string; cx: number; cy: number; angle: number; variant: 1 | 2 | 3 | 4 | "4b"; rIn: number; rOut: number }) {
+function SegNeedle({ id, cx, cy, angle, variant, rIn, rOut, tracking = false }: { id: string; cx: number; cy: number; angle: number; variant: 1 | 2 | 3 | 4 | "4b"; rIn: number; rOut: number; tracking?: boolean }) {
   const s = 0.93;
   const len = variant === 3 ? rOut - 0.8 : rIn + (rOut - rIn) * 0.5;
   const d = lance(cx, cy, len, s, variant === 3 ? 3 : 4);
@@ -156,7 +156,7 @@ function SegNeedle({ id, cx, cy, angle, variant, rIn, rOut }: { id: string; cx: 
   const red = variant === 4 ? { body: "#b3121b", edge: "#5e070c" } : variant === "4b" ? { body: "#e0281f", edge: "#7a0f0a" } : null;
   return (
     <>
-      <g className="gauge-needle" style={needlePivotStyle(angle, cx, cy)}>
+      <g className="gauge-needle" style={{ ...needlePivotStyle(angle, cx, cy), ...(tracking ? { transition: "none" } : {}) }}>
         <g transform={`translate(${1.1 * s} ${1.6 * s})`} opacity="0.3"><path d={d} fill="#2b1a08" /></g>
         {variant === 3 ? (
           <>
@@ -200,7 +200,7 @@ function SegNeedle({ id, cx, cy, angle, variant, rIn, rOut }: { id: string; cx: 
  * dark hub with a brass dot, a short stubby counterweight, and a small flared arrowhead at the tip.
  * 5b runs to the segment edge with an outlined (hollow) arrowhead so the symbol shows through.
  */
-function ArrowNeedle({ id, cx, cy, angle, len, hollow }: { id: string; cx: number; cy: number; angle: number; len: number; hollow: boolean }) {
+function ArrowNeedle({ id, cx, cy, angle, len, hollow, tracking = false }: { id: string; cx: number; cy: number; angle: number; len: number; hollow: boolean; tracking?: boolean }) {
   const body = "#b3121b", edge = "#5e070c", halo = "#fbf3df";
   const T = cy - len;            // tip
   const ah = 5.2;                // arrowhead length
@@ -217,7 +217,7 @@ function ArrowNeedle({ id, cx, cy, angle, len, hollow }: { id: string; cx: numbe
   const solid = hollow ? shaft : `${shaft} ${head}`;
   return (
     <>
-      <g className="gauge-needle" style={needlePivotStyle(angle, cx, cy)}>
+      <g className="gauge-needle" style={{ ...needlePivotStyle(angle, cx, cy), ...(tracking ? { transition: "none" } : {}) }}>
         <g transform="translate(1 1.4)" opacity="0.28"><path d={`${shaft} ${head}`} fill="#2b1a08" /></g>
         <path d={solid} fill="none" stroke={halo} strokeOpacity="0.95" strokeWidth="1.3" strokeLinejoin="round" />
         {hollow ? <path d={head} fill="none" stroke={halo} strokeOpacity="0.95" strokeWidth="2.1" strokeLinejoin="round" /> : null}
@@ -390,7 +390,7 @@ function RampTick({ cx, cy, deg, t, off = 0 }: { cx: number; cy: number; deg: nu
  * MOCKUP (?needle=6): needle 4's tapered red lance, red hub with a brass dot, and a water-level-gauge
  * counterweight: a short stem ending in a small crescent whose horns point back, away from the tip.
  */
-function CrescentNeedle({ id, cx, cy, angle, len }: { id: string; cx: number; cy: number; angle: number; len: number }) {
+function CrescentNeedle({ id, cx, cy, angle, len, tracking = false }: { id: string; cx: number; cy: number; angle: number; len: number; tracking?: boolean }) {
   const body = "#b3121b", edge = "#5e070c", halo = "#fbf3df";
   const s = 0.93;
   const lanceD = lance(cx, cy, len, s, 0.5);
@@ -414,7 +414,7 @@ function CrescentNeedle({ id, cx, cy, angle, len }: { id: string; cx: number; cy
         <stop offset="0.58" stopColor={body} />
         <stop offset="1" stopColor={edge} />
       </linearGradient>
-      <g className="gauge-needle" style={needlePivotStyle(angle, cx, cy)}>
+      <g className="gauge-needle" style={{ ...needlePivotStyle(angle, cx, cy), ...(tracking ? { transition: "none" } : {}) }}>
         <g transform="translate(1 1.4)" opacity="0.28"><path d={all} fill="#2b1a08" /></g>
         <path d={all} fill="none" stroke={halo} strokeOpacity="0.95" strokeWidth="1.3" strokeLinejoin="round" />
         <path d={all} fill={`url(#${id}-redbody)`} stroke={edge} strokeWidth="0.4" strokeLinejoin="round" />
@@ -441,6 +441,7 @@ export function RoundGaugeRestyle({
   stackBand,
   rampPos,
   rampTone,
+  tracking = false,
 }: {
   label: string;
   angle: number;
@@ -460,6 +461,8 @@ export function RoundGaugeRestyle({
   /** ?ramppos=mid moves the face-4 ramp halfway out toward the face edge. */
   rampPos?: "inner" | "mid";
   rampTone?: RampTone;
+  /** Free-spin paints each frame directly. The 0.35s ease stays for a slow drag. */
+  tracking?: boolean;
 }) {
   const id = useSvgId();
   const cx = 48, cy = 42, r = 32;
@@ -488,16 +491,16 @@ export function RoundGaugeRestyle({
           })}
       {face && face !== 4 && !segments ? <FaceCue cx={cx} cy={cy} r={r} start={scaleStart} sweep={scaleSweep} face={face} kind={faceKind ?? "weight"} /> : null}
       {needle === 6 ? (
-        <CrescentNeedle id={id} cx={cx} cy={cy} angle={angle} len={segments ? segIn + (segOut - segIn) * 0.5 : 10.2 + (faceR - 0.8 - 10.2) * 0.5} />
+        <CrescentNeedle id={id} cx={cx} cy={cy} angle={angle} tracking={tracking} len={segments ? segIn + (segOut - segIn) * 0.5 : 10.2 + (faceR - 0.8 - 10.2) * 0.5} />
       ) : needle === 5 || needle === "5b" ? (
-        <ArrowNeedle id={id} cx={cx} cy={cy} angle={angle} hollow={needle === "5b"}
+        <ArrowNeedle id={id} cx={cx} cy={cy} angle={angle} tracking={tracking} hollow={needle === "5b"}
           len={segments ? (needle === 5 ? segIn + (segOut - segIn) * 0.5 : segOut - 0.8) : needle === 5 ? r - 7 : r - 1.8} />
       ) : segments && needle ? (
-        <SegNeedle id={id} cx={cx} cy={cy} angle={angle} variant={needle} rIn={segIn} rOut={segOut} />
+        <SegNeedle id={id} cx={cx} cy={cy} angle={angle} tracking={tracking} variant={needle} rIn={segIn} rOut={segOut} />
       ) : (
         <>
           <circle cx={cx} cy={cy} r="4.2" fill={`url(#${id}-hub)`} stroke="#3a2610" strokeWidth="0.7" />
-          <Needle cx={cx} cy={cy} len={segments ? 15.5 : r - 8} angle={angle} s={segments ? 0.62 : 0.72} tail={segments ? 4 : 6} />
+          <Needle cx={cx} cy={cy} len={segments ? 15.5 : r - 8} angle={angle} tracking={tracking} s={segments ? 0.62 : 0.72} tail={segments ? 4 : 6} />
           <circle cx={cx} cy={cy} r="1.6" fill={`url(#${id}-hub)`} stroke="#2a1a08" strokeWidth="0.35" />
         </>
       )}

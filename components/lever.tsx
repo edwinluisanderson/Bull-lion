@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { blurVeilBlocks, subscribeBlurVeil } from "@/components/blur-veil";
 import { pullStage, stageBendDegrees, type PullStage } from "@/lib/drum";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/lever-motion";
 import { leverRelease, leverTick } from "@/lib/lever-sound";
 import { onPinchRelease } from "@/lib/pinch-zoom";
+import { PULL_RING_PAD_PX, pullBallReelClip, pullReelCutPx } from "@/lib/pull-cut";
 import { PULL_OPTICAL_NUDGE, PULL_WORD_PATH, PULL_WORD_SCALE } from "@/lib/pull-word";
 import { unlockReelClick, reelSnap } from "@/lib/reel-click";
 import { armSpinOverlay } from "@/lib/spin-overlay";
@@ -34,6 +35,7 @@ export function PullBall({
   const [midlineGap, setMidlineGap] = useState(0);
   const [motion, setMotion] = useState<"rest" | "drag" | "return">("rest");
   const [stageAttr, setStageAttr] = useState<PullStage>("a");
+  const [reelCut, setReelCut] = useState(0);
   const ballRef = useRef<HTMLButtonElement>(null);
   const throwRef = useRef(1);
   const originY = useRef<number | null>(null);
@@ -68,6 +70,18 @@ export function PullBall({
     setThrowPx(next);
     setMidlineGap(gapNow);
     return next;
+  }
+
+  function measureReelCut() {
+    const ball = ballRef.current;
+    const playfield = ball?.closest(".playfield");
+    const views = playfield?.querySelectorAll(".reel-viewport");
+    const stack = views && views.length > 0 ? views[views.length - 1] : null;
+    if (!ball || !stack) return;
+    const ballBox = ball.getBoundingClientRect();
+    const reelRight = stack.getBoundingClientRect().right;
+    const cut = pullReelCutPx(ballBox.left - PULL_RING_PAD_PX, reelRight);
+    setReelCut((current) => (current === cut ? current : cut));
   }
 
   function setTravelValue(next: number) {
@@ -143,11 +157,27 @@ export function PullBall({
     frame.current = requestAnimationFrame(step);
   }
 
-  useEffect(() => {
-    measureThrow();
-    const onResize = () => measureThrow();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+  useLayoutEffect(() => {
+    const measure = () => {
+      measureThrow();
+      measureReelCut();
+    };
+    measure();
+    const playfield = ballRef.current?.closest(".playfield");
+    const observer = new ResizeObserver(measure);
+    if (playfield) observer.observe(playfield);
+    const stage = playfield?.querySelector(".reel-stage");
+    if (stage) observer.observe(stage);
+    if (ballRef.current) observer.observe(ballRef.current);
+    window.addEventListener("resize", measure);
+    const fonts = document.fonts;
+    void fonts?.ready.then(measure);
+    const frame = requestAnimationFrame(measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   function fullPull() {
@@ -180,6 +210,7 @@ export function PullBall({
     frame.current = requestAnimationFrame(step);
   }
 
+  const reelClip = pullBallReelClip(reelCut);
   const drop = progress * throwPx;
   const gap = Math.max(1, midlineGap);
   const arm = armPose(gap, drop);
@@ -222,6 +253,7 @@ export function PullBall({
           aria-label="Pull the ball to spin all three reels"
           data-stage={stageAttr}
           data-throw={Math.round(throwPx)}
+          data-reel-cut={reelCut}
           style={{
             transform: `scale(${pullBallScale(progress).toFixed(4)})`,
             ...(motion === "rest" ? {} : { boxShadow: pullBallShadow(progress) }),
@@ -234,6 +266,7 @@ export function PullBall({
             armSpinOverlay();
             stopFrame();
             measureThrow();
+            measureReelCut();
             originY.current = event.clientY;
             dragged.current = false;
             setMotion("drag");
@@ -303,6 +336,7 @@ export function PullBall({
             fullPull();
           }}
         >
+          <span className="pull-ball-hit" aria-hidden="true" style={reelClip ? { clipPath: reelClip } : undefined} />
           <span className="pull-gloss" aria-hidden="true" />
           <svg className="pull-word" viewBox="0 0 100 100" aria-hidden="true">
             <defs>

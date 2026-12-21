@@ -51,6 +51,7 @@ import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-di
 import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
+import type { ReelSpinFrame } from "@/lib/gauge-spin";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -84,6 +85,11 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [pullSerial, setPullSerial] = useState(0);
   const [bendDegrees, setBendDegrees] = useState(0);
   const [motion, setMotion] = useState([false, false, false]);
+  const [reelSpin, setReelSpin] = useState<[ReelSpinFrame, ReelSpinFrame, ReelSpinFrame]>([
+    { position: DEFAULT_METAL_INDEX, velocity: 0, count: 0, active: false },
+    { position: DEFAULT_WEIGHT_INDEX, velocity: 0, count: 0, active: false },
+    { position: DEFAULT_COUNT_INDEX, velocity: 0, count: 0, active: false },
+  ]);
   const [cruise, setCruise] = useState([false, false, false]);
   const motionRef = useRef(motion);
   const [handled, setHandled] = useState([false, false, false]);
@@ -171,6 +177,26 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const onMetalMotion = useCallback((moving: boolean) => setReelMotion(0, moving), [setReelMotion]);
   const onWeightMotion = useCallback((moving: boolean) => setReelMotion(1, moving), [setReelMotion]);
   const onCountMotion = useCallback((moving: boolean) => setReelMotion(2, moving), [setReelMotion]);
+
+  const setReelSpinFrame = useCallback((reel: 0 | 1 | 2, frame: ReelSpinFrame) => {
+    setReelSpin((current) => {
+      const prev = current[reel];
+      if (
+        prev.active === frame.active &&
+        prev.position === frame.position &&
+        prev.velocity === frame.velocity &&
+        prev.count === frame.count
+      ) {
+        return current;
+      }
+      const next: [ReelSpinFrame, ReelSpinFrame, ReelSpinFrame] = [current[0], current[1], current[2]];
+      next[reel] = frame;
+      return next;
+    });
+  }, []);
+  const onMetalSpin = useCallback((frame: ReelSpinFrame) => setReelSpinFrame(0, frame), [setReelSpinFrame]);
+  const onWeightSpin = useCallback((frame: ReelSpinFrame) => setReelSpinFrame(1, frame), [setReelSpinFrame]);
+  const onCountSpin = useCallback((frame: ReelSpinFrame) => setReelSpinFrame(2, frame), [setReelSpinFrame]);
 
   const setReelCruise = useCallback((reel: number, cruising: boolean) => {
     setCruise((current) => {
@@ -347,11 +373,12 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 label="METAL"
                 stops={book.metals.length}
                 index={metalIndex}
+                spin={reelSpin[0]}
                 needle={6}
                 segments={book.metals.map((entry) => ({ mark: entry.mark, fill: METAL_SEGMENT_FILL[entry.mark] ?? "#cbbf9f" }))}
               />
               <div className="gauge-center">
-                <WeightDial grams={weight.grams} face={4} rampPos="mid" rampTone="blue" needle={6} />
+                <WeightDial grams={weight.grams} spin={reelSpin[1]} face={4} rampPos="mid" rampTone="blue" needle={6} />
               </div>
               <Gauge
                 label="STACK"
@@ -362,6 +389,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 needle={6}
                 stops={COUNTS.length}
                 index={countIndex}
+                spin={reelSpin[2]}
               />
             </div>
           </div>
@@ -401,6 +429,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onMotion={onMetalMotion}
                   onGestureMotion={onMetalHandled}
                   onCruise={onMetalCruise}
+                  onFreeSpin={onMetalSpin}
                   pullSame={TEMP_PULL_SAME && pullSame}
                 />
                 <Reel
@@ -437,6 +466,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onMotion={onWeightMotion}
                   onGestureMotion={onWeightHandled}
                   onCruise={onWeightCruise}
+                  onFreeSpin={onWeightSpin}
                   alternatePullStops
                   pullSame={TEMP_PULL_SAME && pullSame}
                 />
@@ -482,6 +512,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onMotion={onCountMotion}
                   onGestureMotion={onCountHandled}
                   onCruise={onCountCruise}
+                  onFreeSpin={onCountSpin}
                   pullSame={TEMP_PULL_SAME && pullSame}
                 />
                 </div>

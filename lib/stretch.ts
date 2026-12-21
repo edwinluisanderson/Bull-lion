@@ -249,6 +249,8 @@ export type StretchLayout = {
   centered: number;
   handoff: boolean;
   remainderPx: number;
+  /** Sliding past a caught stop. Nothing is pinned, so the blue rim stays off. */
+  passing?: boolean;
 };
 
 /**
@@ -684,6 +686,7 @@ export function stretchPassLayout(input: {
     centered: laid[centeredIndex]?.value ?? boundary[1],
     handoff,
     remainderPx,
+    passing: true,
   };
 }
 
@@ -839,9 +842,29 @@ export function isPrintedReelStop(stops: readonly number[], value: number): bool
   return stops.some((stop) => sameStop(stop, value));
 }
 
+/** Faces already sitting on the reel when this stretch began, including an earlier custom run. */
+export function stopsAlreadyShowing(input: {
+  run?: readonly number[] | null;
+  anchor?: number | null;
+  lower?: number | null;
+  upper?: number | null;
+}): number[] {
+  const values: number[] = [];
+  const push = (value: number | null | undefined) => {
+    if (value == null || !Number.isFinite(value)) return;
+    values.push(value);
+  };
+  if (input.run) for (const value of input.run) push(value);
+  push(input.anchor);
+  push(input.lower);
+  push(input.upper);
+  return values;
+}
+
 /**
  * Pack-ice glow for the count the stretch is showing.
- * A new in-between count keeps today's rim. A printed stop has none.
+ * A new in-between count keeps today's rim.
+ * A printed stop, a count already pulled out, or any face already sitting on the reel has none.
  */
 export function stretchCountGlow(input: {
   direction: StretchDirection;
@@ -851,11 +874,27 @@ export function stretchCountGlow(input: {
   stops: readonly number[];
   /** Counts already pulled out on an earlier visit. They glow only the first time. */
   seen?: readonly number[];
+  /** Faces already on the reel, including a custom stop from an earlier stretch. */
+  present?: readonly number[];
 }): StretchRim {
   const rim = stretchRim(input.direction, input.travel, input.itemHeight);
   const seenBefore = input.seen?.some((value) => sameStop(value, input.centered)) ?? false;
-  if (isPrintedReelStop(input.stops, input.centered) || seenBefore) return { ...rim, opacity: 0 };
+  const sitting = input.present?.some((value) => sameStop(value, input.centered)) ?? false;
+  if (isPrintedReelStop(input.stops, input.centered) || seenBefore || sitting) return { ...rim, opacity: 0 };
   return rim;
+}
+
+/**
+ * The row the blue rim belongs on: the new custom currently centered.
+ * An existing pin, even one the stretch is pulling toward, does not carry it.
+ */
+export function stretchGlowFace(
+  rows: readonly { value: number; centered: boolean }[],
+  rim: StretchRim,
+): number | null {
+  if (!(rim.opacity > 0)) return null;
+  const centered = rows.find((row) => row.centered);
+  return centered ? centered.value : null;
 }
 
 /**
@@ -913,6 +952,7 @@ export function noteStretchGlow(
     centered: number;
     stops: readonly number[];
     sequence: readonly number[];
+    present?: readonly number[];
   },
 ): { rim: StretchRim; memory: StretchGlowMemory } {
   let seen = memory.seen;
@@ -920,7 +960,7 @@ export function noteStretchGlow(
   if (memory.current != null && !sameStop(memory.current, input.centered)) {
     seen = rememberPulled(seen, memory.current, input.stops);
   }
-  const rim = stretchCountGlow({ ...input, seen });
+  const rim = stretchCountGlow({ ...input, seen, present: input.present });
   return { rim, memory: { seen, current: input.centered } };
 }
 
