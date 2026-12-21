@@ -106,7 +106,6 @@ import {
   stopsAlreadyShowing,
   stretchLayout,
   stretchRowClip,
-  stepStretchGlow,
   type StretchGlowMemory,
   valueAfterRelease,
   visibleTriple,
@@ -2634,46 +2633,9 @@ export function Reel({
   lampIndexRef.current = lampIndex;
   const kineticsGate = useRef({ raf: 0, pending: null as { position: number; velocity: number } | null });
   const [stretchFrame, setStretchFrame] = useState<StretchFrame | null>(null);
-  const glowTarget = stretchFrame?.rim.opacity ?? 0;
-  const [glowDisplayed, setGlowDisplayed] = useState(0);
-  if (!stretchFrame && glowDisplayed !== 0) setGlowDisplayed(0);
-  else if (glowTarget > 0 && glowDisplayed !== glowTarget) setGlowDisplayed(glowTarget);
-  const glowFrom = useRef(0);
-  const glowAt = useRef(0);
-  const stretching = stretchFrame != null;
-  useLayoutEffect(() => {
-    if (!stretching || glowTarget > 0) {
-      if (!stretching) {
-        glowFrom.current = 0;
-        glowAt.current = 0;
-      } else {
-        glowFrom.current = glowTarget;
-        glowAt.current = 0;
-      }
-      return;
-    }
-    if (!(glowFrom.current > 0)) return;
-    if (glowAt.current === 0) glowAt.current = performance.now();
-    let raf = 0;
-    const tick = (now: number) => {
-      const step = stepStretchGlow({
-        shown: glowFrom.current,
-        target: 0,
-        fade: { from: glowFrom.current, startedAt: glowAt.current },
-        now,
-      });
-      setGlowDisplayed(step.opacity);
-      if (step.opacity > 0) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      glowFrom.current = 0;
-      glowAt.current = 0;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [stretching, glowTarget]);
-  const rimOpacity = !stretchFrame || glowTarget > 0 ? glowTarget : glowDisplayed;
+  // Live target only. Carrying the previous face through the 200ms fade painted
+  // that glow on the next centered stop for ~216ms, including an existing 76.
+  const rimOpacity = stretchFrame?.rim.opacity ?? 0;
   const [guestDraw, setGuestDraw] = useState<GuestCount | null>(null);
   itemsRef.current = items;
   stretchRef.current = stretch;
