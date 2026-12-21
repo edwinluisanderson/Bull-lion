@@ -46,8 +46,9 @@ export const FINGER_REST_MS = 60;
 export const FINGER_REST_EMPTY_MS = 120;
 
 /**
- * How long a finger already holding a reel must stay still before the
- * dial-in snap. Spinning-reel braking keeps the shorter rest above.
+ * How long a finger must already be still before a lift eases to the
+ * nearest stop instead of nudging ahead. The reel does not move while
+ * that finger is down. Spinning-reel braking keeps the shorter rest.
  */
 export const DIAL_IN_REST_MS = 300;
 
@@ -262,6 +263,44 @@ export function flickReleaseVelocity(samples: FlickSample[]): number {
   const dy = last.y - first.y;
   if (!(dt > 0) || Math.abs(dy) < FLICK_MOVE_PX) return 0;
   return scaleThrow(flickStopsPerSecond((dy / stalledStrokeDt(stroke, dt)) * 1000), Math.abs(dy));
+}
+
+/**
+ * A slow dial-in whose last motion is only a short, fast tail.
+ * That tail is a lift-off thumb roll, or the last move before a pause that
+ * is just too short to count as a still hold. A tail no longer than a short
+ * stroke still clears the flick line, and the nudge floor then coasts
+ * several faces. The body before the tail must itself stay under the line.
+ * A genuine flick is that body, or a tail longer than a short stroke.
+ * A gesture that is only the tail is a real short flick and returns false.
+ * Short one-way nudges are decided from net travel before this is asked.
+ */
+export function slowDragThumbRoll(samples: FlickSample[]): boolean {
+  const finite = finiteFlickSamples(samples);
+  if (finite.length < 3) return false;
+  if (!(Math.abs(flickReleaseVelocity(finite)) >= flickSettleLine())) return false;
+
+  let end = finite.length - 1;
+  while (end > 0 && Math.abs(finite[end].y - finite[end - 1].y) < FLICK_MOVE_PX) end -= 1;
+  if (end < 1) return false;
+  const moving = finite.slice(0, end + 1);
+
+  const slowPxPerMs = (flickSettleLine() * FLICK_REFERENCE_FACE_PX) / 1000;
+  let tailFrom = moving.length - 1;
+  for (let index = moving.length - 1; index > 0; index -= 1) {
+    const dt = moving[index].t - moving[index - 1].t;
+    const dy = moving[index].y - moving[index - 1].y;
+    const fast = dt > 0 && Math.abs(dy) >= FLICK_MOVE_PX && Math.abs(dy) / dt + 1e-9 >= slowPxPerMs;
+    if (!fast) break;
+    tailFrom = index - 1;
+  }
+  if (tailFrom >= moving.length - 1) return false;
+  const tailDy = Math.abs(moving[moving.length - 1].y - moving[tailFrom].y);
+  const limit = strokeTune().shortPx;
+  if (!(tailDy >= FLICK_MOVE_PX) || tailDy > limit + 1e-6) return false;
+  const body = moving.slice(0, tailFrom + 1);
+  if (body.length < 2) return false;
+  return Math.abs(flickReleaseVelocity(body)) < flickSettleLine();
 }
 
 /**

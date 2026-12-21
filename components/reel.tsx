@@ -46,6 +46,7 @@ import {
   coastReleaseMotion,
   flickReleaseVelocity,
   flickSettleLine,
+  slowDragThumbRoll,
   nextLitStop,
   planFingerRelease,
   releaseFlickSamples,
@@ -325,8 +326,8 @@ export function createReelEngine(options: {
   let fingerTrace: { y: number; t: number }[] = [];
   /** Frame-clock time of this press. A rest needs a full 60ms of contact. */
   let fingerDownAt = 0;
-  /** Frame-clock time of the last real dial movement. A still hold snaps after 300ms. */
-  let lastDialMoveAt = 0;
+  /** Frame-clock time of the last real finger movement. A still hold is measured from here. */
+  let lastFingerMoveAt = 0;
   /** Last finger y, kept after the trace window drops it, so a later jump is still a move. */
   let fingerLastY: number | null = null;
   let fingerJumpAt = 0;
@@ -346,8 +347,6 @@ export function createReelEngine(options: {
   let rideKind: "light" | "oppose" | "boost" | null = null;
   /** The landing click already played when the reel rested under this finger. */
   let fingerLanded = false;
-  /** The 300ms dial-in rest put this face under the finger. A lift stays there. */
-  let dialInSettled = false;
   /**
    * Pull the finger landed on. Its deceleration keeps running and the finger
    * brake is added on top, so the touched reel stops before the others.
@@ -1080,12 +1079,13 @@ export function createReelEngine(options: {
     const moved = Math.abs(dy) > 1e-3;
     const window = fingerRestWindow(t);
     const resting = fingerSpreadResting(t);
-    // Still samples and ±2px wobble do not extend the dial-in clock.
-    // A one-way crawl, or any sample that is not a rest, does.
-    if (prev == null || (window.steady && moved) || !resting) lastDialMoveAt = t;
+    // Still samples and ±2px wobble do not extend the hold clock.
+    // A one-way crawl, or a step that has left the rest, does.
+    if (prev == null || (window.steady && moved) || (!resting && Math.abs(dy) > FINGER_REST_SPREAD_PX)) {
+      lastFingerMoveAt = t;
+    }
     if (!resting) {
       fingerLanded = false;
-      dialInSettled = false;
       holdAim = null;
     }
   }
@@ -1096,13 +1096,6 @@ export function createReelEngine(options: {
    */
   function fingerIsResting(now: number): boolean {
     return fingerSpreadResting(now);
-  }
-
-  function onLitCenter(pos: number): boolean {
-    const count = reelCount();
-    const nearest = Math.round(pos);
-    if (Math.abs(pos - nearest) > 1e-4) return false;
-    return count <= 0 || enabledExpanded(nearest);
   }
 
   /** One landing click when the reel rests under the finger. Lift does not play it again. */
@@ -1160,49 +1153,38 @@ export function createReelEngine(options: {
   }
 
   /**
-   * The reel was grabbed between faces and the finger has since rested.
-   * A short drift lands on the face already under the finger.
-   * A dial-in hold waits {@link DIAL_IN_REST_MS}, then eases to the true
-   * nearest lit stop, including one step back. A spinning brake never
-   * comes through here.
+   * Ease onto the nearest lit stop after the finger has lifted.
+   * A zero throw lets the stop sit behind the drag. The ease is the same
+   * brake a slow release already uses, so a gap of a fraction of a face
+   * takes several frames and never jumps there in one assignment.
+   * A finger that is still down does not call this.
    */
-  function resumeRestEase(now = performance.now()) {
-    if (fingerLanded || !drag || rideKind === "oppose") return;
-    const drifted = fingerLastY == null ? 0 : Math.abs(fingerLastY - fingerDownY);
-    if (onLitCenter(position) || drifted <= FLICK_MOVE_PX) {
-      const home = nearestEnabledSlot(position);
+  function glideToNearest() {
+    const notch = nearestEnabledSlot(position);
+    const count = reelCount();
+    if (
+      !landingWatch.played &&
+      !landingWatch.owed &&
+      flickOwesLanding({ speed: 0, position, notch, committed, count })
+    ) {
+      landingWatch = armLandingWatch();
+    }
+    stop();
+    if (options.isReduced()) {
       velocity = 0;
-      if (Math.abs(position - home) > 1e-4) setPos(home);
-      landUnderFinger();
+      setPos(notch);
+      parkSettledPosition();
+      setPhase("idle");
+      settleLanding();
       return;
     }
-    if (lastDialMoveAt <= 0 || now - lastDialMoveAt < DIAL_IN_REST_MS) return;
-    dialInSettled = true;
-    const home = nearestEnabledSlot(position);
-    if (!(Math.abs(home - position) > 1e-4)) {
-      velocity = 0;
-      landUnderFinger();
+    const plan = beginLookahead(0, true);
+    if (!(Math.abs(plan.stop - position) > 1e-4) || !(Math.abs(velocity) > 1e-6)) {
+      finishFlickLanding(plan.stop);
       return;
     }
-    const dir = Math.sign(home - position) || lastTravelDir || -1;
-    const travel =
-      lastTravelDir ||
-      (fingerLastY != null && fingerLastY !== fingerDownY ? -Math.sign(fingerLastY - fingerDownY) : 0);
-    // Nearest can sit slightly behind the drag. That one step snaps.
-    // A nearest that is still ahead eases forward, the way a nudge does.
-    if (travel && dir !== travel) {
-      velocity = 0;
-      setPos(home);
-      landUnderFinger();
-      return;
-    }
-    const distance = Math.abs(home - position);
-    if (!(Math.abs(velocity) > 1e-4)) {
-      const rate = Math.max(1, getReelTune().still);
-      velocity = dir * Math.sqrt(2 * rate * distance);
-    }
-    holdAim = home;
-    fingerBraking = true;
+    setPhase("coast");
+    schedule();
   }
 
   /**
@@ -1323,10 +1305,10 @@ export function createReelEngine(options: {
       // Keep every millisecond. Capping the whole frame at 1/60 threw away
       // the tail of a 18–20ms paint and the realised brake ran 10–20% light.
       // stepBrake still splits that time into 1/60 substeps.
-      // A grabbed reel with a resting finger is not braking, but the frame
-      // clock still has to run so a hold with no pointer events can ease
-      // onto the next lit face.
-      if (!fingerBraking && drag && !fingerLanded && fingerIsResting(now)) resumeRestEase(now);
+      // A hold with no pointer events still has to be noticed, so the 4px
+      // rest anchor exists before the next sample. Noticing it does not
+      // ease or snap the reel onto a stop. Only a spinning brake moves it.
+      if (!fingerBraking && drag && !fingerLanded) fingerIsResting(now);
       if (fingerBraking) stepBrake(brakeSeconds, now);
       if (drag && !fingerLanded && raf === 0) raf = requestAnimationFrame(tick);
       return;
@@ -1880,12 +1862,11 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = performance.now();
-      lastDialMoveAt = 0;
+      lastFingerMoveAt = 0;
       fingerDownY = y;
       lastTravelDir = Math.abs(velocity) > 1e-4 ? Math.sign(velocity) : 0;
       rideKind = null;
       fingerLanded = false;
-      dialInSettled = false;
       noteFingerMotion(y);
       pullAssist = livePull
         ? { order: pullOrder, speed: pullSpeed, started: pullStarted > 0 ? pullStarted : time }
@@ -2016,10 +1997,9 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = 0;
-      lastDialMoveAt = 0;
+      lastFingerMoveAt = 0;
       fingerDownY = 0;
       lastTravelDir = 0;
-      dialInSettled = false;
       dragFingerDir = 0;
       dragReversed = false;
       scrolledPastStart = false;
@@ -2065,7 +2045,7 @@ export function createReelEngine(options: {
       handedOff = false;
       if (phase !== "drag" || !drag) return;
       const alreadyLanded = fingerLanded;
-      const settledDial = dialInSettled;
+      const stillSince = lastFingerMoveAt;
       const braking = fingerBraking;
       const aimed = holdAim;
       pullAssist = null;
@@ -2101,33 +2081,30 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = 0;
-      lastDialMoveAt = 0;
+      lastFingerMoveAt = 0;
       fingerDownY = 0;
-      dialInSettled = false;
       rideKind = null;
       spinAtContact = 0;
+      const liftedNowEarly = Number.isFinite(y) ? (y as number) : lastDragSample?.y;
+      const fingerHeld =
+        lastDragSample != null &&
+        liftedNowEarly != null &&
+        Math.abs(liftedNowEarly - lastDragSample.y) <= FLICK_MOVE_PX;
+      const dialHold =
+        !options.isReduced() &&
+        fingerHeld &&
+        stillSince > 0 &&
+        performance.now() - stillSince >= DIAL_IN_REST_MS;
       hapticClick();
       options.flushKinetics?.();
-      if (alreadyLanded && settledDial) {
-        // The 300ms dial-in rest already put this face under the finger.
-        stop();
-        velocity = 0;
-        const home = nearestEnabledSlot(position);
-        if (Math.abs(position - home) > 1e-4) setPos(home);
-        else options.setKinetics(position, 0);
-        setPhase("idle");
-        return;
-      }
       if (alreadyLanded) {
         const liftedNow = Number.isFinite(y) ? (y as number) : null;
         const net = liftedNow == null ? 0 : liftedNow - downY;
         const stillOnStart =
           reelCount() > 0 &&
           mod(Math.round(nearestEnabledSlot(position)), reelCount()) === mod(Math.round(startIndex), reelCount());
-        if (!(liftedNow != null && Math.abs(net) > FLICK_MOVE_PX && stillOnStart)) {
-          stop();
-          velocity = 0;
-          setPhase("idle");
+        if (!(liftedNow != null && Math.abs(net) > FLICK_MOVE_PX && stillOnStart) || dialHold) {
+          glideToNearest();
           return;
         }
         stop();
@@ -2204,10 +2181,7 @@ export function createReelEngine(options: {
               ? speed
               : along * 1e-4;
       if (Math.abs(travel) <= FLICK_MOVE_PX && !options.isReduced()) {
-        const notch = nearestEnabledSlot(position);
-        velocity = 0;
-        setPos(notch);
-        setPhase("idle");
+        glideToNearest();
         return;
       }
       // A drag that stops and stays still until the lift is a settle, not a coast.
@@ -2223,11 +2197,7 @@ export function createReelEngine(options: {
         heldFor >= 80 &&
         Math.abs(speed) >= flickSettleLine()
       ) {
-        const notch = nearestEnabledSlot(position);
-        stop();
-        velocity = 0;
-        setPos(notch);
-        setPhase("idle");
+        glideToNearest();
         return;
       }
       if (options.isReduced() || (options.flickLookahead && shortNudge) || Math.abs(speed) < flickSettleLine()) {
@@ -2240,11 +2210,16 @@ export function createReelEngine(options: {
         const placing =
           Math.abs(speed) < flickSettleLine() && (passedStart || !onStart || reversedDrag);
         if (options.flickLookahead && !options.isReduced() && placing) {
-          stop();
-          finishFlickLanding(notch);
+          glideToNearest();
           return;
         }
         if (options.flickLookahead && !options.isReduced() && onStart && netDir && !reversedDrag) {
+          // A still hold after a small drag is a dial-in. The lift eases
+          // back to the nearest stop. A quick nudge, with no such hold, advances.
+          if (dialHold) {
+            glideToNearest();
+            return;
+          }
           leaveStartFace(-netDir);
           return;
         }
@@ -2263,6 +2238,10 @@ export function createReelEngine(options: {
           return;
         }
         camToNotch(notch, 180);
+        return;
+      }
+      if (slowDragThumbRoll(samples)) {
+        glideToNearest();
         return;
       }
       landingWatch = armLandingWatch();
@@ -2442,12 +2421,11 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = 0;
-      lastDialMoveAt = 0;
+      lastFingerMoveAt = 0;
       fingerDownY = 0;
       lastTravelDir = 0;
       rideKind = null;
       fingerLanded = false;
-      dialInSettled = false;
       spinAtContact = 0;
       setPhase("idle");
     },
