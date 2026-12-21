@@ -1431,6 +1431,102 @@ test("a gentle nudge holds the min nudge speed on every reel", () => {
   }
 });
 
+test("a medium push holds the min spin speed until the final ease", () => {
+  const push = (count: number, dir: number, distance: number) => {
+    const reel = clocked(count);
+    try {
+      let y = 400;
+      let time = 8_000;
+      reel.engine.pointerDown(y, time, 0, 258);
+      const steps = 6;
+      for (let step = 0; step < steps; step += 1) {
+        y += (dir * distance) / steps;
+        time += 50;
+        reel.engine.pointerMove(y, time);
+        reel.pump(50);
+      }
+      reel.engine.pointerUp(y, time + 16);
+      const forward = -dir;
+      let previous = reel.read().position;
+      let slowWhileFar = false;
+      let backward = 0;
+      let landed = reel.read();
+      for (
+        let frame = 0;
+        frame < 500 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+        frame += 1
+      ) {
+        reel.pump(16);
+        const next = reel.read();
+        const delta = next.position - previous;
+        if (Math.abs(delta) > 1e-8 && Math.abs(delta) < 1 && delta * forward < -1e-6) {
+          backward = Math.min(backward, delta * forward);
+        }
+        const fromFace = Math.abs(next.position - Math.round(next.position));
+        if (fromFace > 0.45 && Math.abs(next.velocity) > 0 && Math.abs(next.velocity) < 2.9) slowWhileFar = true;
+        previous = next.position;
+        landed = next;
+      }
+      return { landed, slowWhileFar, backward };
+    } finally {
+      reel.restore();
+    }
+  };
+
+  for (const count of [16, 5, 9]) {
+    for (const dir of [1, -1]) {
+      for (const distance of [60, 100, 150]) {
+        setReelTune({ nudgeSpeed: 3 });
+        const run = push(count, dir, distance);
+        assert.equal(run.landed.velocity, 0, `count ${count} ${distance} still moving`);
+        assert.ok(Math.abs(run.landed.position - Math.round(run.landed.position)) < 1e-4, `off center ${run.landed.position}`);
+        assert.equal(run.slowWhileFar, false, `count ${count} dir ${dir} ${distance}px dropped under the floor`);
+        assert.ok(run.backward >= -1e-6, `backed ${run.backward}`);
+      }
+    }
+  }
+  setReelTune({ nudgeSpeed: 0 });
+  const open = push(16, 1, 60);
+  assert.equal(open.slowWhileFar, true, "floor 0 still held 3 faces/s");
+  resetReelTune(null);
+});
+
+test("a moving finger does not stretch, and a still press does", async () => {
+  const watch = (count: number) => {
+    let frame: StretchFrame | null = null;
+    const reel = clocked(count, {
+      getStretch: () => ({ stops: Array.from({ length: count }, (_, index) => index), isValueEnabled: () => true }),
+      onStretchFrame(next) {
+        frame = next;
+      },
+    });
+    return {
+      reel,
+      stretched: () => frame != null,
+    };
+  };
+  for (const count of [16, 9]) {
+    const moving = watch(count);
+    try {
+      moving.reel.engine.pointerDown(400, 8_000, 129, 258);
+      moving.reel.engine.pointerMove(401, 8_100);
+      await new Promise((resolve) => setTimeout(resolve, STRETCH_HOLD_MS + 50));
+      assert.equal(moving.stretched(), false, `count ${count} stretched while moving`);
+      moving.reel.engine.pointerUp(401, 8_600);
+    } finally {
+      moving.reel.restore();
+    }
+    const still = watch(count);
+    try {
+      still.reel.engine.pointerDown(400, 12_000, 129, 258);
+      await new Promise((resolve) => setTimeout(resolve, STRETCH_HOLD_MS + 50));
+      assert.equal(still.stretched(), true, `count ${count} still press did not stretch`);
+    } finally {
+      still.reel.restore();
+    }
+  }
+});
+
 test("no reel moves backward after a lift", () => {
   const throws = [
     { name: "gentle", distance: 90, gap: 140 },
@@ -3027,8 +3123,31 @@ test("a source file no longer contains the edge stop", () => {
   }
 });
 
+test("the min spin speed raises a slow forward throw to 3 faces per second", () => {
+  resetReelTune(null);
+  setReelTune({ nudgeSpeed: 3, coastTime: 0.05, coastBrake: 0, firstFlick: 15, maxSpeed: 30, flickCurve: 1, flickStrength: 1 });
+  try {
+    for (const count of [5, 16, 9]) {
+      const reel = clocked(count);
+      try {
+        const points = samplesFor(86, 8_000, 400);
+        reel.engine.pointerDown(points[0].y, points[0].t, 0, 258);
+        for (const point of points.slice(1)) reel.engine.pointerMove(point.y, point.t);
+        reel.engine.pointerUp();
+        reel.pump(16);
+        assert.ok(Math.abs(Math.abs(reel.read().velocity) - 3) < 1e-6, `count ${count} ${reel.read().velocity}`);
+      } finally {
+        reel.restore();
+      }
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
 test("a quick swipe from a still reel launches at first flick, and a slow lift does not", () => {
   resetReelTune(null);
+  setReelTune({ nudgeSpeed: 0 });
   const launch = (count: number, pxPerSec: number) => {
     const reel = clocked(count);
     try {
@@ -3633,6 +3752,7 @@ test("a 50ms still pause does not launch on any reel, and a late moving lift sti
 
 test("a 150px/s same-way catch does not restore the old spin, and a fast throw still boosts", () => {
   resetReelTune(null);
+  setReelTune({ nudgeSpeed: 0 });
   try {
     const medium = flickStopsPerSecond(150);
     assert.ok(Math.abs(medium) > 60 / FLICK_REFERENCE_FACE_PX);

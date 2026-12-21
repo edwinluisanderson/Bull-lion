@@ -258,6 +258,8 @@ export function createReelEngine(options: {
     samples: { t: number; y: number }[];
   } | null = null;
   let gesture: GestureMode = "drag";
+  /** A one-way move, even under 2px, locks stretch out for this touch. */
+  let stretchMoving = false;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let anchorIndex = options.initialIndex;
   let stretchOrigin: StretchOrigin | null = null;
@@ -730,13 +732,18 @@ export function createReelEngine(options: {
    */
   function aimFlickRelease(releaseVelocity: number, nearest: boolean) {
     const tune = getReelTune();
+    const floor = Math.max(0, tune.nudgeSpeed);
+    const thrownDir = Math.sign(releaseVelocity);
+    let launch = releaseVelocity;
+    if (!nearest && floor > 0 && thrownDir && Math.abs(launch) + 1e-9 < floor) launch = thrownDir * floor;
     const coast = nearest ? 0 : Math.max(0, tune.coastTime);
     const coastBrake = nearest ? 0 : Math.max(0, tune.coastBrake);
-    const shift = coastReleaseMotion(releaseVelocity, coast, coastBrake);
-    const stoppedInCoast = coast > 0 && coastBrake > 0 && shift.velocity === 0 && releaseVelocity !== 0;
+    const shift = coastReleaseMotion(launch, coast, coastBrake);
+    const stoppedInCoast =
+      !(floor > 0) && coast > 0 && coastBrake > 0 && shift.velocity === 0 && launch !== 0;
     const plan = planFlickLanding({
       position: position + shift.distance,
-      velocity: coast > 0 ? shift.velocity : releaseVelocity,
+      velocity: coast > 0 ? shift.velocity : launch,
       decel: brakeDecel(),
       count: reelCount(),
       isEnabled: enabledExpanded,
@@ -745,9 +752,9 @@ export function createReelEngine(options: {
     flickStop = plan.stop;
     flickDecel = plan.decel;
     flickCoastLeft = coast;
-    flickTravelDir = Math.sign(releaseVelocity) || Math.sign(plan.velocity);
-    flickHoldSpeed = 0;
-    velocity = coast > 0 ? releaseVelocity : plan.velocity;
+    flickTravelDir = Math.sign(launch) || Math.sign(plan.velocity);
+    flickHoldSpeed = !nearest && floor > 0 ? floor : 0;
+    velocity = coast > 0 ? launch : plan.velocity;
     glideTarget = null;
     return plan;
   }
@@ -766,10 +773,28 @@ export function createReelEngine(options: {
       if (flickCoastLeft > 0) {
         const dt = Math.min(left, flickCoastLeft);
         const coastBrake = Math.max(0, getReelTune().coastBrake);
-        const coastDir = Math.sign(velocity);
+        const coastDir = Math.sign(velocity) || flickTravelDir || 1;
         const step = coastAdvance(position, velocity, dt, () => true, 1, coastBrake);
         flickCoastLeft -= dt;
         left -= dt;
+        const floor = flickHoldSpeed;
+        const dir = flickTravelDir || coastDir;
+        const remain = (target - position) * dir;
+        const brake = Math.max(flickDecel, brakeDecel(), 1e-6);
+        const stopDist = floor > 0 ? (floor * floor) / (2 * brake) : 0;
+        if (floor > 0 && remain > 1e-4 && remain <= stopDist + 1e-4) {
+          flickCoastLeft = 0;
+          const ease = Math.max(Math.abs(step.velocity), floor);
+          flickDecel = (ease * ease) / (2 * remain);
+          velocity = dir * ease;
+          flickHoldSpeed = 0;
+          continue;
+        }
+        if (floor > 0 && remain > stopDist && Math.abs(step.velocity) < floor) {
+          velocity = dir * floor;
+          setPos(position + dir * floor * dt);
+          continue;
+        }
         velocity = step.velocity;
         if (flickTravelDir && (step.position - position) * flickTravelDir < -1e-4) {
           flickCoastLeft = 0;
@@ -791,7 +816,7 @@ export function createReelEngine(options: {
           }
           continue;
         }
-        if (coastBrake > 0 && step.velocity === 0) {
+        if (coastBrake > 0 && step.velocity === 0 && !(flickHoldSpeed > 0)) {
           flickCoastLeft = 0;
           flickHoldSpeed = 0;
           const plan = planFlickLanding({
@@ -814,27 +839,6 @@ export function createReelEngine(options: {
         }
         setPos(step.position);
         continue;
-      }
-      if (flickHoldSpeed > 0) {
-        const dir = flickTravelDir || Math.sign(velocity) || 1;
-        const remain = (target - position) * dir;
-        const brake = Math.max(flickDecel, 1e-6);
-        const stopDist = (flickHoldSpeed * flickHoldSpeed) / (2 * brake);
-        if (remain > stopDist + 1e-4) {
-          const room = remain - stopDist;
-          const dt = Math.min(left, room / flickHoldSpeed, REEL_MAX_FRAME_DT - eased);
-          if (dt > 0) {
-            setPos(position + dir * flickHoldSpeed * dt);
-            velocity = dir * flickHoldSpeed;
-            left -= dt;
-            eased += dt;
-          }
-          if (eased >= REEL_MAX_FRAME_DT - 1e-9 || left <= 1e-8) return;
-          continue;
-        }
-        flickDecel = (flickHoldSpeed * flickHoldSpeed) / (2 * Math.max(remain, 1e-6));
-        velocity = dir * flickHoldSpeed;
-        flickHoldSpeed = 0;
       }
       if (eased >= REEL_MAX_FRAME_DT - 1e-9) return;
       const speed = Math.max(Math.abs(velocity), 1e-6);
@@ -868,6 +872,20 @@ export function createReelEngine(options: {
         continue;
       }
       velocity = step.velocity;
+      if (flickHoldSpeed > 0 && !step.done) {
+        const dir = flickTravelDir || Math.sign(step.velocity) || 1;
+        const remain = (target - position) * dir;
+        const brake = Math.max(flickDecel, brakeDecel(), 1e-6);
+        const stopDist = (flickHoldSpeed * flickHoldSpeed) / (2 * brake);
+        if (remain > stopDist + 1e-4 && Math.abs(step.velocity) + 1e-9 < flickHoldSpeed) {
+          const next = position + dir * flickHoldSpeed * dt;
+          if ((target - next) * dir > 0) {
+            velocity = dir * flickHoldSpeed;
+            setPos(next);
+            continue;
+          }
+        }
+      }
       if (step.done) {
         finishFlickLanding(target);
         return;
@@ -1838,6 +1856,7 @@ export function createReelEngine(options: {
         samples: [{ t: time, y }],
       };
       gesture = "drag";
+      stretchMoving = false;
       if (coasting) {
         schedule();
         return;
@@ -1849,7 +1868,7 @@ export function createReelEngine(options: {
         gesture = "pending";
         holdTimer = setTimeout(() => {
           if (!drag || gesture !== "pending") return;
-          if (Math.abs((fingerLastY ?? drag.originY) - drag.originY) > FLICK_MOVE_PX) {
+          if (stretchMoving || Math.abs((fingerLastY ?? drag.originY) - drag.originY) > FLICK_MOVE_PX) {
             gesture = "drag";
             return;
           }
@@ -1866,8 +1885,12 @@ export function createReelEngine(options: {
       }
       if (gesture === "pending") {
         const travel = Math.abs(y - drag.originY);
-        // A move past 2px is a nudge or a drag. Stretch stays a still hold.
-        if (travel > FLICK_MOVE_PX) {
+        const step = y - (fingerLastY ?? drag.originY);
+        const net = y - drag.originY;
+        const oneWay = Math.abs(net) > 0.25 && (Math.abs(step) <= 1e-6 || Math.sign(step) === Math.sign(net));
+        // Any steady move, even under 2px, locks stretch out for this touch.
+        if (oneWay || travel > FLICK_MOVE_PX) {
+          stretchMoving = true;
           gesture = "drag";
           clearHold();
         } else {

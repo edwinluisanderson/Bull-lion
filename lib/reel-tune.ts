@@ -196,7 +196,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
   },
   {
     key: "nudgeSpeed",
-    label: "Min nudge speed (faces/sec)",
+    label: "Min spin speed (faces/sec)",
     detail: "Slowest speed of a gentle nudge on its way to the next face. 0 leaves the plain ease.",
     min: 0,
     max: 8,

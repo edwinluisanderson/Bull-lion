@@ -406,9 +406,9 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
   await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 5000 });
   await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
   await page.getByRole("button", { name: "Previous setting" }).click();
-  await expect(page.locator(".reel-tune-label")).toHaveText("Min nudge speed (faces/sec)");
+  await expect(page.locator(".reel-tune-label")).toHaveText("Min spin speed (faces/sec)");
   await expect(page.locator(".reel-tune-value")).toHaveValue("0");
-  await page.getByRole("button", { name: "Increase Min nudge speed (faces/sec)" }).click();
+  await page.getByRole("button", { name: "Increase Min spin speed (faces/sec)" }).click();
   await expect(page.locator(".reel-tune-value")).toHaveValue("1");
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.locator(".reel-tune-value")).toHaveValue("3");
@@ -423,4 +423,143 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
   await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
   await page.getByRole("button", { name: "Previous setting" }).click();
   await expect(page.locator(".reel-tune-value")).toHaveValue("3");
+});
+
+test("medium pushes hold the spin floor, and a still press still stretches", async ({ page }) => {
+  test.setTimeout(180_000);
+  const stroke = async (label: string, dy: number, ms: number) => {
+    await waitStill(page, label);
+    const spot = await center(page, label);
+    return page.evaluate(
+      async ({ name, x, y, dy, ms }) => {
+        const sleep = (gap: number) => new Promise((resolve) => setTimeout(resolve, gap));
+        const fire = (type: string, clientY: number) => {
+          const hit = document.elementFromPoint(x, y);
+          const slider = hit?.closest("[role=slider]") ?? window;
+          const target = type === "pointerdown" ? slider : window;
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              clientX: x,
+              clientY,
+              pointerId: 1,
+              pointerType: "touch",
+              button: 0,
+              buttons: type === "pointerup" ? 0 : 1,
+            }),
+          );
+        };
+        const steps = Math.max(1, Math.round(ms / 50));
+        fire("pointerdown", y);
+        for (let step = 1; step <= steps; step += 1) {
+          await sleep(Math.round(ms / steps));
+          fire("pointermove", y + (dy * step) / steps);
+        }
+        fire("pointerup", y + dy);
+        const samples: { position: number; velocity: number }[] = [];
+        const started = performance.now();
+        await new Promise<void>((resolve) => {
+          const tick = () => {
+            const reel = window.__reelDebug?.reels[name];
+            if (reel) samples.push({ position: reel.position, velocity: reel.velocity });
+            const last = samples[samples.length - 1];
+            const settled =
+              samples.length > 4 &&
+              last &&
+              Math.abs(last.velocity) < 1e-3 &&
+              Math.abs(last.position - Math.round(last.position)) < 1e-3;
+            if (settled || performance.now() - started > 5000) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        return samples;
+      },
+      { name: label, x: spot.x, y: spot.y, dy, ms },
+    );
+  };
+
+  for (const label of REELS) {
+    for (const distance of [60, 100, 150]) {
+      const samples = await stroke(label, distance, 300);
+      const end = samples[samples.length - 1];
+      expect(Math.abs(end.position - Math.round(end.position)), `${label} ${distance}`).toBeLessThan(1e-3);
+      const held = samples.filter((sample) => Math.abs(Math.abs(sample.velocity) - 3) < 0.08);
+      expect(held.length, `${label} ${distance}px held the floor`).toBeGreaterThan(2);
+      let lastFast = 0;
+      samples.forEach((sample, index) => {
+        if (Math.abs(sample.velocity) >= 2.9) lastFast = index;
+      });
+      let previous = Math.abs(samples[lastFast].velocity);
+      for (const sample of samples.slice(lastFast + 1)) {
+        const speed = Math.abs(sample.velocity);
+        expect(speed, `${label} ${distance}px ease sped up`).toBeLessThanOrEqual(previous + 0.05);
+        previous = speed;
+      }
+    }
+    const start = await read(page, label);
+    for (const distance of [3, 4, 10]) {
+      const before = await read(page, label);
+      const samples = await stroke(label, distance, 400);
+      const face = Math.round(samples[samples.length - 1].position);
+      expect(face, `${label} ${distance}px`).not.toBe(before.index);
+    }
+    const count = await page.evaluate((name) => {
+      const node = document.querySelector(`[aria-label="${name} reel"]`);
+      return Number(node?.getAttribute("aria-valuemax")) + 1;
+    }, label);
+    const here = await read(page, label);
+    const blocked = (here.index - 1 + count) % count;
+    await page.evaluate(
+      ({ name, index }) => window.__reelDebug?.setDisabled(name, [index]),
+      { name: label, index: blocked },
+    );
+    const skipped = await stroke(label, 10, 400);
+    const landed = Math.round(skipped[skipped.length - 1].position);
+    expect(((landed % count) + count) % count, `${label} gray`).not.toBe(blocked);
+    await page.evaluate((name) => window.__reelDebug?.setDisabled(name, []), label);
+    expect(start.index).toBeGreaterThanOrEqual(0);
+  }
+
+  for (const label of ["Count", "Weight"] as const) {
+    await waitStill(page, label);
+    const spot = await center(page, label);
+    await page.evaluate(
+      async ({ x, y }) => {
+        const hit = document.elementFromPoint(x, y);
+        const slider = hit?.closest("[role=slider]");
+        slider?.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            pointerId: 1,
+            pointerType: "touch",
+            button: 0,
+            buttons: 1,
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 460));
+      },
+      { x: spot.x, y: spot.y },
+    );
+    await expect(page.getByRole("slider", { name: `${label} reel` })).toHaveAttribute("data-stretching", "true");
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: "touch",
+          button: 0,
+          buttons: 0,
+        }),
+      );
+    });
+  }
 });
