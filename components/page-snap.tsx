@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 import { hapticPageTick, hapticSoftStop } from "@/lib/haptics";
-import { releaseForPinch, secondFinger } from "@/lib/pinch-zoom";
+import { preventGestureZoom, preventMultiTouchZoom, releaseForPinch, secondFinger } from "@/lib/pinch-zoom";
 import { pageLandClick, pagePassClick } from "@/lib/lever-sound";
 import {
   ALWAYS_SNAP_NAMES,
@@ -323,10 +323,14 @@ export function bindPageSnap(): () => void {
     if (pageScrollPaused()) onPause(true);
     rememberRest(root.scrollTop);
 
+    const onGestureStart = (event: Event) => {
+      preventGestureZoom(event);
+    };
     const onTouchStart = (event: TouchEvent) => {
       const began = event.changedTouches[0] ?? event.touches[0];
       if (began) chainY = began.clientY;
       if (secondFinger(event.touches.length)) {
+        preventMultiTouchZoom(event);
         releasePinch(event);
         return;
       }
@@ -363,6 +367,7 @@ export function bindPageSnap(): () => void {
     };
     const onTouchMove = (event: TouchEvent) => {
       if (secondFinger(event.touches.length)) {
+        preventMultiTouchZoom(event);
         releasePinch(event);
         return;
       }
@@ -556,6 +561,7 @@ export function bindPageSnap(): () => void {
     window.addEventListener("touchmove", releasePinch, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: false });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("gesturestart", onGestureStart, { passive: false });
     window.addEventListener("touchend", onLift, { passive: false });
     window.addEventListener("touchcancel", onLift, { passive: false });
     window.addEventListener("wheel", onWheel, { passive: false });
@@ -573,6 +579,7 @@ export function bindPageSnap(): () => void {
       window.removeEventListener("touchmove", releasePinch, true);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("gesturestart", onGestureStart);
       window.removeEventListener("touchend", onLift);
       window.removeEventListener("touchcancel", onLift);
       window.removeEventListener("wheel", onWheel);

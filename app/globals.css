@@ -151,6 +151,7 @@ html {
      which the page snap turns back on for pull-to-refresh. */
   scroll-snap-type: none;
   overscroll-behavior-y: none;
+  touch-action: pan-y;
 }
 
 .page-snap {
@@ -786,8 +787,8 @@ button,
 .reel-column {
   min-width: 0;
   background: transparent;
-  /* One finger stays with the reel. Two fingers pinch-zoom the page. */
-  touch-action: pinch-zoom;
+  /* One finger stays with the reel. A second finger does not zoom the page. */
+  touch-action: none;
   overscroll-behavior: none;
 }
 
@@ -845,7 +846,7 @@ button,
   position: relative;
   overflow: hidden;
   cursor: grab;
-  touch-action: pinch-zoom;
+  touch-action: none;
   overscroll-behavior: none;
   user-select: none;
   background: transparent;
@@ -1070,7 +1071,7 @@ button,
     inset 0 0 0 1px var(--ball-edge, rgba(4, 47, 46, 0.7)),
     0 6px 8px rgba(0, 0, 0, 0.45);
   cursor: grab;
-  touch-action: pinch-zoom;
+  touch-action: none;
 }
 
 /* Invisible grab ring. 12px past the visible ball, never under 48px.
@@ -2820,7 +2821,7 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 1;
   overflow: visible;
   border-radius: 10px;
-  touch-action: pinch-zoom;
+  touch-action: none;
   background: none;
   box-shadow: none;
   /* The Card base well starts inside the Card base ring and 8px from the sides. */
@@ -3192,7 +3193,7 @@ html[data-ball="cobalt"] .pull-ball {
   background: transparent;
   /* The ring lives on the stationary plate. Only the inner flap board travels with the swipe. */
   clip-path: inset(var(--open-y) var(--open-x) round 3px);
-  touch-action: pinch-zoom;
+  touch-action: none;
   user-select: none;
   pointer-events: auto;
   transform: translateX(var(--swipe, 0px));
@@ -3229,7 +3230,7 @@ html[data-ball="cobalt"] .pull-ball {
   right: 0;
   left: 0;
   z-index: 4;
-  touch-action: pinch-zoom;
+  touch-action: none;
   background: transparent;
 }
 
@@ -3246,12 +3247,12 @@ html[data-ball="cobalt"] .pull-ball {
 /* The plate and the chains stay. Only the flap board lifts. */
 .stack-swipe.is-lifted {
   z-index: 6;
-  touch-action: pinch-zoom;
+  touch-action: none;
 }
 
 .stack-swipe.is-lifted .stack-swipe-face,
 .stack-swipe.is-lifted .stack-swipe-zone {
-  touch-action: pinch-zoom;
+  touch-action: none;
 }
 
 .stack-swipe.is-lifted .stack-swipe-window {
@@ -4494,7 +4495,7 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   width: 100%;
   min-width: 0;
   margin: 0;
-  touch-action: pinch-zoom;
+  touch-action: none;
 }
 
 .gear-panel-nixie-live {

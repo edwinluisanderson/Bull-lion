@@ -9,6 +9,25 @@ export function secondFinger(touchCount: number): boolean {
   return touchCount >= 2;
 }
 
+/**
+ * Android Chrome treats a resting edge finger as a pinch. Cancel that gesture.
+ * One finger is left alone so the page can still scroll vertically.
+ */
+export function preventMultiTouchZoom(event: {
+  touches: ArrayLike<unknown>;
+  cancelable?: boolean;
+  preventDefault: () => void;
+}): boolean {
+  if (event.touches.length < 2 || event.cancelable === false) return false;
+  event.preventDefault();
+  return true;
+}
+
+/** Safari's gesture event. Same rule: a pinch does not zoom the page. */
+export function preventGestureZoom(event: { preventDefault: () => void }): void {
+  event.preventDefault();
+}
+
 type Release = () => void;
 
 const releases = new Set<Release>();
