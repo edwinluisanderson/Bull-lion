@@ -345,6 +345,8 @@ export function createReelEngine(options: {
   let rideKind: "light" | "oppose" | "boost" | null = null;
   /** The landing click already played when the reel rested under this finger. */
   let fingerLanded = false;
+  /** The 300ms dial-in rest put this face under the finger. A lift stays there. */
+  let dialInSettled = false;
   /**
    * Pull the finger landed on. Its deceleration keeps running and the finger
    * brake is added on top, so the touched reel stops before the others.
@@ -1082,6 +1084,7 @@ export function createReelEngine(options: {
     if (prev == null || (window.steady && moved) || !resting) lastDialMoveAt = t;
     if (!resting) {
       fingerLanded = false;
+      dialInSettled = false;
       holdAim = null;
     }
   }
@@ -1173,6 +1176,7 @@ export function createReelEngine(options: {
       return;
     }
     if (lastDialMoveAt <= 0 || now - lastDialMoveAt < DIAL_IN_REST_MS) return;
+    dialInSettled = true;
     const home = nearestEnabledSlot(position);
     if (!(Math.abs(home - position) > 1e-4)) {
       velocity = 0;
@@ -1880,6 +1884,7 @@ export function createReelEngine(options: {
       lastTravelDir = Math.abs(velocity) > 1e-4 ? Math.sign(velocity) : 0;
       rideKind = null;
       fingerLanded = false;
+      dialInSettled = false;
       noteFingerMotion(y);
       pullAssist = livePull
         ? { order: pullOrder, speed: pullSpeed, started: pullStarted > 0 ? pullStarted : time }
@@ -2013,6 +2018,7 @@ export function createReelEngine(options: {
       lastDialMoveAt = 0;
       fingerDownY = 0;
       lastTravelDir = 0;
+      dialInSettled = false;
       dragFingerDir = 0;
       dragReversed = false;
       scrolledPastStart = false;
@@ -2058,6 +2064,7 @@ export function createReelEngine(options: {
       handedOff = false;
       if (phase !== "drag" || !drag) return;
       const alreadyLanded = fingerLanded;
+      const settledDial = dialInSettled;
       const braking = fingerBraking;
       const aimed = holdAim;
       pullAssist = null;
@@ -2095,10 +2102,21 @@ export function createReelEngine(options: {
       fingerDownAt = 0;
       lastDialMoveAt = 0;
       fingerDownY = 0;
+      dialInSettled = false;
       rideKind = null;
       spinAtContact = 0;
       hapticClick();
       options.flushKinetics?.();
+      if (alreadyLanded && settledDial) {
+        // The 300ms dial-in rest already put this face under the finger.
+        stop();
+        velocity = 0;
+        const home = nearestEnabledSlot(position);
+        if (Math.abs(position - home) > 1e-4) setPos(home);
+        else options.setKinetics(position, 0);
+        setPhase("idle");
+        return;
+      }
       if (alreadyLanded) {
         const liftedNow = Number.isFinite(y) ? (y as number) : null;
         const net = liftedNow == null ? 0 : liftedNow - downY;
@@ -2428,6 +2446,7 @@ export function createReelEngine(options: {
       lastTravelDir = 0;
       rideKind = null;
       fingerLanded = false;
+      dialInSettled = false;
       spinAtContact = 0;
       setPhase("idle");
     },

@@ -1228,13 +1228,22 @@ test("a nudge from rest glides forward, and a touch stays put", () => {
                   const landed = reel.read();
                   assert.equal(landed.velocity, 0, `moving ${distance} ${duration} ${pause}`);
                   assert.ok(Math.abs(landed.position - Math.round(landed.position)) < 1e-4, `off ${landed.position}`);
-                  const expected = faceOf(4 + reelDir * (gray + 1), count);
+                  const placed = 4 - (dir * distance) / REEL_ITEM_HEIGHT;
+                  const expected =
+                    pause === 300
+                      ? faceOf(
+                          nearestEnabledNotch(placed, count, (index) => !blocked.has(faceOf(index, count))),
+                          count,
+                        )
+                      : faceOf(4 + reelDir * (gray + 1), count);
                   assert.equal(
                     faceOf(landed.position, count),
                     expected,
                     `count ${count} dir ${dir} gray ${gray} ${distance}px ${duration}ms pause ${pause} gap ${gap} pos ${landed.position}`,
                   );
-                  assert.notEqual(faceOf(landed.position, count), 4);
+                  if (!(pause === 300 && expected === 4)) {
+                    assert.notEqual(faceOf(landed.position, count), 4);
+                  }
                   assert.equal(vibe.patterns.filter((ms) => ms === HAPTIC_REEL_LANDING_MS).length, 1);
                 } finally {
                   reel.restore();
@@ -4191,6 +4200,75 @@ test("a dial-in hold snaps to the nearest lit stop at 300ms, and a spinning brak
       assert.ok(frames * 16 < 1200, `brake took ${frames * 16}ms`);
     } finally {
       spinning.restore();
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a 0.3-face drag held 300ms lifts on the start stop, and a quick nudge still advances", () => {
+  resetReelTune(null);
+  try {
+    for (const count of [16, 5, 9]) {
+      for (const dir of [1, -1]) {
+        const held = clocked(count);
+        try {
+          let y = 400;
+          let time = 8_000;
+          held.engine.pointerDown(y, time, 0, 258);
+          const distance = REEL_ITEM_HEIGHT * 0.3;
+          for (let step = 1; step <= 8; step += 1) {
+            y += (dir * distance) / 8;
+            time += 16;
+            held.engine.pointerMove(y, time);
+            held.pump(16);
+          }
+          for (let frame = 0; frame < Math.ceil(320 / 16); frame += 1) {
+            time += 16;
+            held.engine.pointerMove(y, time);
+            held.pump(16);
+          }
+          assert.ok(
+            Math.abs(held.read().position - 4) < 1e-3,
+            `count ${count} dir ${dir} did not snap home, at ${held.read().position}`,
+          );
+          held.engine.pointerUp(y, time);
+          for (let frame = 0; frame < 40; frame += 1) held.pump(16);
+          const landed = held.read();
+          assert.equal(landed.velocity, 0);
+          assert.ok(
+            Math.abs(landed.position - 4) < 1e-4,
+            `count ${count} dir ${dir} left the start stop at ${landed.position}`,
+          );
+        } finally {
+          held.restore();
+        }
+
+        const quick = clocked(count);
+        try {
+          let y = 400;
+          let time = 8_000;
+          quick.engine.pointerDown(y, time, 0, 258);
+          const distance = REEL_ITEM_HEIGHT * 0.3;
+          for (let step = 1; step <= 8; step += 1) {
+            y += (dir * distance) / 8;
+            time += 16;
+            quick.engine.pointerMove(y, time);
+            quick.pump(16);
+          }
+          quick.engine.pointerUp(y, time + 16);
+          for (let frame = 0; frame < 40; frame += 1) quick.pump(16);
+          const landed = quick.read();
+          assert.equal(landed.velocity, 0, `quick count ${count} dir ${dir}`);
+          assert.equal(
+            faceOf(landed.position, count),
+            faceOf(4 - dir, count),
+            `quick nudge count ${count} dir ${dir} stayed at ${landed.position}`,
+          );
+        } finally {
+          quick.restore();
+        }
+      }
     }
   } finally {
     resetReelTune(null);
