@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { NameDrum } from "@/components/name-drum";
 import { RoundedLight } from "@/components/rounded-light";
@@ -45,10 +45,36 @@ export function Readout({
   const total = meltValue(metal.usdPerTroyOz, weight.grams, pieces);
   const face = meltWheelFace(total);
   const [exactOpen, setExactOpen] = useState(false);
+  const swallowClose = useRef(false);
   const toggleExact = () => {
     if (!face.bulb) return;
+    if (swallowClose.current) {
+      swallowClose.current = false;
+      return;
+    }
     setExactOpen((open) => !open);
   };
+  useEffect(() => {
+    if (!exactOpen) return;
+    const onPointerDown = () => {
+      swallowClose.current = true;
+      setExactOpen(false);
+      const stopClick = (event: MouseEvent) => {
+        window.clearTimeout(release);
+        document.removeEventListener("click", stopClick, true);
+        swallowClose.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      const release = window.setTimeout(() => {
+        document.removeEventListener("click", stopClick, true);
+        swallowClose.current = false;
+      }, 500);
+      document.addEventListener("click", stopClick, true);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [exactOpen]);
   useEffect(() => {
     setExactOpen(false);
   }, [face.exact]);
@@ -81,7 +107,7 @@ export function Readout({
           <WheelReadout value={face.text} motion={motion} />
           <RoundedLight exact={face.exact} open={exactOpen} lit={face.bulb} onToggle={toggleExact} />
           {face.bulb ? (
-            <button type="button" className="melt-exact-hit" aria-label={`Exact amount ${face.exact}`} aria-expanded={exactOpen} onClick={toggleExact} />
+            <button type="button" className="melt-exact-hit" aria-label={`Exact amount ${face.exact}`} aria-expanded={exactOpen} />
           ) : null}
           <SilverNameTag className="melt-price-tag" label="Melt Price" />
           <p className="lamp" data-state={wire} data-testid="price-source">
