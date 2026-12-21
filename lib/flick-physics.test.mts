@@ -686,6 +686,9 @@ function driveReel(
 }
 
 test("the same swipe travels the same stops on metal, weight, and count", () => {
+  resetReelTune(null);
+  setReelTune({ flickLine: 0.4 });
+  try {
   assert.equal(FLICK_REFERENCE_FACE_PX, 86);
   assert.equal(PAYLINE_STOP_PX, FLICK_REFERENCE_FACE_PX);
   assert.equal(REEL_ITEM_HEIGHT, FLICK_REFERENCE_FACE_PX);
@@ -729,6 +732,9 @@ test("the same swipe travels the same stops on metal, weight, and count", () => 
       assert.equal(Math.abs(flingVelocity(samples, FLICK_REFERENCE_FACE_PX)), REEL_SPEED_CAP);
       assert.ok(Math.abs(runs[0].travel) > (REEL_SPEED_CAP * REEL_SPEED_CAP) / (2 * brakeDecel()) + 5);
     }
+  }
+  } finally {
+    resetReelTune(null);
   }
 });
 

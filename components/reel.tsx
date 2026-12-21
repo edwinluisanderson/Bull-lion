@@ -2017,6 +2017,7 @@ export function createReelEngine(options: {
         releaseStamp = { t: time as number, y: reverses && last ? last.y : (y as number) };
       }
       const samples = alreadyLanded || !drag ? [] : releaseFlickSamples(drag.samples, releaseStamp);
+      const lastDragSample = drag?.samples[drag.samples.length - 1];
       const contact = spinAtContact;
       const downY = fingerDownY;
       const startIndex = drag?.originIndex ?? committed;
@@ -2120,6 +2121,26 @@ export function createReelEngine(options: {
               : along * 1e-4;
       if (Math.abs(travel) <= FLICK_MOVE_PX && !options.isReduced()) {
         const notch = nearestEnabledSlot(position);
+        velocity = 0;
+        setPos(notch);
+        setPhase("idle");
+        return;
+      }
+      // A drag that stops and stays still until the lift is a settle, not a coast.
+      // The clock is the last drag sample, so a 55ms late pointer-up still flicks.
+      const heldFor =
+        lastDragSample != null && Number.isFinite(time) ? (time as number) - lastDragSample.t : 0;
+      const fingerStill =
+        lastDragSample != null && lifted != null && Math.abs(lifted - lastDragSample.y) <= FLICK_MOVE_PX;
+      if (
+        !options.isReduced() &&
+        !shortNudge &&
+        fingerStill &&
+        heldFor >= 80 &&
+        Math.abs(speed) >= flickSettleLine()
+      ) {
+        const notch = nearestEnabledSlot(position);
+        stop();
         velocity = 0;
         setPos(notch);
         setPhase("idle");

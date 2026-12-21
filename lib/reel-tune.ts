@@ -174,7 +174,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0,
     max: 3,
     step: 0.1,
-    fallback: 0.4,
+    fallback: 2,
   },
   {
     key: "shortStroke",
@@ -217,7 +217,7 @@ export const REEL_TUNE_DEFAULTS: ReelTune = {
   still: 20,
   light: 20,
   against: 72,
-  flickLine: 0.4,
+  flickLine: 2,
   shortStroke: 0.5,
   longStroke: 2,
   nudgeSpeed: 4,

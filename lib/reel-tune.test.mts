@@ -97,7 +97,7 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(MEDIUM_AGAINST_FACES_PER_SEC, 1);
   assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * MEDIUM_AGAINST_FACES_PER_SEC, 33);
   assert.equal(REEL_TUNE_DEFAULTS.against, 72);
-  assert.equal(REEL_TUNE_DEFAULTS.flickLine, 0.4);
+  assert.equal(REEL_TUNE_DEFAULTS.flickLine, 2);
   assert.equal(REEL_TUNE_DEFAULTS.shortStroke, 0.5);
   assert.equal(REEL_TUNE_DEFAULTS.longStroke, 2);
   assert.equal(
@@ -206,7 +206,7 @@ test("tuning clamps zero, negative, and runaway values", () => {
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "coastTime", 1).coastTime, 3.1);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "autoBrake", -1).autoBrake, 21.5);
     assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, coastTime: 0 }, "coastTime", -1).coastTime, 0);
-    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickLine", 1).flickLine, 0.5);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickLine", 1).flickLine, 2.1);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "shortStroke", -1).shortStroke, 0.4);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "longStroke", 1).longStroke, 2.1);
     assert.equal(REEL_TUNE_DEFAULTS.nudgeSpeed, 4);
@@ -267,7 +267,7 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(without.against, 72);
     assert.equal(without.flickCurve, 1);
     assert.equal(without.coastBrake, 3);
-    assert.equal(without.flickLine, 0.4);
+    assert.equal(without.flickLine, 2);
     assert.equal(without.shortStroke, 0.5);
     assert.equal(without.longStroke, 2);
     assert.equal(without.nudgeSpeed, 4);
@@ -297,7 +297,7 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(saved.still, 18);
     assert.equal(saved.light, 18);
     assert.equal(saved.against, 33);
-    assert.equal(saved.flickLine, 0.4);
+    assert.equal(saved.flickLine, 2);
     assert.equal(saved.shortStroke, 0.5);
     assert.equal(saved.longStroke, 2);
     assert.equal(saved.nudgeSpeed, 4);
@@ -333,7 +333,7 @@ test("the settled defaults and Reset are Edwin's tune", () => {
     still: 20,
     light: 20,
     against: 72,
-    flickLine: 0.4,
+    flickLine: 2,
     shortStroke: 0.5,
     longStroke: 2,
     nudgeSpeed: 4,

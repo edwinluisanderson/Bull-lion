@@ -168,11 +168,13 @@ function lastStroke(samples: FlickSample[]): FlickSample[] {
 }
 
 /**
- * The live stroke judge. Defaults use the same constants as round 11b.
+ * The live stroke judge. The saved flick line is the settle threshold,
+ * including the default of 2 faces/sec. A line still on the old coast
+ * constant keeps that constant's knee.
  */
 function strokeTune(): { line: number; knee: number; shortPx: number; longPx: number } {
   const tune = getReelTune();
-  const line = tune.flickLine === REEL_TUNE_DEFAULTS.flickLine ? FLICK_COAST_SPEED : tune.flickLine;
+  const line = tune.flickLine;
   const knee = line === FLICK_COAST_SPEED ? FLICK_SPEED_KNEE : line * (FLICK_SPEED_KNEE / FLICK_COAST_SPEED);
   const shortPx =
     tune.shortStroke === REEL_TUNE_DEFAULTS.shortStroke
@@ -943,7 +945,7 @@ export const SPIN_CONTACT_EPSILON = 1e-3;
 
 /**
  * What a finger-up does.
- * A fast lift is at or above {@link FLICK_COAST_SPEED}.
+ * A fast lift is at or above the flick line.
  * If the reel was spinning the same way when the finger touched it, the
  * release is that contact speed plus the shaped thrown speed, up to Flick boost,
  * even if the swipe grabbed the reel on the way. A reel that was still at
