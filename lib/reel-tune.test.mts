@@ -60,7 +60,7 @@ function memoryStorage(): TuneStorage & { dump(): string | null } {
 test("tuning defaults are the plain-unit rates", () => {
   resetReelTune(null);
   assert.equal(REEL_TUNE_STORAGE_KEY, "bull-lion.reel-tune.v4");
-  assert.equal(REEL_TUNE_FIELDS.length, 14);
+  assert.equal(REEL_TUNE_FIELDS.length, 15);
   assert.equal(REEL_TUNE_FIELDS.map((field) => field.label).some((label) => label.startsWith("Edge")), false);
   assert.equal(
     REEL_TUNE_FIELDS.findIndex((field) => field.key === "flickStrength"),
@@ -209,6 +209,17 @@ test("tuning clamps zero, negative, and runaway values", () => {
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "flickLine", 1).flickLine, 0.5);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "shortStroke", -1).shortStroke, 0.4);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "longStroke", 1).longStroke, 2.1);
+    assert.equal(REEL_TUNE_DEFAULTS.nudgeSpeed, 3);
+    assert.equal(clampTuneValue("nudgeSpeed", -1), 0);
+    assert.equal(clampTuneValue("nudgeSpeed", 9), 8);
+    assert.equal(clampTuneValue("nudgeSpeed", "nope"), 3);
+    assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "nudgeSpeed", -1).nudgeSpeed, 2);
+    assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, nudgeSpeed: 0 }, "nudgeSpeed", -1).nudgeSpeed, 0);
+    assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, nudgeSpeed: 8 }, "nudgeSpeed", 1).nudgeSpeed, 8);
+    assert.equal(
+      REEL_TUNE_FIELDS.findIndex((field) => field.key === "nudgeSpeed"),
+      REEL_TUNE_FIELDS.findIndex((field) => field.key === "longStroke") + 1,
+    );
     const crossed = stepReelTune({ ...REEL_TUNE_DEFAULTS, shortStroke: 1.5, longStroke: 1.6 }, "shortStroke", 1);
     assert.equal(crossed.shortStroke, 1.6);
     assert.equal(crossed.longStroke, 1.7);
@@ -259,6 +270,7 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(without.flickLine, 0.4);
     assert.equal(without.shortStroke, 0.5);
     assert.equal(without.longStroke, 2);
+    assert.equal(without.nudgeSpeed, 3);
     const saved = readStoredTune(JSON.stringify({
       v: 4,
       values: {
@@ -288,6 +300,7 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(saved.flickLine, 0.4);
     assert.equal(saved.shortStroke, 0.5);
     assert.equal(saved.longStroke, 2);
+    assert.equal(saved.nudgeSpeed, 3);
     const tuned = readStoredTune(JSON.stringify({
       v: 4,
       values: { flickLine: 1.2, shortStroke: 1, longStroke: 3, still: 14 },
@@ -323,6 +336,7 @@ test("the settled defaults and Reset are Edwin's tune", () => {
     flickLine: 0.4,
     shortStroke: 0.5,
     longStroke: 2,
+    nudgeSpeed: 3,
   };
   const storage = memoryStorage();
   try {

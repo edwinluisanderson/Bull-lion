@@ -51,6 +51,8 @@ export type ReelTune = {
   shortStroke: number;
   /** Stroke length, in metal faces, at or above which the throw can reach First flick. */
   longStroke: number;
+  /** Slowest speed of a gentle nudge on the way to the next face. 0 leaves the plain ease. */
+  nudgeSpeed: number;
 };
 
 type FieldKey = keyof ReelTune;
@@ -192,6 +194,15 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     step: 0.1,
     fallback: 2,
   },
+  {
+    key: "nudgeSpeed",
+    label: "Min nudge speed (faces/sec)",
+    detail: "Slowest speed of a gentle nudge on its way to the next face. 0 leaves the plain ease.",
+    min: 0,
+    max: 8,
+    step: 1,
+    fallback: 3,
+  },
 ];
 
 export const REEL_TUNE_DEFAULTS: ReelTune = {
@@ -209,6 +220,7 @@ export const REEL_TUNE_DEFAULTS: ReelTune = {
   flickLine: 0.4,
   shortStroke: 0.5,
   longStroke: 2,
+  nudgeSpeed: 3,
 };
 
 export type ScreenBox = { left: number; top: number; right: number; bottom: number };
@@ -269,6 +281,7 @@ export function clampTune(input: Partial<ReelTune> | null | undefined): ReelTune
     flickLine: clampTuneValue("flickLine", source.flickLine ?? REEL_TUNE_DEFAULTS.flickLine),
     shortStroke: strokes.shortStroke,
     longStroke: strokes.longStroke,
+    nudgeSpeed: clampTuneValue("nudgeSpeed", source.nudgeSpeed ?? REEL_TUNE_DEFAULTS.nudgeSpeed),
   };
 }
 

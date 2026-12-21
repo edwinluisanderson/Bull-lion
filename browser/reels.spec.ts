@@ -321,3 +321,106 @@ test("gray faces are skipped on a nudge", async ({ page }) => {
     }
   }
 });
+
+test("min nudge speed holds 3 faces per second and the tune panel stores it", async ({ page }) => {
+  const glide = async (label: string, dy: number) => {
+    await waitStill(page, label);
+    const spot = await center(page, label);
+    return page.evaluate(
+      async ({ name, x, y, dy }) => {
+        const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const fire = (type: string, clientY: number) => {
+          const hit = document.elementFromPoint(x, y);
+          const slider = hit?.closest("[role=slider]") ?? window;
+          const target = type === "pointerdown" ? slider : window;
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              clientX: x,
+              clientY,
+              pointerId: 1,
+              pointerType: "touch",
+              button: 0,
+              buttons: type === "pointerup" ? 0 : 1,
+            }),
+          );
+        };
+        fire("pointerdown", y);
+        await sleep(75);
+        fire("pointermove", y + dy);
+        await sleep(40);
+        fire("pointerup", y + dy);
+        const samples: { position: number; velocity: number }[] = [];
+        const started = performance.now();
+        await new Promise<void>((resolve) => {
+          const tick = () => {
+            const reel = window.__reelDebug?.reels[name];
+            if (reel) samples.push({ position: reel.position, velocity: reel.velocity });
+            const last = samples[samples.length - 1];
+            const settled =
+              samples.length > 4 &&
+              last &&
+              Math.abs(last.velocity) < 1e-3 &&
+              Math.abs(last.position - Math.round(last.position)) < 1e-3;
+            if (settled || performance.now() - started > 1500) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        return samples;
+      },
+      { name: label, x: spot.x, y: spot.y, dy },
+    );
+  };
+
+  for (const label of REELS) {
+    const before = await read(page, label);
+    const samples = await glide(label, 12);
+    const end = samples[samples.length - 1];
+    expect(Math.abs(end.position - Math.round(end.position)), `${label} center`).toBeLessThan(1e-3);
+    expect(Math.round(end.position), `${label} next face`).not.toBe(before.index);
+    const cruise = samples.filter((sample) => Math.abs(Math.abs(sample.velocity) - 3) < 0.08);
+    expect(cruise.length, `${label} held 3`).toBeGreaterThan(1);
+    let furthest = samples[0]?.position ?? before.position;
+    for (const sample of samples) {
+      const retreated = sample.position - furthest;
+      if (retreated > 1e-3 && retreated < 1) expect(retreated, `${label} backward`).toBeLessThan(1e-3);
+      if (sample.position < furthest) furthest = sample.position;
+    }
+  }
+
+  await page.evaluate(() => {
+    localStorage.setItem("bull-lion.reel-tune.v4", JSON.stringify({ v: 4, values: { nudgeSpeed: 0, still: 14 } }));
+  });
+  await page.reload();
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  const off = await glide("Metal", 12);
+  const launched = off.find((sample) => Math.abs(sample.velocity) > 1);
+  expect(Math.abs(launched?.velocity ?? 0), "floor off").toBeGreaterThan(4);
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 5000 });
+  await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
+  await page.getByRole("button", { name: "Previous setting" }).click();
+  await expect(page.locator(".reel-tune-label")).toHaveText("Min nudge speed (faces/sec)");
+  await expect(page.locator(".reel-tune-value")).toHaveValue("0");
+  await page.getByRole("button", { name: "Increase Min nudge speed (faces/sec)" }).click();
+  await expect(page.locator(".reel-tune-value")).toHaveValue("1");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.locator(".reel-tune-value")).toHaveValue("3");
+
+  await page.evaluate(() => {
+    localStorage.setItem("bull-lion.reel-tune.v4", JSON.stringify({ v: 4, values: { still: 14 } }));
+  });
+  await page.reload();
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 5000 });
+  await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
+  await page.getByRole("button", { name: "Previous setting" }).click();
+  await expect(page.locator(".reel-tune-value")).toHaveValue("3");
+});

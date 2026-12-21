@@ -305,6 +305,8 @@ export function createReelEngine(options: {
   let flickDecel = 0;
   /** Sign of the lift. Later coast steps may not move against it. */
   let flickTravelDir = 0;
+  /** Gentle-nudge cruise, faces per second. 0 is the plain ease. */
+  let flickHoldSpeed = 0;
   /** Seconds of unchanged speed left before the auto brake. 0 is today's release. */
   let flickCoastLeft = 0;
   /**
@@ -711,6 +713,7 @@ export function createReelEngine(options: {
   function finishFlickLanding(stop: number) {
     flickStop = null;
     flickCoastLeft = 0;
+    flickHoldSpeed = 0;
     velocity = 0;
     camNotch = stop;
     setPos(stop);
@@ -743,6 +746,7 @@ export function createReelEngine(options: {
     flickDecel = plan.decel;
     flickCoastLeft = coast;
     flickTravelDir = Math.sign(releaseVelocity) || Math.sign(plan.velocity);
+    flickHoldSpeed = 0;
     velocity = coast > 0 ? releaseVelocity : plan.velocity;
     glideTarget = null;
     return plan;
@@ -769,6 +773,7 @@ export function createReelEngine(options: {
         velocity = step.velocity;
         if (flickTravelDir && (step.position - position) * flickTravelDir < -1e-4) {
           flickCoastLeft = 0;
+          flickHoldSpeed = 0;
           const plan = planFlickLanding({
             position,
             velocity: flickTravelDir * 1e-4,
@@ -788,6 +793,7 @@ export function createReelEngine(options: {
         }
         if (coastBrake > 0 && step.velocity === 0) {
           flickCoastLeft = 0;
+          flickHoldSpeed = 0;
           const plan = planFlickLanding({
             position: step.position,
             velocity: coastDir * 1e-4,
@@ -808,6 +814,27 @@ export function createReelEngine(options: {
         }
         setPos(step.position);
         continue;
+      }
+      if (flickHoldSpeed > 0) {
+        const dir = flickTravelDir || Math.sign(velocity) || 1;
+        const remain = (target - position) * dir;
+        const brake = Math.max(flickDecel, 1e-6);
+        const stopDist = (flickHoldSpeed * flickHoldSpeed) / (2 * brake);
+        if (remain > stopDist + 1e-4) {
+          const room = remain - stopDist;
+          const dt = Math.min(left, room / flickHoldSpeed, REEL_MAX_FRAME_DT - eased);
+          if (dt > 0) {
+            setPos(position + dir * flickHoldSpeed * dt);
+            velocity = dir * flickHoldSpeed;
+            left -= dt;
+            eased += dt;
+          }
+          if (eased >= REEL_MAX_FRAME_DT - 1e-9 || left <= 1e-8) return;
+          continue;
+        }
+        flickDecel = (flickHoldSpeed * flickHoldSpeed) / (2 * Math.max(remain, 1e-6));
+        velocity = dir * flickHoldSpeed;
+        flickHoldSpeed = 0;
       }
       if (eased >= REEL_MAX_FRAME_DT - 1e-9) return;
       const speed = Math.max(Math.abs(velocity), 1e-6);
@@ -1059,11 +1086,26 @@ export function createReelEngine(options: {
     }
     const distance = Math.abs(stop - position);
     const rate = Math.max(1, getReelTune().still);
+    const floor = Math.max(0, getReelTune().nudgeSpeed);
     flickTravelDir = dir;
     flickStop = stop;
-    flickDecel = rate;
     flickCoastLeft = 0;
-    velocity = dir * Math.sqrt(2 * rate * distance);
+    if (!(floor > 0)) {
+      flickHoldSpeed = 0;
+      flickDecel = rate;
+      velocity = dir * Math.sqrt(2 * rate * distance);
+    } else {
+      const stopDist = (floor * floor) / (2 * rate);
+      if (distance <= stopDist + 1e-6) {
+        flickHoldSpeed = 0;
+        flickDecel = (floor * floor) / (2 * distance);
+        velocity = dir * floor;
+      } else {
+        flickHoldSpeed = floor;
+        flickDecel = rate;
+        velocity = dir * floor;
+      }
+    }
     if (!landingWatch.played) landingWatch = armLandingWatch();
     setPhase("coast");
     schedule();
@@ -1781,6 +1823,7 @@ export function createReelEngine(options: {
       glideTarget = null;
       flickStop = null;
       flickCoastLeft = 0;
+      flickHoldSpeed = 0;
       stop();
       handedOff = false;
       clearHold();
@@ -1868,6 +1911,7 @@ export function createReelEngine(options: {
       glideTarget = null;
       flickStop = null;
       flickCoastLeft = 0;
+      flickHoldSpeed = 0;
       fingerBraking = false;
       holdAim = null;
       fingerTrace = [];

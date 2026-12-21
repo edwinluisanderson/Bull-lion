@@ -1344,6 +1344,93 @@ test("gauge slow nudges and 30 px/s drags", () => {
   assert.deepEqual(misses, []);
 });
 
+test("a gentle nudge holds the min nudge speed on every reel", () => {
+  const glide = (count: number, dir: number, distance: number, blocked?: Set<number>) => {
+    const reel = clocked(count, {
+      isEnabled: (index) => !blocked?.has(faceOf(index, count)),
+    });
+    const trace: { position: number; velocity: number }[] = [];
+    try {
+      let y = 400;
+      let time = 8_000;
+      reel.engine.pointerDown(y, time, 0, 258);
+      const steps = Math.max(1, Math.round(200 / 75));
+      for (let step = 0; step < steps; step += 1) {
+        y += (dir * distance) / steps;
+        time += 75;
+        reel.engine.pointerMove(y, time);
+        reel.pump(75);
+      }
+      reel.engine.pointerUp(y, time);
+      const forward = -dir;
+      let previous = reel.read().position;
+      trace.push(reel.read());
+      for (
+        let frame = 0;
+        frame < 400 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+        frame += 1
+      ) {
+        reel.pump(16);
+        const next = reel.read();
+        const delta = (next.position - previous) * forward;
+        if (Math.abs(next.position - previous) > 1e-8 && Math.abs(next.position - previous) < 1) {
+          assert.ok(delta >= -1e-9, `backed ${previous} -> ${next.position}`);
+        }
+        if (Math.abs(next.velocity) > 1e-6 && Math.abs(trace[trace.length - 1].velocity) > 1e-6) {
+          assert.ok(Math.abs(next.velocity) <= Math.abs(trace[trace.length - 1].velocity) + 1e-6, "speed rose");
+        }
+        trace.push(next);
+        previous = next.position;
+      }
+      return { landed: reel.read(), trace, forward };
+    } finally {
+      reel.restore();
+    }
+  };
+
+  for (const count of [16, 5, 9]) {
+    for (const dir of [1, -1]) {
+      setReelTune({ nudgeSpeed: 3 });
+      const held = glide(count, dir, 10);
+      const face = faceOf(held.landed.position, count);
+      assert.equal(face, faceOf(4 - dir, count), `count ${count} dir ${dir} face ${face}`);
+      assert.ok(Math.abs(held.landed.position - Math.round(held.landed.position)) < 1e-4);
+      const moving = held.trace.filter((sample) => Math.abs(sample.velocity) > 0.2);
+      assert.ok(moving.length > 2, "the nudge did not travel");
+      const cruise = moving.filter((sample) => Math.abs(Math.abs(sample.velocity) - 3) < 0.05);
+      assert.ok(cruise.length >= 2, `count ${count} dir ${dir} did not hold 3 faces/s`);
+      setReelTune({ nudgeSpeed: 0 });
+      const plain = glide(count, dir, 10);
+      assert.equal(faceOf(plain.landed.position, count), faceOf(4 - dir, count));
+      const first = plain.trace.find((sample) => Math.abs(sample.velocity) > 1);
+      assert.ok(first && Math.abs(first.velocity) > 4, `floor off launched at ${first?.velocity}`);
+    }
+  }
+
+  setReelTune({ nudgeSpeed: 3 });
+  const blocked = new Set<number>([3]);
+  const skipped = glide(16, 1, 12, blocked);
+  assert.equal(faceOf(skipped.landed.position, 16), 2, `gray stop was used ${skipped.landed.position}`);
+
+  setReelTune({ nudgeSpeed: 3 });
+  const reel = clocked(9);
+  try {
+    let y = 400;
+    const time = 8_000;
+    reel.engine.pointerDown(y, time, 0, 258);
+    y += 2;
+    reel.engine.pointerMove(y, time + 80);
+    reel.pump(80);
+    reel.engine.pointerUp(y, time + 160);
+    for (let frame = 0; frame < 80; frame += 1) reel.pump(16);
+    assert.equal(faceOf(reel.read().position, 9), 4);
+    assert.ok(Math.abs(reel.read().position - 4) < 1e-4);
+  } finally {
+    reel.restore();
+    resetReelTune(null);
+  }
+});
+
 test("no reel moves backward after a lift", () => {
   const throws = [
     { name: "gentle", distance: 90, gap: 140 },
