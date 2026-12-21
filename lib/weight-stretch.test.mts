@@ -500,3 +500,52 @@ test("an ounce stretch never fills the gap with gram faces", () => {
     assert.equal(/\d+ g$/.test(label.mark), false);
   }
 });
+
+test("a nested one-gram pass dedupes in order and is not rebuilt on every move", () => {
+  const anchor = 210;
+  const pin = 220;
+  const sequence = [211, 212, 213, 214, 215, 216, 217, 218, 219];
+  const continued: number[] = [];
+  for (let gram = 221; gram <= 999; gram += 1) continued.push(gram);
+  const messy = continued.flatMap((value) => [value, value + 1e-9 * value]);
+  const started = performance.now();
+  let run: number[] = [];
+  for (let pass = 0; pass < 40; pass += 1) {
+    run = passRun({
+      anchor,
+      pin: pin + 1e-9 * pin,
+      sequence: [...sequence, 215 + 1e-8],
+      continued: messy,
+      stops,
+    });
+  }
+  const elapsed = performance.now() - started;
+  assert.equal(run[0], 210);
+  assert.equal(run[1], 211);
+  assert.equal(run.at(-1), 999);
+  assert.equal(run.includes(1000), false);
+  assert.equal(run.filter((value) => Math.abs(value - 215) < 1e-6).length, 1);
+  assert.equal(run.filter((value) => Math.abs(value - 220) < 1e-6).length, 1);
+  assert.equal(run.length, 790);
+  for (let index = 1; index < run.length; index += 1) {
+    assert.ok(run[index] > run[index - 1] + 0.5, `${run[index - 1]} then ${run[index]}`);
+  }
+  assert.ok(elapsed < 250, `40 nested passRun calls took ${elapsed.toFixed(1)}ms`);
+
+  const near = passRun({
+    anchor: 0.5,
+    pin: 0.5 + 4e-7,
+    sequence: [0.5 + 2e-7],
+    continued: [0.75],
+    stops: [],
+  });
+  assert.deepEqual(near, [0.5, 0.75]);
+  const apart = passRun({ anchor: 210, pin: 211, sequence: [], continued: [], stops: [] });
+  assert.deepEqual(apart, [210, 211]);
+
+  const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
+  const passState = reel.slice(reel.indexOf("function passState"), reel.indexOf("function layoutNow"));
+  assert.equal(passState.includes("passRun"), false);
+  const handoff = reel.slice(reel.indexOf("if (!layout.handoff"), reel.indexOf("function releaseStretch"));
+  assert.match(handoff, /passRun\(/);
+});

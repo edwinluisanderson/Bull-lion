@@ -5,14 +5,17 @@ import test from "node:test";
 
 import { createReelEngine, type StretchConfig, type StretchFrame } from "@/components/reel";
 import { beginReelPointer, type ReelPointerEvent } from "@/lib/reel-pointer";
-import { brakeDecel, REEL_SPEED_CAP, stopsCrossed } from "@/lib/drum";
+import { brakeDecel, nearestEnabledNotch, REEL_SPEED_CAP, stopsCrossed } from "@/lib/drum";
 import {
   advanceFlickLanding,
   FINGER_BRAKE_HARD,
   FINGER_BRAKE_LIGHT,
   FINGER_BRAKE_OPPOSE,
+  DIAL_IN_REST_MS,
   FINGER_BRAKE_STILL,
   FINGER_GRAB_SPEED,
+  FINGER_REST_EMPTY_MS,
+  FINGER_REST_MS,
   FINGER_STILL_SPEED,
   FLICK_REFERENCE_FACE_PX,
   FLICK_TOP_SPEED,
@@ -4113,6 +4116,81 @@ test("a short one-way nudge from the start still advances to the next enabled st
       const skipped = nudge(count, 3);
       assert.equal(skipped.velocity, 0, `count ${count} gray still moving`);
       assert.equal(faceOf(skipped.position, count), faceOf(2, count), `count ${count} used the gray face ${skipped.position}`);
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a dial-in hold snaps to the nearest lit stop at 300ms, and a spinning brake does not wait", () => {
+  assert.equal(FINGER_REST_MS, 60);
+  assert.equal(FINGER_REST_EMPTY_MS, 120);
+  assert.equal(DIAL_IN_REST_MS, 300);
+  resetReelTune(null);
+  try {
+    for (const count of [5, 9, 16]) {
+      for (const fraction of [0.3, 0.7]) {
+        const reel = clocked(count);
+        try {
+          let y = 400;
+          let time = 8_000;
+          reel.engine.pointerDown(y, time, 0, 258);
+          const distance = REEL_ITEM_HEIGHT * fraction;
+          for (let step = 1; step <= 8; step += 1) {
+            y += distance / 8;
+            time += 16;
+            reel.engine.pointerMove(y, time);
+            reel.pump(16);
+          }
+          const placed = reel.read().position;
+          const nearest = nearestEnabledNotch(placed, count, () => true);
+          assert.ok(Math.abs(nearest - placed) < 0.5 + 1e-6, `nearest ${nearest} from ${placed}`);
+          if (fraction < 0.5) assert.ok(nearest > placed, `backward nearest ${nearest} from ${placed}`);
+          const hold = (ms: number) => {
+            const frames = Math.round(ms / 16);
+            for (let frame = 0; frame < frames; frame += 1) {
+              time += 16;
+              reel.engine.pointerMove(y, time);
+              reel.pump(16);
+            }
+          };
+          hold(240);
+          assert.ok(
+            Math.abs(reel.read().position - placed) < 1e-3,
+            `count ${count} fraction ${fraction} snapped early to ${reel.read().position}`,
+          );
+          for (let frame = 0; frame < 40 && Math.abs(reel.read().position - nearest) > 1e-4; frame += 1) {
+            time += 16;
+            reel.engine.pointerMove(y, time);
+            reel.pump(16);
+          }
+          assert.ok(
+            Math.abs(reel.read().position - nearest) < 1e-4,
+            `count ${count} fraction ${fraction} landed ${reel.read().position} want ${nearest}`,
+          );
+          assert.equal(reel.read().velocity, 0);
+        } finally {
+          reel.restore();
+        }
+      }
+    }
+
+    const spinning = clocked(9);
+    try {
+      throwFromRest(spinning, 1400, 5_000);
+      spinning.pump(16);
+      const speed = Math.abs(spinning.read().velocity);
+      assert.ok(speed > 2, `not spinning ${speed}`);
+      spinning.engine.pointerDown(400, 8_000, 0, 258);
+      spinning.pump(16);
+      spinning.pump(16);
+      assert.ok(Math.abs(spinning.read().velocity) < speed, "brake waited for the dial-in pause");
+      let frames = 2;
+      for (; frames < 400 && spinning.read().velocity !== 0; frames += 1) spinning.pump(16);
+      assert.equal(spinning.read().velocity, 0);
+      assert.ok(frames * 16 < 1200, `brake took ${frames * 16}ms`);
+    } finally {
+      spinning.restore();
     }
   } finally {
     resetReelTune(null);

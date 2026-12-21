@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { dragFollowShown } from "@/components/reel";
 import { METAL_CATALOG } from "@/lib/metals";
 import {
   NAME_DRUM_CUT_H,
@@ -170,4 +171,36 @@ test("the plate keeps a plain brass hole and the metal reel drives it live", () 
   assert.equal(tick.includes("haptic"), false);
   const drumUi = readFileSync(new URL("../components/name-drum.tsx", import.meta.url), "utf8");
   assert.equal(/onPointer|onTouch|onClick/.test(drumUi), false);
+});
+
+test("a metal drag keeps the name roller between stops, not only on commit", () => {
+  const defer = reel.slice(reel.indexOf("deferKinetics:"), reel.indexOf("flushKinetics:"));
+  assert.match(defer, /if \(driveNameDrum\)/);
+  assert.match(defer, /dragFollowShown\(/);
+  assert.match(defer, /publishNameDrum\(/);
+  assert.match(defer, /noteNameDrumMotion\(/);
+  assert.match(reel, /publishNameDrum\(shown, velocity\)/);
+
+  resetNameDrumForTests();
+  const view = {
+    items: [{ mark: "Au", detail: "gold" }],
+    bend: 0,
+    stretching: false,
+    guest: null,
+    centerOverride: null,
+  };
+  const trace = [4, 4.22, 4.58, 4.91, 5.17];
+  for (const position of trace) {
+    const shown = dragFollowShown(position, view);
+    publishNameDrum(shown, -1.4);
+    noteNameDrumMotion(shown);
+    assert.equal(readNameDrum().position, position, `roller left ${position}`);
+    assert.equal(readNameDrum().velocity, -1.4);
+  }
+  assert.ok(Math.abs(readNameDrum().position - Math.round(readNameDrum().position)) > 0.1);
+  const bent = dragFollowShown(4.4, { ...view, bend: 18 });
+  publishNameDrum(bent, 0.2);
+  assert.ok(Math.abs(bent - (4.4 - 1)) < 1e-9, `bend shift ${bent}`);
+  assert.equal(readNameDrum().position, bent);
+  resetNameDrumForTests();
 });

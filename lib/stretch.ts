@@ -731,8 +731,43 @@ export function passThroughValues(input: {
 }
 
 /**
+ * Bucket for {@link sameStop}. A pair inside that tolerance shares a key or a
+ * neighbor; the push still confirms with `sameStop`, so order and tolerance
+ * match the old scan. Distinct gram steps stay in different buckets.
+ */
+function stopKeys(value: number): { primary: string; probes: string[] } {
+  if (!Number.isFinite(value)) return { primary: "x", probes: ["x"] };
+  const abs = Math.abs(value);
+  const probes = new Set<string>();
+  const addAbs = (base: number) => {
+    for (let delta = -2; delta <= 2; delta += 1) probes.add(`a:${base + delta}`);
+  };
+  const addLog = (signed: number) => {
+    for (let delta = -2; delta <= 2; delta += 1) probes.add(`l:${signed + delta}`);
+  };
+  let primary: string;
+  if (!(abs > 0)) {
+    primary = "a:0";
+    addAbs(0);
+    return { primary, probes: [...probes] };
+  }
+  if (abs < 1) primary = `a:${Math.round(value / 1e-6)}`;
+  else {
+    const sign = value < 0 ? -1 : 1;
+    primary = `l:${sign * Math.round(Math.log(abs) / 1e-6)}`;
+  }
+  if (abs < 1.000002) addAbs(Math.round(value / 1e-6));
+  if (abs >= 0.999998) {
+    const sign = value < 0 ? -1 : 1;
+    addLog(sign * Math.round(Math.log(abs) / 1e-6));
+  }
+  return { primary, probes: [...probes] };
+}
+
+/**
  * Every custom this stretch has crossed, in pull order, with nothing repeated.
  * The printed stop at the end is not included; it is the next face after the run.
+ * Dedup is a Set of tolerance buckets, in first-seen order.
  */
 export function passRun(input: {
   anchor: number;
@@ -743,9 +778,21 @@ export function passRun(input: {
 }): number[] {
   const printed = (value: number) => input.stops.some((stop) => sameStop(stop, value));
   const run: number[] = [];
+  const seen = new Set<string>();
+  const kept = new Map<string, number[]>();
   const push = (value: number) => {
-    if (printed(value) || run.some((kept) => sameStop(kept, value))) return;
+    if (printed(value)) return;
+    const keys = stopKeys(value);
+    for (const key of keys.probes) {
+      if (!seen.has(key)) continue;
+      const list = kept.get(key);
+      if (list?.some((prior) => sameStop(prior, value))) return;
+    }
     run.push(value);
+    seen.add(keys.primary);
+    const list = kept.get(keys.primary);
+    if (list) list.push(value);
+    else kept.set(keys.primary, [value]);
   };
   push(input.anchor);
   for (const value of input.sequence) push(value);

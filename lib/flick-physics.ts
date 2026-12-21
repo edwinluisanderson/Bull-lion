@@ -46,6 +46,12 @@ export const FINGER_REST_MS = 60;
 export const FINGER_REST_EMPTY_MS = 120;
 
 /**
+ * How long a finger already holding a reel must stay still before the
+ * dial-in snap. Spinning-reel braking keeps the shorter rest above.
+ */
+export const DIAL_IN_REST_MS = 300;
+
+/**
  * A rest is every sample in that window staying inside this spread,
  * max y minus min y. About 4px, so a ±2px wobble still counts as still.
  * The same 4px is how far a finger may wander from the rest anchor
@@ -255,7 +261,31 @@ export function flickReleaseVelocity(samples: FlickSample[]): number {
   const dt = last.t - first.t;
   const dy = last.y - first.y;
   if (!(dt > 0) || Math.abs(dy) < FLICK_MOVE_PX) return 0;
-  return scaleThrow(flickStopsPerSecond((dy / dt) * 1000), Math.abs(dy));
+  return scaleThrow(flickStopsPerSecond((dy / stalledStrokeDt(stroke, dt)) * 1000), Math.abs(dy));
+}
+
+/**
+ * A blocked main thread inserts one long gap into an otherwise even stroke.
+ * That gap is not the finger slowing down. Drop the extra wait so a medium
+ * push still clears the flick line. Evenly slow strokes are unchanged.
+ */
+function stalledStrokeDt(samples: FlickSample[], span: number): number {
+  const gaps: number[] = [];
+  for (let index = 1; index < samples.length; index += 1) {
+    const dt = samples[index].t - samples[index - 1].t;
+    const dy = samples[index].y - samples[index - 1].y;
+    if (dt > 0 && Math.abs(dy) >= FLICK_MOVE_PX) gaps.push(dt);
+  }
+  if (gaps.length < 4) return span;
+  const ordered = gaps.slice().sort((left, right) => left - right);
+  const median = ordered[Math.floor(ordered.length / 2)];
+  if (!(median > 0)) return span;
+  let extra = 0;
+  for (const gap of gaps) {
+    if (gap > median * 2 && gap - median >= 40) extra += gap - median;
+  }
+  const corrected = span - extra;
+  return corrected > 0 ? corrected : span;
 }
 
 /**

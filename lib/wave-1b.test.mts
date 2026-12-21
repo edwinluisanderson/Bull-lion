@@ -95,7 +95,7 @@ test("two fingers release a captured control and do not keep the page", () => {
   releaseForPinch();
   assert.equal(released, 1);
   assert.match(reel, /pointerCancel\(\)/);
-  assert.match(reel, /touchAction: "pinch-zoom"/);
+  assert.match(reel, /touchAction: "none"/);
   assert.match(lever, /releasePointerCapture/);
   assert.match(lever, /onPinchRelease/);
   assert.match(swipe, /abortForPinch/);

@@ -34,6 +34,7 @@ import { detentForStop } from "@/lib/spin-gate";
 import {
   advanceFlickLanding,
   FINGER_GRAB_SPEED,
+  DIAL_IN_REST_MS,
   FINGER_REST_DRIFT_PX,
   FINGER_REST_EMPTY_MS,
   FINGER_REST_MS,
@@ -323,6 +324,8 @@ export function createReelEngine(options: {
   let fingerTrace: { y: number; t: number }[] = [];
   /** Frame-clock time of this press. A rest needs a full 60ms of contact. */
   let fingerDownAt = 0;
+  /** Frame-clock time of the last real dial movement. A still hold snaps after 300ms. */
+  let lastDialMoveAt = 0;
   /** Last finger y, kept after the trace window drops it, so a later jump is still a move. */
   let fingerLastY: number | null = null;
   let fingerJumpAt = 0;
@@ -1064,12 +1067,20 @@ export function createReelEngine(options: {
    */
   function noteFingerMotion(y: number) {
     const t = performance.now();
-    if (fingerLastY != null && Math.abs(y - fingerLastY) > FINGER_REST_SPREAD_PX) fingerJumpAt = t;
+    const prev = fingerLastY;
+    if (prev != null && Math.abs(y - prev) > FINGER_REST_SPREAD_PX) fingerJumpAt = t;
     fingerLastY = y;
     fingerTrace.push({ y, t });
     const cutoff = t - FINGER_REST_MS;
     while (fingerTrace.length > 3 && fingerTrace[0].t < cutoff) fingerTrace.shift();
-    if (!fingerSpreadResting(t)) {
+    const dy = prev == null ? 0 : y - prev;
+    const moved = Math.abs(dy) > 1e-3;
+    const window = fingerRestWindow(t);
+    const resting = fingerSpreadResting(t);
+    // Still samples and ±2px wobble do not extend the dial-in clock.
+    // A one-way crawl, or any sample that is not a rest, does.
+    if (prev == null || (window.steady && moved) || !resting) lastDialMoveAt = t;
+    if (!resting) {
       fingerLanded = false;
       holdAim = null;
     }
@@ -1107,11 +1118,6 @@ export function createReelEngine(options: {
     }
   }
 
-  /**
-   * The reel was grabbed between faces and the finger has since rested.
-   * Ease forward, in the last travel direction, onto the next lit stop.
-   * Against never does this.
-   */
   /** Leave the face under the finger for the next lit stop. Does not ease backward. */
   function leaveStartFace(dir: number) {
     const stop = nextLitStop(position, dir, reelCount(), enabledExpanded);
@@ -1144,11 +1150,19 @@ export function createReelEngine(options: {
       }
     }
     if (!landingWatch.played) landingWatch = armLandingWatch();
+    options.setKinetics(position, velocity);
     setPhase("coast");
     schedule();
   }
 
-  function resumeRestEase() {
+  /**
+   * The reel was grabbed between faces and the finger has since rested.
+   * A short drift lands on the face already under the finger.
+   * A dial-in hold waits {@link DIAL_IN_REST_MS}, then eases to the true
+   * nearest lit stop, including one step back. A spinning brake never
+   * comes through here.
+   */
+  function resumeRestEase(now = performance.now()) {
     if (fingerLanded || !drag || rideKind === "oppose") return;
     const drifted = fingerLastY == null ? 0 : Math.abs(fingerLastY - fingerDownY);
     if (onLitCenter(position) || drifted <= FLICK_MOVE_PX) {
@@ -1158,27 +1172,31 @@ export function createReelEngine(options: {
       landUnderFinger();
       return;
     }
-    const pushed =
+    if (lastDialMoveAt <= 0 || now - lastDialMoveAt < DIAL_IN_REST_MS) return;
+    const home = nearestEnabledSlot(position);
+    if (!(Math.abs(home - position) > 1e-4)) {
+      velocity = 0;
+      landUnderFinger();
+      return;
+    }
+    const dir = Math.sign(home - position) || lastTravelDir || -1;
+    const travel =
       lastTravelDir ||
       (fingerLastY != null && fingerLastY !== fingerDownY ? -Math.sign(fingerLastY - fingerDownY) : 0);
-    const dir = pushed || -1;
-    const stop = nextLitStop(position, dir, reelCount(), enabledExpanded);
-    if (stop == null) {
-      landUnderFinger();
-      return;
-    }
-    const distance = (stop - position) * dir;
-    if (!(distance > 1e-4)) {
+    // Nearest can sit slightly behind the drag. That one step snaps.
+    // A nearest that is still ahead eases forward, the way a nudge does.
+    if (travel && dir !== travel) {
       velocity = 0;
-      setPos(stop);
+      setPos(home);
       landUnderFinger();
       return;
     }
+    const distance = Math.abs(home - position);
     if (!(Math.abs(velocity) > 1e-4)) {
       const rate = Math.max(1, getReelTune().still);
       velocity = dir * Math.sqrt(2 * rate * distance);
     }
-    holdAim = stop;
+    holdAim = home;
     fingerBraking = true;
   }
 
@@ -1303,7 +1321,7 @@ export function createReelEngine(options: {
       // A grabbed reel with a resting finger is not braking, but the frame
       // clock still has to run so a hold with no pointer events can ease
       // onto the next lit face.
-      if (!fingerBraking && drag && !fingerLanded && fingerIsResting(now)) resumeRestEase();
+      if (!fingerBraking && drag && !fingerLanded && fingerIsResting(now)) resumeRestEase(now);
       if (fingerBraking) stepBrake(brakeSeconds, now);
       if (drag && !fingerLanded && raf === 0) raf = requestAnimationFrame(tick);
       return;
@@ -1478,8 +1496,9 @@ export function createReelEngine(options: {
             cap,
             step,
           });
-    const run = origin ? passRun({ anchor: origin.anchor, pin, sequence, continued, stops }) : [];
-    return { sequence, pin, continued, terminal, run };
+    // The deduped run is only needed when the stretch hands off. Building it
+    // here ran on every pointermove, and a nested 1 g stretch is ~790 stops.
+    return { sequence, pin, continued, terminal };
   }
 
   function layoutNow(direction: StretchDirection, travel: number): StretchLayout | null {
@@ -1639,7 +1658,17 @@ export function createReelEngine(options: {
     const plan = passState(slideDirection);
     // A pass-through keeps every custom it crossed, in order, and lands on the last one.
     // The short gap back to the pin would replay those customs before the real stop.
-    const sequence = plan.continued.length > 0 ? plan.run : plan.sequence;
+    const run =
+      stretchOrigin && plan.continued.length > 0
+        ? passRun({
+            anchor: stretchOrigin.anchor,
+            pin: plan.pin,
+            sequence: plan.sequence,
+            continued: plan.continued,
+            stops: options.getStretch()?.stops ?? [],
+          })
+        : [];
+    const sequence = plan.continued.length > 0 ? run : plan.sequence;
     if (sequence.length === 0 && guest?.run?.length) {
       const rolled = rollGuestWindow({
         position,
@@ -1846,6 +1875,7 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = performance.now();
+      lastDialMoveAt = 0;
       fingerDownY = y;
       lastTravelDir = Math.abs(velocity) > 1e-4 ? Math.sign(velocity) : 0;
       rideKind = null;
@@ -1980,6 +2010,7 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = 0;
+      lastDialMoveAt = 0;
       fingerDownY = 0;
       lastTravelDir = 0;
       dragFingerDir = 0;
@@ -2062,6 +2093,7 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = 0;
+      lastDialMoveAt = 0;
       fingerDownY = 0;
       rideKind = null;
       spinAtContact = 0;
@@ -2391,6 +2423,7 @@ export function createReelEngine(options: {
       fingerJumpAt = 0;
       restAnchor = null;
       fingerDownAt = 0;
+      lastDialMoveAt = 0;
       fingerDownY = 0;
       lastTravelDir = 0;
       rideKind = null;
@@ -2409,12 +2442,17 @@ type DragView = {
   centerOverride: { mark: string; detail: string } | null;
 };
 
+/** Live face the metal name roller should show while a drag paints between stops. */
+export function dragFollowShown(position: number, view: DragView): number {
+  const guest = view.guest;
+  const projected = guest == null ? position : guest.run?.length ? position : projectGuest(position, guest);
+  return projected - view.bend / STOP_DEGREES;
+}
+
 /** Move the faces with the finger without waiting on a React render. */
 function paintDragFollow(viewport: HTMLElement, position: number, view: DragView) {
   if (view.stretching || view.items.length === 0) return;
-  const guest = view.guest;
-  const projected = guest == null ? position : guest.run?.length ? position : projectGuest(position, guest);
-  const shown = projected - view.bend / STOP_DEGREES;
+  const shown = dragFollowShown(position, view);
   paintReelWindow(viewport, {
     shown,
     items: view.items,
@@ -2651,6 +2689,11 @@ export function Reel({
         publishDebug(next, speed);
         const viewport = viewportRef.current;
         if (viewport) paintDragFollow(viewport, next, dragView.current);
+        if (driveNameDrum) {
+          const shownNow = dragFollowShown(next, dragView.current);
+          publishNameDrum(shownNow, speed);
+          noteNameDrumMotion(shownNow);
+        }
       },
       flushKinetics: () => {
         if (gate.raf) cancelAnimationFrame(gate.raf);
@@ -2810,7 +2853,7 @@ export function Reel({
               ? "reel-viewport is-rolling"
               : "reel-viewport"
         }
-        style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "pinch-zoom" }}
+        style={{ height: REEL_ITEM_HEIGHT * 3, touchAction: "none" }}
         onPointerDown={(event) => {
           unlockReelClick();
           unlockStretchPops();
