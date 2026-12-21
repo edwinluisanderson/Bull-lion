@@ -20,10 +20,13 @@ test("touches on the Stack reel side of the PULL ball go to the reel", async ({ 
       if (node?.closest("[aria-label='Count reel']")) return "count";
       return node?.className?.toString?.() ?? "other";
     };
+    const layer = ball.querySelector(".pull-ball-hit");
     const x = Math.min(box.right - 2, reel.right - 3);
     return {
       overlap: reel.right - box.left,
-      clip: ball.style.clipPath,
+      ballClip: getComputedStyle(ball).clipPath,
+      hitClip: layer instanceof HTMLElement ? layer.style.clipPath : "",
+      paintedEvents: getComputedStyle(ball).pointerEvents,
       cut: ball.getAttribute("data-reel-cut"),
       ballLeft: box.left,
       reelRight: reel.right,
@@ -36,6 +39,9 @@ test("touches on the Stack reel side of the PULL ball go to the reel", async ({ 
   });
   expect(hit).not.toBeNull();
   expect(hit!.overlap).toBeGreaterThan(0);
+  expect(hit!.ballClip, JSON.stringify(hit)).toBe("none");
+  expect(hit!.paintedEvents).toBe("none");
+  expect(hit!.hitClip).toContain("inset");
   expect(hit!.onReel, JSON.stringify(hit)).toBe("count");
   expect(hit!.onBall).toBe("ball");
   expect(hit!.onTop).toBe("ball");

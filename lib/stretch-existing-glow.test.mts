@@ -207,9 +207,10 @@ test("Edwin's 100 → 70 → 76, then 80 → 76, lights only new stops on count 
   }
 });
 
-test("the stretch rim is painted on the centered face, not the pin", () => {
+test("the stretch rim is painted on the pin seam, and only while the live target is lit", () => {
   const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
-  const paint = reel.slice(reel.indexOf('className="stretch-rim"') - 180, reel.indexOf('className="stretch-rim"'));
-  assert.match(paint, /row\.centered && rimOpacity > 0/);
-  assert.equal(paint.includes('row.role === "pin"'), false);
+  const paint = reel.slice(reel.indexOf('className="stretch-rim"') - 220, reel.indexOf('className="stretch-rim"'));
+  assert.match(paint, /row\.role === "pin" && rimOpacity > 0/);
+  assert.match(reel, /const rimOpacity = stretchFrame\?\.rim\.opacity \?\? 0/);
+  assert.match(reel, /stopsAlreadyShowing\(/);
 });

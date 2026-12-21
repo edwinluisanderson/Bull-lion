@@ -1094,7 +1094,26 @@ button,
     0 6px 8px rgba(0, 0, 0, 0.45);
   cursor: grab;
   touch-action: none;
+  pointer-events: none;
+}
+
+/* Touch target only. The painted ball stays round; this layer takes the flat reel cut. */
+.pull-ball-hit {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  width: max(48px, calc(100% + 24px));
+  height: max(48px, calc(100% + 24px));
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
   pointer-events: auto;
+}
+
+.pull-ball.is-drag .pull-ball-hit {
+  cursor: grabbing;
 }
 
 /* Invisible grab ring. 12px past the visible ball, never under 48px.
@@ -1111,7 +1130,7 @@ button,
   border-radius: 50%;
   background: transparent;
   clip-path: inset(0 0 12px 12px);
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .pull-ball.is-rest {

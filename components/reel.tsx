@@ -2932,6 +2932,7 @@ export function Reel({
               <div
                 key={`${row.role}-${row.value}`}
                 className="symbol"
+                data-stretch-role={row.role}
                 style={{
                   height: REEL_ITEM_HEIGHT,
                   zIndex: row.role === "pin" ? 8 : 3,
@@ -2954,7 +2955,7 @@ export function Reel({
                   <span className="symbol-detail">
                     {(stretch?.label?.(row.value) ?? countFace(row.value)).detail}
                   </span>
-                  {row.centered && rimOpacity > 0 ? (
+                  {row.role === "pin" && rimOpacity > 0 ? (
                     <span
                       className="stretch-rim"
                       data-edge={stretchFrame.rim.edge}

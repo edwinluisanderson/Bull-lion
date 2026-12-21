@@ -17,7 +17,7 @@ import {
 } from "@/lib/lever-motion";
 import { leverRelease, leverTick } from "@/lib/lever-sound";
 import { onPinchRelease } from "@/lib/pinch-zoom";
-import { pullBallReelClip, pullReelCutPx } from "@/lib/pull-cut";
+import { PULL_RING_PAD_PX, pullBallReelClip, pullReelCutPx } from "@/lib/pull-cut";
 import { PULL_OPTICAL_NUDGE, PULL_WORD_PATH, PULL_WORD_SCALE } from "@/lib/pull-word";
 import { unlockReelClick, reelSnap } from "@/lib/reel-click";
 import { armSpinOverlay } from "@/lib/spin-overlay";
@@ -80,7 +80,7 @@ export function PullBall({
     if (!ball || !stack) return;
     const ballBox = ball.getBoundingClientRect();
     const reelRight = stack.getBoundingClientRect().right;
-    const cut = pullReelCutPx(ballBox.left, reelRight);
+    const cut = pullReelCutPx(ballBox.left - PULL_RING_PAD_PX, reelRight);
     setReelCut((current) => (current === cut ? current : cut));
   }
 
@@ -257,7 +257,6 @@ export function PullBall({
           style={{
             transform: `scale(${pullBallScale(progress).toFixed(4)})`,
             ...(motion === "rest" ? {} : { boxShadow: pullBallShadow(progress) }),
-            ...(reelClip ? { clipPath: reelClip } : {}),
           }}
           onPointerDown={(event) => {
             if (blurVeilBlocks()) return;
@@ -337,6 +336,7 @@ export function PullBall({
             fullPull();
           }}
         >
+          <span className="pull-ball-hit" aria-hidden="true" style={reelClip ? { clipPath: reelClip } : undefined} />
           <span className="pull-gloss" aria-hidden="true" />
           <svg className="pull-word" viewBox="0 0 100 100" aria-hidden="true">
             <defs>

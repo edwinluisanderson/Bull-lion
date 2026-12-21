@@ -16,19 +16,18 @@ export function pullReelCutPx(ballLeft: number, reelRight: number): number {
 }
 
 /**
- * Clip for the ball and its grab ring.
- * Negative insets keep the ring's top and right side hittable.
- * The left inset is the flat cut, so nothing left of the reel edge receives a touch.
+ * Clip for the invisible hit layer, whose box is already the ball plus the grab ring.
+ * `cutPx` is how far the reel's right edge sits in from that layer's left.
+ * The painted ball is not clipped.
  */
-export function pullBallReelClip(cutPx: number, pad = PULL_RING_PAD_PX): string | null {
+export function pullBallReelClip(cutPx: number): string | null {
   if (!(cutPx > 0) || !Number.isFinite(cutPx)) return null;
-  const reach = Number.isFinite(pad) && pad > 0 ? pad : 0;
-  return `inset(-${reach}px -${reach}px -${reach}px ${cutPx}px)`;
+  return `inset(0 0 0 ${cutPx}px)`;
 }
 
 /**
  * True when this point lands on the ball or the grab ring after the flat cut.
- * The ring's own left and bottom pad stay clipped, matching the stylesheet.
+ * Anything left of the Stack reel's right edge misses, including the ring.
  */
 export function pullTouchHitsBall(input: {
   ball: PullBox;
@@ -40,10 +39,11 @@ export function pullTouchHitsBall(input: {
   const pad = input.pad ?? PULL_RING_PAD_PX;
   const { ball, x, y } = input;
   if (!(ball.width > 0) || !(ball.height > 0)) return false;
-  const cut = pullReelCutPx(ball.left, input.reelRight);
-  const left = ball.left + cut;
+  const layerLeft = ball.left - pad;
+  const cut = pullReelCutPx(layerLeft, input.reelRight);
+  const left = layerLeft + cut;
   const right = ball.left + ball.width + pad;
   const top = ball.top - pad;
-  const bottom = ball.top + ball.height;
+  const bottom = ball.top + ball.height + pad;
   return x >= left && x < right && y >= top && y < bottom;
 }

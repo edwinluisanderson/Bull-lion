@@ -14,8 +14,8 @@ test("the flat cut follows the Stack reel's right edge", () => {
   assert.equal(cut, 18);
   assert.equal(pullReelCutPx(ball.left, 300), 0);
   assert.equal(pullReelCutPx(ball.left, 280), 0);
-  const clip = pullBallReelClip(cut);
-  assert.equal(clip, `inset(-${PULL_RING_PAD_PX}px -${PULL_RING_PAD_PX}px -${PULL_RING_PAD_PX}px 18px)`);
+  const clip = pullBallReelClip(cut + PULL_RING_PAD_PX);
+  assert.equal(clip, "inset(0 0 0 30px)");
   assert.equal(pullBallReelClip(0), null);
 
   const onReel = { x: reelRight - 4, y: ball.top + 24 };
@@ -34,10 +34,15 @@ test("the flat cut follows the Stack reel's right edge", () => {
 test("the ball measures the last reel viewport and keeps the grab ring's own clip", () => {
   assert.match(lever, /querySelectorAll\("\.reel-viewport"\)/);
   assert.match(lever, /views\[views\.length - 1\]/);
-  assert.match(lever, /pullReelCutPx\(ballBox\.left, reelRight\)/);
+  assert.match(lever, /pullReelCutPx\(ballBox\.left - PULL_RING_PAD_PX, reelRight\)/);
+  assert.match(lever, /className="pull-ball-hit"/);
   assert.match(lever, /clipPath: reelClip/);
+  const painted = lever.slice(lever.indexOf("className={`pull-ball"), lever.indexOf('className="pull-ball-hit"'));
+  assert.equal(painted.includes("clipPath"), false);
   const ring = css.match(/\.pull-ball::before \{[^}]*\}/)?.[0] ?? "";
   assert.match(ring, /clip-path:\s*inset\(0 0 12px 12px\)/);
+  assert.match(ring, /pointer-events:\s*none/);
   assert.match(css, /\.pull-handle \{[^}]*pointer-events:\s*none/);
-  assert.match(css, /\.pull-ball \{[^}]*pointer-events:\s*auto/);
+  assert.match(css, /\.pull-ball \{[^}]*pointer-events:\s*none/);
+  assert.match(css, /\.pull-ball-hit \{[^}]*pointer-events:\s*auto/);
 });

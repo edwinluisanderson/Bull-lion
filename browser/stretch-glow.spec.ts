@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const FACE = 86;
 
-type Sample = { value: number; rim: number };
+type Sample = { value: number; rim: number; role: string };
 
 async function readIndex(page: Page, label: string) {
   return page.evaluate((name) => {
@@ -83,7 +83,12 @@ async function gesture(
       const read = (): Sample => {
         const rim = slider.querySelector(".stretch-rim");
         const opacity = rim ? Number(getComputedStyle(rim).opacity) : 0;
-        return { value: Number(slider.getAttribute("aria-valuenow")), rim: Number.isFinite(opacity) ? opacity : 0 };
+        const role = rim?.closest("[data-stretch-role]")?.getAttribute("data-stretch-role") ?? "";
+        return {
+          value: Number(slider.getAttribute("aria-valuenow")),
+          rim: Number.isFinite(opacity) ? opacity : 0,
+          role,
+        };
       };
       const samples: Sample[] = [];
       let sampling = true;
@@ -133,7 +138,9 @@ test("an existing 76 never flashes the stretch rim on Count or Weight", async ({
     const samples = await gesture(page, label, 5 * FACE, 460);
     const fresh = samples.filter((sample) => sample.value === 79 || sample.value === 78 || sample.value === 77);
     const existing = samples.filter((sample) => sample.value === 76);
-    expect(fresh.some((sample) => sample.rim > 0), `${label} new stops glow`).toBe(true);
+    const lit = fresh.filter((sample) => sample.rim > 0);
+    expect(lit.length, `${label} new stops glow`).toBeGreaterThan(0);
+    expect(lit.every((sample) => sample.role === "pin"), `${label} rim stays on the pin`).toBe(true);
     expect(existing.length, `${label} reaches 76`).toBeGreaterThan(2);
     const flashed = existing.filter((sample) => sample.rim > 0);
     expect(flashed, `${label} 76 rim ${JSON.stringify(flashed.slice(0, 4))}`).toEqual([]);
