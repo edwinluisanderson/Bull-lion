@@ -923,10 +923,6 @@ button,
   inset: 0;
 }
 
-.reel-viewport.is-rolling .reel-cylinder {
-  animation: axial-play 0.09s ease-in-out infinite alternate;
-}
-
 .symbol {
   position: absolute;
   z-index: 1;
@@ -5268,11 +5264,6 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   padding: 1.5rem 1.2rem;
 }
 
-@keyframes axial-play {
-  from { transform: translate3d(-0.5px, 0, 0); }
-  to { transform: translate3d(0.5px, 0, 0); }
-}
-
 @keyframes yank {
   0% { transform: rotate(-8deg); }
   38% { transform: rotate(34deg); }
@@ -5339,7 +5330,6 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   .lever-arm.yank,
   .pull-ball,
   .pull-ball.is-rest,
-  .reel-viewport.is-rolling .reel-cylinder,
   .melt-glyph,
   .melt-cyl,
   .melt-spec,
@@ -6216,5 +6206,266 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 @media (max-width: 360px) {
   .melt-figure > .lamp > .lamp-text {
     transform: translateY(1.52px);
+  }
+}
+
+/* Live reel tuning. Fixed overlay: it does not take space in the machine. */
+.reel-tune-dock {
+  position: fixed;
+  z-index: 80;
+  left: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(28rem, calc(100vw - 16px));
+  pointer-events: none;
+}
+
+.reel-tune-toggle,
+.reel-tune-step,
+.reel-tune-reset {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(28, 16, 10, 0.88);
+  color: #f6ecd4;
+  font-size: 18px;
+  line-height: 1.2;
+  touch-action: manipulation;
+}
+
+.reel-tune-toggle,
+.reel-tune-panel,
+.reel-tune-step,
+.reel-tune-reset,
+.reel-tune-value {
+  pointer-events: auto;
+}
+
+.reel-tune-panel {
+  width: 100%;
+  max-height: 38vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(20, 12, 8, 0.84);
+  color: #f6ecd4;
+  font-size: 18px;
+  line-height: 1.35;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+.reel-tune-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.reel-tune-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+}
+
+.reel-tune-label {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.reel-tune-default,
+.reel-tune-detail {
+  font-size: 18px;
+}
+
+.reel-tune-detail {
+  flex-basis: 100%;
+}
+
+.reel-tune-stepper {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.reel-tune-value {
+  width: 5.5rem;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid rgba(246, 236, 212, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 248, 236, 0.12);
+  color: #f6ecd4;
+  font-size: 18px;
+  text-align: center;
+}
+
+.reel-tune-reset {
+  width: 100%;
+}
+
+/* Closed control: a 44px circle in the bottom-left corner. Hidden while it
+   would cover a reel, the handle, or a coin. */
+.reel-tune-dock[data-open="false"] {
+  top: auto;
+  left: 8px;
+  right: auto;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  width: auto;
+}
+
+.reel-tune-dock[data-open="false"] .reel-tune-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 12px;
+  line-height: 44px;
+}
+
+.reel-tune-dock[data-open="false"][data-clear="false"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.reel-tune-dock[data-open="true"] {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  align-items: stretch;
+}
+
+.reel-tune-dock[data-open="true"] .reel-tune-panel {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    "nav nav nav"
+    "adjust adjust adjust"
+    "actions actions actions";
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+  padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  border-top: 2px solid #b08a45;
+  background: #140c08;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.55);
+}
+
+.reel-tune-nav {
+  grid-area: nav;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reel-tune-title {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.reel-tune-title .reel-tune-label {
+  font-size: 21px;
+  font-weight: 650;
+  white-space: normal;
+  text-align: center;
+}
+
+.reel-tune-prev,
+.reel-tune-next {
+  font-size: 28px;
+  line-height: 1;
+  padding: 0;
+  width: 52px;
+}
+
+.reel-tune-adjust {
+  grid-area: adjust;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.reel-tune-adjust .reel-tune-step {
+  width: 56px;
+  font-size: 24px;
+  padding: 0;
+}
+
+.reel-tune-adjust .reel-tune-value {
+  width: 5.5rem;
+  font-size: 21px;
+  background: rgba(255, 248, 236, 0.1);
+}
+
+.reel-tune-adjust .reel-tune-default {
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.reel-tune-actions {
+  grid-area: actions;
+  display: flex;
+  gap: 8px;
+}
+
+.reel-tune-actions .reel-tune-reset {
+  flex: 1;
+  width: auto;
+}
+
+.reel-tune-actions .reel-tune-toggle {
+  flex: 1;
+}
+
+.reel-tune-dock .reel-tune-step,
+.reel-tune-dock .reel-tune-reset,
+.reel-tune-dock .reel-tune-toggle {
+  background: #2a1a10;
+  border: 1px solid rgba(198, 161, 90, 0.55);
+}
+
+@media (min-width: 380px) {
+  .reel-tune-dock[data-open="true"] .reel-tune-panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "nav actions"
+      "adjust actions";
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .reel-tune-dock[data-open="true"] .reel-tune-adjust {
+    gap: 6px;
+  }
+  .reel-tune-dock[data-open="true"] .reel-tune-adjust .reel-tune-step {
+    width: 46px;
+  }
+  .reel-tune-dock[data-open="true"] .reel-tune-adjust .reel-tune-default {
+    margin-left: 0;
+  }
+  .reel-tune-actions {
+    flex-direction: column;
+    justify-content: center;
+  }
+  .reel-tune-actions .reel-tune-reset,
+  .reel-tune-actions .reel-tune-toggle {
+    flex: none;
+    width: 84px;
+    min-width: 84px;
+    padding: 0 8px;
   }
 }

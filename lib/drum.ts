@@ -1,5 +1,7 @@
 /** Mechanical drum: 20 stops, 18 degrees each, on one shared shaft. */
 
+import { getReelTune } from "@/lib/reel-tune";
+
 export const CYLINDER_STOPS = 20;
 export const STOP_DEGREES = 360 / CYLINDER_STOPS;
 
@@ -149,7 +151,7 @@ export const BRAKE_PRESETS = { light: 8 } as const;
 export const COAST_SETTLE_SPEED = 0.5;
 
 export function brakeDecel(): number {
-  return BRAKE_PRESETS.light;
+  return getReelTune().autoBrake;
 }
 
 /** The integer stop whose half-stop basin contains `position`. */

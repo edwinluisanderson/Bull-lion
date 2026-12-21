@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
 import { resetHapticQueue, setReelTicksOpen, settleReels } from "@/lib/haptics";
@@ -289,6 +290,43 @@ test("passing ticks vary the pawl and never repeat the same slice twice", () => 
     previous = next;
   }
   assert.ok(seen.size >= 4);
+});
+
+test("fast loud clicks match across reels when the name roller is silent", async () => {
+  const fake = installAudio();
+  await loadReelClick();
+  let now = 9_000;
+  Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+  const loud = () => {
+    const from = fake.gains.length;
+    for (let stop = 0; stop < 6; stop += 1) {
+      now += 40;
+      playReelClick(true);
+    }
+    return fake.gains.slice(from);
+  };
+  const metal = loud();
+  const weight = loud();
+  const count = loud();
+  assert.deepEqual(metal, weight);
+  assert.deepEqual(weight, count);
+  assert.ok(metal.length >= 2);
+  assert.ok(metal.some((gain) => gain === KNOCK_GAIN));
+  assert.equal(metal.some((gain) => gain === PAWL_GAIN * REEL_CLICK_DULL), false);
+
+  now += 100;
+  const dulledFrom = fake.gains.length;
+  for (let stop = 0; stop < 6; stop += 1) {
+    now += 20;
+    playReelClick(false, true);
+    now += 20;
+    playReelClick(true);
+  }
+  const dulled = fake.gains.slice(dulledFrom);
+  assert.ok(dulled.every((gain) => gain === PAWL_GAIN * REEL_CLICK_DULL));
+  assert.ok(dulled.length < metal.length);
+  const drum = readFileSync(new URL("./name-drum.ts", import.meta.url), "utf8");
+  assert.equal(drum.includes("playReelClick"), false);
 });
 
 test("missing audio support stays silent", () => {

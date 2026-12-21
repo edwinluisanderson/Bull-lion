@@ -25,7 +25,7 @@ const swipe = readFileSync(new URL("../components/swipe-card.tsx", import.meta.u
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
 test("the shipped app version is v6.9", () => {
-  assert.equal(APP_VERSION, "v8.1");
+  assert.equal(APP_VERSION, "v8.2");
 });
 
 test("the stack reel stops match the gauge ticks", () => {

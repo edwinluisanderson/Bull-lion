@@ -1,0 +1,220 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+
+import { scrollPageTo } from "@/components/page-snap";
+import {
+  REEL_TUNE_DEFAULTS,
+  REEL_TUNE_FIELDS,
+  type ReelTune,
+  clientReelTune,
+  rectsOverlap,
+  resetReelTune,
+  setReelTune,
+  stepReelTune,
+  subscribeReelTune,
+  toggleReelPanel,
+} from "@/lib/reel-tune";
+
+const REEL_IDS = ["reel-metal", "reel-weight", "reel-count"];
+
+/** Page position that centres all three reels in the band above the open dock, or null if they already fit there. */
+function reelsTargetScroll(dockTop: number): number | null {
+  const rects = REEL_IDS.map((id) => document.querySelector(`[data-testid="${id}"]`))
+    .filter((el): el is Element => el != null)
+    .map((el) => el.getBoundingClientRect());
+  if (!rects.length) return null;
+  const top = Math.min(...rects.map((r) => r.top));
+  const bottom = Math.max(...rects.map((r) => r.bottom));
+  const bandTop = 8;
+  const bandBottom = dockTop - 10;
+  if (top >= bandTop && bottom <= bandBottom) return null;
+  const shift = (top + bottom) / 2 - (bandTop + bandBottom) / 2;
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  return Math.min(max, Math.max(0, window.scrollY + shift));
+}
+
+export function ReelTunePanel() {
+  const [open, setOpen] = useState(false);
+  const [index, setIndex] = useState(0);
+  const tune = useSyncExternalStore(subscribeReelTune, clientReelTune, () => REEL_TUNE_DEFAULTS);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const savedScroll = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    if (open) {
+      delete dock.dataset.clear;
+      return;
+    }
+    const update = () => {
+      frame = 0;
+      const button = dock.querySelector(".reel-tune-toggle");
+      if (!(button instanceof HTMLElement)) return;
+      const box = button.getBoundingClientRect();
+      const obstacles = document.querySelectorAll(
+        '[data-testid^="reel-"], .pull-ball, .hp-coin, .hp-logo-coin, .window-frame',
+      );
+      let hit = false;
+      for (const el of obstacles) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        const pad = el.classList.contains("window-frame") ? 8 : 0;
+        if (
+          rectsOverlap(
+            { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+            { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad },
+          )
+        ) {
+          hit = true;
+          break;
+        }
+      }
+      dock.dataset.clear = hit ? "false" : "true";
+    };
+    let frame = 0;
+    const schedule = () => {
+      // Hide for this frame. The scroll event can run before geometry moves,
+      // so the show-or-keep decision waits until the next paint.
+      dock.dataset.clear = "false";
+      if (frame) return;
+      frame = window.requestAnimationFrame(update);
+    };
+    update();
+    document.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", schedule, { capture: true });
+      window.removeEventListener("resize", schedule);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      const dock = dockRef.current;
+      if (!dock) return;
+      if (open) {
+        const target = reelsTargetScroll(dock.getBoundingClientRect().top);
+        if (target != null) {
+          savedScroll.current = window.scrollY;
+          scrollPageTo(target, 280);
+        }
+      } else if (savedScroll.current != null) {
+        scrollPageTo(savedScroll.current, 280);
+        savedScroll.current = null;
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [open]);
+
+  return (
+    <ReelTuneDock
+      dockRef={dockRef}
+      open={open}
+      index={index}
+      tune={tune}
+      onStep={(dir) => setIndex((i) => (i + dir + REEL_TUNE_FIELDS.length) % REEL_TUNE_FIELDS.length)}
+      onToggle={() => setOpen((value) => toggleReelPanel(value))}
+      onTune={(next) => setReelTune(next)}
+      onReset={() => resetReelTune()}
+    />
+  );
+}
+
+export function ReelTuneDock({
+  dockRef,
+  open,
+  index,
+  tune,
+  onStep,
+  onToggle,
+  onTune,
+  onReset,
+}: {
+  dockRef?: Ref<HTMLDivElement>;
+  open: boolean;
+  index?: number;
+  tune: ReelTune;
+  onStep?: (dir: -1 | 1) => void;
+  onToggle: () => void;
+  onTune: (next: Partial<ReelTune>) => void;
+  onReset: () => void;
+}) {
+  const field = REEL_TUNE_FIELDS[index ?? 0];
+  return (
+    <div className="reel-tune-dock" data-open={open ? "true" : "false"} ref={dockRef}>
+      {!open ? (
+        <button
+          type="button"
+          className="reel-tune-toggle"
+          aria-expanded={false}
+          aria-controls="reel-tune-panel"
+          onClick={onToggle}
+        >
+          Tune
+        </button>
+      ) : (
+        <section id="reel-tune-panel" className="reel-tune-panel" aria-label="Reel tuning">
+          <div className="reel-tune-nav">
+            <button type="button" className="reel-tune-step reel-tune-prev" aria-label="Previous setting" onClick={() => onStep?.(-1)}>
+              ‹
+            </button>
+            <div className="reel-tune-title">
+              <span className="reel-tune-label" id={`reel-tune-${field.key}`}>
+                {field.label}
+              </span>
+            </div>
+            <button type="button" className="reel-tune-step reel-tune-next" aria-label="Next setting" onClick={() => onStep?.(1)}>
+              ›
+            </button>
+          </div>
+          <div className="reel-tune-adjust">
+            <button
+              type="button"
+              className="reel-tune-step"
+              aria-label={`Decrease ${field.label}`}
+              onClick={() => onTune(stepReelTune(tune, field.key, -1))}
+            >
+              −
+            </button>
+            <input
+              className="reel-tune-value"
+              aria-labelledby={`reel-tune-${field.key}`}
+              inputMode="decimal"
+              value={tune[field.key]}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (Number.isFinite(next)) onTune({ [field.key]: next });
+              }}
+            />
+            <button
+              type="button"
+              className="reel-tune-step"
+              aria-label={`Increase ${field.label}`}
+              onClick={() => onTune(stepReelTune(tune, field.key, 1))}
+            >
+              +
+            </button>
+            <span className="reel-tune-default">Default {field.fallback}</span>
+          </div>
+          <div className="reel-tune-actions">
+            <button type="button" className="reel-tune-reset" onClick={onReset}>
+              Reset
+            </button>
+            <button
+              type="button"
+              className="reel-tune-toggle"
+              aria-expanded={true}
+              aria-controls="reel-tune-panel"
+              onClick={onToggle}
+            >
+              Close
+            </button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

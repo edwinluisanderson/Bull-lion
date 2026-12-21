@@ -25,7 +25,6 @@ import {
   nameDrumScrollSvg,
   nameDrumWindowIndices,
   noteNameDrumMotion,
-  playNameDrumTick,
   publishNameDrum,
   readNameDrum,
   resetNameDrumForTests,
@@ -135,12 +134,13 @@ test("a half-stop ticks once and an integer stop is left to the reel", () => {
   noteNameDrumMotion(1.1, () => played.push(1.1));
   noteNameDrumMotion(1.1, () => played.push(1.1));
   assert.deepEqual(played, [0.6]);
+  resetNameDrumForTests();
+  assert.doesNotThrow(() => noteNameDrumMotion(0.6));
   publishNameDrum(1.1, -2);
   assert.deepEqual(readNameDrum(), { position: 1.1, velocity: -2 });
   publishNameDrum(1.1, -2);
   assert.equal(readNameDrum().velocity, -2);
   resetNameDrumForTests();
-  assert.doesNotThrow(() => playNameDrumTick());
 });
 
 test("the plate keeps a plain brass hole and the metal reel drives it live", () => {
@@ -166,5 +166,8 @@ test("the plate keeps a plain brass hole and the metal reel drives it live", () 
   assert.match(reel, /publishNameDrum\(shown, velocity\)/);
   assert.match(reel, /noteNameDrumMotion\(shown\)/);
   const tick = readFileSync(new URL("../lib/name-drum.ts", import.meta.url), "utf8");
-  assert.match(tick, /playReelClick\(false, true\)/);
+  assert.equal(tick.includes("playReelClick"), false);
+  assert.equal(tick.includes("haptic"), false);
+  const drumUi = readFileSync(new URL("../components/name-drum.tsx", import.meta.url), "utf8");
+  assert.equal(/onPointer|onTouch|onClick/.test(drumUi), false);
 });

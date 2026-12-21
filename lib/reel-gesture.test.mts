@@ -294,8 +294,8 @@ test("a release keeps the centered face at the wrap and on a mixed window", () =
   assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [10, 17, 18]);
   const from = mixed.read().position;
   mixed.engine.pointerDown(y, 4_000, 40, 258);
-  mixed.engine.pointerMove(y - 86, 4_400);
-  mixed.engine.pointerMove(y - 90, 4_420);
+  mixed.engine.pointerMove(y - 12, 4_360);
+  mixed.engine.pointerMove(y - 90, 4_360 + (90 - 12) / 0.028);
   assert.deepEqual(visibleFaces(mixed.read().position, mixed.read().guest), [17, 18, 20]);
   assert.ok(Math.abs(mixed.read().position - from) > 0.5);
   mixed.engine.pointerUp();
@@ -988,9 +988,8 @@ test("a grab, hold, and still release keep the labels that are already showing",
   const neighbor = open(COUNTS, COUNTS.indexOf(100));
   stretchTo(neighbor.engine, 40_000, -1);
   neighbor.engine.pointerDown(y, 46_000, 20, 258);
-  for (let step = 1; step <= 20; step += 1) {
-    neighbor.engine.pointerMove(y + (REEL_ITEM_HEIGHT * 0.7 * step) / 20, 46_000 + step * 40);
-  }
+  neighbor.engine.pointerMove(y + 12, 46_360);
+  neighbor.engine.pointerMove(y + REEL_ITEM_HEIGHT * 0.7, 46_360 + (REEL_ITEM_HEIGHT * 0.7 - 12) / 0.028);
   neighbor.engine.pointerUp();
   settle(() => ({ position: neighbor.state.position }));
   const beside = windowOf(COUNTS, neighbor.state.position, neighbor.state.guest);
@@ -1002,9 +1001,8 @@ test("a grab, hold, and still release keep the labels that are already showing",
   const weightNeighbor = open(grams, hundred, weightStretchBetween, weightStretchOrigin);
   stretchTo(weightNeighbor.engine, 70_000, -1);
   weightNeighbor.engine.pointerDown(y, 76_000, 20, 258);
-  for (let step = 1; step <= 20; step += 1) {
-    weightNeighbor.engine.pointerMove(y + (REEL_ITEM_HEIGHT * 0.7 * step) / 20, 76_000 + step * 40);
-  }
+  weightNeighbor.engine.pointerMove(y + 12, 76_360);
+  weightNeighbor.engine.pointerMove(y + REEL_ITEM_HEIGHT * 0.7, 76_360 + (REEL_ITEM_HEIGHT * 0.7 - 12) / 0.028);
   weightNeighbor.engine.pointerUp();
   settle(() => ({ position: weightNeighbor.state.position }));
   const weightBeside = windowOf(grams, weightNeighbor.state.position, weightNeighbor.state.guest);
@@ -1134,9 +1132,8 @@ test("stretching up reuses a saved custom and keeps going past it", () => {
   };
   pull(1_000, -2, true);
   engine.pointerDown(y, 12_000, 120, 258);
-  for (let step = 1; step <= 24; step += 1) {
-    engine.pointerMove(y + (REEL_ITEM_HEIGHT * step) / 24, 12_000 + step * 40);
-  }
+  engine.pointerMove(y + 12, 12_360);
+  engine.pointerMove(y + REEL_ITEM_HEIGHT, 12_360 + (REEL_ITEM_HEIGHT - 12) / 0.028);
   engine.pointerUp();
   settle(() => ({ position: state.position }));
   const seen: number[] = [];
@@ -1249,9 +1246,8 @@ test("an ounce custom lands on the printed side, and an ounce stretch shows no g
   assert.deepEqual(windowMarks(), ["1/10 oz", "1/5 oz", "1/4 oz"]);
 
   engine.pointerDown(y, 8_000, 120, 258);
-  for (let step = 1; step <= 24; step += 1) {
-    engine.pointerMove(y + (REEL_ITEM_HEIGHT * step) / 24, 8_000 + step * 40);
-  }
+  engine.pointerMove(y + 12, 8_360);
+  engine.pointerMove(y + REEL_ITEM_HEIGHT, 8_360 + (REEL_ITEM_HEIGHT - 12) / 0.028);
   engine.pointerUp();
   settle(() => ({ position: state.position }));
   assert.deepEqual(windowMarks(), ["1 kg", "1/10 oz", "1/5 oz"]);
@@ -1395,9 +1391,8 @@ test("a long press on 1 oz keeps 3/4 beside it, and a small drag up does not inv
   assert.deepEqual(windowMarks(), ["1/2 oz", "3/4 oz", "1 oz"]);
 
   engine.pointerDown(y, 8_000, 120, 258);
-  for (let step = 1; step <= 24; step += 1) {
-    engine.pointerMove(y - (REEL_ITEM_HEIGHT * step) / 24, 8_000 + step * 40);
-  }
+  engine.pointerMove(y - 12, 8_360);
+  engine.pointerMove(y - REEL_ITEM_HEIGHT, 8_360 + (REEL_ITEM_HEIGHT - 12) / 0.028);
   engine.pointerUp();
   settle(() => ({ position: state.position }));
   assert.deepEqual(windowMarks(), ["3/4 oz", "1 oz", "2 oz"]);
@@ -1475,10 +1470,10 @@ test("a saved gram custom does not pull the next release out of value order", ()
       marks(state.guest?.run?.length ? guestWindow(grams, state.position, state.guest) : []);
     const drag = (time: number, rows: number) => {
       engine.pointerDown(y, time, 120, 258);
-      const steps = 24;
-      for (let step = 1; step <= steps; step += 1) {
-        engine.pointerMove(y + (rows * REEL_ITEM_HEIGHT * step) / steps, time + step * 40);
-      }
+      const travel = rows * REEL_ITEM_HEIGHT;
+      const first = Math.sign(travel || 1) * 12;
+      engine.pointerMove(y + first, time + 360);
+      engine.pointerMove(y + travel, time + 360 + Math.abs(travel - first) / 0.028);
       engine.pointerUp();
       settle(() => ({ position: state.position }));
     };
