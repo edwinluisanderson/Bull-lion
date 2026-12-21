@@ -346,11 +346,18 @@ test("a fast lift, a slow lift, and a brake release do not reverse", () => {
     assert.equal(slow.read().velocity, 0);
     const origin = slow.read().position;
     slow.engine.pointerMove(300 + 50, 10_000);
+    const placed = slow.read().position;
+    const count = COUNTS.length;
+    const nearest = ((Math.round(placed) % count) + count) % count;
     slow.engine.pointerUp();
-    const trace = coastTrace(slow);
-    assertForward([origin, ...trace], -1);
-    assert.equal(slow.read().velocity, 0);
-    assert.equal(Math.round(slow.read().position), slow.read().position);
+    for (let frame = 0; frame < 8; frame += 1) slow.pump(16);
+    const landed = slow.read();
+    const forward = Math.sign(placed - origin) || -1;
+    assert.equal(landed.velocity, 0);
+    assert.equal(landed.position, nearest, `settled ${landed.position} from ${placed}`);
+    assert.equal(Math.round(landed.position), landed.position);
+    assert.ok((Math.round(placed) - placed) * forward >= -1e-6, `reversed ${placed} -> ${Math.round(placed)}`);
+    assert.notEqual(nearest, ((Math.round(origin) % count) + count) % count);
   } finally {
     slow.restore();
   }
@@ -3981,6 +3988,132 @@ test("a brief still hold settles on the nearest enabled stop instead of coasting
     );
     const flicked = drag(55);
     assert.ok(Math.abs(flicked.launched) > 2, `55ms late lift ${flicked.launched}`);
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a slow placement past the start centers on the nearest stop, even with a small lift nudge", () => {
+  resetReelTune(null);
+  try {
+    for (const count of [5, 9, 16]) {
+      const reel = clocked(count);
+      try {
+        let y = 400;
+        let time = 6_000;
+        reel.engine.pointerDown(y, time, 0, 258);
+        // Just past face 3, so the nearest stop is behind the finger.
+        const travelPx = (4 - 2.9) * REEL_ITEM_HEIGHT;
+        const steps = 10;
+        for (let step = 1; step <= steps; step += 1) {
+          time += 80;
+          y += travelPx / steps;
+          reel.engine.pointerMove(y, time);
+        }
+        const linedUp = reel.read().position;
+        assert.ok(linedUp < 3 && linedUp > 2.5, `count ${count} lined up at ${linedUp}`);
+        reel.engine.pointerUp(y + 5, time + 80);
+        for (
+          let frame = 0;
+          frame < 400 &&
+          (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+          frame += 1
+        ) {
+          reel.pump(16);
+        }
+        const landed = reel.read();
+        assert.equal(landed.velocity, 0, `count ${count} still moving`);
+        assert.ok(Math.abs(landed.position - 3) < 1e-4, `count ${count} settled ${landed.position}`);
+        assert.ok(landed.position > linedUp, `count ${count} did not ease back from ${linedUp}`);
+      } finally {
+        reel.restore();
+      }
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a slow release after rocking centers on the nearest stop", () => {
+  resetReelTune(null);
+  try {
+    for (const count of [5, 9, 16]) {
+      const reel = clocked(count);
+      try {
+        let y = 400;
+        let time = 7_000;
+        reel.engine.pointerDown(y, time, 0, 258);
+        for (let step = 1; step <= 8; step += 1) {
+          time += 70;
+          y += 7.5;
+          reel.engine.pointerMove(y, time);
+        }
+        for (let step = 1; step <= 6; step += 1) {
+          time += 70;
+          y -= 7.5;
+          reel.engine.pointerMove(y, time);
+        }
+        const linedUp = reel.read().position;
+        assert.ok(Math.abs(linedUp - 4) > 0.05 && Math.abs(linedUp - 4) < 0.5, `count ${count} at ${linedUp}`);
+        reel.engine.pointerUp(y, time + 16);
+        for (
+          let frame = 0;
+          frame < 400 &&
+          (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+          frame += 1
+        ) {
+          reel.pump(16);
+        }
+        const landed = reel.read();
+        assert.equal(landed.velocity, 0, `count ${count} still moving`);
+        assert.ok(Math.abs(landed.position - 4) < 1e-4, `count ${count} nudged away to ${landed.position}`);
+      } finally {
+        reel.restore();
+      }
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
+test("a short one-way nudge from the start still advances to the next enabled stop", () => {
+  resetReelTune(null);
+  try {
+    const nudge = (count: number, blocked: number | null) => {
+      const reel = clocked(count, {
+        isEnabled: blocked == null ? undefined : (index) => faceOf(index, count) !== blocked,
+      });
+      try {
+        let y = 400;
+        let time = 8_000;
+        reel.engine.pointerDown(y, time, 0, 258);
+        for (let step = 1; step <= 8; step += 1) {
+          time += 80;
+          y += 2.5;
+          reel.engine.pointerMove(y, time);
+        }
+        reel.engine.pointerUp(y, time + 16);
+        for (
+          let frame = 0;
+          frame < 800 &&
+          (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+          frame += 1
+        ) {
+          reel.pump(16);
+        }
+        return reel.read();
+      } finally {
+        reel.restore();
+      }
+    };
+    for (const count of [5, 9, 16]) {
+      const open = nudge(count, null);
+      assert.equal(open.velocity, 0, `count ${count} still moving`);
+      assert.equal(faceOf(open.position, count), faceOf(3, count), `count ${count} stayed at ${open.position}`);
+      const skipped = nudge(count, 3);
+      assert.equal(skipped.velocity, 0, `count ${count} gray still moving`);
+      assert.equal(faceOf(skipped.position, count), faceOf(2, count), `count ${count} used the gray face ${skipped.position}`);
+    }
   } finally {
     resetReelTune(null);
   }

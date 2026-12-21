@@ -332,6 +332,12 @@ export function createReelEngine(options: {
   let fingerDownY = 0;
   /** Direction the reel was traveling before a same-way grab stopped it. */
   let lastTravelDir = 0;
+  /** Finger direction this drag, in screen y. Steps of 2px or less are jitter. */
+  let dragFingerDir = 0;
+  /** The finger rocked back the other way during this drag. */
+  let dragReversed = false;
+  /** The reel's nearest stop left the face under the finger at touch-down. */
+  let scrolledPastStart = false;
   /** Same-way, against, or boost, from the last sample that was not a hold. */
   let rideKind: "light" | "oppose" | "boost" | null = null;
   /** The landing click already played when the reel rested under this finger. */
@@ -1818,6 +1824,9 @@ export function createReelEngine(options: {
       // A second finger lands as another pointerdown before the pinch starts.
       // Starting over here would record the stop already crossed as the origin.
       if (phase === "drag" && drag) return;
+      dragFingerDir = 0;
+      dragReversed = false;
+      scrolledPastStart = false;
       // A metal-switch roll ends where the finger landed. It does not finish
       // and it does not spring back to the count it left. The finger brake
       // does not apply to that short roll.
@@ -1918,8 +1927,17 @@ export function createReelEngine(options: {
         }
       }
       if (recordSample) {
+        const prev = drag.samples[drag.samples.length - 1];
         drag.samples.push({ t: time, y });
         while (drag.samples.length > 16) drag.samples.shift();
+        if (prev) {
+          const dy = y - prev.y;
+          if (Math.abs(dy) > FLICK_MOVE_PX) {
+            const next = Math.sign(dy);
+            if (dragFingerDir !== 0 && next !== dragFingerDir) dragReversed = true;
+            dragFingerDir = next;
+          }
+        }
         noteFingerMotion(y);
       }
       if (!fingerLanded) schedule();
@@ -1932,6 +1950,13 @@ export function createReelEngine(options: {
       }
       if (Math.abs(y - drag.originY) > FLICK_MOVE_PX) lastTravelDir = -Math.sign(y - drag.originY);
       setPos(drag.originPos - (y - drag.originY) / REEL_ITEM_HEIGHT);
+      const countNow = reelCount();
+      if (countNow > 0 && drag) {
+        const here = nearestEnabledSlot(position);
+        if (mod(Math.round(here), countNow) !== mod(Math.round(drag.originIndex), countNow)) {
+          scrolledPastStart = true;
+        }
+      }
     },
     pointerCancel() {
       clearHold();
@@ -1957,6 +1982,9 @@ export function createReelEngine(options: {
       fingerDownAt = 0;
       fingerDownY = 0;
       lastTravelDir = 0;
+      dragFingerDir = 0;
+      dragReversed = false;
+      scrolledPastStart = false;
       rideKind = null;
       fingerLanded = false;
       spinAtContact = 0;
@@ -2018,6 +2046,11 @@ export function createReelEngine(options: {
       }
       const samples = alreadyLanded || !drag ? [] : releaseFlickSamples(drag.samples, releaseStamp);
       const lastDragSample = drag?.samples[drag.samples.length - 1];
+      const reversedDrag = dragReversed;
+      const passedStart = scrolledPastStart;
+      dragFingerDir = 0;
+      dragReversed = false;
+      scrolledPastStart = false;
       const contact = spinAtContact;
       const downY = fingerDownY;
       const startIndex = drag?.originIndex ?? committed;
@@ -2151,7 +2184,16 @@ export function createReelEngine(options: {
         if (flickOwesLanding({ speed, position, notch, committed, count })) {
           landingWatch = armLandingWatch();
         }
-        if (options.flickLookahead && !options.isReduced() && onStart && netDir) {
+        // A slow lineup that has left the start face, or rocked back and forth,
+        // sits on the nearest lit stop. A one-way push from the start still nudges.
+        const placing =
+          Math.abs(speed) < flickSettleLine() && (passedStart || !onStart || reversedDrag);
+        if (options.flickLookahead && !options.isReduced() && placing) {
+          stop();
+          finishFlickLanding(notch);
+          return;
+        }
+        if (options.flickLookahead && !options.isReduced() && onStart && netDir && !reversedDrag) {
           leaveStartFace(-netDir);
           return;
         }
