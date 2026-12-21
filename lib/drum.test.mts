@@ -196,7 +196,7 @@ test("zero deceleration keeps the speed and covers speed times time", () => {
 
 test("the flick brake is the settled auto brake", () => {
   assert.equal(BRAKE_PRESETS.light, 8);
-  assert.equal(brakeDecel(), 16);
+  assert.equal(brakeDecel(), 22);
 });
 
 test("a gray landing retargets the brake onto the nearest lit face ahead", () => {

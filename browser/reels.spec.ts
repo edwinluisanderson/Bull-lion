@@ -383,7 +383,7 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
     const end = samples[samples.length - 1];
     expect(Math.abs(end.position - Math.round(end.position)), `${label} center`).toBeLessThan(1e-3);
     expect(Math.round(end.position), `${label} next face`).not.toBe(before.index);
-    const cruise = samples.filter((sample) => Math.abs(Math.abs(sample.velocity) - 3) < 0.08);
+    const cruise = samples.filter((sample) => Math.abs(Math.abs(sample.velocity) - 4) < 0.08);
     expect(cruise.length, `${label} held 3`).toBeGreaterThan(1);
     let furthest = samples[0]?.position ?? before.position;
     for (const sample of samples) {
@@ -411,7 +411,7 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
   await page.getByRole("button", { name: "Increase Min spin speed (faces/sec)" }).click();
   await expect(page.locator(".reel-tune-value")).toHaveValue("1");
   await page.getByRole("button", { name: "Reset" }).click();
-  await expect(page.locator(".reel-tune-value")).toHaveValue("3");
+  await expect(page.locator(".reel-tune-value")).toHaveValue("4");
 
   await page.evaluate(() => {
     localStorage.setItem("bull-lion.reel-tune.v4", JSON.stringify({ v: 4, values: { still: 14 } }));
@@ -422,7 +422,7 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
   await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 5000 });
   await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
   await page.getByRole("button", { name: "Previous setting" }).click();
-  await expect(page.locator(".reel-tune-value")).toHaveValue("3");
+  await expect(page.locator(".reel-tune-value")).toHaveValue("4");
 });
 
 test("medium pushes hold the spin floor, and a still press still stretches", async ({ page }) => {
@@ -488,11 +488,11 @@ test("medium pushes hold the spin floor, and a still press still stretches", asy
       const samples = await stroke(label, distance, 300);
       const end = samples[samples.length - 1];
       expect(Math.abs(end.position - Math.round(end.position)), `${label} ${distance}`).toBeLessThan(1e-3);
-      const held = samples.filter((sample) => Math.abs(Math.abs(sample.velocity) - 3) < 0.08);
+      const held = samples.filter((sample) => Math.abs(Math.abs(sample.velocity) - 4) < 0.08);
       expect(held.length, `${label} ${distance}px held the floor`).toBeGreaterThan(2);
       let lastFast = 0;
       samples.forEach((sample, index) => {
-        if (Math.abs(sample.velocity) >= 2.9) lastFast = index;
+        if (Math.abs(sample.velocity) >= 3.9) lastFast = index;
       });
       let previous = Math.abs(samples[lastFast].velocity);
       for (const sample of samples.slice(lastFast + 1)) {

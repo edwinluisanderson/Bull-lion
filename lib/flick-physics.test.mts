@@ -83,7 +83,7 @@ function settle(input: {
 }
 
 test("the flick brake is the settled auto brake", () => {
-  assert.equal(brakeDecel(), 16);
+  assert.equal(brakeDecel(), 22);
 });
 
 test("a flick release keeps the thrown speed and the old helper still clamps", () => {
@@ -152,15 +152,21 @@ test("predicted stops match the ease for a range of release speeds in both direc
 });
 
 test("an exact brake landing keeps today's deceleration", () => {
-  const base = brakeDecel();
-  const velocity = 8;
-  const plan = settle({ position: 1, velocity, count: 40 });
-  assert.equal(plan.stop, 3);
-  assert.ok(Math.abs(plan.decel - base) < 1e-9);
-  assert.ok(Math.abs(plan.velocity - velocity) < 1e-9);
-  const back = settle({ position: 5, velocity: -velocity, count: 40 });
-  assert.equal(back.stop, 3);
-  assert.ok(Math.abs(back.decel - base) < 1e-9);
+  resetReelTune(null);
+  setReelTune({ autoBrake: 16 });
+  try {
+    const base = brakeDecel();
+    const velocity = 8;
+    const plan = settle({ position: 1, velocity, count: 40 });
+    assert.equal(plan.stop, 3);
+    assert.ok(Math.abs(plan.decel - base) < 1e-9);
+    assert.ok(Math.abs(plan.velocity - velocity) < 1e-9);
+    const back = settle({ position: 5, velocity: -velocity, count: 40 });
+    assert.equal(back.stop, 3);
+    assert.ok(Math.abs(back.decel - base) < 1e-9);
+  } finally {
+    resetReelTune(null);
+  }
 });
 
 test("slow flicks land on the nearest enabled stop", () => {

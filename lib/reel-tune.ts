@@ -75,7 +75,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 60,
     step: 1,
-    fallback: 33,
+    fallback: 42,
   },
   {
     key: "coastTime",
@@ -84,7 +84,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0,
     max: 5,
     step: 0.1,
-    fallback: 2,
+    fallback: 3,
   },
   {
     key: "coastBrake",
@@ -102,7 +102,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 40,
     step: 0.5,
-    fallback: 16,
+    fallback: 22,
   },
   {
     key: "flickStrength",
@@ -129,7 +129,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 60,
     step: 1,
-    fallback: 10,
+    fallback: 16,
   },
   {
     key: "flickBoost",
@@ -165,7 +165,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 80,
     step: 1,
-    fallback: 42,
+    fallback: 72,
   },
   {
     key: "flickLine",
@@ -201,26 +201,26 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 0,
     max: 8,
     step: 1,
-    fallback: 3,
+    fallback: 4,
   },
 ];
 
 export const REEL_TUNE_DEFAULTS: ReelTune = {
-  maxSpeed: 33,
-  coastTime: 2,
+  maxSpeed: 42,
+  coastTime: 3,
   coastBrake: 3,
-  autoBrake: 16,
+  autoBrake: 22,
   flickStrength: 1,
   flickCurve: 1,
-  firstFlick: 10,
+  firstFlick: 16,
   flickBoost: 10,
   still: 20,
   light: 20,
-  against: 42,
+  against: 72,
   flickLine: 0.4,
   shortStroke: 0.5,
   longStroke: 2,
-  nudgeSpeed: 3,
+  nudgeSpeed: 4,
 };
 
 export type ScreenBox = { left: number; top: number; right: number; bottom: number };

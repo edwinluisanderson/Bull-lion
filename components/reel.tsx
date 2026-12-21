@@ -791,6 +791,19 @@ export function createReelEngine(options: {
           continue;
         }
         if (floor > 0 && remain > stopDist && Math.abs(step.velocity) < floor) {
+          // A long frame at the floor would step past the ease window and the
+          // stop. Park on the window edge and let the ease run in the leftover
+          // time, so the reel never dies short of the face and kicks back up.
+          const cruiseRoom = Math.max(0, remain - stopDist);
+          const cruiseDt = cruiseRoom / floor;
+          if (cruiseDt + 1e-6 < dt) {
+            const unused = dt - cruiseDt;
+            left += unused;
+            flickCoastLeft += unused;
+            velocity = dir * floor;
+            setPos(position + dir * cruiseRoom);
+            continue;
+          }
           velocity = dir * floor;
           setPos(position + dir * floor * dt);
           continue;

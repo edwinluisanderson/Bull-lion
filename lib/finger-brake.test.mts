@@ -152,14 +152,14 @@ test("wind-up adds the flick and stops at the strobe cap", () => {
   try {
   assert.equal(windFlickSpeed(0, 10), 10);
   assert.equal(windFlickSpeed(0, -10), -10);
-  assert.equal(windFlickSpeed(0, 40), getReelTune().maxSpeed);
+  assert.equal(windFlickSpeed(0, 50), getReelTune().maxSpeed);
   assert.equal(windFlickSpeed(0, -80), -getReelTune().maxSpeed);
   assert.equal(windFlickSpeed(10, 4), 14);
   assert.equal(windFlickSpeed(10, 8), 18);
   assert.notEqual(windFlickSpeed(10, 4) - 10, windFlickSpeed(10, 8) - 10);
   assert.equal(windFlickSpeed(10, -6), -6);
-  assert.equal(windFlickSpeed(28, 10), getReelTune().maxSpeed);
-  assert.equal(windFlickSpeed(-28, -10), -getReelTune().maxSpeed);
+  assert.equal(windFlickSpeed(36, 10), getReelTune().maxSpeed);
+  assert.equal(windFlickSpeed(-36, -10), -getReelTune().maxSpeed);
   assert.equal(windFlickSpeed(40, 10), getReelTune().maxSpeed);
   assert.equal(windFlickSpeed(-40, -5), -getReelTune().maxSpeed);
   assert.equal(fingerStopsPerSecond([
@@ -741,7 +741,7 @@ test("holding still brakes at a constant 20, so a faster reel takes longer", () 
   assert.equal(FINGER_BRAKE_STILL, 8);
   assert.equal(FINGER_BRAKE_LIGHT, 3);
   assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1, 33);
-  assert.equal(fingerBrakeDecel(20, -1), 42);
+  assert.equal(fingerBrakeDecel(20, -1), 72);
 });
 
 test("a still finger looks ahead to the next lit stop, including a slow hold", () => {
@@ -1491,6 +1491,67 @@ test("a medium push holds the min spin speed until the final ease", () => {
   resetReelTune(null);
 });
 
+test("a long frame eases a floored coast into the face without a re-kick", () => {
+  resetReelTune(null);
+  try {
+    for (const count of [5, 9, 16]) {
+      for (const dir of [1, -1]) {
+        for (const distance of [60, 100, 150]) {
+          const reel = clocked(count);
+          try {
+            let y = 400;
+            let time = 8_000;
+            reel.engine.pointerDown(y, time, 0, 258);
+            for (let step = 0; step < 6; step += 1) {
+              y += (dir * distance) / 6;
+              time += 50;
+              reel.engine.pointerMove(y, time);
+              reel.pump(50);
+            }
+            reel.engine.pointerUp(y, time + 16);
+            const forward = -dir;
+            const speeds: number[] = [];
+            let previous = reel.read().position;
+            let backward = 0;
+            for (
+              let frame = 0;
+              frame < 80 && (reel.read().velocity !== 0 || Math.abs(reel.read().position - Math.round(reel.read().position)) > 1e-4);
+              frame += 1
+            ) {
+              reel.pump(100);
+              const next = reel.read();
+              const delta = (next.position - previous) * forward;
+              if (delta < -1e-4 && delta > -1) backward = Math.min(backward, delta);
+              previous = next.position;
+              speeds.push(Math.abs(next.velocity));
+            }
+            const floor = REEL_TUNE_DEFAULTS.nudgeSpeed;
+            let lastFast = 0;
+            speeds.forEach((speed, index) => {
+              if (speed >= floor - 0.1) lastFast = index;
+            });
+            let prior = speeds[lastFast] ?? 0;
+            for (const speed of speeds.slice(lastFast + 1)) {
+              assert.ok(
+                speed <= prior + 0.05,
+                `count ${count} ${distance}px dir ${dir} re-kicked ${prior} -> ${speed}`,
+              );
+              prior = speed;
+            }
+            assert.equal(reel.read().velocity, 0, `count ${count} ${distance}px still moving`);
+            assert.ok(Math.abs(reel.read().position - Math.round(reel.read().position)) < 1e-4);
+            assert.ok(backward >= -1e-4, `count ${count} ${distance}px backed ${backward}`);
+          } finally {
+            reel.restore();
+          }
+        }
+      }
+    }
+  } finally {
+    resetReelTune(null);
+  }
+});
+
 test("a moving finger does not stretch, and a still press does", async () => {
   const watch = (count: number) => {
     let frame: StretchFrame | null = null;
@@ -1980,7 +2041,7 @@ test("an opposing drag uses one flat brake", () => {
     assert.ok(Math.abs(step.velocity - (12 - expected * dt)) < 1e-9, `${finger} -> ${step.velocity}`);
   }
   assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1, 33);
-  assert.equal(REEL_TUNE_DEFAULTS.against, 42);
+  assert.equal(REEL_TUNE_DEFAULTS.against, 72);
 });
 
 test("once grabbed, finger travel and reel travel are the same", () => {
@@ -2481,6 +2542,8 @@ test("uneven delivery of one swipe stays within 5% on every reel", () => {
 
 test("a fast lift still travels as far as the v8.1 flick", () => {
   resetReelTune(null);
+  setReelTune({ autoBrake: 16 });
+  try {
   const pxPerMs = 25;
   const samples = [0, 16, 32].map((t) => ({ t, y: 400 + pxPerMs * t }));
   const speed = flickReleaseVelocity(samples);
@@ -2525,6 +2588,9 @@ test("a fast lift still travels as far as the v8.1 flick", () => {
     assert.equal(run.launch, runs[0].launch);
     assert.equal(run.travel, runs[0].travel);
     assert.ok(Math.abs(Math.abs(run.launch) - Math.min(getReelTune().firstFlick, getReelTune().maxSpeed)) < 0.3, `${run.launch}`);
+  }
+  } finally {
+    resetReelTune(null);
   }
 });
 
@@ -2821,7 +2887,7 @@ test("max speed is the only cap on a flick, a stacked flick, a held throw, and t
     assert.ok(Math.abs(moved - ((4 + REEL_TUNE_DEFAULTS.maxSpeed) / 2) / 60) < 1e-9);
     setReelTune({ flickCurve: 1, flickStrength: 1 });
     assert.equal(windFlickSpeed(24, 2), 26);
-    assert.equal(windFlickSpeed(24, 20), REEL_TUNE_DEFAULTS.maxSpeed);
+    assert.equal(windFlickSpeed(35, 20), REEL_TUNE_DEFAULTS.maxSpeed);
     setReelTune({ flickBoost: 5, flickCurve: 1, flickStrength: 1 });
     assert.equal(windFlickSpeed(10, 4), 14);
     assert.equal(windFlickSpeed(10, 12), 15);
