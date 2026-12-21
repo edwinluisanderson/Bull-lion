@@ -249,6 +249,8 @@ export type StretchLayout = {
   centered: number;
   handoff: boolean;
   remainderPx: number;
+  /** Sliding past a caught stop. Nothing is pinned, so the blue rim stays off. */
+  passing?: boolean;
 };
 
 /**
@@ -684,6 +686,7 @@ export function stretchPassLayout(input: {
     centered: laid[centeredIndex]?.value ?? boundary[1],
     handoff,
     remainderPx,
+    passing: true,
   };
 }
 

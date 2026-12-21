@@ -1553,7 +1553,7 @@ export function createReelEngine(options: {
       direction,
       rows: layout.rows,
       centered: layout.centered,
-      rim: noted.rim,
+      rim: layout.passing ? { ...noted.rim, opacity: 0 } : noted.rim,
     });
     options.onPieces(layout.centered);
   }

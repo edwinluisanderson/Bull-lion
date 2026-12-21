@@ -13,6 +13,7 @@ import {
   stopsAlreadyShowing,
   stretchGlowFace,
   stretchLayout,
+  stretchPassLayout,
   STRETCH_HOLD_MS,
   type GuestCount,
 } from "@/lib/stretch";
@@ -205,6 +206,38 @@ test("Edwin's 100 → 70 → 76, then 80 → 76, lights only new stops on count 
   } finally {
     mock.timers.reset();
   }
+});
+
+test("pass-through past a caught stop turns the blue rim off", () => {
+  const sequence = [79, 78, 77];
+  const before = stretchPassLayout({
+    direction: "down",
+    anchor: 80,
+    pin: 76,
+    pushed: 100,
+    sequence,
+    continued: [75, 74, 73],
+    terminal: 50,
+    travel: sequence.length * HEIGHT - 4,
+    itemHeight: HEIGHT,
+  });
+  assert.equal(before.passing, undefined);
+  assert.equal(before.rows.find((row) => row.role === "pin")?.value, 76);
+  const sliding = stretchPassLayout({
+    direction: "down",
+    anchor: 80,
+    pin: 76,
+    pushed: 100,
+    sequence,
+    continued: [75, 74, 73],
+    terminal: 50,
+    travel: sequence.length * HEIGHT + HEIGHT * 2,
+    itemHeight: HEIGHT,
+  });
+  assert.equal(sliding.passing, true);
+  assert.ok([75, 74, 73, 76].includes(sliding.centered));
+  const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
+  assert.match(reel, /layout\.passing \? \{ \.\.\.noted\.rim, opacity: 0 \}/);
 });
 
 test("the stretch rim is painted on the pin seam, and only while the live target is lit", () => {

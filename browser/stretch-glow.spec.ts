@@ -135,14 +135,16 @@ test("an existing 76 never flashes the stretch rim on Count or Weight", async ({
     await waitStill(page, label);
     expect(await shown(page, label), `${label} shifts to 80`).toBe(80);
 
-    const samples = await gesture(page, label, 5 * FACE, 460);
+    const samples = await gesture(page, label, 8 * FACE, 460);
     const fresh = samples.filter((sample) => sample.value === 79 || sample.value === 78 || sample.value === 77);
-    const existing = samples.filter((sample) => sample.value === 76);
+    const caught = samples.filter((sample) => sample.value === 76 || sample.value === 75 || sample.value === 74 || sample.value === 73);
     const lit = fresh.filter((sample) => sample.rim > 0);
     expect(lit.length, `${label} new stops glow`).toBeGreaterThan(0);
     expect(lit.every((sample) => sample.role === "pin"), `${label} rim stays on the pin`).toBe(true);
-    expect(existing.length, `${label} reaches 76`).toBeGreaterThan(2);
-    const flashed = existing.filter((sample) => sample.rim > 0);
-    expect(flashed, `${label} 76 rim ${JSON.stringify(flashed.slice(0, 4))}`).toEqual([]);
+    expect(caught.some((sample) => sample.value === 75), `${label} slides past 76`).toBe(true);
+    expect(caught.some((sample) => sample.value === 74), `${label} reaches 74`).toBe(true);
+    expect(caught.some((sample) => sample.value === 73), `${label} reaches 73`).toBe(true);
+    const flashed = caught.filter((sample) => sample.rim > 0);
+    expect(flashed, `${label} pass-through rim ${JSON.stringify(flashed.slice(0, 4))}`).toEqual([]);
   }
 });
