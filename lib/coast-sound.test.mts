@@ -428,6 +428,8 @@ test("a mid-drag hold clears the hand-turn flag after a short idle, and a pull u
   assert.match(reel, /function clearHandIdle\(/);
   assert.match(reel, /function coastGateSpeed\(/);
   assert.match(reel, /Math\.max\(instant, crossed\)/);
+  assert.match(reel, /function pullRatchetHeld\(/);
+  assert.match(reel, /pullRatchetHeld\(coastTune\.coastSoundMinSpeed\)/);
   assert.equal(
     freeCoastSoundActive({
       phase: "coast",

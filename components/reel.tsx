@@ -385,6 +385,9 @@ export function createReelEngine(options: {
   /** Last pull sample, used so a stop crossed while still fast does not ratchet early. */
   let pullSampleAt = 0;
   let pullSamplePos = 0;
+  /** Recent pull speeds. A ratchet waits until this window has dropped under the min speed. */
+  let pullSpeedPeak = 0;
+  let pullSpeedPeakAt = 0;
 
   function clearHandIdle() {
     if (handIdleTimer === undefined) return;
@@ -410,7 +413,18 @@ export function createReelEngine(options: {
     const crossed = dt >= 0.004 ? Math.abs(next - pullSamplePos) / dt : instant;
     pullSampleAt = now;
     pullSamplePos = next;
-    return Math.max(instant, crossed);
+    const speed = Math.max(instant, crossed);
+    if (now - pullSpeedPeakAt > 32) pullSpeedPeak = speed;
+    else pullSpeedPeak = Math.max(pullSpeedPeak, speed);
+    pullSpeedPeakAt = now;
+    return speed;
+  }
+
+  /** Hold the pull ratchet until the recent speed window is under the min speed. */
+  function pullRatchetHeld(minSpeed: number): boolean {
+    if (!pullClock || pullSettled || fingerBraking) return false;
+    if (Math.abs(velocity) >= minSpeed) return true;
+    return performance.now() - pullSpeedPeakAt <= 32 && pullSpeedPeak >= minSpeed;
   }
 
   function coastSoundGate(speed = Math.abs(velocity)) {
@@ -712,7 +726,7 @@ export function createReelEngine(options: {
         );
       }
       // Touch and hand drag stay off the loud ratchet. Braking still uses it.
-      if (!dragRatchetSilent(phase, fingerBraking) && !active) {
+      if (!dragRatchetSilent(phase, fingerBraking) && !active && !pullRatchetHeld(coastTune.coastSoundMinSpeed)) {
         playReelClick(audioSpin, false, false, false);
       }
     }
@@ -2493,6 +2507,8 @@ export function createReelEngine(options: {
       flickReleased = true;
       pullSampleAt = 0;
       pullSamplePos = position;
+      pullSpeedPeak = Math.abs(velocity);
+      pullSpeedPeakAt = performance.now();
       pullSettled = false;
       pullRestNotified = false;
       pullEcho = 0;

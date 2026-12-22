@@ -60,14 +60,39 @@ async function waitCoastSounds(page: Page) {
 
 async function fastFlick(page: Page, label: string) {
   await waitReelStill(page, label);
-  const spot = await reelCenter(page, label);
-  await point(page, "pointerdown", spot.x, spot.y);
-  for (const dy of [36, 84, 132, 180]) {
-    await page.waitForTimeout(12);
-    await point(page, "pointermove", spot.x, spot.y + dy);
-  }
-  await page.waitForTimeout(12);
-  await point(page, "pointerup", spot.x, spot.y + 180);
+  await page.getByRole("slider", { name: `${label} reel` }).scrollIntoViewIfNeeded();
+  // Drive the whole flick inside the page so a busy dev server cannot stretch
+  // the pointermove timestamps or drop the release into a stopped lift.
+  await page.evaluate(async (name) => {
+    const slider = document.querySelector(`[role="slider"][aria-label="${name} reel"]`);
+    if (!(slider instanceof HTMLElement)) throw new Error(`missing ${name} reel`);
+    const box = slider.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const fire = (type: string, clientY: number) => {
+      const target = type === "pointerdown" ? slider : window;
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY,
+          pointerId: 1,
+          pointerType: "touch",
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+        }),
+      );
+    };
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    fire("pointerdown", y);
+    for (const dy of [36, 84, 132, 180]) {
+      await sleep(8);
+      fire("pointermove", y + dy);
+    }
+    await sleep(8);
+    fire("pointerup", y + 180);
+  }, label);
 }
 
 async function point(page: Page, type: string, x: number, y: number) {
