@@ -758,7 +758,7 @@ test("holding still brakes at a constant 20, so a faster reel takes longer", () 
   assert.equal(FINGER_BRAKE_STILL, 8);
   assert.equal(FINGER_BRAKE_LIGHT, 3);
   assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1, 33);
-  assert.equal(fingerBrakeDecel(20, -1), 72);
+  assert.equal(fingerBrakeDecel(20, -1), 42);
 });
 
 test("a still finger looks ahead to the next lit stop, including a slow hold", () => {
@@ -2114,7 +2114,7 @@ test("an opposing drag uses one flat brake", () => {
     assert.ok(Math.abs(step.velocity - (12 - expected * dt)) < 1e-9, `${finger} -> ${step.velocity}`);
   }
   assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * 1, 33);
-  assert.equal(REEL_TUNE_DEFAULTS.against, 72);
+  assert.equal(REEL_TUNE_DEFAULTS.against, 42);
 });
 
 test("once grabbed, finger travel and reel travel are the same", () => {

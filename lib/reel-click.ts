@@ -1,3 +1,4 @@
+import { coastMuffleFilter } from "@/lib/coast-tone";
 import { HAPTIC_MIN_GAP_MS, hapticStageSnap, reelTicksOpen, setReelTicksOpen } from "@/lib/haptics";
 import { mixerBus } from "@/lib/sound-mixer";
 
@@ -197,6 +198,11 @@ function rampSpinFilter(closed: boolean): void {
   }
 }
 
+/** Shared spin bus. Coast loops and fortune ticks enter here so they follow the same lowpass. */
+export function reelSpinBus(ctx: AudioContext): AudioNode {
+  return ensureSpinBus(ctx) ?? mixerBus(ctx, "reels");
+}
+
 /** One reel entered or left a multi-stop spin. The bus filters only while any reel is spinning. */
 export function noteReelSpinning(active: boolean): void {
   const next = Math.max(0, spinVoices + (active ? 1 : -1));
@@ -217,20 +223,22 @@ function allowThisFrame(): boolean {
   return true;
 }
 
-function startVoice(ctx: AudioContext, clip: AudioBuffer, gainValue: number, rate: number, spin: boolean): void {
+function startVoice(
+  ctx: AudioContext,
+  clip: AudioBuffer,
+  gainValue: number,
+  rate: number,
+  spin: boolean,
+  muffle = false,
+): void {
   const source = ctx.createBufferSource();
   source.buffer = clip;
   source.playbackRate.value = rate;
   const gain = ctx.createGain();
   gain.gain.value = gainValue;
   source.connect(gain);
-  if (spin) {
-    const bus = ensureSpinBus(ctx);
-    if (bus) gain.connect(bus);
-    else gain.connect(mixerBus(ctx, "reels"));
-  } else {
-    gain.connect(mixerBus(ctx, "reels"));
-  }
+  const output = spin ? (ensureSpinBus(ctx) ?? mixerBus(ctx, "reels")) : mixerBus(ctx, "reels");
+  gain.connect(muffle ? coastMuffleFilter(ctx, output) : output);
   source.start();
 }
 
@@ -242,7 +250,14 @@ function startVoice(ctx: AudioContext, clip: AudioBuffer, gainValue: number, rat
  * louder and deeper, with the knock. It skips the 40ms spacing and the
  * per-frame cap, and it does not take a slot in either.
  */
-export function playReelClick(spin = false, dull = false, force = false, landing = false): void {
+export function playReelClick(
+  spin = false,
+  dull = false,
+  force = false,
+  landing = false,
+  gainScale = 1,
+  muffle = false,
+): void {
   const now = typeof performance !== "undefined" ? performance.now() : Date.now();
   if (!landing && !force && (!reelTicksOpen() || now - lastClickAt < HAPTIC_MIN_GAP_MS)) return;
   if (!landing) lastClickAt = now;
@@ -258,12 +273,14 @@ export function playReelClick(spin = false, dull = false, force = false, landing
     const index = landing ? pawlBuffers.length - 1 : pickPawlIndex(pawlBuffers.length, lastPawl);
     lastPawl = index;
     const rate = pawlPlaybackRate(landing);
-    const pawlGain = (landing ? LANDING_PAWL_GAIN : PAWL_GAIN) * (dull ? REEL_CLICK_DULL : 1);
+    const scale = Number.isFinite(gainScale) && gainScale > 0 ? gainScale : 0;
+    if (!(scale > 0)) return;
+    const pawlGain = (landing ? LANDING_PAWL_GAIN : PAWL_GAIN) * (dull ? REEL_CLICK_DULL : 1) * scale;
     const clip = pawlBuffers[index];
-    if (clip) startVoice(ctx, clip, pawlGain, rate, spin && !landing);
+    if (clip) startVoice(ctx, clip, pawlGain, rate, spin && !landing, muffle);
     if (!dull && knockBuffer) {
-      const knockGain = landing ? LANDING_KNOCK_GAIN : KNOCK_GAIN;
-      startVoice(ctx, knockBuffer, knockGain, rate, spin && !landing);
+      const knockGain = (landing ? LANDING_KNOCK_GAIN : KNOCK_GAIN) * scale;
+      startVoice(ctx, knockBuffer, knockGain, rate, spin && !landing, muffle);
     }
   } catch {
     /* Audio is optional. */

@@ -1,3 +1,4 @@
+import { coastMuffleFilter } from "@/lib/coast-tone";
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { REEL_CLICK_GAIN, reelAudioContext } from "@/lib/reel-click";
 import { mixerBus } from "@/lib/sound-mixer";
@@ -443,7 +444,25 @@ export function playFlapPreview(): void {
   startFlapTick();
 }
 
-function startFlapTick(): boolean {
+/**
+ * Soft split-flap tick for a free-coasting reel.
+ * Uses the same 2-per-45ms throttle as the board, without requiring a flipping tile.
+ * Hidden tabs and sound-off stay silent and do not spend the window.
+ */
+export function playReelCoastFlap(
+  now = typeof performance !== "undefined" ? performance.now() : Date.now(),
+  gainScale = 1,
+): boolean {
+  if (!spinSoundEnabled()) return false;
+  if (pageVisibility() !== "visible") return false;
+  if (!(gainScale > 0)) return false;
+  const decision = nextFlapSound(gate, now);
+  gate = decision.gate;
+  if (!decision.play) return false;
+  return startFlapTick(gainScale, true);
+}
+
+function startFlapTick(gainScale = 1, muffle = false): boolean {
   try {
     const ctx = reelAudioContext();
     if (!ctx) return false;
@@ -460,8 +479,9 @@ function startFlapTick(): boolean {
       source.playbackRate.value = flapPlaybackRate();
       const gain = ctx.createGain();
       gain.gain.value = flapTickGain(FLAP_SAMPLE_GAIN);
+      if (gainScale !== 1) gain.gain.value *= gainScale;
       source.connect(gain);
-      gain.connect(flapSum(ctx));
+      gain.connect(muffle ? coastMuffleFilter(ctx, flapSum(ctx)) : flapSum(ctx));
       armFlapSource(source);
       source.start();
       return true;
@@ -476,9 +496,10 @@ function startFlapTick(): boolean {
     filter.Q.value = 0.7;
     const gain = ctx.createGain();
     gain.gain.value = flapTickGain(FLAP_GAIN);
+    if (gainScale !== 1) gain.gain.value *= gainScale;
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(flapSum(ctx));
+    gain.connect(muffle ? coastMuffleFilter(ctx, flapSum(ctx)) : flapSum(ctx));
     armFlapSource(source);
     source.start();
     return true;

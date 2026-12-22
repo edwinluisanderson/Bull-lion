@@ -205,7 +205,7 @@ test("halo tune defaults, clamps, and a saved v4 tune without the new fields", (
   assert.equal(REEL_TUNE_FIELDS.length, 15);
   assert.deepEqual(
     REEL_TUNE_FIELDS.map((field) => field.fallback),
-    [42, 3, 3, 22, 1, 1, 16, 10, 20, 20, 72, 2, 0.5, 2, 4],
+    [42, 3, 3, 22, 1, 1, 16, 10, 20, 20, 42, 2, 0.5, 2, 4],
   );
   assert.equal(HALO_TUNE_FIELDS.length, 3);
   assert.equal(HALO_TUNE_DEFAULTS.haloFadeStart, 2.5);
