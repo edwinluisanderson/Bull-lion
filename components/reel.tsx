@@ -55,7 +55,13 @@ import {
   stepFingerBrake,
 } from "@/lib/flick-physics";
 import { HALO_TUNE_DEFAULTS, haloReel, reelHaloPaint, type HaloPaint, type HaloReel } from "@/lib/halo-fade";
-import { coastSoundGain, fingerFlickCoastLive, freeCoastSoundActive, playFreeCoastPass } from "@/lib/coast-sound";
+import {
+  coastSoundGain,
+  dragRatchetSilent,
+  fingerFlickCoastLive,
+  freeCoastSoundActive,
+  playFreeCoastPass,
+} from "@/lib/coast-sound";
 import { FREEWHEEL_GAIN } from "@/lib/freewheel-sound";
 import { createFreewheelVoice, loadCoastWheelSounds } from "@/lib/freewheel-sound";
 import { clientHaloTune, getCoastSoundTune, getHaloTune, getReelTune, subscribeReelTune } from "@/lib/reel-tune";
@@ -369,7 +375,7 @@ export function createReelEngine(options: {
   let brakeNotch = 0;
   let brakeMs = 0;
   const freewheelVoice = createFreewheelVoice();
-  /** True from a finger-flick release until the reel settles. Handle pulls never set this. */
+  /** True from a finger-flick release or a handle pull until that reel settles. */
   let flickReleased = false;
 
   function coastSoundGate() {
@@ -648,18 +654,11 @@ export function createReelEngine(options: {
     // hapticDetent still drops anything closer than HAPTIC_MIN_GAP_MS.
     if (detent.haptic && phase !== "coast" && phase !== "ice") hapticDetent();
     if (detent.sound) {
-      const { coastTune, active, layerLive } = coastSoundGate();
-      const layered = coastTune.coastSoundMix === "layer" && layerLive;
-      if (active) {
-        playFreeCoastPass(
-          coastTune.coastSoundMode,
-          audioSpin,
-          velocity,
-          coastTune.coastSoundMinSpeed,
-          coastTune.coastSoundVolume,
-        );
-      } else {
-        if (layered) {
+      // Touch and drag stay quiet. A finger brake still uses the loud ratchet.
+      if (!dragRatchetSilent(phase, fingerBraking)) {
+        const { coastTune, active, layerLive } = coastSoundGate();
+        const layered = coastTune.coastSoundMix === "layer" && layerLive;
+        if (active) {
           playFreeCoastPass(
             coastTune.coastSoundMode,
             audioSpin,
@@ -667,8 +666,18 @@ export function createReelEngine(options: {
             coastTune.coastSoundMinSpeed,
             coastTune.coastSoundVolume,
           );
+        } else {
+          if (layered) {
+            playFreeCoastPass(
+              coastTune.coastSoundMode,
+              audioSpin,
+              velocity,
+              coastTune.coastSoundMinSpeed,
+              coastTune.coastSoundVolume,
+            );
+          }
+          playReelClick(audioSpin, false, false, false);
         }
-        playReelClick(audioSpin, false, false, false);
       }
     }
   }
@@ -1961,9 +1970,9 @@ export function createReelEngine(options: {
       takeOverRoll();
       releasePullLatch();
       pullClock = false;
-      // A catch on a flicked reel keeps the Layer coast sound under the finger brake.
-      // A handle-pull catch, or a press that is not braking a flick, ends that layer.
-      if (livePull || !coasting) flickReleased = false;
+      // A catch on a flicked reel or a handle pull keeps the Layer coast sound under the finger brake.
+      // A press that is not braking a spin ends that layer.
+      if (!coasting) flickReleased = false;
       pullSpin = false;
       landingWatch = clearLandingWatch();
       camNotch = null;
@@ -2422,7 +2431,7 @@ export function createReelEngine(options: {
       flickStop = null;
       pullSpin = true;
       pullClock = true;
-      flickReleased = false;
+      flickReleased = true;
       pullSettled = false;
       pullRestNotified = false;
       pullEcho = 0;

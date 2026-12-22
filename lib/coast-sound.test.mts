@@ -15,8 +15,10 @@ import {
   clampCoastSoundTune,
   clampCoastSoundVolume,
   coastSoundGain,
+  dragRatchetSilent,
   fingerFlickCoastLive,
   freeCoastSoundActive,
+  loudRatchetPass,
   playFreeCoastPass,
   readStoredCoastSound,
   stepCoastSoundMinSpeed,
@@ -268,16 +270,16 @@ test("free-coast sound defaults to freewheel ticks at 10 faces/sec and 10% volum
   assert.equal(stepCoastSoundMinSpeed({ ...COAST_SOUND_DEFAULTS, coastSoundMinSpeed: 30 }, 1).coastSoundMinSpeed, 30);
 });
 
-test("soft free-coast sound needs a fast finger flick with no brake and no pull", () => {
+test("soft free-coast sound needs a fast spin with no finger brake", () => {
   assert.equal(freeCoastSoundActive(fastCoast), true);
   assert.equal(freeCoastSoundActive({ ...fastCoast, speed: -12 }), true);
   assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 11.9 }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 12 }), true);
   assert.equal(freeCoastSoundActive({ ...fastCoast, minSpeed: 0, speed: 0 }), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: 0 }), false);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: -0.01 }), false);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: 0 }), true);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: -0.01 }), true);
   assert.equal(freeCoastSoundActive({ ...fastCoast, fingerBraking: true }), false);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, pullClock: true }), false);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, pullClock: true }), true);
   assert.equal(freeCoastSoundActive({ ...fastCoast, phase: "drag" }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, phase: "snap" }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, phase: "script" }), false);
@@ -302,10 +304,95 @@ test("soft free-coast sound needs a fast finger flick with no brake and no pull"
   );
   assert.equal(
     fingerFlickCoastLive({ phase: "coast", pullClock: true, flickReleased: true, fingerBraking: false }),
-    false,
+    true,
   );
   assert.equal(
     fingerFlickCoastLive({ phase: "idle", pullClock: false, flickReleased: true, fingerBraking: false }),
+    false,
+  );
+});
+
+test("touch, drag, and a fast launch stay off the loud ratchet, and slow nudges keep it", () => {
+  assert.equal(dragRatchetSilent("drag", false), true);
+  assert.equal(dragRatchetSilent("drag", true), false);
+  assert.equal(dragRatchetSilent("coast", false), false);
+  assert.equal(loudRatchetPass({ phase: "drag", fingerBraking: false, freeCoastActive: false }), false);
+  assert.equal(loudRatchetPass({ phase: "drag", fingerBraking: true, freeCoastActive: false }), true);
+  const launch = freeCoastSoundActive({
+    phase: "coast",
+    pullClock: false,
+    flickCoastLeft: 3,
+    fingerBraking: false,
+    speed: 16,
+    minSpeed: 10,
+  });
+  assert.equal(launch, true);
+  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: launch }), false);
+  const brakingFast = freeCoastSoundActive({
+    phase: "coast",
+    pullClock: false,
+    flickCoastLeft: 0,
+    fingerBraking: false,
+    speed: 14,
+    minSpeed: 10,
+  });
+  assert.equal(brakingFast, true);
+  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: brakingFast }), false);
+  const nudge = freeCoastSoundActive({
+    phase: "coast",
+    pullClock: false,
+    flickCoastLeft: 3,
+    fingerBraking: false,
+    speed: 4,
+    minSpeed: 10,
+  });
+  assert.equal(nudge, false);
+  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: nudge }), true);
+  const slowed = freeCoastSoundActive({
+    phase: "coast",
+    pullClock: false,
+    flickCoastLeft: 0,
+    fingerBraking: false,
+    speed: 9.9,
+    minSpeed: 10,
+  });
+  assert.equal(slowed, false);
+  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: slowed }), true);
+});
+
+test("a handle pull freewheels while fast and returns the ratchet once braking slows it", () => {
+  const spinning = {
+    phase: "coast",
+    pullClock: true,
+    flickCoastLeft: 0,
+    fingerBraking: false,
+    speed: 28,
+    minSpeed: 10,
+  };
+  assert.equal(freeCoastSoundActive(spinning), true);
+  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: true }), false);
+  assert.equal(
+    fingerFlickCoastLive({ phase: "coast", pullClock: true, flickReleased: true, fingerBraking: false }),
+    true,
+  );
+  const pullBrake = { ...spinning, speed: 8 };
+  assert.equal(freeCoastSoundActive(pullBrake), false);
+  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: false }), true);
+  assert.equal(
+    fingerFlickCoastLive({ phase: "coast", pullClock: true, flickReleased: true, fingerBraking: false }),
+    true,
+  );
+  assert.equal(
+    freeCoastSoundActive({ ...spinning, phase: "drag", fingerBraking: true, speed: 22 }),
+    false,
+  );
+  assert.equal(
+    fingerFlickCoastLive({ phase: "drag", pullClock: false, flickReleased: true, fingerBraking: true }),
+    true,
+  );
+  assert.equal(loudRatchetPass({ phase: "drag", fingerBraking: true, freeCoastActive: false }), true);
+  assert.equal(
+    fingerFlickCoastLive({ phase: "idle", pullClock: false, flickReleased: false, fingerBraking: false }),
     false,
   );
 });
@@ -359,7 +446,9 @@ test("the reel uses the free-coast gate and keeps the loud ratchet, landing, and
   assert.match(reel, /freeCoastSoundActive\(/);
   assert.match(reel, /coastTune\.coastSoundMix === "layer"/);
   assert.match(reel, /fingerFlickCoastLive\(/);
-  assert.match(reel, /if \(livePull \|\| !coasting\) flickReleased = false/);
+  assert.match(reel, /if \(!coasting\) flickReleased = false/);
+  assert.match(reel, /dragRatchetSilent\(phase, fingerBraking\)/);
+  assert.match(reel, /pullClock = true;\n      flickReleased = true;/);
   assert.equal(reel.includes("pullClock = false;\n      flickReleased = false;"), false);
   assert.match(reel, /playReelClick\(audioSpin, false, false, false\)/);
   assert.match(reel, /if \(detent\.sound\) \{/);

@@ -1,6 +1,8 @@
 /**
- * Free-coast reel sound for finger flicks.
- * Handle pulls, auto brake, finger brakes, and slow coasts keep the loud ratchet.
+ * Free-coast reel sound for finger flicks and handle pulls.
+ * Touch and drag stay quiet. The loud ratchet returns when braking drops
+ * the reel under the min speed, or when a finger catches a spinning reel.
+ * Slow nudges that launch under the min speed keep the loud ratchet.
  */
 
 import { playReelCoastFlap } from "@/lib/flap-sound";
@@ -144,14 +146,13 @@ export type FreeCoastSoundInput = {
 };
 
 /**
- * True only for a finger-flick free coast that is still fast enough.
- * Auto brake (`flickCoastLeft <= 0`), any finger brake, a handle pull, or a
- * speed under the threshold all fall back to the loud ratchet.
+ * True while a flick or handle pull is still coasting fast enough.
+ * Finger braking, or a speed under the threshold, brings the loud ratchet back.
+ * Auto-brake may already be slowing the reel; the ratchet waits until the
+ * speed itself drops under the min speed.
  */
 export function freeCoastSoundActive(input: FreeCoastSoundInput): boolean {
   if (input.phase !== "coast") return false;
-  if (input.pullClock) return false;
-  if (!(input.flickCoastLeft > 0)) return false;
   if (input.fingerBraking) return false;
   const speed = Math.abs(input.speed);
   const minSpeed = Number.isFinite(input.minSpeed) ? input.minSpeed : COAST_SOUND_MIN_SPEED_DEFAULT;
@@ -166,14 +167,28 @@ export type FingerFlickCoastInput = {
 };
 
 /**
- * Layer keeps the soft coast sound under a finger flick after release,
+ * Layer keeps the soft coast sound under a released flick or a handle pull,
  * including auto-brake, slow-down, and a finger brake, until the reel settles.
- * Handle pulls never enter this path.
  */
 export function fingerFlickCoastLive(input: FingerFlickCoastInput): boolean {
-  if (!input.flickReleased || input.pullClock) return false;
+  if (!input.flickReleased) return false;
   if (input.phase === "coast") return true;
   return input.phase === "drag" && input.fingerBraking;
+}
+
+/** Touching or dragging a still reel must not fire the loud ratchet. */
+export function dragRatchetSilent(phase: string, fingerBraking: boolean): boolean {
+  return phase === "drag" && !fingerBraking;
+}
+
+/** Loud ratchet plays on a passing stop unless the drag is quiet or the free coast is active. */
+export function loudRatchetPass(input: {
+  phase: string;
+  fingerBraking: boolean;
+  freeCoastActive: boolean;
+}): boolean {
+  if (dragRatchetSilent(input.phase, input.fingerBraking)) return false;
+  return !input.freeCoastActive;
 }
 
 /** Passing-stop sound while the free-coast condition holds. Freewheel loop uses a continuous voice instead. */
