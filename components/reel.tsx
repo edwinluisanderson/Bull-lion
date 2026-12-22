@@ -56,11 +56,12 @@ import {
 } from "@/lib/flick-physics";
 import { HALO_TUNE_DEFAULTS, haloReel, reelHaloPaint, type HaloPaint, type HaloReel } from "@/lib/halo-fade";
 import {
+  COAST_SOUND_PITCH_FLOOR,
   HAND_DRAG_IDLE_MS,
   coastSoundGain,
-  dragRatchetSilent,
   freeCoastSoundActive,
   layerCoastLive,
+  loudRatchetPass,
   playFreeCoastPass,
   softCoastPass,
 } from "@/lib/coast-sound";
@@ -293,6 +294,8 @@ export function createReelEngine(options: {
   let pullOrigin = 0;
   /** Timestamp of the first paint that moves the reel. That paint is elapsed 0. */
   let pullStarted = 0;
+  /** Elapsed pull time from the same clock as the pull frame. */
+  let pullElapsedS = 0;
   let pullClock = false;
   let pullSettled = false;
   let pullRestNotified = false;
@@ -382,12 +385,6 @@ export function createReelEngine(options: {
   /** True while a hand drag is moving the reel. A stationary hold stays false. */
   let handTurning = false;
   let handIdleTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Last pull sample, used so a stop crossed while still fast does not ratchet early. */
-  let pullSampleAt = 0;
-  let pullSamplePos = 0;
-  /** Recent pull speeds. A ratchet waits until this window has dropped under the min speed. */
-  let pullSpeedPeak = 0;
-  let pullSpeedPeakAt = 0;
 
   function clearHandIdle() {
     if (handIdleTimer === undefined) return;
@@ -405,39 +402,23 @@ export function createReelEngine(options: {
     }, HAND_DRAG_IDLE_MS);
   }
 
-  function coastGateSpeed(next: number): number {
-    const instant = Math.abs(velocity);
-    if (!pullClock || pullSettled) return instant;
-    const now = performance.now();
-    const dt = pullSampleAt > 0 ? (now - pullSampleAt) / 1000 : 0;
-    const crossed = dt >= 0.004 ? Math.abs(next - pullSamplePos) / dt : instant;
-    pullSampleAt = now;
-    pullSamplePos = next;
-    const speed = Math.max(instant, crossed);
-    if (now - pullSpeedPeakAt > 32) pullSpeedPeak = speed;
-    else pullSpeedPeak = Math.max(pullSpeedPeak, speed);
-    pullSpeedPeakAt = now;
-    return speed;
+  /** Handle-pull free spin lasts until this reel's own auto-brake starts. */
+  function pullIsFreeSpinning(): boolean {
+    if (!pullClock || pullSettled) return false;
+    if (!(pullStarted > 0)) return true;
+    return pullFreeSpinning(pullElapsedS);
   }
 
-  /** Hold the pull ratchet until the recent speed window is under the min speed. */
-  function pullRatchetHeld(minSpeed: number): boolean {
-    if (!pullClock || pullSettled || fingerBraking) return false;
-    if (Math.abs(velocity) >= minSpeed) return true;
-    return performance.now() - pullSpeedPeakAt <= 32 && pullSpeedPeak >= minSpeed;
-  }
-
-  function coastSoundGate(speed = Math.abs(velocity)) {
+  function coastSoundGate() {
     const coastTune = getCoastSoundTune();
     return {
       coastTune,
       active: freeCoastSoundActive({
         phase,
         pullClock,
+        pullFreeSpin: pullIsFreeSpinning(),
         flickCoastLeft,
         fingerBraking,
-        speed,
-        minSpeed: coastTune.coastSoundMinSpeed,
       }),
       layerLive: layerCoastLive({
         phase,
@@ -449,14 +430,14 @@ export function createReelEngine(options: {
     };
   }
 
-  function syncFreewheelLoop(speed = Math.abs(velocity)) {
-    const { coastTune, active, layerLive } = coastSoundGate(speed);
+  function syncFreewheelLoop() {
+    const { coastTune, active, layerLive } = coastSoundGate();
     const live = coastTune.coastSoundMix === "layer" ? layerLive : active;
     const gain = coastSoundGain(FREEWHEEL_GAIN, coastTune.coastSoundVolume);
     freewheelVoice.update({
       active: coastTune.coastSoundMode === "freewheel" && live && gain > 0,
       speed: velocity,
-      minSpeed: coastTune.coastSoundMinSpeed,
+      minSpeed: COAST_SOUND_PITCH_FLOOR,
       maxSpeed: getReelTune().maxSpeed,
       gain,
     });
@@ -623,8 +604,7 @@ export function createReelEngine(options: {
   function setPos(next: number) {
     const previous = position;
     position = next;
-    const gateSpeed = coastGateSpeed(next);
-    syncFreewheelLoop(gateSpeed);
+    syncFreewheelLoop();
     if (phase === "drag" && options.deferKinetics) options.deferKinetics(next, velocity);
     else options.setKinetics(next, velocity);
     const stops = options.getStretch()?.stops;
@@ -707,9 +687,9 @@ export function createReelEngine(options: {
     // hapticDetent still drops anything closer than HAPTIC_MIN_GAP_MS.
     if (detent.haptic && phase !== "coast" && phase !== "ice") hapticDetent();
     if (detent.sound) {
-      const { coastTune, active, layerLive } = coastSoundGate(gateSpeed);
+      const { coastTune, active, layerLive } = coastSoundGate();
       // Layer plays the soft coast sound on every turn, including a hand drag.
-      // Swap keeps the soft sound for a fast free coast only.
+      // Swap keeps the soft sound for free spin and hands off to the loud ratchet when braking engages.
       if (
         softCoastPass({
           mix: coastTune.coastSoundMix,
@@ -721,12 +701,12 @@ export function createReelEngine(options: {
           coastTune.coastSoundMode,
           audioSpin,
           velocity,
-          coastTune.coastSoundMinSpeed,
+          COAST_SOUND_PITCH_FLOOR,
           coastTune.coastSoundVolume,
         );
       }
-      // Touch and hand drag stay off the loud ratchet. Braking still uses it.
-      if (!dragRatchetSilent(phase, fingerBraking) && !active && !pullRatchetHeld(coastTune.coastSoundMinSpeed)) {
+      // Loud ratchet follows the brake, not reel speed. Free spin and hand drag stay quiet.
+      if (loudRatchetPass({ phase, fingerBraking, freeCoastActive: active })) {
         playReelClick(audioSpin, false, false, false);
       }
     }
@@ -1423,10 +1403,11 @@ export function createReelEngine(options: {
       return;
     }
     if (pullClock && !pullSettled && pullStarted > 0 && now >= pullStarted + pullStopSeconds(pullOrder) * 1000) {
+        pullElapsedS = (now - pullStarted) / 1000;
         const frame = pullFrame({
           origin: pullOrigin,
           order: pullOrder,
-          elapsedS: (now - pullStarted) / 1000,
+          elapsedS: pullElapsedS,
           count: reelCount(),
           isEnabled: enabledExpanded,
           locked: glideTarget,
@@ -1476,6 +1457,7 @@ export function createReelEngine(options: {
       if (pullClock && !pullSettled) {
         if (pullStarted === 0) pullStarted = now;
         const elapsed = Math.max(0, (now - pullStarted) / 1000);
+        pullElapsedS = elapsed;
         const frame = pullFrame({
           origin: pullOrigin,
           order: pullOrder,
@@ -2505,14 +2487,11 @@ export function createReelEngine(options: {
       pullSpin = true;
       pullClock = true;
       flickReleased = true;
-      pullSampleAt = 0;
-      pullSamplePos = position;
-      pullSpeedPeak = Math.abs(velocity);
-      pullSpeedPeakAt = performance.now();
       pullSettled = false;
       pullRestNotified = false;
       pullEcho = 0;
       pullStarted = 0;
+      pullElapsedS = 0;
       const roll = options.pullRandom ?? Math.random;
       pullSpeed = pullJitteredSpeed(roll(), options.speedCap);
       alternated = 0;

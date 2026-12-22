@@ -58,11 +58,7 @@ async function waitCoastSounds(page: Page) {
   await page.waitForTimeout(1200);
 }
 
-async function fastFlick(page: Page, label: string) {
-  await waitReelStill(page, label);
-  await page.getByRole("slider", { name: `${label} reel` }).scrollIntoViewIfNeeded();
-  // Drive the whole flick inside the page so a busy dev server cannot stretch
-  // the pointermove timestamps or drop the release into a stopped lift.
+async function dispatchFastFlick(page: Page, label: string) {
   await page.evaluate(async (name) => {
     const slider = document.querySelector(`[role="slider"][aria-label="${name} reel"]`);
     if (!(slider instanceof HTMLElement)) throw new Error(`missing ${name} reel`);
@@ -70,6 +66,7 @@ async function fastFlick(page: Page, label: string) {
     const x = box.left + box.width / 2;
     const y = box.top + box.height / 2;
     const fire = (type: string, clientY: number) => {
+      // The reel listens on the slider for pointerdown, then follows the finger on window.
       const target = type === "pointerdown" ? slider : window;
       target.dispatchEvent(
         new PointerEvent(type, {
@@ -86,13 +83,32 @@ async function fastFlick(page: Page, label: string) {
     };
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     fire("pointerdown", y);
-    for (const dy of [36, 84, 132, 180]) {
+    // A long stroke stays above the flick line even when the dev server stretches the short gaps.
+    for (const dy of [70, 150, 230, 320]) {
       await sleep(8);
       fire("pointermove", y + dy);
     }
-    await sleep(8);
-    fire("pointerup", y + 180);
+    // Lift on the last moving point. A pause here looks like a stopped finger and drops the throw.
+    fire("pointerup", y + 320);
   }, label);
+}
+
+async function fastFlick(page: Page, label: string) {
+  await waitReelStill(page, label);
+  await page.getByRole("slider", { name: `${label} reel` }).scrollIntoViewIfNeeded();
+  // Drive the whole flick inside the page so a busy dev server cannot stretch
+  // the pointermove timestamps or drop the release into a stopped lift.
+  await dispatchFastFlick(page, label);
+  try {
+    await page.waitForFunction(
+      (name) => Math.abs(window.__reelDebug?.reels[name]?.velocity ?? 0) > 10,
+      label,
+      { timeout: 700 },
+    );
+  } catch {
+    await waitReelStill(page, label);
+    await dispatchFastFlick(page, label);
+  }
 }
 
 async function point(page: Page, type: string, x: number, y: number) {
@@ -187,7 +203,7 @@ async function coastSectionLayout(page: Page) {
   });
 }
 
-test("Tune panel switches free-coast sound modes and the min-speed slider", async ({ page }) => {
+test("Tune panel switches free-coast sound modes and Reset restores the defaults", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await openTune(page);
@@ -201,7 +217,8 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await expect(page.getByRole("button", { name: "Layer" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("10");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("10");
+  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveCount(0);
+  await expect(page.getByText("Coast sound min speed")).toHaveCount(0);
 
   await press(page, "Freewheel loop");
   await expect(page.getByRole("button", { name: "Freewheel loop" })).toHaveAttribute("aria-pressed", "true");
@@ -226,15 +243,6 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await press(page, "Decrease Coast sound volume");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("5");
 
-  for (let step = 0; step < 5; step += 1) {
-    await press(page, "Decrease Coast sound min speed");
-  }
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("5");
-  await press(page, "Increase Coast sound min speed");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("6");
-  await press(page, "Decrease Coast sound min speed");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("5");
-
   await page.reload();
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await openTune(page);
@@ -242,13 +250,13 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await expect(page.getByRole("button", { name: "Silent" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("5");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("5");
+  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveCount(0);
 
   await press(page, "Reset");
   await expect(page.getByRole("button", { name: "Freewheel ticks" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Layer" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("10");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("10");
+  await expect(page.locator(".reel-tune-coast-summary")).toHaveText("Freewheel ticks · Layer · 10%");
 });
 
 test("Coast sound stays collapsed when Tune opens and expands on tap", async ({ page }) => {
@@ -268,7 +276,7 @@ test("Coast sound stays collapsed when Tune opens and expands on tap", async ({ 
   await expect(page.getByRole("group", { name: "Free-coast sound" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Layer" })).toBeVisible();
   await expect(page.locator("#reel-tune-coast-volume")).toBeVisible();
-  await expect(page.locator("#reel-tune-coast-min-speed")).toBeVisible();
+  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveCount(0);
   const expandedHeight = await page.locator(".reel-tune-panel").evaluate((panel) => panel.getBoundingClientRect().height);
   expect(expandedHeight).toBeGreaterThan(collapsedHeight + 80);
 
@@ -278,13 +286,11 @@ test("Coast sound stays collapsed when Tune opens and expands on tap", async ({ 
   await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "true");
   await press(page, "Increase Coast sound volume");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("15");
-  await press(page, "Increase Coast sound min speed");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("11");
 
   await toggle.evaluate((button) => (button as HTMLButtonElement).click());
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("group", { name: "Free-coast sound" })).toHaveCount(0);
-  await expect(page.locator(".reel-tune-coast-summary")).toHaveText("Fortune wheel · Swap · 15% · 11");
+  await expect(page.locator(".reel-tune-coast-summary")).toHaveText("Fortune wheel · Swap · 15%");
 
   await press(page, "Close");
   await openTune(page);
@@ -363,6 +369,7 @@ test("hand drag plays soft ticks, a stationary hold stays quiet, and a fast laun
   const duringDrag = (await coastStarts(page)).slice(beforeDrag);
   expect(duringDrag.length).toBeGreaterThan(0);
   expect(duringDrag.every((start) => !start.loop)).toBe(true);
+  expect(duringDrag.every((start) => !(start.dur > 0.018 && start.dur < 0.03))).toBe(true);
   await point(page, "pointerup", dragSpot.x, dragSpot.y + 140);
   await waitReelStill(page, "Metal");
 
@@ -383,7 +390,7 @@ test("hand drag plays soft ticks, a stationary hold stays quiet, and a fast laun
       "bull-lion.reel-tune.v4",
       JSON.stringify({
         v: 4,
-        values: { coastSoundMode: "silent", coastSoundMinSpeed: 10, coastSoundMix: "layer", coastSoundVolume: 10 },
+        values: { coastSoundMode: "silent", coastSoundMix: "layer", coastSoundVolume: 10 },
       }),
     );
   });
@@ -405,7 +412,7 @@ test("hand drag plays soft ticks, a stationary hold stays quiet, and a fast laun
   await page.evaluate(() => {
     localStorage.setItem(
       "bull-lion.reel-tune.v4",
-      JSON.stringify({ v: 4, values: { coastSoundMode: "silent", coastSoundMinSpeed: 10, coastSoundMix: "swap" } }),
+      JSON.stringify({ v: 4, values: { coastSoundMode: "silent", coastSoundMix: "swap" } }),
     );
   });
   await page.reload();
@@ -476,7 +483,7 @@ test("Layer Freewheel loop stops during a mid-drag hold and resumes when the fin
       "bull-lion.reel-tune.v4",
       JSON.stringify({
         v: 4,
-        values: { coastSoundMode: "freewheel", coastSoundMix: "layer", coastSoundVolume: 10, coastSoundMinSpeed: 10 },
+        values: { coastSoundMode: "freewheel", coastSoundMix: "layer", coastSoundVolume: 10 },
       }),
     );
   });
@@ -500,13 +507,50 @@ test("Layer Freewheel loop stops during a mid-drag hold and resumes when the fin
   await expect.poll(async () => liveCoastLoops(page), { timeout: 2000 }).toBe(0);
 });
 
-test("handle pulls in Layer Freewheel ticks play no loud ratchet while every reel is still at least min speed", async ({
+async function installRatchetProbe(page: Page) {
+  await page.evaluate(() => {
+    const hits: { t: number; rate: number }[] = [];
+    (window as Window & { __ratchetHits?: typeof hits }).__ratchetHits = hits;
+    const original = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<AudioBufferSourceNode["start"]>) {
+      const dur = this.buffer ? this.buffer.duration : 0;
+      const rate = this.playbackRate?.value ?? 0;
+      if (dur > 0.018 && dur < 0.03 && rate >= 0.93) hits.push({ t: performance.now(), rate });
+      return original.apply(this, args);
+    };
+  });
+}
+
+async function ratchetHits(page: Page) {
+  return page.evaluate(
+    () => (window as Window & { __ratchetHits?: { t: number; rate: number }[] }).__ratchetHits ?? [],
+  );
+}
+
+test("finger flicks and handle pulls stay off the loud ratchet during free spin and ratchet once braking engages", async ({
   page,
 }) => {
   await installCoastProbe(page);
   await page.goto("/?debug=1");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await waitCoastSounds(page);
+
+  await waitReelStill(page, "Metal");
+  await installRatchetProbe(page);
+  await fastFlick(page, "Metal");
+  await expect
+    .poll(async () => Math.abs((await page.evaluate(() => window.__reelDebug?.reels.Metal?.velocity ?? 0))), {
+      timeout: 4000,
+    })
+    .toBeGreaterThan(10);
+  await page.waitForTimeout(400);
+  expect(await ratchetHits(page), "flick free spin").toEqual([]);
+  const brakeSpot = await reelCenter(page, "Metal");
+  await point(page, "pointerdown", brakeSpot.x, brakeSpot.y);
+  await expect.poll(async () => (await ratchetHits(page)).length, { timeout: 2000 }).toBeGreaterThan(0);
+  await point(page, "pointerup", brakeSpot.x, brakeSpot.y);
+  await waitReelStill(page, "Metal");
+
   for (let pull = 0; pull < 4; pull += 1) {
     await waitReelStill(page, "Metal");
     const ball = page.getByRole("button", { name: "Pull the ball to spin all three reels" });
@@ -514,39 +558,27 @@ test("handle pulls in Layer Freewheel ticks play no loud ratchet while every ree
     const box = await ball.boundingBox();
     if (!box) throw new Error("missing pull ball");
     const throwPx = Number((await ball.getAttribute("data-throw")) ?? "120");
-    await page.evaluate(() => {
-      const starts = (window as Window & { __coastStarts?: { loop: boolean }[] }).__coastStarts;
-      if (starts) starts.length = 0;
-      const hits: { metal: number; weight: number; count: number }[] = [];
-      (window as Window & { __ratchetHits?: typeof hits }).__ratchetHits = hits;
-      const original = AudioBufferSourceNode.prototype.start;
-      AudioBufferSourceNode.prototype.start = function (...args: Parameters<AudioBufferSourceNode["start"]>) {
-        const dur = this.buffer ? this.buffer.duration : 0;
-        if (dur > 0.018 && dur < 0.03) {
-          const reels = window.__reelDebug?.reels;
-          hits.push({
-            metal: Math.abs(reels?.Metal?.velocity ?? 0),
-            weight: Math.abs(reels?.Weight?.velocity ?? 0),
-            count: Math.abs(reels?.Count?.velocity ?? 0),
-          });
-        }
-        return original.apply(this, args);
-      };
-    });
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + throwPx + 16, { steps: 12 });
     await page.mouse.up();
+    await installRatchetProbe(page);
+    await expect
+      .poll(async () => Math.abs((await page.evaluate(() => window.__reelDebug?.reels.Metal?.velocity ?? 0))), {
+        timeout: 3000,
+      })
+      .toBeGreaterThan(10);
+    const launchedAt = await page.evaluate(() => performance.now());
+    await page.waitForTimeout(500);
+    const duringFreeSpin = (await ratchetHits(page)).filter((hit) => hit.t >= launchedAt && hit.t - launchedAt < 500);
+    expect(duringFreeSpin, `pull ${pull} free spin`).toEqual([]);
     await page.waitForFunction(
       () =>
         ["Metal", "Weight", "Count"].every((name) => Math.abs(window.__reelDebug?.reels[name]?.velocity ?? 0) < 0.01),
       null,
       { timeout: 8000 },
     );
-    const hits = await page.evaluate(
-      () => (window as Window & { __ratchetHits?: { metal: number; weight: number; count: number }[] }).__ratchetHits ?? [],
-    );
-    const early = hits.filter((hit) => hit.metal >= 10 && hit.weight >= 10 && hit.count >= 10);
-    expect(early, `pull ${pull}`).toEqual([]);
+    const braking = (await ratchetHits(page)).filter((hit) => hit.t - launchedAt >= 1000);
+    expect(braking.length, `pull ${pull} brake`).toBeGreaterThan(0);
   }
 });

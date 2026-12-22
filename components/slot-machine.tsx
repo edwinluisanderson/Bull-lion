@@ -49,7 +49,7 @@ import { installAppAudioUnlock, preloadAppSounds, prewarmAppAudio } from "@/lib/
 import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
 import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
-import { APP_VERSION } from "@/lib/version";
+import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
 import { meltValue } from "@/lib/value";
@@ -340,7 +340,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   return (
     <div className="workshop">
-      <p className="app-version" aria-hidden="true">{APP_VERSION}</p>
+      <p className="app-version" aria-hidden="true">{APP_VERSION}{appVersionBadge().slice(APP_VERSION.length)}</p>
       <main className="machine-wrap">
         <section className="cabinet" aria-label="Bullion slot machine">
           <FastenerSkin />

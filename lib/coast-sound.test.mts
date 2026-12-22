@@ -7,11 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReelTuneDock } from "@/components/reel-tune-panel";
 import {
   COAST_SOUND_DEFAULTS,
-  COAST_SOUND_MIN_SPEED_DEFAULT,
   COAST_SOUND_MODES,
   COAST_SOUND_VOLUME_DEFAULT,
   HAND_DRAG_IDLE_MS,
-  clampCoastSoundMinSpeed,
   clampCoastSoundMode,
   clampCoastSoundTune,
   clampCoastSoundVolume,
@@ -24,9 +22,9 @@ import {
   playFreeCoastPass,
   softCoastPass,
   readStoredCoastSound,
-  stepCoastSoundMinSpeed,
   stepCoastSoundVolume,
 } from "@/lib/coast-sound";
+import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
 import { FLAP_MAX_PER_WINDOW, FLAP_WINDOW_MS, nextFlapSound, playReelCoastFlap, resetFlapSoundForTests } from "@/lib/flap-sound";
 import {
   COAST_SOUND_URLS,
@@ -89,10 +87,9 @@ function memoryStorage(): TuneStorage & { dump(): string | null } {
 const fastCoast = {
   phase: "coast",
   pullClock: false,
+  pullFreeSpin: false,
   flickCoastLeft: 1.2,
   fingerBraking: false,
-  speed: 24,
-  minSpeed: 12,
 };
 
 type FakeParam = {
@@ -238,14 +235,12 @@ function installAudio() {
   return fake;
 }
 
-test("free-coast sound defaults to freewheel ticks at 10 faces/sec and 10% volume", () => {
+test("free-coast sound defaults to freewheel ticks, Layer, and 10% volume", () => {
   resetReelTune(null);
   assert.deepEqual([...COAST_SOUND_MODES], ["freewheel-ticks", "freewheel", "fortune", "flap", "dull", "silent"]);
   assert.equal(COAST_SOUND_DEFAULTS.coastSoundMode, "freewheel-ticks");
-  assert.equal(COAST_SOUND_DEFAULTS.coastSoundMinSpeed, 10);
   assert.equal(COAST_SOUND_DEFAULTS.coastSoundVolume, 10);
   assert.equal(COAST_SOUND_DEFAULTS.coastSoundMix, "layer");
-  assert.equal(COAST_SOUND_MIN_SPEED_DEFAULT, 10);
   assert.equal(COAST_SOUND_VOLUME_DEFAULT, 10);
   assert.deepEqual(getCoastSoundTune(), COAST_SOUND_DEFAULTS);
   assert.equal(clampCoastSoundVolume(-4), 0);
@@ -264,25 +259,24 @@ test("free-coast sound defaults to freewheel ticks at 10 faces/sec and 10% volum
   assert.equal(clampCoastSoundMode("flap"), "flap");
   assert.equal(clampCoastSoundMode("dull"), "dull");
   assert.equal(clampCoastSoundMode("silent"), "silent");
-  assert.equal(clampCoastSoundMinSpeed(-4), 0);
-  assert.equal(clampCoastSoundMinSpeed(31), 30);
-  assert.equal(clampCoastSoundMinSpeed(11.4), 11);
-  assert.equal(clampCoastSoundMinSpeed("nope"), 10);
-  assert.equal(stepCoastSoundMinSpeed(COAST_SOUND_DEFAULTS, 1).coastSoundMinSpeed, 11);
-  assert.equal(stepCoastSoundMinSpeed({ ...COAST_SOUND_DEFAULTS, coastSoundMinSpeed: 0 }, -1).coastSoundMinSpeed, 0);
-  assert.equal(stepCoastSoundMinSpeed({ ...COAST_SOUND_DEFAULTS, coastSoundMinSpeed: 30 }, 1).coastSoundMinSpeed, 30);
 });
 
-test("soft free-coast sound needs a fast spin with no finger brake", () => {
+test("preview builds show the round on the version badge", () => {
+  assert.equal(APP_VERSION, "v8.8");
+  assert.equal(PREVIEW_ROUND, 11);
+  assert.equal(APP_PREVIEW_VERSION, "v8.8-11");
+  assert.equal(appVersionBadge("preview"), "v8.8-11");
+  assert.equal(appVersionBadge("production"), "v8.8");
+  assert.equal(appVersionBadge(""), "v8.8");
+});
+
+test("soft free-coast sound stays on during free spin and stops when braking engages", () => {
   assert.equal(freeCoastSoundActive(fastCoast), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: -12 }), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 11.9 }), false);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 12 }), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, minSpeed: 0, speed: 0 }), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: 0 }), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: -0.01 }), true);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: 0 }), false);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: -0.01 }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, fingerBraking: true }), false);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, pullClock: true }), true);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, pullClock: true, pullFreeSpin: true }), true);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, pullClock: true, pullFreeSpin: false }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, phase: "drag" }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, phase: "snap" }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, phase: "script" }), false);
@@ -298,10 +292,9 @@ test("soft free-coast sound needs a fast spin with no finger brake", () => {
     freeCoastSoundActive({
       phase: "drag",
       pullClock: false,
+      pullFreeSpin: false,
       flickCoastLeft: 0,
       fingerBraking: true,
-      speed: 8,
-      minSpeed: 12,
     }),
     false,
   );
@@ -370,9 +363,19 @@ test("Layer plays the soft coast sound on a hand drag and every turning reel", (
     }),
     false,
   );
+  assert.equal(
+    layerCoastLive({
+      phase: "snap",
+      pullClock: false,
+      flickReleased: true,
+      fingerBraking: false,
+      handTurning: false,
+    }),
+    true,
+  );
 });
 
-test("touch, drag, and a fast launch stay off the loud ratchet, and slow nudges keep it", () => {
+test("touch, drag, and free spin stay off the loud ratchet, and nudges keep it", () => {
   assert.equal(dragRatchetSilent("drag", false), true);
   assert.equal(dragRatchetSilent("drag", true), false);
   assert.equal(dragRatchetSilent("coast", false), false);
@@ -381,63 +384,50 @@ test("touch, drag, and a fast launch stay off the loud ratchet, and slow nudges 
   const launch = freeCoastSoundActive({
     phase: "coast",
     pullClock: false,
+    pullFreeSpin: false,
     flickCoastLeft: 3,
     fingerBraking: false,
-    speed: 16,
-    minSpeed: 10,
   });
   assert.equal(launch, true);
   assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: launch }), false);
-  const brakingFast = freeCoastSoundActive({
+  const braking = freeCoastSoundActive({
     phase: "coast",
     pullClock: false,
+    pullFreeSpin: false,
     flickCoastLeft: 0,
     fingerBraking: false,
-    speed: 14,
-    minSpeed: 10,
   });
-  assert.equal(brakingFast, true);
-  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: brakingFast }), false);
+  assert.equal(braking, false);
+  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: braking }), true);
   const nudge = freeCoastSoundActive({
     phase: "coast",
     pullClock: false,
-    flickCoastLeft: 3,
+    pullFreeSpin: false,
+    flickCoastLeft: 0,
     fingerBraking: false,
-    speed: 4,
-    minSpeed: 10,
   });
   assert.equal(nudge, false);
   assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: nudge }), true);
-  const slowed = freeCoastSoundActive({
-    phase: "coast",
-    pullClock: false,
-    flickCoastLeft: 0,
-    fingerBraking: false,
-    speed: 9.9,
-    minSpeed: 10,
-  });
-  assert.equal(slowed, false);
-  assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: slowed }), true);
+  assert.equal(loudRatchetPass({ phase: "snap", fingerBraking: false, freeCoastActive: false }), true);
 });
 
-test("a mid-drag hold clears the hand-turn flag after a short idle, and a pull uses the faster crossing speed", () => {
+test("a mid-drag hold clears the hand-turn flag after a short idle, and the ratchet follows the brake", () => {
   assert.equal(HAND_DRAG_IDLE_MS >= 100 && HAND_DRAG_IDLE_MS <= 120, true);
   const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
   assert.match(reel, /HAND_DRAG_IDLE_MS/);
   assert.match(reel, /function armHandIdle\(/);
   assert.match(reel, /function clearHandIdle\(/);
-  assert.match(reel, /function coastGateSpeed\(/);
-  assert.match(reel, /Math\.max\(instant, crossed\)/);
-  assert.match(reel, /function pullRatchetHeld\(/);
-  assert.match(reel, /pullRatchetHeld\(coastTune\.coastSoundMinSpeed\)/);
+  assert.match(reel, /function pullIsFreeSpinning\(/);
+  assert.match(reel, /pullFreeSpinning\(/);
+  assert.equal(reel.includes("pullRatchetHeld"), false);
+  assert.equal(reel.includes("coastSoundMinSpeed"), false);
   assert.equal(
     freeCoastSoundActive({
       phase: "coast",
       pullClock: true,
+      pullFreeSpin: true,
       flickCoastLeft: 0,
       fingerBraking: false,
-      speed: 10.2,
-      minSpeed: 10,
     }),
     true,
   );
@@ -447,14 +437,13 @@ test("a mid-drag hold clears the hand-turn flag after a short idle, and a pull u
   );
 });
 
-test("a handle pull freewheels while fast and returns the ratchet once braking slows it", () => {
+test("a handle pull freewheels during free spin and returns the ratchet once braking engages", () => {
   const spinning = {
     phase: "coast",
     pullClock: true,
+    pullFreeSpin: true,
     flickCoastLeft: 0,
     fingerBraking: false,
-    speed: 28,
-    minSpeed: 10,
   };
   assert.equal(freeCoastSoundActive(spinning), true);
   assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: true }), false);
@@ -462,7 +451,7 @@ test("a handle pull freewheels while fast and returns the ratchet once braking s
     fingerFlickCoastLive({ phase: "coast", pullClock: true, flickReleased: true, fingerBraking: false }),
     true,
   );
-  const pullBrake = { ...spinning, speed: 8 };
+  const pullBrake = { ...spinning, pullFreeSpin: false };
   assert.equal(freeCoastSoundActive(pullBrake), false);
   assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: false }), true);
   assert.equal(
@@ -470,7 +459,7 @@ test("a handle pull freewheels while fast and returns the ratchet once braking s
     true,
   );
   assert.equal(
-    freeCoastSoundActive({ ...spinning, phase: "drag", fingerBraking: true, speed: 22 }),
+    freeCoastSoundActive({ ...spinning, phase: "drag", fingerBraking: true }),
     false,
   );
   assert.equal(
@@ -487,22 +476,19 @@ test("a handle pull freewheels while fast and returns the ratchet once braking s
 test("coast sound tune survives storage, ignores older payloads, and Reset restores it", () => {
   const storage = memoryStorage();
   try {
-    setCoastSoundTune({ coastSoundMode: "silent", coastSoundMinSpeed: 9, coastSoundVolume: 50, coastSoundMix: "swap" }, storage);
+    setCoastSoundTune({ coastSoundMode: "silent", coastSoundVolume: 50, coastSoundMix: "swap" }, storage);
     setReelTune({ still: 12 }, storage);
     assert.equal(getCoastSoundTune().coastSoundMode, "silent");
-    assert.equal(getCoastSoundTune().coastSoundMinSpeed, 9);
     assert.equal(getCoastSoundTune().coastSoundVolume, 50);
     assert.equal(getCoastSoundTune().coastSoundMix, "swap");
     const again = hydrateReelTune(storage);
     assert.equal(again.still, 12);
     assert.equal(getCoastSoundTune().coastSoundMode, "silent");
-    assert.equal(getCoastSoundTune().coastSoundMinSpeed, 9);
     assert.equal(getCoastSoundTune().coastSoundVolume, 50);
     assert.equal(getCoastSoundTune().coastSoundMix, "swap");
-    setCoastSoundTune({ coastSoundMode: "fortune", coastSoundMinSpeed: 15 }, storage);
+    setCoastSoundTune({ coastSoundMode: "fortune" }, storage);
     hydrateReelTune(storage);
     assert.equal(getCoastSoundTune().coastSoundMode, "fortune");
-    assert.equal(getCoastSoundTune().coastSoundMinSpeed, 15);
     assert.deepEqual(readStoredCoastSound(null), COAST_SOUND_DEFAULTS);
     assert.deepEqual(readStoredCoastSound("not json"), COAST_SOUND_DEFAULTS);
     assert.deepEqual(
@@ -515,7 +501,7 @@ test("coast sound tune survives storage, ignores older payloads, and Reset resto
       JSON.stringify({ v: 4, values: { coastSoundMode: "loud", coastSoundMinSpeed: 99 } }),
     );
     assert.equal(clamped.coastSoundMode, "freewheel-ticks");
-    assert.equal(clamped.coastSoundMinSpeed, 30);
+    assert.equal("coastSoundMinSpeed" in clamped, false);
     const restored = resetReelTune(storage);
     assert.deepEqual(restored, REEL_TUNE_DEFAULTS);
     assert.deepEqual(getCoastSoundTune(), COAST_SOUND_DEFAULTS);
@@ -534,7 +520,7 @@ test("the reel uses the free-coast gate and keeps the loud ratchet, landing, and
   assert.match(reel, /coastTune\.coastSoundMix === "layer"/);
   assert.match(reel, /layerCoastLive\(/);
   assert.match(reel, /if \(!coasting\) flickReleased = false/);
-  assert.match(reel, /dragRatchetSilent\(phase, fingerBraking\)/);
+  assert.match(reel, /loudRatchetPass\(\{ phase, fingerBraking, freeCoastActive: active \}\)/);
   assert.match(reel, /layerCoastLive\(/);
   assert.match(reel, /softCoastPass\(/);
   assert.match(reel, /handTurning/);
@@ -692,10 +678,9 @@ test("Layer keeps freewheel ticks and the loop alive through a finger brake", as
       freeCoastSoundActive({
         phase: "drag",
         pullClock: false,
+        pullFreeSpin: false,
         flickCoastLeft: 0,
         fingerBraking: true,
-        speed: 8,
-        minSpeed: 12,
       }),
       false,
     );
@@ -763,7 +748,7 @@ test("each reel owns a freewheel loop that fades in, follows speed, and stops cl
   }
 });
 
-test("the Tune panel shows six free-coast modes and the min-speed slider", () => {
+test("the Tune panel shows six free-coast modes and no min-speed slider", () => {
   const collapsed = renderToStaticMarkup(
     createElement(ReelTuneDock, {
       open: true,
@@ -777,7 +762,8 @@ test("the Tune panel shows six free-coast modes and the min-speed slider", () =>
   assert.match(collapsed, /aria-label="Coast sound"/);
   assert.match(collapsed, /aria-expanded="false"/);
   assert.match(collapsed, /aria-controls="reel-tune-coast-body"/);
-  assert.match(collapsed, /Freewheel ticks · Layer · 10% · 10/);
+  assert.match(collapsed, /Freewheel ticks · Layer · 10%/);
+  assert.equal(collapsed.includes("Freewheel ticks · Layer · 10% ·"), false);
   assert.match(collapsed, />▾</);
   assert.equal(collapsed.includes("Free-coast sound"), false);
   assert.equal(collapsed.includes("Coast sound volume"), false);
@@ -809,10 +795,9 @@ test("the Tune panel shows six free-coast modes and the min-speed slider", () =>
   assert.match(html, /Coast sound volume/);
   assert.match(html, /Default 10/);
   assert.match(html, /Default Layer/);
-  assert.match(html, /Coast sound min speed/);
+  assert.equal(html.includes("Coast sound min speed"), false);
+  assert.equal(html.includes("reel-tune-coast-min-speed"), false);
   assert.match(html, /type="range"/);
-  assert.match(html, /min="0"/);
-  assert.match(html, /max="30"/);
   assert.match(html, /Default Freewheel ticks/);
   assert.match(html, /aria-pressed="true"[^>]*>Freewheel ticks</);
   const fortune = renderToStaticMarkup(
@@ -820,26 +805,24 @@ test("the Tune panel shows six free-coast modes and the min-speed slider", () =>
       open: true,
       coastOpen: true,
       tune: REEL_TUNE_DEFAULTS,
-      coast: { ...COAST_SOUND_DEFAULTS, coastSoundMode: "fortune", coastSoundMinSpeed: 7 },
+      coast: { ...COAST_SOUND_DEFAULTS, coastSoundMode: "fortune" },
       onToggle() {},
       onTune() {},
       onReset() {},
     }),
   );
-  assert.match(fortune, /value="7"/);
   assert.match(fortune, /aria-pressed="true"[^>]*>Fortune wheel</);
   const silent = renderToStaticMarkup(
     createElement(ReelTuneDock, {
       open: true,
       coastOpen: true,
       tune: REEL_TUNE_DEFAULTS,
-      coast: { ...COAST_SOUND_DEFAULTS, coastSoundMode: "silent", coastSoundMinSpeed: 0 },
+      coast: { ...COAST_SOUND_DEFAULTS, coastSoundMode: "silent" },
       onToggle() {},
       onTune() {},
       onReset() {},
     }),
   );
-  assert.match(silent, /value="0"/);
   assert.match(silent, />Silent</);
-  assert.equal(clampCoastSoundTune({ coastSoundMode: "dull", coastSoundMinSpeed: 22 }).coastSoundMode, "dull");
+  assert.equal(clampCoastSoundTune({ coastSoundMode: "dull" }).coastSoundMode, "dull");
 });
