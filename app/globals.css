@@ -6532,6 +6532,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .reel-tune-coast-option {
   min-width: 44px;
   min-height: 44px;
+  flex: 0 0 auto;
   padding: 0 10px;
   border: 1px solid rgba(198, 161, 90, 0.55);
   border-radius: 12px;

@@ -56,6 +56,7 @@ import {
 } from "@/lib/flick-physics";
 import { HALO_TUNE_DEFAULTS, haloReel, reelHaloPaint, type HaloPaint, type HaloReel } from "@/lib/halo-fade";
 import { freeCoastSoundActive, playFreeCoastPass } from "@/lib/coast-sound";
+import { createFreewheelVoice, loadCoastWheelSounds } from "@/lib/freewheel-sound";
 import { clientHaloTune, getCoastSoundTune, getHaloTune, getReelTune, subscribeReelTune } from "@/lib/reel-tune";
 import { pullDecelForSpeed, pullFrame, pullFreeSpinning, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
@@ -366,6 +367,32 @@ export function createReelEngine(options: {
   let iceSeconds = 0;
   let brakeNotch = 0;
   let brakeMs = 0;
+  const freewheelVoice = createFreewheelVoice();
+
+  function coastSoundGate() {
+    const coastTune = getCoastSoundTune();
+    return {
+      coastTune,
+      active: freeCoastSoundActive({
+        phase,
+        pullClock,
+        flickCoastLeft,
+        fingerBraking,
+        speed: velocity,
+        minSpeed: coastTune.coastSoundMinSpeed,
+      }),
+    };
+  }
+
+  function syncFreewheelLoop() {
+    const { coastTune, active } = coastSoundGate();
+    freewheelVoice.update({
+      active: coastTune.coastSoundMode === "freewheel" && active,
+      speed: velocity,
+      minSpeed: coastTune.coastSoundMinSpeed,
+      maxSpeed: getReelTune().maxSpeed,
+    });
+  }
 
   function setAudioSpin(next: boolean) {
     if (audioSpin === next) return;
@@ -427,6 +454,7 @@ export function createReelEngine(options: {
       setAudioSpin(false);
       pullSpin = false;
     }
+    syncFreewheelLoop();
     publishFreeSpin();
   }
 
@@ -524,6 +552,7 @@ export function createReelEngine(options: {
   function setPos(next: number) {
     const previous = position;
     position = next;
+    syncFreewheelLoop();
     if (phase === "drag" && options.deferKinetics) options.deferKinetics(next, velocity);
     else options.setKinetics(next, velocity);
     const stops = options.getStretch()?.stops;
@@ -606,17 +635,8 @@ export function createReelEngine(options: {
     // hapticDetent still drops anything closer than HAPTIC_MIN_GAP_MS.
     if (detent.haptic && phase !== "coast" && phase !== "ice") hapticDetent();
     if (detent.sound) {
-      const coastTune = getCoastSoundTune();
-      if (
-        freeCoastSoundActive({
-          phase,
-          pullClock,
-          flickCoastLeft,
-          fingerBraking,
-          speed: velocity,
-          minSpeed: coastTune.coastSoundMinSpeed,
-        })
-      ) {
+      const { coastTune, active } = coastSoundGate();
+      if (active) {
         playFreeCoastPass(coastTune.coastSoundMode, audioSpin);
       } else {
         playReelClick(audioSpin, false, false, false);
@@ -1893,6 +1913,7 @@ export function createReelEngine(options: {
         (livePull || spun);
       spinAtContact = coasting ? velocity : 0;
       fingerBraking = coasting;
+      syncFreewheelLoop();
       holdAim = null;
       fingerTrace = [];
       fingerLastY = null;
@@ -2444,6 +2465,7 @@ export function createReelEngine(options: {
       animateTo(home, options.isReduced() ? 0 : metalRollDurationMs(position - home));
     },
     destroy() {
+      freewheelVoice.dispose();
       takeOverRoll();
       pullSpin = false;
       landingWatch = clearLandingWatch();
@@ -2906,6 +2928,7 @@ export function Reel({
         onPointerDown={(event) => {
           unlockReelClick();
           unlockStretchPops();
+          void loadCoastWheelSounds();
           beginReelPointer({
             event,
             host: event.currentTarget,
@@ -2920,6 +2943,7 @@ export function Reel({
         onKeyDown={(event) => {
           unlockReelClick();
           unlockStretchPops();
+          void loadCoastWheelSounds();
           if (event.key === "ArrowDown" || event.key === "ArrowRight") {
             event.preventDefault();
             engineRef.current?.step(1);

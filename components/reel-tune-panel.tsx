@@ -266,7 +266,7 @@ export function ReelTuneDock({
                 <span className="reel-tune-coast-label" id="reel-tune-coast-sound">
                   Free-coast sound
                 </span>
-                <span className="reel-tune-default">Default Split-flap</span>
+                <span className="reel-tune-default">Default Freewheel</span>
               </div>
               <div className="reel-tune-coast-switch">
                 {COAST_SOUND_MODES.map((mode) => (
@@ -287,7 +287,7 @@ export function ReelTuneDock({
                 <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-min-speed">
                   Coast sound min speed
                 </label>
-                <span className="reel-tune-default">Default 18</span>
+                <span className="reel-tune-default">Default 12</span>
               </div>
               <div className="reel-tune-coast-speed-row">
                 <button

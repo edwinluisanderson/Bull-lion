@@ -1,5 +1,6 @@
 import { DELETE_AHOOGA_URL, loadDeleteAhooga } from "@/lib/delete-alarm";
 import { FLAP_CLIP_URLS, loadFlapSamples } from "@/lib/flap-sound";
+import { COAST_SOUND_URLS, loadCoastWheelSounds } from "@/lib/freewheel-sound";
 import { LOCK_SOUND_URLS, loadLockSounds } from "@/lib/lock-sound";
 import { PAWL_URLS, WOOD_KNOCK_URL, loadReelClick, reelAudioContext } from "@/lib/reel-click";
 import { COINS_FALL_URL, loadCoinsFall } from "@/lib/spin-overlay";
@@ -14,9 +15,18 @@ export const APP_SOUND_URLS = [
   COINS_FALL_URL,
   DELETE_AHOOGA_URL,
   ...LOCK_SOUND_URLS,
+  ...COAST_SOUND_URLS,
 ] as const;
 
-const loads = [loadReelClick, loadStretchPops, loadFlapSamples, loadCoinsFall, loadDeleteAhooga, loadLockSounds];
+const loads = [
+  loadReelClick,
+  loadStretchPops,
+  loadFlapSamples,
+  loadCoinsFall,
+  loadDeleteAhooga,
+  loadLockSounds,
+  loadCoastWheelSounds,
+];
 
 /**
  * Fetch and decode every clip after the first paint.

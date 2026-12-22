@@ -197,6 +197,11 @@ function rampSpinFilter(closed: boolean): void {
   }
 }
 
+/** Shared spin bus. Coast loops and fortune ticks enter here so they follow the same lowpass. */
+export function reelSpinBus(ctx: AudioContext): AudioNode {
+  return ensureSpinBus(ctx) ?? mixerBus(ctx, "reels");
+}
+
 /** One reel entered or left a multi-stop spin. The bus filters only while any reel is spinning. */
 export function noteReelSpinning(active: boolean): void {
   const next = Math.max(0, spinVoices + (active ? 1 : -1));

@@ -11,21 +11,56 @@ async function press(page: Page, name: string) {
   await page.getByRole("button", { name }).evaluate((button) => (button as HTMLButtonElement).click());
 }
 
+async function modeLayout(page: Page) {
+  return page.locator(".reel-tune-coast-option").evaluateAll((buttons) => {
+    const boxes = buttons.map((button) => {
+      const box = button.getBoundingClientRect();
+      return {
+        name: button.textContent ?? "",
+        left: box.left,
+        top: box.top,
+        right: box.right,
+        bottom: box.bottom,
+        width: box.width,
+        height: box.height,
+      };
+    });
+    const rows = new Set(boxes.map((box) => Math.round(box.top)));
+    let overlap = false;
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = boxes[i]!;
+        const b = boxes[j]!;
+        if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) overlap = true;
+      }
+    }
+    const overflow = boxes.some((box) => box.left < 0 || box.right > window.innerWidth + 0.5);
+    return { boxes, rows: rows.size, overlap, overflow };
+  });
+}
+
 test("Tune panel switches free-coast sound modes and the min-speed slider", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await openTune(page);
-  await expect(page.getByRole("button", { name: "Split-flap" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("18");
+  await expect(page.getByRole("button", { name: "Freewheel" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Fortune wheel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Split-flap" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Muffled pawl" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Silent" })).toBeVisible();
+  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("12");
+
+  await press(page, "Fortune wheel");
+  await expect(page.getByRole("button", { name: "Fortune wheel" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Freewheel" })).toHaveAttribute("aria-pressed", "false");
 
   await press(page, "Muffled pawl");
   await expect(page.getByRole("button", { name: "Muffled pawl" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Split-flap" })).toHaveAttribute("aria-pressed", "false");
 
   await press(page, "Silent");
   await expect(page.getByRole("button", { name: "Silent" })).toHaveAttribute("aria-pressed", "true");
 
-  for (let step = 0; step < 11; step += 1) {
+  for (let step = 0; step < 5; step += 1) {
     await press(page, "Decrease Coast sound min speed");
   }
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("7");
@@ -41,6 +76,24 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("7");
 
   await press(page, "Reset");
-  await expect(page.getByRole("button", { name: "Split-flap" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("18");
+  await expect(page.getByRole("button", { name: "Freewheel" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("12");
 });
+
+for (const width of [320, 412]) {
+  test(`free-coast mode buttons wrap cleanly at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto("/");
+    await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+    await openTune(page);
+    const layout = await modeLayout(page);
+    expect(layout.boxes).toHaveLength(5);
+    expect(layout.rows).toBe(2);
+    expect(layout.overlap).toBe(false);
+    expect(layout.overflow).toBe(false);
+    for (const box of layout.boxes) {
+      expect(box.width, box.name).toBeGreaterThanOrEqual(44);
+      expect(box.height, box.name).toBeGreaterThanOrEqual(44);
+    }
+  });
+}

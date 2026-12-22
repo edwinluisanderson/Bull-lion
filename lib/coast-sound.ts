@@ -4,36 +4,39 @@
  */
 
 import { playReelCoastFlap } from "@/lib/flap-sound";
+import { playFortuneTick } from "@/lib/freewheel-sound";
 import { playReelClick } from "@/lib/reel-click";
 
-export const COAST_SOUND_MODES = ["flap", "dull", "silent"] as const;
+export const COAST_SOUND_MODES = ["freewheel", "fortune", "flap", "dull", "silent"] as const;
 export type CoastSoundMode = (typeof COAST_SOUND_MODES)[number];
 
-export const COAST_SOUND_MIN_SPEED_DEFAULT = 18;
+export const COAST_SOUND_MIN_SPEED_DEFAULT = 12;
 export const COAST_SOUND_MIN_SPEED_MIN = 0;
 export const COAST_SOUND_MIN_SPEED_MAX = 30;
 export const COAST_SOUND_MIN_SPEED_STEP = 1;
 
 export type CoastSoundTune = {
-  /** Split-flap, muffled pawl, or silence while a fast flick is still free-coasting. */
+  /** Freewheel, fortune wheel, split-flap, muffled pawl, or silence during a fast free coast. */
   coastSoundMode: CoastSoundMode;
   /** Faces per second at or above which the free-coast sound replaces the loud ratchet. */
   coastSoundMinSpeed: number;
 };
 
 export const COAST_SOUND_DEFAULTS: CoastSoundTune = {
-  coastSoundMode: "flap",
+  coastSoundMode: "freewheel",
   coastSoundMinSpeed: COAST_SOUND_MIN_SPEED_DEFAULT,
 };
 
 export const COAST_SOUND_MODE_LABELS: Record<CoastSoundMode, string> = {
+  freewheel: "Freewheel",
+  fortune: "Fortune wheel",
   flap: "Split-flap",
   dull: "Muffled pawl",
   silent: "Silent",
 };
 
 export function isCoastSoundMode(value: unknown): value is CoastSoundMode {
-  return value === "flap" || value === "dull" || value === "silent";
+  return value === "freewheel" || value === "fortune" || value === "flap" || value === "dull" || value === "silent";
 }
 
 export function clampCoastSoundMode(value: unknown): CoastSoundMode {
@@ -102,11 +105,15 @@ export function freeCoastSoundActive(input: FreeCoastSoundInput): boolean {
   return speed >= minSpeed;
 }
 
-/** Passing-stop sound while the free-coast condition holds. */
+/** Passing-stop sound while the free-coast condition holds. Freewheel uses a loop instead. */
 export function playFreeCoastPass(mode: CoastSoundMode, audioSpin: boolean): void {
-  if (mode === "silent") return;
+  if (mode === "silent" || mode === "freewheel") return;
   if (mode === "dull") {
     playReelClick(audioSpin, true, false, false);
+    return;
+  }
+  if (mode === "fortune") {
+    playFortuneTick();
     return;
   }
   playReelCoastFlap();

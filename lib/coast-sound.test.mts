@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,6 +8,7 @@ import { ReelTuneDock } from "@/components/reel-tune-panel";
 import {
   COAST_SOUND_DEFAULTS,
   COAST_SOUND_MIN_SPEED_DEFAULT,
+  COAST_SOUND_MODES,
   clampCoastSoundMinSpeed,
   clampCoastSoundMode,
   clampCoastSoundTune,
@@ -18,6 +19,22 @@ import {
 } from "@/lib/coast-sound";
 import { FLAP_MAX_PER_WINDOW, FLAP_WINDOW_MS, nextFlapSound, playReelCoastFlap, resetFlapSoundForTests } from "@/lib/flap-sound";
 import {
+  COAST_SOUND_URLS,
+  FORTUNE_CLIP_URLS,
+  FREEWHEEL_FADE_S,
+  FREEWHEEL_LOOP_URL,
+  FREEWHEEL_RATE_MAX,
+  FREEWHEEL_RATE_MIN,
+  createFreewheelVoice,
+  fortunePlaybackRate,
+  freewheelPlaybackRate,
+  pickFortuneIndex,
+  playFortuneTick,
+  resetCoastWheelSoundsForTests,
+  setCoastWheelBuffersForTests,
+} from "@/lib/freewheel-sound";
+import { resetReelClickForTests } from "@/lib/reel-click";
+import {
   REEL_TUNE_DEFAULTS,
   REEL_TUNE_STORAGE_KEY,
   type TuneStorage,
@@ -27,6 +44,7 @@ import {
   setCoastSoundTune,
   setReelTune,
 } from "@/lib/reel-tune";
+import { setSpinSoundEnabledForTests } from "@/lib/spin-overlay";
 
 function memoryStorage(): TuneStorage & { dump(): string | null } {
   let raw: string | null = null;
@@ -52,32 +70,152 @@ const fastCoast = {
   flickCoastLeft: 1.2,
   fingerBraking: false,
   speed: 24,
-  minSpeed: 18,
+  minSpeed: 12,
 };
 
-test("free-coast sound defaults to split-flap at 18 faces/sec", () => {
+type FakeParam = {
+  value: number;
+  cancelScheduledValues(): void;
+  setValueAtTime(value: number): void;
+  linearRampToValueAtTime(value: number, time: number): void;
+  setTargetAtTime(value: number): void;
+};
+
+class FakeAudio {
+  state: AudioContextState = "running";
+  currentTime = 0;
+  destination = {};
+  starts = 0;
+  stops = 0;
+  loops = 0;
+  rates: number[] = [];
+  ramps: Array<{ value: number; time: number }> = [];
+  sources: Array<{ loop: boolean; stop(): void }> = [];
+
+  resume() {
+    this.state = "running";
+    return Promise.resolve();
+  }
+
+  createGain = () => {
+    const gain: FakeParam = {
+      value: 1,
+      cancelScheduledValues() {},
+      setValueAtTime(value: number) {
+        gain.value = value;
+      },
+      linearRampToValueAtTime: (value: number, time: number) => {
+        this.ramps.push({ value, time });
+        gain.value = value;
+      },
+      setTargetAtTime(value: number) {
+        gain.value = value;
+      },
+    };
+    return { gain, connect() {} };
+  };
+
+  createBiquadFilter() {
+    return {
+      type: "",
+      Q: { value: 0 },
+      frequency: {
+        value: 20000,
+        cancelScheduledValues() {},
+        setValueAtTime() {},
+        setTargetAtTime() {},
+      },
+      connect() {},
+    };
+  }
+
+  createBufferSource = () => {
+    const source = {
+      buffer: null as object | null,
+      loop: false,
+      playbackRate: {
+        value: 1,
+        setTargetAtTime(value: number) {
+          source.playbackRate.value = value;
+        },
+      },
+      connect() {},
+      start: () => {
+        this.starts += 1;
+        this.rates.push(source.playbackRate.value);
+        if (source.loop) this.loops += 1;
+      },
+      stop: () => {
+        this.stops += 1;
+      },
+    };
+    this.sources.push(source);
+    return source;
+  };
+}
+
+function installAudio() {
+  const fake = new FakeAudio();
+  const host = globalThis as typeof globalThis & {
+    window?: typeof globalThis;
+    AudioContext?: new () => FakeAudio;
+    document?: { visibilityState: string; addEventListener?: typeof document.addEventListener };
+  };
+  Object.defineProperty(host, "window", { configurable: true, writable: true, value: host });
+  Object.defineProperty(host, "AudioContext", {
+    configurable: true,
+    writable: true,
+    value: function AudioContext() {
+      return fake;
+    },
+  });
+  Object.defineProperty(host, "document", {
+    configurable: true,
+    value: {
+      visibilityState: "visible",
+      addEventListener() {},
+    },
+  });
+  resetReelClickForTests();
+  resetCoastWheelSoundsForTests();
+  setCoastWheelBuffersForTests({ id: "loop" } as unknown as AudioBuffer, [
+    { id: 1 } as unknown as AudioBuffer,
+    { id: 2 } as unknown as AudioBuffer,
+    { id: 3 } as unknown as AudioBuffer,
+    { id: 4 } as unknown as AudioBuffer,
+    { id: 5 } as unknown as AudioBuffer,
+    { id: 6 } as unknown as AudioBuffer,
+  ]);
+  setSpinSoundEnabledForTests(true);
+  return fake;
+}
+
+test("free-coast sound defaults to freewheel at 12 faces/sec", () => {
   resetReelTune(null);
-  assert.equal(COAST_SOUND_DEFAULTS.coastSoundMode, "flap");
-  assert.equal(COAST_SOUND_DEFAULTS.coastSoundMinSpeed, 18);
-  assert.equal(COAST_SOUND_MIN_SPEED_DEFAULT, 18);
+  assert.deepEqual([...COAST_SOUND_MODES], ["freewheel", "fortune", "flap", "dull", "silent"]);
+  assert.equal(COAST_SOUND_DEFAULTS.coastSoundMode, "freewheel");
+  assert.equal(COAST_SOUND_DEFAULTS.coastSoundMinSpeed, 12);
+  assert.equal(COAST_SOUND_MIN_SPEED_DEFAULT, 12);
   assert.deepEqual(getCoastSoundTune(), COAST_SOUND_DEFAULTS);
-  assert.equal(clampCoastSoundMode("nope"), "flap");
+  assert.equal(clampCoastSoundMode("nope"), "freewheel");
+  assert.equal(clampCoastSoundMode("fortune"), "fortune");
+  assert.equal(clampCoastSoundMode("flap"), "flap");
   assert.equal(clampCoastSoundMode("dull"), "dull");
   assert.equal(clampCoastSoundMode("silent"), "silent");
   assert.equal(clampCoastSoundMinSpeed(-4), 0);
   assert.equal(clampCoastSoundMinSpeed(31), 30);
-  assert.equal(clampCoastSoundMinSpeed(17.4), 17);
-  assert.equal(clampCoastSoundMinSpeed("nope"), 18);
-  assert.equal(stepCoastSoundMinSpeed(COAST_SOUND_DEFAULTS, 1).coastSoundMinSpeed, 19);
+  assert.equal(clampCoastSoundMinSpeed(11.4), 11);
+  assert.equal(clampCoastSoundMinSpeed("nope"), 12);
+  assert.equal(stepCoastSoundMinSpeed(COAST_SOUND_DEFAULTS, 1).coastSoundMinSpeed, 13);
   assert.equal(stepCoastSoundMinSpeed({ ...COAST_SOUND_DEFAULTS, coastSoundMinSpeed: 0 }, -1).coastSoundMinSpeed, 0);
   assert.equal(stepCoastSoundMinSpeed({ ...COAST_SOUND_DEFAULTS, coastSoundMinSpeed: 30 }, 1).coastSoundMinSpeed, 30);
 });
 
 test("soft free-coast sound needs a fast finger flick with no brake and no pull", () => {
   assert.equal(freeCoastSoundActive(fastCoast), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: -18 }), true);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 17.9 }), false);
-  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 18 }), true);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: -12 }), true);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 11.9 }), false);
+  assert.equal(freeCoastSoundActive({ ...fastCoast, speed: 12 }), true);
   assert.equal(freeCoastSoundActive({ ...fastCoast, minSpeed: 0, speed: 0 }), true);
   assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: 0 }), false);
   assert.equal(freeCoastSoundActive({ ...fastCoast, flickCoastLeft: -0.01 }), false);
@@ -99,6 +237,10 @@ test("coast sound tune survives storage, ignores older payloads, and Reset resto
     assert.equal(again.still, 12);
     assert.equal(getCoastSoundTune().coastSoundMode, "silent");
     assert.equal(getCoastSoundTune().coastSoundMinSpeed, 9);
+    setCoastSoundTune({ coastSoundMode: "fortune", coastSoundMinSpeed: 15 }, storage);
+    hydrateReelTune(storage);
+    assert.equal(getCoastSoundTune().coastSoundMode, "fortune");
+    assert.equal(getCoastSoundTune().coastSoundMinSpeed, 15);
     assert.deepEqual(readStoredCoastSound(null), COAST_SOUND_DEFAULTS);
     assert.deepEqual(readStoredCoastSound("not json"), COAST_SOUND_DEFAULTS);
     assert.deepEqual(
@@ -110,7 +252,7 @@ test("coast sound tune survives storage, ignores older payloads, and Reset resto
     const clamped = readStoredCoastSound(
       JSON.stringify({ v: 4, values: { coastSoundMode: "loud", coastSoundMinSpeed: 99 } }),
     );
-    assert.equal(clamped.coastSoundMode, "flap");
+    assert.equal(clamped.coastSoundMode, "freewheel");
     assert.equal(clamped.coastSoundMinSpeed, 30);
     const restored = resetReelTune(storage);
     assert.deepEqual(restored, REEL_TUNE_DEFAULTS);
@@ -125,23 +267,43 @@ test("the reel uses the free-coast gate and keeps the loud ratchet, landing, and
   const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
   const coast = readFileSync(new URL("./coast-sound.ts", import.meta.url), "utf8");
   const flap = readFileSync(new URL("./flap-sound.ts", import.meta.url), "utf8");
+  const wheel = readFileSync(new URL("./freewheel-sound.ts", import.meta.url), "utf8");
   assert.match(reel, /freeCoastSoundActive\(/);
   assert.match(reel, /playFreeCoastPass\(coastTune\.coastSoundMode, audioSpin\)/);
   assert.match(reel, /if \(detent\.sound\) \{/);
   assert.match(reel, /playReelClick\(audioSpin, false, false, false\)/);
   assert.match(reel, /playSettledLanding\(\)/);
+  assert.match(reel, /createFreewheelVoice\(\)/);
+  assert.match(reel, /freewheelVoice\.dispose\(\)/);
+  assert.match(reel, /syncFreewheelLoop\(\)/);
   assert.match(reel, /pullClock/);
   assert.match(reel, /flickCoastLeft/);
   assert.match(reel, /fingerBraking/);
   assert.match(coast, /playReelClick\(audioSpin, true, false, false\)/);
   assert.match(coast, /playReelCoastFlap\(\)/);
-  assert.match(coast, /if \(mode === "silent"\) return/);
+  assert.match(coast, /playFortuneTick\(\)/);
+  assert.match(coast, /if \(mode === "silent" \|\| mode === "freewheel"\) return/);
   assert.match(flap, /export function playReelCoastFlap/);
   assert.match(flap, /nextFlapSound\(gate, now\)/);
   const play = flap.slice(flap.indexOf("export function playReelCoastFlap"), flap.indexOf("function startFlapTick"));
   assert.match(play, /spinSoundEnabled\(\)/);
   assert.match(play, /pageVisibility\(\) !== "visible"/);
   assert.equal(play.includes("flippingFlapsAudible"), false);
+  assert.match(wheel, /loop = true/);
+  assert.match(wheel, /FREEWHEEL_FADE_S/);
+  assert.match(wheel, /visibilitychange/);
+  assert.match(wheel, /reelSpinBus\(ctx\)/);
+  assert.equal(FREEWHEEL_FADE_S, 0.025);
+  assert.equal(existsSync(new URL("../public/sounds/freewheel-loop.mp3", import.meta.url)), true);
+  for (const url of FORTUNE_CLIP_URLS) {
+    assert.equal(existsSync(new URL(`../public${url}`, import.meta.url)), true, url);
+  }
+  assert.equal(FREEWHEEL_LOOP_URL, "/sounds/freewheel-loop.mp3");
+  assert.deepEqual([...COAST_SOUND_URLS], [FREEWHEEL_LOOP_URL, ...FORTUNE_CLIP_URLS]);
+  const credits = readFileSync(new URL("../public/sounds/flap-credits.txt", import.meta.url), "utf8");
+  assert.match(credits, /Split Flap Display by ngruber/);
+  assert.match(credits, /Bicycle Wheel Freewheeling/);
+  assert.match(credits, /Spinning Fortune Wheel/);
 });
 
 test("free-coast flap ticks keep the 2-per-45ms throttle", () => {
@@ -179,7 +341,65 @@ test("free-coast flap ticks keep the 2-per-45ms throttle", () => {
   }
 });
 
-test("the Tune panel shows the free-coast sound switch and min-speed slider", () => {
+test("freewheel pitch glides with speed and fortune ticks stay near unity", () => {
+  assert.equal(freewheelPlaybackRate(12, 12), FREEWHEEL_RATE_MIN);
+  assert.equal(freewheelPlaybackRate(42, 12), FREEWHEEL_RATE_MAX);
+  assert.equal(freewheelPlaybackRate(80, 12), FREEWHEEL_RATE_MAX);
+  assert.equal(freewheelPlaybackRate(0, 12), FREEWHEEL_RATE_MIN);
+  const mid = freewheelPlaybackRate(27, 12, 42);
+  assert.ok(mid > FREEWHEEL_RATE_MIN && mid < FREEWHEEL_RATE_MAX);
+  assert.equal(fortunePlaybackRate(() => 0), 0.95);
+  assert.equal(fortunePlaybackRate(() => 1), 1.05);
+  assert.equal(pickFortuneIndex(6, 2, () => 0.2) === 2, false);
+});
+
+test("each reel owns a freewheel loop that fades in, follows speed, and stops cleanly", async () => {
+  const fake = installAudio();
+  const metal = createFreewheelVoice();
+  const weight = createFreewheelVoice();
+  try {
+    metal.update({ active: true, speed: 12, minSpeed: 12, maxSpeed: 42 });
+    weight.update({ active: true, speed: 42, minSpeed: 12, maxSpeed: 42 });
+    assert.equal(metal.playing(), true);
+    assert.equal(weight.playing(), true);
+    assert.equal(fake.loops, 2);
+    assert.equal(fake.starts, 2);
+    assert.ok(fake.ramps.some((ramp) => ramp.value > 0));
+    assert.equal(fake.rates[0], FREEWHEEL_RATE_MIN);
+    assert.equal(fake.rates[1], FREEWHEEL_RATE_MAX);
+    metal.update({ active: true, speed: 42, minSpeed: 12, maxSpeed: 42 });
+    assert.equal(fake.sources[0]?.loop, true);
+    metal.update({ active: false, speed: 8, minSpeed: 12, maxSpeed: 42 });
+    assert.ok(fake.ramps.some((ramp) => ramp.value === 0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(metal.playing(), false);
+    assert.equal(weight.playing(), true);
+    weight.stop();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(weight.playing(), false);
+    metal.update({ active: true, speed: 20, minSpeed: 12, maxSpeed: 42 });
+    assert.equal(metal.playing(), true);
+    setSpinSoundEnabledForTests(false);
+    metal.update({ active: true, speed: 20, minSpeed: 12, maxSpeed: 42 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(metal.playing(), false);
+    setSpinSoundEnabledForTests(true);
+    metal.update({ active: true, speed: 20, minSpeed: 12, maxSpeed: 42 });
+    metal.dispose();
+    weight.dispose();
+    assert.equal(metal.playing(), false);
+    assert.equal(weight.playing(), false);
+    assert.equal(playFortuneTick(), true);
+  } finally {
+    metal.dispose();
+    weight.dispose();
+    resetCoastWheelSoundsForTests();
+    resetReelClickForTests();
+    setSpinSoundEnabledForTests(true);
+  }
+});
+
+test("the Tune panel shows five free-coast modes and the min-speed slider", () => {
   const html = renderToStaticMarkup(
     createElement(ReelTuneDock, {
       open: true,
@@ -191,6 +411,8 @@ test("the Tune panel shows the free-coast sound switch and min-speed slider", ()
     }),
   );
   assert.match(html, /Free-coast sound/);
+  assert.match(html, /Freewheel/);
+  assert.match(html, /Fortune wheel/);
   assert.match(html, /Split-flap/);
   assert.match(html, /Muffled pawl/);
   assert.match(html, /Silent/);
@@ -198,21 +420,21 @@ test("the Tune panel shows the free-coast sound switch and min-speed slider", ()
   assert.match(html, /type="range"/);
   assert.match(html, /min="0"/);
   assert.match(html, /max="30"/);
-  assert.match(html, /Default 18/);
-  assert.match(html, /Default Split-flap/);
-  assert.match(html, /aria-pressed="true"/);
-  const dull = renderToStaticMarkup(
+  assert.match(html, /Default 12/);
+  assert.match(html, /Default Freewheel/);
+  assert.match(html, /aria-pressed="true"[^>]*>Freewheel</);
+  const fortune = renderToStaticMarkup(
     createElement(ReelTuneDock, {
       open: true,
       tune: REEL_TUNE_DEFAULTS,
-      coast: { coastSoundMode: "dull", coastSoundMinSpeed: 7 },
+      coast: { coastSoundMode: "fortune", coastSoundMinSpeed: 7 },
       onToggle() {},
       onTune() {},
       onReset() {},
     }),
   );
-  assert.match(dull, /value="7"/);
-  assert.match(dull, /aria-pressed="true"[^>]*>Muffled pawl</);
+  assert.match(fortune, /value="7"/);
+  assert.match(fortune, /aria-pressed="true"[^>]*>Fortune wheel</);
   const silent = renderToStaticMarkup(
     createElement(ReelTuneDock, {
       open: true,
