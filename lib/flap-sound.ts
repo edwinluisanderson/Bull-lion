@@ -443,6 +443,20 @@ export function playFlapPreview(): void {
   startFlapTick();
 }
 
+/**
+ * Soft split-flap tick for a free-coasting reel.
+ * Uses the same 2-per-45ms throttle as the board, without requiring a flipping tile.
+ * Hidden tabs and sound-off stay silent and do not spend the window.
+ */
+export function playReelCoastFlap(now = typeof performance !== "undefined" ? performance.now() : Date.now()): boolean {
+  if (!spinSoundEnabled()) return false;
+  if (pageVisibility() !== "visible") return false;
+  const decision = nextFlapSound(gate, now);
+  gate = decision.gate;
+  if (!decision.play) return false;
+  return startFlapTick();
+}
+
 function startFlapTick(): boolean {
   try {
     const ctx = reelAudioContext();

@@ -6,6 +6,12 @@
  * A saved tune that omits them keeps these physics values and uses the halo defaults.
  */
 
+import {
+  clampCoastSoundTune,
+  COAST_SOUND_DEFAULTS,
+  readStoredCoastSound,
+  type CoastSoundTune,
+} from "@/lib/coast-sound";
 import { clampHaloTune, HALO_TUNE_DEFAULTS, type HaloTune } from "@/lib/halo-fade";
 
 export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v4";
@@ -313,9 +319,12 @@ export function serializeTune(tune: ReelTune): string {
   return JSON.stringify({ v: 4, values: clampTune(tune) });
 }
 
-/** Physics plus halo sliders. The physics-only serializer stays {@link serializeTune}. */
-function serializeStored(tune: ReelTune, halo: HaloTune): string {
-  return JSON.stringify({ v: 4, values: { ...clampTune(tune), ...clampHaloTune(halo) } });
+/** Physics plus halo sliders and free-coast sound. The physics-only serializer stays {@link serializeTune}. */
+function serializeStored(tune: ReelTune, halo: HaloTune, coast: CoastSoundTune): string {
+  return JSON.stringify({
+    v: 4,
+    values: { ...clampTune(tune), ...clampHaloTune(halo), ...clampCoastSoundTune(coast) },
+  });
 }
 
 /** Halo sliders from a v4 payload. Missing or older payloads use the halo defaults. */
@@ -334,6 +343,7 @@ export function readStoredHalo(raw: string | null): HaloTune {
 
 let current: ReelTune = clampTune(REEL_TUNE_DEFAULTS);
 let haloCurrent: HaloTune = clampHaloTune(HALO_TUNE_DEFAULTS);
+let coastCurrent: CoastSoundTune = clampCoastSoundTune(COAST_SOUND_DEFAULTS);
 const listeners = new Set<() => void>();
 let hydrated = false;
 
@@ -361,10 +371,14 @@ export function getHaloTune(): HaloTune {
   return haloCurrent;
 }
 
+export function getCoastSoundTune(): CoastSoundTune {
+  return coastCurrent;
+}
+
 function writeStored(storage: TuneStorage | null): void {
   if (!storage) return;
   try {
-    storage.setItem(REEL_TUNE_STORAGE_KEY, serializeStored(current, haloCurrent));
+    storage.setItem(REEL_TUNE_STORAGE_KEY, serializeStored(current, haloCurrent, coastCurrent));
   } catch {
     /* Storage can be full or blocked. The live value still applies. */
   }
@@ -384,9 +398,17 @@ export function setHaloTune(next: Partial<HaloTune>, storage?: TuneStorage | nul
   return getHaloTune();
 }
 
+export function setCoastSoundTune(next: Partial<CoastSoundTune>, storage?: TuneStorage | null): CoastSoundTune {
+  coastCurrent = clampCoastSoundTune({ ...coastCurrent, ...next });
+  writeStored(storage === undefined ? browserStorage() : storage);
+  emit();
+  return getCoastSoundTune();
+}
+
 export function resetReelTune(storage?: TuneStorage | null): ReelTune {
   current = clampTune(REEL_TUNE_DEFAULTS);
   haloCurrent = clampHaloTune(HALO_TUNE_DEFAULTS);
+  coastCurrent = clampCoastSoundTune(COAST_SOUND_DEFAULTS);
   const target = storage === undefined ? browserStorage() : storage;
   if (target) {
     try {
@@ -411,6 +433,7 @@ export function hydrateReelTune(storage?: TuneStorage | null): ReelTune {
   }
   current = readStoredTune(raw);
   haloCurrent = readStoredHalo(raw);
+  coastCurrent = readStoredCoastSound(raw);
   hydrated = true;
   return getReelTune();
 }
@@ -425,6 +448,12 @@ export function clientReelTune(): ReelTune {
 export function clientHaloTune(): HaloTune {
   if (!hydrated) hydrateReelTune();
   return haloCurrent;
+}
+
+/** Free-coast sound snapshot. Shares the physics hydrate so one stored payload fills all three. */
+export function clientCoastSoundTune(): CoastSoundTune {
+  if (!hydrated) hydrateReelTune();
+  return coastCurrent;
 }
 
 /** Open or close the tuning panel. */

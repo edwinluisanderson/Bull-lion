@@ -4,6 +4,16 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 
 import { scrollPageTo } from "@/components/page-snap";
 import {
+  COAST_SOUND_DEFAULTS,
+  COAST_SOUND_MIN_SPEED_MAX,
+  COAST_SOUND_MIN_SPEED_MIN,
+  COAST_SOUND_MIN_SPEED_STEP,
+  COAST_SOUND_MODE_LABELS,
+  COAST_SOUND_MODES,
+  type CoastSoundTune,
+  stepCoastSoundMinSpeed,
+} from "@/lib/coast-sound";
+import {
   HALO_TUNE_DEFAULTS,
   HALO_TUNE_FIELDS,
   type HaloTune,
@@ -13,10 +23,12 @@ import {
   REEL_TUNE_DEFAULTS,
   REEL_TUNE_FIELDS,
   type ReelTune,
+  clientCoastSoundTune,
   clientHaloTune,
   clientReelTune,
   rectsOverlap,
   resetReelTune,
+  setCoastSoundTune,
   setHaloTune,
   setReelTune,
   stepReelTune,
@@ -67,6 +79,7 @@ export function ReelTunePanel() {
   const [index, setIndex] = useState(0);
   const tune = useSyncExternalStore(subscribeReelTune, clientReelTune, () => REEL_TUNE_DEFAULTS);
   const halo = useSyncExternalStore(subscribeReelTune, clientHaloTune, () => HALO_TUNE_DEFAULTS);
+  const coast = useSyncExternalStore(subscribeReelTune, clientCoastSoundTune, () => COAST_SOUND_DEFAULTS);
   const dockRef = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<number | null>(null);
 
@@ -145,10 +158,12 @@ export function ReelTunePanel() {
       index={index}
       tune={tune}
       halo={halo}
+      coast={coast}
       onStep={(dir) => setIndex((i) => (i + dir + PANEL_FIELDS.length) % PANEL_FIELDS.length)}
       onToggle={() => setOpen((value) => toggleReelPanel(value))}
       onTune={(next) => setReelTune(next)}
       onHalo={(next) => setHaloTune(next)}
+      onCoast={(next) => setCoastSoundTune(next)}
       onReset={() => resetReelTune()}
     />
   );
@@ -160,10 +175,12 @@ export function ReelTuneDock({
   index,
   tune,
   halo = HALO_TUNE_DEFAULTS,
+  coast = COAST_SOUND_DEFAULTS,
   onStep,
   onToggle,
   onTune,
   onHalo,
+  onCoast,
   onReset,
 }: {
   dockRef?: Ref<HTMLDivElement>;
@@ -171,10 +188,12 @@ export function ReelTuneDock({
   index?: number;
   tune: ReelTune;
   halo?: HaloTune;
+  coast?: CoastSoundTune;
   onStep?: (dir: -1 | 1) => void;
   onToggle: () => void;
   onTune: (next: Partial<ReelTune>) => void;
   onHalo?: (next: HaloTune) => void;
+  onCoast?: (next: Partial<CoastSoundTune>) => void;
   onReset: () => void;
 }) {
   const field = PANEL_FIELDS[index ?? 0] ?? PANEL_FIELDS[0];
@@ -240,6 +259,74 @@ export function ReelTuneDock({
               +
             </button>
             <span className="reel-tune-default">Default {field.fallback}</span>
+          </div>
+          <div className="reel-tune-coast">
+            <div className="reel-tune-coast-mode" role="group" aria-label="Free-coast sound">
+              <div className="reel-tune-coast-head">
+                <span className="reel-tune-coast-label" id="reel-tune-coast-sound">
+                  Free-coast sound
+                </span>
+                <span className="reel-tune-default">Default Split-flap</span>
+              </div>
+              <div className="reel-tune-coast-switch">
+                {COAST_SOUND_MODES.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className="reel-tune-coast-option"
+                    aria-pressed={coast.coastSoundMode === mode}
+                    onClick={() => onCoast?.({ coastSoundMode: mode })}
+                  >
+                    {COAST_SOUND_MODE_LABELS[mode]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="reel-tune-coast-speed">
+              <div className="reel-tune-coast-head">
+                <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-min-speed">
+                  Coast sound min speed
+                </label>
+                <span className="reel-tune-default">Default 18</span>
+              </div>
+              <div className="reel-tune-coast-speed-row">
+                <button
+                  type="button"
+                  className="reel-tune-step"
+                  aria-label="Decrease Coast sound min speed"
+                  onClick={() => onCoast?.(stepCoastSoundMinSpeed(coast, -1))}
+                >
+                  −
+                </button>
+                <input
+                  id="reel-tune-coast-min-speed"
+                  className="reel-tune-coast-slider"
+                  type="range"
+                  min={COAST_SOUND_MIN_SPEED_MIN}
+                  max={COAST_SOUND_MIN_SPEED_MAX}
+                  step={COAST_SOUND_MIN_SPEED_STEP}
+                  value={coast.coastSoundMinSpeed}
+                  aria-valuemin={COAST_SOUND_MIN_SPEED_MIN}
+                  aria-valuemax={COAST_SOUND_MIN_SPEED_MAX}
+                  aria-valuenow={coast.coastSoundMinSpeed}
+                  aria-valuetext={`${coast.coastSoundMinSpeed} faces/sec`}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (!Number.isFinite(next)) return;
+                    onCoast?.({ coastSoundMinSpeed: next });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="reel-tune-step"
+                  aria-label="Increase Coast sound min speed"
+                  onClick={() => onCoast?.(stepCoastSoundMinSpeed(coast, 1))}
+                >
+                  +
+                </button>
+                <span className="reel-tune-coast-value">{coast.coastSoundMinSpeed}</span>
+              </div>
+            </div>
           </div>
           <div className="reel-tune-actions">
             <button type="button" className="reel-tune-reset" onClick={onReset}>

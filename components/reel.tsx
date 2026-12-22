@@ -55,7 +55,8 @@ import {
   stepFingerBrake,
 } from "@/lib/flick-physics";
 import { HALO_TUNE_DEFAULTS, haloReel, reelHaloPaint, type HaloPaint, type HaloReel } from "@/lib/halo-fade";
-import { clientHaloTune, getHaloTune, getReelTune, subscribeReelTune } from "@/lib/reel-tune";
+import { freeCoastSoundActive, playFreeCoastPass } from "@/lib/coast-sound";
+import { clientHaloTune, getCoastSoundTune, getHaloTune, getReelTune, subscribeReelTune } from "@/lib/reel-tune";
 import { pullDecelForSpeed, pullFrame, pullFreeSpinning, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
 import { beginReelPointer } from "@/lib/reel-pointer";
 import { paintReelWindow, reelWindowRows } from "@/lib/reel-window";
@@ -604,7 +605,23 @@ export function createReelEngine(options: {
     // The metal-switch roll is phase "script" and keeps the ticks it has now.
     // hapticDetent still drops anything closer than HAPTIC_MIN_GAP_MS.
     if (detent.haptic && phase !== "coast" && phase !== "ice") hapticDetent();
-    if (detent.sound) playReelClick(audioSpin, false, false, false);
+    if (detent.sound) {
+      const coastTune = getCoastSoundTune();
+      if (
+        freeCoastSoundActive({
+          phase,
+          pullClock,
+          flickCoastLeft,
+          fingerBraking,
+          speed: velocity,
+          minSpeed: coastTune.coastSoundMinSpeed,
+        })
+      ) {
+        playFreeCoastPass(coastTune.coastSoundMode, audioSpin);
+      } else {
+        playReelClick(audioSpin, false, false, false);
+      }
+    }
   }
 
   function settleLanding() {

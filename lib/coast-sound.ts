@@ -1,0 +1,113 @@
+/**
+ * Free-coast reel sound for finger flicks.
+ * Handle pulls, auto brake, finger brakes, and slow coasts keep the loud ratchet.
+ */
+
+import { playReelCoastFlap } from "@/lib/flap-sound";
+import { playReelClick } from "@/lib/reel-click";
+
+export const COAST_SOUND_MODES = ["flap", "dull", "silent"] as const;
+export type CoastSoundMode = (typeof COAST_SOUND_MODES)[number];
+
+export const COAST_SOUND_MIN_SPEED_DEFAULT = 18;
+export const COAST_SOUND_MIN_SPEED_MIN = 0;
+export const COAST_SOUND_MIN_SPEED_MAX = 30;
+export const COAST_SOUND_MIN_SPEED_STEP = 1;
+
+export type CoastSoundTune = {
+  /** Split-flap, muffled pawl, or silence while a fast flick is still free-coasting. */
+  coastSoundMode: CoastSoundMode;
+  /** Faces per second at or above which the free-coast sound replaces the loud ratchet. */
+  coastSoundMinSpeed: number;
+};
+
+export const COAST_SOUND_DEFAULTS: CoastSoundTune = {
+  coastSoundMode: "flap",
+  coastSoundMinSpeed: COAST_SOUND_MIN_SPEED_DEFAULT,
+};
+
+export const COAST_SOUND_MODE_LABELS: Record<CoastSoundMode, string> = {
+  flap: "Split-flap",
+  dull: "Muffled pawl",
+  silent: "Silent",
+};
+
+export function isCoastSoundMode(value: unknown): value is CoastSoundMode {
+  return value === "flap" || value === "dull" || value === "silent";
+}
+
+export function clampCoastSoundMode(value: unknown): CoastSoundMode {
+  return isCoastSoundMode(value) ? value : COAST_SOUND_DEFAULTS.coastSoundMode;
+}
+
+export function clampCoastSoundMinSpeed(value: unknown): number {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) return COAST_SOUND_MIN_SPEED_DEFAULT;
+  const clamped = Math.min(COAST_SOUND_MIN_SPEED_MAX, Math.max(COAST_SOUND_MIN_SPEED_MIN, numeric));
+  return Math.round(clamped / COAST_SOUND_MIN_SPEED_STEP) * COAST_SOUND_MIN_SPEED_STEP;
+}
+
+export function clampCoastSoundTune(input: Partial<CoastSoundTune> | null | undefined): CoastSoundTune {
+  const source = input ?? {};
+  return {
+    coastSoundMode: clampCoastSoundMode(source.coastSoundMode ?? COAST_SOUND_DEFAULTS.coastSoundMode),
+    coastSoundMinSpeed: clampCoastSoundMinSpeed(
+      source.coastSoundMinSpeed ?? COAST_SOUND_DEFAULTS.coastSoundMinSpeed,
+    ),
+  };
+}
+
+export function stepCoastSoundMinSpeed(tune: CoastSoundTune, direction: -1 | 1): CoastSoundTune {
+  return clampCoastSoundTune({
+    ...tune,
+    coastSoundMinSpeed: tune.coastSoundMinSpeed + direction * COAST_SOUND_MIN_SPEED_STEP,
+  });
+}
+
+/** Coast-sound fields from a v4 payload. Missing or older payloads use the defaults. */
+export function readStoredCoastSound(raw: string | null): CoastSoundTune {
+  if (!raw) return clampCoastSoundTune(COAST_SOUND_DEFAULTS);
+  try {
+    const parsed = JSON.parse(raw) as { v?: unknown; values?: unknown };
+    if (!parsed || parsed.v !== 4 || !parsed.values || typeof parsed.values !== "object") {
+      return clampCoastSoundTune(COAST_SOUND_DEFAULTS);
+    }
+    return clampCoastSoundTune(parsed.values as Partial<CoastSoundTune>);
+  } catch {
+    return clampCoastSoundTune(COAST_SOUND_DEFAULTS);
+  }
+}
+
+export type FreeCoastSoundInput = {
+  phase: string;
+  pullClock: boolean;
+  flickCoastLeft: number;
+  fingerBraking: boolean;
+  speed: number;
+  minSpeed: number;
+};
+
+/**
+ * True only for a finger-flick free coast that is still fast enough.
+ * Auto brake (`flickCoastLeft <= 0`), any finger brake, a handle pull, or a
+ * speed under the threshold all fall back to the loud ratchet.
+ */
+export function freeCoastSoundActive(input: FreeCoastSoundInput): boolean {
+  if (input.phase !== "coast") return false;
+  if (input.pullClock) return false;
+  if (!(input.flickCoastLeft > 0)) return false;
+  if (input.fingerBraking) return false;
+  const speed = Math.abs(input.speed);
+  const minSpeed = Number.isFinite(input.minSpeed) ? input.minSpeed : COAST_SOUND_MIN_SPEED_DEFAULT;
+  return speed >= minSpeed;
+}
+
+/** Passing-stop sound while the free-coast condition holds. */
+export function playFreeCoastPass(mode: CoastSoundMode, audioSpin: boolean): void {
+  if (mode === "silent") return;
+  if (mode === "dull") {
+    playReelClick(audioSpin, true, false, false);
+    return;
+  }
+  playReelCoastFlap();
+}
