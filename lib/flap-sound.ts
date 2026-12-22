@@ -1,3 +1,4 @@
+import { coastMuffleFilter } from "@/lib/coast-tone";
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { REEL_CLICK_GAIN, reelAudioContext } from "@/lib/reel-click";
 import { mixerBus } from "@/lib/sound-mixer";
@@ -458,10 +459,10 @@ export function playReelCoastFlap(
   const decision = nextFlapSound(gate, now);
   gate = decision.gate;
   if (!decision.play) return false;
-  return startFlapTick(gainScale);
+  return startFlapTick(gainScale, true);
 }
 
-function startFlapTick(gainScale = 1): boolean {
+function startFlapTick(gainScale = 1, muffle = false): boolean {
   try {
     const ctx = reelAudioContext();
     if (!ctx) return false;
@@ -480,7 +481,7 @@ function startFlapTick(gainScale = 1): boolean {
       gain.gain.value = flapTickGain(FLAP_SAMPLE_GAIN);
       if (gainScale !== 1) gain.gain.value *= gainScale;
       source.connect(gain);
-      gain.connect(flapSum(ctx));
+      gain.connect(muffle ? coastMuffleFilter(ctx, flapSum(ctx)) : flapSum(ctx));
       armFlapSource(source);
       source.start();
       return true;
@@ -498,7 +499,7 @@ function startFlapTick(gainScale = 1): boolean {
     if (gainScale !== 1) gain.gain.value *= gainScale;
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(flapSum(ctx));
+    gain.connect(muffle ? coastMuffleFilter(ctx, flapSum(ctx)) : flapSum(ctx));
     armFlapSource(source);
     source.start();
     return true;

@@ -3,6 +3,7 @@
  * Each reel owns its own loop voice so three spinning reels stay independent.
  */
 
+import { coastMuffleFilter } from "@/lib/coast-tone";
 import { decodeSoundClip } from "@/lib/decode-clip";
 import { reelAudioContext, reelSpinBus } from "@/lib/reel-click";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
@@ -257,7 +258,7 @@ class ReelFreewheelVoice implements LiveVoice {
       const gain = ctx.createGain();
       gain.gain.value = 0;
       source.connect(gain);
-      gain.connect(reelSpinBus(ctx));
+      gain.connect(coastMuffleFilter(ctx, reelSpinBus(ctx)));
       source.start();
       fadeGain(gain, level, ctx.currentTime);
       this.source = source;
@@ -348,7 +349,7 @@ export function playFreewheelTick(
     highpass.Q.value = FREEWHEEL_TICK_HIGHPASS_Q;
     source.connect(gain);
     gain.connect(highpass);
-    highpass.connect(reelSpinBus(ctx));
+    highpass.connect(coastMuffleFilter(ctx, reelSpinBus(ctx)));
     source.start();
     return true;
   } catch {
@@ -381,7 +382,7 @@ export function playFortuneTick(gainScale = 1): boolean {
     const gain = ctx.createGain();
     gain.gain.value = FORTUNE_GAIN * gainScale;
     source.connect(gain);
-    gain.connect(reelSpinBus(ctx));
+    gain.connect(coastMuffleFilter(ctx, reelSpinBus(ctx)));
     source.start();
     return true;
   } catch {

@@ -5,6 +5,11 @@
  * or when a short nudge or snap is already braking.
  */
 
+import {
+  COAST_SOUND_TONE_DEFAULT,
+  COAST_SOUND_TONE_STEP,
+  clampCoastSoundTone,
+} from "@/lib/coast-tone";
 import { playReelCoastFlap } from "@/lib/flap-sound";
 import { playFortuneTick, playFreewheelTick } from "@/lib/freewheel-sound";
 import { playReelClick } from "@/lib/reel-click";
@@ -16,6 +21,18 @@ export const COAST_SOUND_VOLUME_DEFAULT = 10;
 export const COAST_SOUND_VOLUME_MIN = 0;
 export const COAST_SOUND_VOLUME_MAX = 100;
 export const COAST_SOUND_VOLUME_STEP = 5;
+
+export {
+  COAST_SOUND_TONE_DEFAULT,
+  COAST_SOUND_TONE_MAX,
+  COAST_SOUND_TONE_MIN,
+  COAST_SOUND_TONE_STEP,
+  COAST_TONE_DEFAULT_HZ,
+  COAST_TONE_MUFFLED_HZ,
+  COAST_TONE_OPEN_HZ,
+  clampCoastSoundTone,
+  coastToneFrequency,
+} from "@/lib/coast-tone";
 
 /** Pitch floor used by the freewheel loop and ticks. Not a sound gate. */
 export const COAST_SOUND_PITCH_FLOOR = 10;
@@ -33,12 +50,15 @@ export type CoastSoundTune = {
   coastSoundVolume: number;
   /** Layer keeps the soft coast sound under every turn. Swap plays it only during free spin. */
   coastSoundMix: CoastSoundMix;
+  /** Low-pass muffle for free-coast sounds. 0 is open, 100 is deeply muffled. */
+  coastSoundTone: number;
 };
 
 export const COAST_SOUND_DEFAULTS: CoastSoundTune = {
   coastSoundMode: "freewheel-ticks",
   coastSoundVolume: COAST_SOUND_VOLUME_DEFAULT,
   coastSoundMix: "layer",
+  coastSoundTone: COAST_SOUND_TONE_DEFAULT,
 };
 
 export const COAST_SOUND_MODE_LABELS: Record<CoastSoundMode, string> = {
@@ -93,7 +113,15 @@ export function clampCoastSoundTune(input: Partial<CoastSoundTune> | null | unde
     coastSoundMode: clampCoastSoundMode(source.coastSoundMode ?? COAST_SOUND_DEFAULTS.coastSoundMode),
     coastSoundVolume: clampCoastSoundVolume(source.coastSoundVolume ?? COAST_SOUND_DEFAULTS.coastSoundVolume),
     coastSoundMix: clampCoastSoundMix(source.coastSoundMix ?? COAST_SOUND_DEFAULTS.coastSoundMix),
+    coastSoundTone: clampCoastSoundTone(source.coastSoundTone ?? COAST_SOUND_DEFAULTS.coastSoundTone),
   };
+}
+
+export function stepCoastSoundTone(tune: CoastSoundTune, direction: -1 | 1): CoastSoundTune {
+  return clampCoastSoundTune({
+    ...tune,
+    coastSoundTone: tune.coastSoundTone + direction * COAST_SOUND_TONE_STEP,
+  });
 }
 
 export function stepCoastSoundVolume(tune: CoastSoundTune, direction: -1 | 1): CoastSoundTune {
@@ -202,7 +230,7 @@ export function playFreeCoastPass(
   const scale = coastSoundGain(1, volume);
   if (!(scale > 0) || mode === "silent" || mode === "freewheel") return;
   if (mode === "dull") {
-    playReelClick(audioSpin, true, false, false, scale);
+    playReelClick(audioSpin, true, false, false, scale, true);
     return;
   }
   if (mode === "fortune") {

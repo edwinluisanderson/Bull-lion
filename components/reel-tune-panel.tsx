@@ -8,11 +8,16 @@ import {
   COAST_SOUND_MIXES,
   COAST_SOUND_MODE_LABELS,
   COAST_SOUND_MODES,
+  COAST_SOUND_TONE_DEFAULT,
+  COAST_SOUND_TONE_MAX,
+  COAST_SOUND_TONE_MIN,
+  COAST_SOUND_TONE_STEP,
   COAST_SOUND_VOLUME_DEFAULT,
   COAST_SOUND_VOLUME_MAX,
   COAST_SOUND_VOLUME_MIN,
   COAST_SOUND_VOLUME_STEP,
   type CoastSoundTune,
+  stepCoastSoundTone,
   stepCoastSoundVolume,
 } from "@/lib/coast-sound";
 import {
@@ -377,6 +382,51 @@ export function ReelTuneDock({
                       +
                     </button>
                     <span className="reel-tune-coast-value">{coast.coastSoundVolume}</span>
+                  </div>
+                </div>
+                <div className="reel-tune-coast-speed">
+                  <div className="reel-tune-coast-head">
+                    <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-tone">
+                      Tone / Muffle
+                    </label>
+                    <span className="reel-tune-default">Default {COAST_SOUND_TONE_DEFAULT}</span>
+                  </div>
+                  <div className="reel-tune-coast-speed-row">
+                    <button
+                      type="button"
+                      className="reel-tune-step"
+                      aria-label="Decrease Tone / Muffle"
+                      onClick={() => onCoast?.({ coastSoundTone: stepCoastSoundTone(coast, -1).coastSoundTone })}
+                    >
+                      −
+                    </button>
+                    <input
+                      id="reel-tune-coast-tone"
+                      className="reel-tune-coast-slider"
+                      type="range"
+                      min={COAST_SOUND_TONE_MIN}
+                      max={COAST_SOUND_TONE_MAX}
+                      step={COAST_SOUND_TONE_STEP}
+                      value={coast.coastSoundTone}
+                      aria-valuemin={COAST_SOUND_TONE_MIN}
+                      aria-valuemax={COAST_SOUND_TONE_MAX}
+                      aria-valuenow={coast.coastSoundTone}
+                      aria-valuetext={`${coast.coastSoundTone}%`}
+                      onChange={(event) => {
+                        const next = Number(event.target.value);
+                        if (!Number.isFinite(next)) return;
+                        onCoast?.({ coastSoundTone: next });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="reel-tune-step"
+                      aria-label="Increase Tone / Muffle"
+                      onClick={() => onCoast?.({ coastSoundTone: stepCoastSoundTone(coast, 1).coastSoundTone })}
+                    >
+                      +
+                    </button>
+                    <span className="reel-tune-coast-value">{coast.coastSoundTone}</span>
                   </div>
                 </div>
               </div>

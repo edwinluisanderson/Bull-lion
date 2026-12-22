@@ -217,8 +217,10 @@ test("Tune panel switches free-coast sound modes and Reset restores the defaults
   await expect(page.getByRole("button", { name: "Layer" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("10");
+  await expect(page.locator("#reel-tune-coast-tone")).toHaveValue("40");
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveCount(0);
   await expect(page.getByText("Coast sound min speed")).toHaveCount(0);
+  await expect(page.getByText("Tone / Muffle")).toBeVisible();
 
   await press(page, "Freewheel loop");
   await expect(page.getByRole("button", { name: "Freewheel loop" })).toHaveAttribute("aria-pressed", "true");
@@ -242,6 +244,8 @@ test("Tune panel switches free-coast sound modes and Reset restores the defaults
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("10");
   await press(page, "Decrease Coast sound volume");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("5");
+  await press(page, "Increase Tone / Muffle");
+  await expect(page.locator("#reel-tune-coast-tone")).toHaveValue("45");
 
   await page.reload();
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
@@ -250,12 +254,14 @@ test("Tune panel switches free-coast sound modes and Reset restores the defaults
   await expect(page.getByRole("button", { name: "Silent" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("5");
+  await expect(page.locator("#reel-tune-coast-tone")).toHaveValue("45");
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveCount(0);
 
   await press(page, "Reset");
   await expect(page.getByRole("button", { name: "Freewheel ticks" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Layer" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("10");
+  await expect(page.locator("#reel-tune-coast-tone")).toHaveValue("40");
   await expect(page.locator(".reel-tune-coast-summary")).toHaveText("Freewheel ticks · Layer · 10%");
 });
 
@@ -331,6 +337,9 @@ for (const width of [320, 412]) {
     await expect(page.locator("#reel-tune-coast-volume")).toBeVisible();
     const volumeBox = await page.locator("#reel-tune-coast-volume").boundingBox();
     expect(volumeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await expect(page.locator("#reel-tune-coast-tone")).toBeVisible();
+    const toneBox = await page.locator("#reel-tune-coast-tone").boundingBox();
+    expect(toneBox?.height ?? 0).toBeGreaterThanOrEqual(44);
     for (const box of layout.boxes) {
       expect(box.width, box.name).toBeGreaterThanOrEqual(44);
       expect(box.height, box.name).toBeGreaterThanOrEqual(44);

@@ -12,6 +12,7 @@ import {
   readStoredCoastSound,
   type CoastSoundTune,
 } from "@/lib/coast-sound";
+import { setCoastTonePercent } from "@/lib/coast-tone";
 import { clampHaloTune, HALO_TUNE_DEFAULTS, type HaloTune } from "@/lib/halo-fade";
 
 export const REEL_TUNE_STORAGE_KEY = "bull-lion.reel-tune.v4";
@@ -175,7 +176,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     min: 1,
     max: 80,
     step: 1,
-    fallback: 72,
+    fallback: 42,
   },
   {
     key: "flickLine",
@@ -209,7 +210,7 @@ export const REEL_TUNE_FIELDS: readonly FieldSpec[] = [
     label: "Min spin speed (faces/sec)",
     detail: "Slowest speed of a gentle nudge on its way to the next face. 0 leaves the plain ease.",
     min: 0,
-    max: 8,
+    max: 20,
     step: 1,
     fallback: 4,
   },
@@ -226,7 +227,7 @@ export const REEL_TUNE_DEFAULTS: ReelTune = {
   flickBoost: 10,
   still: 20,
   light: 20,
-  against: 72,
+  against: 42,
   flickLine: 2,
   shortStroke: 0.5,
   longStroke: 2,
@@ -400,6 +401,7 @@ export function setHaloTune(next: Partial<HaloTune>, storage?: TuneStorage | nul
 
 export function setCoastSoundTune(next: Partial<CoastSoundTune>, storage?: TuneStorage | null): CoastSoundTune {
   coastCurrent = clampCoastSoundTune({ ...coastCurrent, ...next });
+  setCoastTonePercent(coastCurrent.coastSoundTone);
   writeStored(storage === undefined ? browserStorage() : storage);
   emit();
   return getCoastSoundTune();
@@ -409,6 +411,7 @@ export function resetReelTune(storage?: TuneStorage | null): ReelTune {
   current = clampTune(REEL_TUNE_DEFAULTS);
   haloCurrent = clampHaloTune(HALO_TUNE_DEFAULTS);
   coastCurrent = clampCoastSoundTune(COAST_SOUND_DEFAULTS);
+  setCoastTonePercent(coastCurrent.coastSoundTone);
   const target = storage === undefined ? browserStorage() : storage;
   if (target) {
     try {
@@ -434,6 +437,7 @@ export function hydrateReelTune(storage?: TuneStorage | null): ReelTune {
   current = readStoredTune(raw);
   haloCurrent = readStoredHalo(raw);
   coastCurrent = readStoredCoastSound(raw);
+  setCoastTonePercent(coastCurrent.coastSoundTone);
   hydrated = true;
   return getReelTune();
 }

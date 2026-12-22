@@ -11,9 +11,12 @@ import {
   COAST_SOUND_VOLUME_DEFAULT,
   HAND_DRAG_IDLE_MS,
   clampCoastSoundMode,
+  clampCoastSoundTone,
   clampCoastSoundTune,
   clampCoastSoundVolume,
   coastSoundGain,
+  coastToneFrequency,
+  COAST_SOUND_TONE_DEFAULT,
   dragRatchetSilent,
   fingerFlickCoastLive,
   freeCoastSoundActive,
@@ -22,8 +25,10 @@ import {
   playFreeCoastPass,
   softCoastPass,
   readStoredCoastSound,
+  stepCoastSoundTone,
   stepCoastSoundVolume,
 } from "@/lib/coast-sound";
+import { coastMuffleFilter, resetCoastToneForTests, setCoastTonePercent } from "@/lib/coast-tone";
 import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
 import { FLAP_MAX_PER_WINDOW, FLAP_WINDOW_MS, nextFlapSound, playReelCoastFlap, resetFlapSoundForTests } from "@/lib/flap-sound";
 import {
@@ -241,6 +246,8 @@ test("free-coast sound defaults to freewheel ticks, Layer, and 10% volume", () =
   assert.equal(COAST_SOUND_DEFAULTS.coastSoundMode, "freewheel-ticks");
   assert.equal(COAST_SOUND_DEFAULTS.coastSoundVolume, 10);
   assert.equal(COAST_SOUND_DEFAULTS.coastSoundMix, "layer");
+  assert.equal(COAST_SOUND_DEFAULTS.coastSoundTone, 40);
+  assert.equal(COAST_SOUND_TONE_DEFAULT, 40);
   assert.equal(COAST_SOUND_VOLUME_DEFAULT, 10);
   assert.deepEqual(getCoastSoundTune(), COAST_SOUND_DEFAULTS);
   assert.equal(clampCoastSoundVolume(-4), 0);
@@ -259,15 +266,51 @@ test("free-coast sound defaults to freewheel ticks, Layer, and 10% volume", () =
   assert.equal(clampCoastSoundMode("flap"), "flap");
   assert.equal(clampCoastSoundMode("dull"), "dull");
   assert.equal(clampCoastSoundMode("silent"), "silent");
+  assert.equal(clampCoastSoundTone(-4), 0);
+  assert.equal(clampCoastSoundTone(140), 100);
+  assert.equal(clampCoastSoundTone(37), 35);
+  assert.equal(clampCoastSoundTone("nope"), 40);
+  assert.equal(stepCoastSoundTone(COAST_SOUND_DEFAULTS, 1).coastSoundTone, 45);
+  assert.equal(coastToneFrequency(0), 19000);
+  assert.equal(coastToneFrequency(40), 3000);
+  assert.equal(coastToneFrequency(100), 850);
+  assert.ok(coastToneFrequency(20) > coastToneFrequency(40));
+  assert.ok(coastToneFrequency(40) > coastToneFrequency(80));
 });
 
 test("preview builds show the round on the version badge", () => {
   assert.equal(APP_VERSION, "v8.8");
-  assert.equal(PREVIEW_ROUND, 11);
-  assert.equal(APP_PREVIEW_VERSION, "v8.8-11");
-  assert.equal(appVersionBadge("preview"), "v8.8-11");
+  assert.equal(PREVIEW_ROUND, 12);
+  assert.equal(APP_PREVIEW_VERSION, "v8.8-12");
+  assert.equal(appVersionBadge("preview"), "v8.8-12");
   assert.equal(appVersionBadge("production"), "v8.8");
   assert.equal(appVersionBadge(""), "v8.8");
+});
+
+test("free-coast voices pass through a low-pass that follows Tone / Muffle", () => {
+  const fake = installAudio();
+  resetCoastToneForTests();
+  try {
+    setCoastTonePercent(40);
+    const destination = { connect() {} } as unknown as AudioNode;
+    const filter = coastMuffleFilter(fake as unknown as BaseAudioContext, destination) as unknown as {
+      type: string;
+      frequency: { value: number };
+    };
+    assert.equal(filter.type, "lowpass");
+    assert.equal(filter.frequency.value, 3000);
+    setCoastTonePercent(100);
+    assert.equal(filter.frequency.value, 850);
+    setCoastTonePercent(0);
+    assert.equal(filter.frequency.value, 19000);
+    assert.equal(playFreewheelTick(18, 10, () => 0, 1), true);
+    assert.equal(fake.filters.some((entry) => entry.type === "lowpass"), true);
+  } finally {
+    resetCoastToneForTests();
+    resetCoastWheelSoundsForTests();
+    resetReelClickForTests();
+    setSpinSoundEnabledForTests(true);
+  }
 });
 
 test("soft free-coast sound stays on during free spin and stops when braking engages", () => {
@@ -476,16 +519,18 @@ test("a handle pull freewheels during free spin and returns the ratchet once bra
 test("coast sound tune survives storage, ignores older payloads, and Reset restores it", () => {
   const storage = memoryStorage();
   try {
-    setCoastSoundTune({ coastSoundMode: "silent", coastSoundVolume: 50, coastSoundMix: "swap" }, storage);
+    setCoastSoundTune({ coastSoundMode: "silent", coastSoundVolume: 50, coastSoundMix: "swap", coastSoundTone: 70 }, storage);
     setReelTune({ still: 12 }, storage);
     assert.equal(getCoastSoundTune().coastSoundMode, "silent");
     assert.equal(getCoastSoundTune().coastSoundVolume, 50);
     assert.equal(getCoastSoundTune().coastSoundMix, "swap");
+    assert.equal(getCoastSoundTune().coastSoundTone, 70);
     const again = hydrateReelTune(storage);
     assert.equal(again.still, 12);
     assert.equal(getCoastSoundTune().coastSoundMode, "silent");
     assert.equal(getCoastSoundTune().coastSoundVolume, 50);
     assert.equal(getCoastSoundTune().coastSoundMix, "swap");
+    assert.equal(getCoastSoundTune().coastSoundTone, 70);
     setCoastSoundTune({ coastSoundMode: "fortune" }, storage);
     hydrateReelTune(storage);
     assert.equal(getCoastSoundTune().coastSoundMode, "fortune");
@@ -536,7 +581,8 @@ test("the reel uses the free-coast gate and keeps the loud ratchet, landing, and
   assert.match(reel, /pullClock/);
   assert.match(reel, /flickCoastLeft/);
   assert.match(reel, /fingerBraking/);
-  assert.match(coast, /playReelClick\(audioSpin, true, false, false, scale\)/);
+  assert.match(coast, /playReelClick\(audioSpin, true, false, false, scale, true\)/);
+  assert.match(coast, /coastSoundTone/);
   assert.match(coast, /playReelCoastFlap\(undefined, scale\)/);
   assert.match(coast, /playFortuneTick\(scale\)/);
   assert.match(coast, /playFreewheelTick\(speed, minSpeed, Math.random, scale\)/);
@@ -793,7 +839,10 @@ test("the Tune panel shows six free-coast modes and no min-speed slider", () => 
   assert.match(html, /Layer/);
   assert.match(html, /Swap/);
   assert.match(html, /Coast sound volume/);
+  assert.match(html, /Tone \/ Muffle/);
+  assert.match(html, /reel-tune-coast-tone/);
   assert.match(html, /Default 10/);
+  assert.match(html, /Default 40/);
   assert.match(html, /Default Layer/);
   assert.equal(html.includes("Coast sound min speed"), false);
   assert.equal(html.includes("reel-tune-coast-min-speed"), false);

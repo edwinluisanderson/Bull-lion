@@ -96,7 +96,7 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(REEL_TUNE_DEFAULTS.light, 20);
   assert.equal(MEDIUM_AGAINST_FACES_PER_SEC, 1);
   assert.equal(FINGER_BRAKE_HARD + FINGER_BRAKE_OPPOSE * MEDIUM_AGAINST_FACES_PER_SEC, 33);
-  assert.equal(REEL_TUNE_DEFAULTS.against, 72);
+  assert.equal(REEL_TUNE_DEFAULTS.against, 42);
   assert.equal(REEL_TUNE_DEFAULTS.flickLine, 2);
   assert.equal(REEL_TUNE_DEFAULTS.shortStroke, 0.5);
   assert.equal(REEL_TUNE_DEFAULTS.longStroke, 2);
@@ -116,7 +116,7 @@ test("tuning defaults are the plain-unit rates", () => {
   assert.equal(brakeDecel(), 22);
   assert.equal(fingerBrakeDecel(12, 0), 20);
   assert.equal(fingerBrakeDecel(12, 1), 20);
-  assert.equal(fingerBrakeDecel(12, -1), 72);
+  assert.equal(fingerBrakeDecel(12, -1), 42);
   assert.equal(fingerBrakeDecel(12, -6), fingerBrakeDecel(12, -0.4));
   assert.equal(shapeFlickSpeed(8), 8);
   assert.equal(shapeFlickSpeed(30), 30);
@@ -211,11 +211,11 @@ test("tuning clamps zero, negative, and runaway values", () => {
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "longStroke", 1).longStroke, 2.1);
     assert.equal(REEL_TUNE_DEFAULTS.nudgeSpeed, 4);
     assert.equal(clampTuneValue("nudgeSpeed", -1), 0);
-    assert.equal(clampTuneValue("nudgeSpeed", 9), 8);
+    assert.equal(clampTuneValue("nudgeSpeed", 21), 20);
     assert.equal(clampTuneValue("nudgeSpeed", "nope"), 4);
     assert.equal(stepReelTune(REEL_TUNE_DEFAULTS, "nudgeSpeed", -1).nudgeSpeed, 3);
     assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, nudgeSpeed: 0 }, "nudgeSpeed", -1).nudgeSpeed, 0);
-    assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, nudgeSpeed: 8 }, "nudgeSpeed", 1).nudgeSpeed, 8);
+    assert.equal(stepReelTune({ ...REEL_TUNE_DEFAULTS, nudgeSpeed: 20 }, "nudgeSpeed", 1).nudgeSpeed, 20);
     assert.equal(
       REEL_TUNE_FIELDS.findIndex((field) => field.key === "nudgeSpeed"),
       REEL_TUNE_FIELDS.findIndex((field) => field.key === "longStroke") + 1,
@@ -264,7 +264,7 @@ test("tuning survives localStorage and ignores corrupt values", () => {
     assert.equal(without.firstFlick, REEL_TUNE_DEFAULTS.firstFlick);
     assert.equal(without.flickStrength, 1);
     assert.equal(without.light, 20);
-    assert.equal(without.against, 72);
+    assert.equal(without.against, 42);
     assert.equal(without.flickCurve, 1);
     assert.equal(without.coastBrake, 3);
     assert.equal(without.flickLine, 2);
@@ -332,7 +332,7 @@ test("the settled defaults and Reset are Edwin's tune", () => {
     flickBoost: 10,
     still: 20,
     light: 20,
-    against: 72,
+    against: 42,
     flickLine: 2,
     shortStroke: 0.5,
     longStroke: 2,
