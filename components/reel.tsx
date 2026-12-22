@@ -1943,7 +1943,6 @@ export function createReelEngine(options: {
         (livePull || spun);
       spinAtContact = coasting ? velocity : 0;
       fingerBraking = coasting;
-      syncFreewheelLoop();
       holdAim = null;
       fingerTrace = [];
       fingerLastY = null;
@@ -1962,7 +1961,9 @@ export function createReelEngine(options: {
       takeOverRoll();
       releasePullLatch();
       pullClock = false;
-      flickReleased = false;
+      // A catch on a flicked reel keeps the Layer coast sound under the finger brake.
+      // A handle-pull catch, or a press that is not braking a flick, ends that layer.
+      if (livePull || !coasting) flickReleased = false;
       pullSpin = false;
       landingWatch = clearLandingWatch();
       camNotch = null;
@@ -1975,6 +1976,7 @@ export function createReelEngine(options: {
       clearHold();
       if (!coasting) velocity = 0;
       setPhase("drag");
+      syncFreewheelLoop();
       publishStretch(null);
       drag = {
         originY: y,

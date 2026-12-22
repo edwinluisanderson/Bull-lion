@@ -290,6 +290,17 @@ test("soft free-coast sound needs a fast finger flick with no brake and no pull"
     true,
   );
   assert.equal(
+    freeCoastSoundActive({
+      phase: "drag",
+      pullClock: false,
+      flickCoastLeft: 0,
+      fingerBraking: true,
+      speed: 8,
+      minSpeed: 12,
+    }),
+    false,
+  );
+  assert.equal(
     fingerFlickCoastLive({ phase: "coast", pullClock: true, flickReleased: true, fingerBraking: false }),
     false,
   );
@@ -348,6 +359,8 @@ test("the reel uses the free-coast gate and keeps the loud ratchet, landing, and
   assert.match(reel, /freeCoastSoundActive\(/);
   assert.match(reel, /coastTune\.coastSoundMix === "layer"/);
   assert.match(reel, /fingerFlickCoastLive\(/);
+  assert.match(reel, /if \(livePull \|\| !coasting\) flickReleased = false/);
+  assert.equal(reel.includes("pullClock = false;\n      flickReleased = false;"), false);
   assert.match(reel, /playReelClick\(audioSpin, false, false, false\)/);
   assert.match(reel, /if \(detent\.sound\) \{/);
   assert.match(reel, /playReelClick\(audioSpin, false, false, false\)/);
@@ -482,6 +495,43 @@ test("freewheel ticks overlap, skip a back-to-back repeat, and follow speed and 
     playFreeCoastPass("freewheel-ticks", true, 18, 12);
     assert.equal(fake.starts, 16);
   } finally {
+    resetCoastWheelSoundsForTests();
+    resetReelClickForTests();
+    setSpinSoundEnabledForTests(true);
+  }
+});
+
+test("Layer keeps freewheel ticks and the loop alive through a finger brake", async () => {
+  const fake = installAudio();
+  const voice = createFreewheelVoice();
+  try {
+    assert.equal(
+      fingerFlickCoastLive({ phase: "drag", pullClock: false, flickReleased: true, fingerBraking: true }),
+      true,
+    );
+    assert.equal(
+      freeCoastSoundActive({
+        phase: "drag",
+        pullClock: false,
+        flickCoastLeft: 0,
+        fingerBraking: true,
+        speed: 8,
+        minSpeed: 12,
+      }),
+      false,
+    );
+    voice.update({ active: true, speed: 18, minSpeed: 12, maxSpeed: 42, gain: 0.077 });
+    assert.equal(voice.playing(), true);
+    voice.update({ active: true, speed: 8, minSpeed: 12, maxSpeed: 42, gain: 0.077 });
+    assert.equal(voice.playing(), true);
+    assert.equal(fake.loops, 1);
+    assert.equal(playFreewheelTick(8, 12, () => 0, 0.35), true);
+    assert.equal(fake.starts, 2);
+    voice.update({ active: false, speed: 0, minSpeed: 12, maxSpeed: 42, gain: 0.077 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(voice.playing(), false);
+  } finally {
+    voice.dispose();
     resetCoastWheelSoundsForTests();
     resetReelClickForTests();
     setSpinSoundEnabledForTests(true);
