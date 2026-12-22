@@ -11,7 +11,7 @@ function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
-import { stackScrollTop } from "@/lib/page-floor";
+import { downloadComboScrollTop, downloadTrayFloor } from "@/lib/page-floor";
 import { syncPageFloor } from "@/components/page-floor";
 import { scrollPageTo } from "@/components/page-snap";
 import { DownloadList } from "@/components/download-list";
@@ -776,19 +776,37 @@ export function StackTable({
     setPush(docked && head ? pushMax(head.offsetHeight) : 0);
   }
 
-  function alignStack(opening: boolean) {
+  function alignStack(opening: boolean, attempt = 0) {
     const ms = prefersReducedMotion() ? 0 : PLATE_SLIDE_MS;
     if (!opening) {
-      syncPageFloor(0);
+      syncPageFloor(0, 0);
       scrollPageTo(savedScroll.current, ms);
       return;
     }
     const head = headRef.current;
     const push = head ? pushMax(head.offsetHeight) : 0;
-    syncPageFloor(push);
     const root = document.scrollingElement;
+    const panel = exportPanel.current;
     if (!root || !head) return;
-    scrollPageTo(stackScrollTop(root.scrollTop, head.getBoundingClientRect().top, push), ms);
+    if (!panel) {
+      if (attempt < 8) window.requestAnimationFrame(() => alignStack(true, attempt + 1));
+      return;
+    }
+    const viewHeight = root.clientHeight;
+    const headTop = head.getBoundingClientRect().top;
+    const comboTop = headTop - push;
+    const trayTop = headTop + head.offsetHeight / 2;
+    const comboBottom = trayTop + panel.offsetHeight;
+    const trayBottomDoc = trayTop + root.scrollTop + panel.offsetHeight;
+    const target = downloadComboScrollTop({
+      scrollTop: root.scrollTop,
+      comboTop,
+      comboBottom,
+      trayTop,
+      viewHeight,
+    });
+    syncPageFloor(push, Math.max(downloadTrayFloor(trayBottomDoc, viewHeight), target));
+    scrollPageTo(target, ms);
   }
 
   /** The panel closes: it slides down off the bottom, then unmounts. The coin does not wait for that slide. */

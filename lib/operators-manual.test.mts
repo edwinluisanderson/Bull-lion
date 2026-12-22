@@ -29,13 +29,13 @@ test("the info dialog is the Operator's Manual and the tag is v6.9", () => {
     ],
     [
       "3. Count thy hoard.",
-      "Spin the third reel. Missing a weight or a number? Press and hold the weight or quantity reel to stretch it to whatever you need. You can even go past 100. Show-off.",
+      "Spin the third reel. Missing a weight or a number? Press and hold the weight or quantity reel to fill in any missing number you might need. Give the reel a spin to clear them. You can even go past 100. Show-off.",
     ],
     ["4. Behold the melt plate.", "That's what your stack is worth if you melted it down. Please don't melt it down."],
     ["5. Pull the lever to stack it.", "That's how your treasure goes onto My Stack. Pull hard. The lion respects commitment."],
     [
       "6. Manage My Stack.",
-      "Every pull drops a flop board onto the pile. Swipe right to toss one, swipe left to rewrite history, or press and hold to lift and reorder your hoard.",
+      "Every pull drops a flop board onto the pile. Swipe right to toss one, swipe left to rewrite history, or press and hold to lift and reorder your hoard. Your stack lives on this device—download a copy anytime to keep a backup.",
     ],
     [
       "7. Mind the Live Wire.",
