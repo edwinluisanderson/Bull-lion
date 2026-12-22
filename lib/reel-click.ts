@@ -247,7 +247,7 @@ function startVoice(ctx: AudioContext, clip: AudioBuffer, gainValue: number, rat
  * louder and deeper, with the knock. It skips the 40ms spacing and the
  * per-frame cap, and it does not take a slot in either.
  */
-export function playReelClick(spin = false, dull = false, force = false, landing = false): void {
+export function playReelClick(spin = false, dull = false, force = false, landing = false, gainScale = 1): void {
   const now = typeof performance !== "undefined" ? performance.now() : Date.now();
   if (!landing && !force && (!reelTicksOpen() || now - lastClickAt < HAPTIC_MIN_GAP_MS)) return;
   if (!landing) lastClickAt = now;
@@ -263,11 +263,13 @@ export function playReelClick(spin = false, dull = false, force = false, landing
     const index = landing ? pawlBuffers.length - 1 : pickPawlIndex(pawlBuffers.length, lastPawl);
     lastPawl = index;
     const rate = pawlPlaybackRate(landing);
-    const pawlGain = (landing ? LANDING_PAWL_GAIN : PAWL_GAIN) * (dull ? REEL_CLICK_DULL : 1);
+    const scale = Number.isFinite(gainScale) && gainScale > 0 ? gainScale : 0;
+    if (!(scale > 0)) return;
+    const pawlGain = (landing ? LANDING_PAWL_GAIN : PAWL_GAIN) * (dull ? REEL_CLICK_DULL : 1) * scale;
     const clip = pawlBuffers[index];
     if (clip) startVoice(ctx, clip, pawlGain, rate, spin && !landing);
     if (!dull && knockBuffer) {
-      const knockGain = landing ? LANDING_KNOCK_GAIN : KNOCK_GAIN;
+      const knockGain = (landing ? LANDING_KNOCK_GAIN : KNOCK_GAIN) * scale;
       startVoice(ctx, knockBuffer, knockGain, rate, spin && !landing);
     }
   } catch {

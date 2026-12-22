@@ -6498,7 +6498,8 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 .reel-tune-coast-mode,
-.reel-tune-coast-speed {
+.reel-tune-coast-speed,
+.reel-tune-coast-mix {
   display: flex;
   flex-direction: column;
   gap: 6px;

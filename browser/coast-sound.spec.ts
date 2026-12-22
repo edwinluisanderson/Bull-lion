@@ -12,7 +12,7 @@ async function press(page: Page, name: string) {
 }
 
 async function modeLayout(page: Page) {
-  return page.locator(".reel-tune-coast-option").evaluateAll((buttons) => {
+  return page.getByRole("group", { name: "Free-coast sound" }).locator(".reel-tune-coast-option").evaluateAll((buttons) => {
     const boxes = buttons.map((button) => {
       const box = button.getBoundingClientRect();
       return {
@@ -49,6 +49,9 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await expect(page.getByRole("button", { name: "Split-flap" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Muffled pawl" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Silent" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Layer" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("35");
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("12");
 
   await press(page, "Freewheel loop");
@@ -65,6 +68,15 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await press(page, "Silent");
   await expect(page.getByRole("button", { name: "Silent" })).toHaveAttribute("aria-pressed", "true");
 
+  await press(page, "Swap");
+  await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "true");
+  await press(page, "Decrease Coast sound volume");
+  await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("30");
+  await press(page, "Increase Coast sound volume");
+  await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("35");
+  await press(page, "Decrease Coast sound volume");
+  await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("30");
+
   for (let step = 0; step < 5; step += 1) {
     await press(page, "Decrease Coast sound min speed");
   }
@@ -78,16 +90,20 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await openTune(page);
   await expect(page.getByRole("button", { name: "Silent" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Swap" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("30");
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("7");
 
   await press(page, "Reset");
   await expect(page.getByRole("button", { name: "Freewheel ticks" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Layer" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#reel-tune-coast-volume")).toHaveValue("35");
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("12");
 });
 
 for (const width of [320, 412]) {
   test(`free-coast mode buttons wrap cleanly at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 740 });
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
     await page.goto("/");
     await page.getByRole("slider", { name: "Metal reel" }).waitFor();
     await openTune(page);
@@ -104,6 +120,10 @@ for (const width of [320, 412]) {
     expect(layout.rows).toBeGreaterThanOrEqual(2);
     expect(layout.overlap).toBe(false);
     expect(layout.overflow).toBe(false);
+    await expect(page.getByRole("button", { name: "Layer" })).toBeVisible();
+    await expect(page.locator("#reel-tune-coast-volume")).toBeVisible();
+    const volumeBox = await page.locator("#reel-tune-coast-volume").boundingBox();
+    expect(volumeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
     for (const box of layout.boxes) {
       expect(box.width, box.name).toBeGreaterThanOrEqual(44);
       expect(box.height, box.name).toBeGreaterThanOrEqual(44);

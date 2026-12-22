@@ -448,16 +448,20 @@ export function playFlapPreview(): void {
  * Uses the same 2-per-45ms throttle as the board, without requiring a flipping tile.
  * Hidden tabs and sound-off stay silent and do not spend the window.
  */
-export function playReelCoastFlap(now = typeof performance !== "undefined" ? performance.now() : Date.now()): boolean {
+export function playReelCoastFlap(
+  now = typeof performance !== "undefined" ? performance.now() : Date.now(),
+  gainScale = 1,
+): boolean {
   if (!spinSoundEnabled()) return false;
   if (pageVisibility() !== "visible") return false;
+  if (!(gainScale > 0)) return false;
   const decision = nextFlapSound(gate, now);
   gate = decision.gate;
   if (!decision.play) return false;
-  return startFlapTick();
+  return startFlapTick(gainScale);
 }
 
-function startFlapTick(): boolean {
+function startFlapTick(gainScale = 1): boolean {
   try {
     const ctx = reelAudioContext();
     if (!ctx) return false;
@@ -474,6 +478,7 @@ function startFlapTick(): boolean {
       source.playbackRate.value = flapPlaybackRate();
       const gain = ctx.createGain();
       gain.gain.value = flapTickGain(FLAP_SAMPLE_GAIN);
+      if (gainScale !== 1) gain.gain.value *= gainScale;
       source.connect(gain);
       gain.connect(flapSum(ctx));
       armFlapSource(source);
@@ -490,6 +495,7 @@ function startFlapTick(): boolean {
     filter.Q.value = 0.7;
     const gain = ctx.createGain();
     gain.gain.value = flapTickGain(FLAP_GAIN);
+    if (gainScale !== 1) gain.gain.value *= gainScale;
     source.connect(filter);
     filter.connect(gain);
     gain.connect(flapSum(ctx));

@@ -48,12 +48,15 @@ export const FREEWHEEL_TICK_VOL_MAX = 1;
 export const FREEWHEEL_TICK_RATE_MIN = 0.95;
 export const FREEWHEEL_TICK_RATE_MAX = 1.12;
 export const FREEWHEEL_TICK_RATE_MAX_SPEED = 42;
+export const FREEWHEEL_TICK_HIGHPASS_HZ = 650;
+export const FREEWHEEL_TICK_HIGHPASS_Q = 0.7;
 
 export type FreewheelUpdate = {
   active: boolean;
   speed: number;
   minSpeed: number;
   maxSpeed?: number;
+  gain?: number;
 };
 
 export type FreewheelVoice = {
@@ -232,6 +235,11 @@ class ReelFreewheelVoice implements LiveVoice {
         return;
       }
       const rate = freewheelPlaybackRate(input.speed, input.minSpeed, input.maxSpeed);
+      const level = Number.isFinite(input.gain) ? Math.max(0, input.gain as number) : FREEWHEEL_GAIN;
+      if (!(level > 0)) {
+        this.fadeOut();
+        return;
+      }
       if (this.source && this.gain) {
         this.clearStopTimer();
         try {
@@ -239,7 +247,7 @@ class ReelFreewheelVoice implements LiveVoice {
         } catch {
           this.source.playbackRate.value = rate;
         }
-        fadeGain(this.gain, FREEWHEEL_GAIN, ctx.currentTime);
+        fadeGain(this.gain, level, ctx.currentTime);
         return;
       }
       const source = ctx.createBufferSource();
@@ -251,7 +259,7 @@ class ReelFreewheelVoice implements LiveVoice {
       source.connect(gain);
       gain.connect(reelSpinBus(ctx));
       source.start();
-      fadeGain(gain, FREEWHEEL_GAIN, ctx.currentTime);
+      fadeGain(gain, level, ctx.currentTime);
       this.source = source;
       this.gain = gain;
     } catch {
@@ -306,7 +314,12 @@ export function createFreewheelVoice(): FreewheelVoice {
  * One freewheel tick on the spin bus. Each call starts its own source so a
  * fast coast can overlap the 160 ms tails. Silent when sound is off or the tab is hidden.
  */
-export function playFreewheelTick(speed: number, minSpeed: number, random: () => number = Math.random): boolean {
+export function playFreewheelTick(
+  speed: number,
+  minSpeed: number,
+  random: () => number = Math.random,
+  gainScale = 1,
+): boolean {
   if (!coastAudible()) return false;
   try {
     const ctx = reelAudioContext();
@@ -323,13 +336,19 @@ export function playFreewheelTick(speed: number, minSpeed: number, random: () =>
     lastTick = pick;
     const clip = ready[pick]?.buffer;
     if (!clip) return false;
+    if (!(gainScale > 0)) return false;
     const source = ctx.createBufferSource();
     source.buffer = clip;
     source.playbackRate.value = freewheelTickPlaybackRate(speed, minSpeed);
     const gain = ctx.createGain();
-    gain.gain.value = freewheelTickGain(random);
+    gain.gain.value = freewheelTickGain(random) * gainScale;
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = FREEWHEEL_TICK_HIGHPASS_HZ;
+    highpass.Q.value = FREEWHEEL_TICK_HIGHPASS_Q;
     source.connect(gain);
-    gain.connect(reelSpinBus(ctx));
+    gain.connect(highpass);
+    highpass.connect(reelSpinBus(ctx));
     source.start();
     return true;
   } catch {
@@ -338,7 +357,7 @@ export function playFreewheelTick(speed: number, minSpeed: number, random: () =>
 }
 
 /** One fortune-wheel tick on the spin bus. Silent when sound is off or the tab is hidden. */
-export function playFortuneTick(): boolean {
+export function playFortuneTick(gainScale = 1): boolean {
   if (!coastAudible()) return false;
   try {
     const ctx = reelAudioContext();
@@ -355,11 +374,12 @@ export function playFortuneTick(): boolean {
     lastFortune = pick;
     const clip = ready[pick]?.buffer;
     if (!clip) return false;
+    if (!(gainScale > 0)) return false;
     const source = ctx.createBufferSource();
     source.buffer = clip;
     source.playbackRate.value = fortunePlaybackRate();
     const gain = ctx.createGain();
-    gain.gain.value = FORTUNE_GAIN;
+    gain.gain.value = FORTUNE_GAIN * gainScale;
     source.connect(gain);
     gain.connect(reelSpinBus(ctx));
     source.start();

@@ -55,7 +55,8 @@ import {
   stepFingerBrake,
 } from "@/lib/flick-physics";
 import { HALO_TUNE_DEFAULTS, haloReel, reelHaloPaint, type HaloPaint, type HaloReel } from "@/lib/halo-fade";
-import { freeCoastSoundActive, playFreeCoastPass } from "@/lib/coast-sound";
+import { coastSoundGain, fingerFlickCoastLive, freeCoastSoundActive, playFreeCoastPass } from "@/lib/coast-sound";
+import { FREEWHEEL_GAIN } from "@/lib/freewheel-sound";
 import { createFreewheelVoice, loadCoastWheelSounds } from "@/lib/freewheel-sound";
 import { clientHaloTune, getCoastSoundTune, getHaloTune, getReelTune, subscribeReelTune } from "@/lib/reel-tune";
 import { pullDecelForSpeed, pullFrame, pullFreeSpinning, pullJitteredSpeed, pullStopSeconds, randomLitFace } from "@/lib/pull-spin";
@@ -368,6 +369,8 @@ export function createReelEngine(options: {
   let brakeNotch = 0;
   let brakeMs = 0;
   const freewheelVoice = createFreewheelVoice();
+  /** True from a finger-flick release until the reel settles. Handle pulls never set this. */
+  let flickReleased = false;
 
   function coastSoundGate() {
     const coastTune = getCoastSoundTune();
@@ -381,16 +384,25 @@ export function createReelEngine(options: {
         speed: velocity,
         minSpeed: coastTune.coastSoundMinSpeed,
       }),
+      layerLive: fingerFlickCoastLive({
+        phase,
+        pullClock,
+        flickReleased,
+        fingerBraking,
+      }),
     };
   }
 
   function syncFreewheelLoop() {
-    const { coastTune, active } = coastSoundGate();
+    const { coastTune, active, layerLive } = coastSoundGate();
+    const live = coastTune.coastSoundMix === "layer" ? layerLive : active;
+    const gain = coastSoundGain(FREEWHEEL_GAIN, coastTune.coastSoundVolume);
     freewheelVoice.update({
-      active: coastTune.coastSoundMode === "freewheel" && active,
+      active: coastTune.coastSoundMode === "freewheel" && live && gain > 0,
       speed: velocity,
       minSpeed: coastTune.coastSoundMinSpeed,
       maxSpeed: getReelTune().maxSpeed,
+      gain,
     });
   }
 
@@ -453,6 +465,7 @@ export function createReelEngine(options: {
     if (next === "idle") {
       setAudioSpin(false);
       pullSpin = false;
+      flickReleased = false;
     }
     syncFreewheelLoop();
     publishFreeSpin();
@@ -635,10 +648,26 @@ export function createReelEngine(options: {
     // hapticDetent still drops anything closer than HAPTIC_MIN_GAP_MS.
     if (detent.haptic && phase !== "coast" && phase !== "ice") hapticDetent();
     if (detent.sound) {
-      const { coastTune, active } = coastSoundGate();
+      const { coastTune, active, layerLive } = coastSoundGate();
+      const layered = coastTune.coastSoundMix === "layer" && layerLive;
       if (active) {
-        playFreeCoastPass(coastTune.coastSoundMode, audioSpin, velocity, coastTune.coastSoundMinSpeed);
+        playFreeCoastPass(
+          coastTune.coastSoundMode,
+          audioSpin,
+          velocity,
+          coastTune.coastSoundMinSpeed,
+          coastTune.coastSoundVolume,
+        );
       } else {
+        if (layered) {
+          playFreeCoastPass(
+            coastTune.coastSoundMode,
+            audioSpin,
+            velocity,
+            coastTune.coastSoundMinSpeed,
+            coastTune.coastSoundVolume,
+          );
+        }
         playReelClick(audioSpin, false, false, false);
       }
     }
@@ -812,6 +841,7 @@ export function createReelEngine(options: {
     flickStop = plan.stop;
     flickDecel = plan.decel;
     flickCoastLeft = coast;
+    flickReleased = true;
     flickTravelDir = Math.sign(launch) || Math.sign(plan.velocity);
     flickHoldSpeed = !nearest && floor > 0 ? floor : 0;
     velocity = coast > 0 ? launch : plan.velocity;
@@ -1932,6 +1962,7 @@ export function createReelEngine(options: {
       takeOverRoll();
       releasePullLatch();
       pullClock = false;
+      flickReleased = false;
       pullSpin = false;
       landingWatch = clearLandingWatch();
       camNotch = null;
@@ -2389,6 +2420,7 @@ export function createReelEngine(options: {
       flickStop = null;
       pullSpin = true;
       pullClock = true;
+      flickReleased = false;
       pullSettled = false;
       pullRestNotified = false;
       pullEcho = 0;
