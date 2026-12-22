@@ -5,6 +5,8 @@ import { useEffect } from "react";
 import { floorGap, floorScroll, slideInflation } from "@/lib/page-floor";
 
 let pendingPush = 0;
+/** Extra floor while the Download tray is open, so a short screen can still show the whole tray. */
+let pendingTrayFloor = 0;
 
 function layoutBottom(node: HTMLElement): number {
   let y = 0;
@@ -21,8 +23,9 @@ function layoutBottom(node: HTMLElement): number {
  * translate is ignored: only its docked box counts, and the result is recomputed
  * when the stack or the sound settings panel changes size.
  */
-export function syncPageFloor(push = pendingPush): void {
+export function syncPageFloor(push = pendingPush, trayFloor = pendingTrayFloor): void {
   pendingPush = Math.max(0, push);
+  pendingTrayFloor = Math.max(0, trayFloor);
   const root = document.scrollingElement;
   const head = document.querySelector(".split-stack-head");
   const settings = document.querySelector(".gear-panel");
@@ -43,7 +46,7 @@ export function syncPageFloor(push = pendingPush): void {
   const settingsBottom = settings.getBoundingClientRect().bottom + root.scrollTop;
   const view = root.clientHeight;
   const stackTop = headTop - pendingPush;
-  const floor = floorScroll({ stackTop, settingsBottom, viewHeight: view });
+  const floor = Math.max(floorScroll({ stackTop, settingsBottom, viewHeight: view }), pendingTrayFloor);
   const long = settingsBottom - stackTop > view;
   const workshop = document.querySelector(".workshop");
   // The 1.5rem padding is inside .workshop, so the spacer's negative margin cannot cancel it.

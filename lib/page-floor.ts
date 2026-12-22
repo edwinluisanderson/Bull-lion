@@ -49,3 +49,46 @@ export function logoScrollTop(scrollTop: number, logoViewportTop: number): numbe
 export function stackScrollTop(scrollTop: number, headViewportTop: number, push: number): number {
   return Math.max(0, scrollTop + headViewportTop - Math.max(0, push));
 }
+
+/**
+ * Scroll that frames the open Download combo: the stretched My Stack nameplate
+ * through the tray's bottom border. Stack cards below the tray are ignored.
+ *
+ * When the combo fits in the viewport, it is centered so the gap above the
+ * nameplate matches the gap below the tray. When it does not fit, the tray
+ * stays fully on screen; the nameplate may ride off the top.
+ */
+export function downloadComboScrollTop(input: {
+  scrollTop: number;
+  /** Viewport Y of the stretched nameplate top, at the docked layout. */
+  comboTop: number;
+  /** Viewport Y of the Download tray's bottom border, at the docked layout. */
+  comboBottom: number;
+  /** Viewport Y of the Download tray's top edge, at the docked layout. */
+  trayTop: number;
+  viewHeight: number;
+}): number {
+  const viewHeight = Math.max(0, input.viewHeight);
+  const comboHeight = Math.max(0, input.comboBottom - input.comboTop);
+  const trayOffset = input.trayTop - input.comboTop;
+  const trayHeight = Math.max(0, input.comboBottom - input.trayTop);
+  let targetComboTop: number;
+  if (comboHeight <= viewHeight) {
+    targetComboTop = (viewHeight - comboHeight) / 2;
+  } else if (trayHeight <= viewHeight) {
+    let comboTop = (viewHeight - comboHeight) / 2;
+    const trayTop = comboTop + trayOffset;
+    const trayBottom = trayTop + trayHeight;
+    if (trayBottom > viewHeight) comboTop -= trayBottom - viewHeight;
+    if (comboTop + trayOffset < 0) comboTop = -trayOffset;
+    targetComboTop = comboTop;
+  } else {
+    targetComboTop = -trayOffset;
+  }
+  return Math.max(0, input.scrollTop + input.comboTop - targetComboTop);
+}
+
+/** Lowest max-scroll that can still put the tray's bottom border on the viewport. */
+export function downloadTrayFloor(trayBottomDoc: number, viewHeight: number): number {
+  return Math.max(0, trayBottomDoc - Math.max(0, viewHeight));
+}

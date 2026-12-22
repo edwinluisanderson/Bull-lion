@@ -168,6 +168,10 @@ export function DownloadList({
       {box ? <span className="drop-cast" dangerouslySetInnerHTML={{ __html: downloadPlateSvg(box) }} /> : null}
       {box ? <span className="drop-tray-wall" dangerouslySetInnerHTML={{ __html: downloadTraySvg(box) }} /> : null}
       <div className="drop-tray">
+        <div className="drop-hoard">
+          <p className="drop-hoard-title">Download My Hoard</p>
+          <p className="drop-hoard-sub">to keep it safe</p>
+        </div>
         <p className="name-label" id={labelId}>
           Name your file
         </p>

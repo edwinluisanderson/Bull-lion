@@ -3619,6 +3619,34 @@ html[data-ball="cobalt"] .pull-ball {
   overscroll-behavior: contain;
 }
 
+.drop-hoard {
+  margin: 28px 0 10px;
+  text-align: center;
+}
+
+.drop-hoard-title {
+  margin: 0;
+  font-family: var(--font-display), Palatino, serif;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  color: #1c1005;
+  text-shadow: 0 1px 0 rgba(255, 238, 186, 0.45);
+}
+
+.drop-hoard-sub {
+  margin: 0;
+  margin-top: 2px;
+  font-family: var(--font-body), Palatino, serif;
+  font-size: 18px;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.2;
+  color: #2a1a08;
+  text-shadow: 0 1px 0 rgba(255, 238, 186, 0.4);
+}
+
 .name-label {
   margin: 2px 2px -4px;
   color: #1c1005;

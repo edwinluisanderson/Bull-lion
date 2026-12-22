@@ -113,8 +113,8 @@ export function AssayPanel({
             </p>
             <h3>3. Count thy hoard.</h3>
             <p>
-              Spin the third reel. Missing a weight or a number? Press and hold the weight or quantity reel to stretch
-              it to whatever you need. You can even go past 100. Show-off.
+              Spin the third reel. Missing a weight or a number? Press and hold the weight or quantity reel to fill in
+              any missing number you might need. Give the reel a spin to clear them. You can even go past 100. Show-off.
             </p>
             <h3>4. Behold the melt plate.</h3>
             <p>{"That's what your stack is worth if you melted it down. Please don't melt it down."}</p>
@@ -123,7 +123,8 @@ export function AssayPanel({
             <h3>6. Manage My Stack.</h3>
             <p>
               Every pull drops a flop board onto the pile. Swipe right to toss one, swipe left to rewrite history, or
-              press and hold to lift and reorder your hoard.
+              press and hold to lift and reorder your hoard. Your stack lives on this device—download a copy anytime to
+              keep a backup.
             </p>
             <h3>7. Mind the Live Wire.</h3>
             <p>
