@@ -56,6 +56,7 @@ import {
 } from "@/lib/flick-physics";
 import { HALO_TUNE_DEFAULTS, haloReel, reelHaloPaint, type HaloPaint, type HaloReel } from "@/lib/halo-fade";
 import {
+  HAND_DRAG_IDLE_MS,
   coastSoundGain,
   dragRatchetSilent,
   freeCoastSoundActive,
@@ -380,8 +381,39 @@ export function createReelEngine(options: {
   let flickReleased = false;
   /** True while a hand drag is moving the reel. A stationary hold stays false. */
   let handTurning = false;
+  let handIdleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Last pull sample, used so a stop crossed while still fast does not ratchet early. */
+  let pullSampleAt = 0;
+  let pullSamplePos = 0;
 
-  function coastSoundGate() {
+  function clearHandIdle() {
+    if (handIdleTimer === undefined) return;
+    clearTimeout(handIdleTimer);
+    handIdleTimer = undefined;
+  }
+
+  function armHandIdle() {
+    clearHandIdle();
+    handIdleTimer = setTimeout(() => {
+      handIdleTimer = undefined;
+      if (!handTurning) return;
+      handTurning = false;
+      syncFreewheelLoop();
+    }, HAND_DRAG_IDLE_MS);
+  }
+
+  function coastGateSpeed(next: number): number {
+    const instant = Math.abs(velocity);
+    if (!pullClock || pullSettled) return instant;
+    const now = performance.now();
+    const dt = pullSampleAt > 0 ? (now - pullSampleAt) / 1000 : 0;
+    const crossed = dt >= 0.004 ? Math.abs(next - pullSamplePos) / dt : instant;
+    pullSampleAt = now;
+    pullSamplePos = next;
+    return Math.max(instant, crossed);
+  }
+
+  function coastSoundGate(speed = Math.abs(velocity)) {
     const coastTune = getCoastSoundTune();
     return {
       coastTune,
@@ -390,7 +422,7 @@ export function createReelEngine(options: {
         pullClock,
         flickCoastLeft,
         fingerBraking,
-        speed: velocity,
+        speed,
         minSpeed: coastTune.coastSoundMinSpeed,
       }),
       layerLive: layerCoastLive({
@@ -403,8 +435,8 @@ export function createReelEngine(options: {
     };
   }
 
-  function syncFreewheelLoop() {
-    const { coastTune, active, layerLive } = coastSoundGate();
+  function syncFreewheelLoop(speed = Math.abs(velocity)) {
+    const { coastTune, active, layerLive } = coastSoundGate(speed);
     const live = coastTune.coastSoundMix === "layer" ? layerLive : active;
     const gain = coastSoundGain(FREEWHEEL_GAIN, coastTune.coastSoundVolume);
     freewheelVoice.update({
@@ -477,6 +509,7 @@ export function createReelEngine(options: {
       pullSpin = false;
       flickReleased = false;
       handTurning = false;
+      clearHandIdle();
     }
     syncFreewheelLoop();
     publishFreeSpin();
@@ -576,7 +609,8 @@ export function createReelEngine(options: {
   function setPos(next: number) {
     const previous = position;
     position = next;
-    syncFreewheelLoop();
+    const gateSpeed = coastGateSpeed(next);
+    syncFreewheelLoop(gateSpeed);
     if (phase === "drag" && options.deferKinetics) options.deferKinetics(next, velocity);
     else options.setKinetics(next, velocity);
     const stops = options.getStretch()?.stops;
@@ -659,7 +693,7 @@ export function createReelEngine(options: {
     // hapticDetent still drops anything closer than HAPTIC_MIN_GAP_MS.
     if (detent.haptic && phase !== "coast" && phase !== "ice") hapticDetent();
     if (detent.sound) {
-      const { coastTune, active, layerLive } = coastSoundGate();
+      const { coastTune, active, layerLive } = coastSoundGate(gateSpeed);
       // Layer plays the soft coast sound on every turn, including a hand drag.
       // Swap keeps the soft sound for a fast free coast only.
       if (
@@ -1987,6 +2021,7 @@ export function createReelEngine(options: {
       clearHold();
       if (!coasting) velocity = 0;
       handTurning = false;
+      clearHandIdle();
       setPhase("drag");
       syncFreewheelLoop();
       publishStretch(null);
@@ -2065,6 +2100,7 @@ export function createReelEngine(options: {
       // Samples are updated first, so the next frame sees a faster finger.
       // A rest, including ±2px wobble, does not drag the reel off the landing.
       if (fingerBraking || fingerIsResting(performance.now())) {
+        clearHandIdle();
         if (handTurning) {
           handTurning = false;
           syncFreewheelLoop();
@@ -2080,6 +2116,8 @@ export function createReelEngine(options: {
         handTurning = moving;
         syncFreewheelLoop();
       }
+      if (moving) armHandIdle();
+      else clearHandIdle();
       const countNow = reelCount();
       if (countNow > 0 && drag) {
         const here = nearestEnabledSlot(position);
@@ -2105,6 +2143,7 @@ export function createReelEngine(options: {
       flickHoldSpeed = 0;
       fingerBraking = false;
       handTurning = false;
+      clearHandIdle();
       holdAim = null;
       fingerTrace = [];
       fingerLastY = null;
@@ -2158,6 +2197,7 @@ export function createReelEngine(options: {
         return;
       }
       handedOff = false;
+      clearHandIdle();
       if (handTurning) {
         handTurning = false;
         syncFreewheelLoop();
@@ -2451,6 +2491,8 @@ export function createReelEngine(options: {
       pullSpin = true;
       pullClock = true;
       flickReleased = true;
+      pullSampleAt = 0;
+      pullSamplePos = position;
       pullSettled = false;
       pullRestNotified = false;
       pullEcho = 0;
@@ -2528,6 +2570,7 @@ export function createReelEngine(options: {
     },
     destroy() {
       freewheelVoice.dispose();
+      clearHandIdle();
       takeOverRoll();
       pullSpin = false;
       landingWatch = clearLandingWatch();

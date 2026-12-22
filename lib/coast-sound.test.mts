@@ -10,6 +10,7 @@ import {
   COAST_SOUND_MIN_SPEED_DEFAULT,
   COAST_SOUND_MODES,
   COAST_SOUND_VOLUME_DEFAULT,
+  HAND_DRAG_IDLE_MS,
   clampCoastSoundMinSpeed,
   clampCoastSoundMode,
   clampCoastSoundTune,
@@ -417,6 +418,31 @@ test("touch, drag, and a fast launch stay off the loud ratchet, and slow nudges 
   });
   assert.equal(slowed, false);
   assert.equal(loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: slowed }), true);
+});
+
+test("a mid-drag hold clears the hand-turn flag after a short idle, and a pull uses the faster crossing speed", () => {
+  assert.equal(HAND_DRAG_IDLE_MS >= 100 && HAND_DRAG_IDLE_MS <= 120, true);
+  const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
+  assert.match(reel, /HAND_DRAG_IDLE_MS/);
+  assert.match(reel, /function armHandIdle\(/);
+  assert.match(reel, /function clearHandIdle\(/);
+  assert.match(reel, /function coastGateSpeed\(/);
+  assert.match(reel, /Math\.max\(instant, crossed\)/);
+  assert.equal(
+    freeCoastSoundActive({
+      phase: "coast",
+      pullClock: true,
+      flickCoastLeft: 0,
+      fingerBraking: false,
+      speed: 10.2,
+      minSpeed: 10,
+    }),
+    true,
+  );
+  assert.equal(
+    loudRatchetPass({ phase: "coast", fingerBraking: false, freeCoastActive: true }),
+    false,
+  );
 });
 
 test("a handle pull freewheels while fast and returns the ratchet once braking slows it", () => {

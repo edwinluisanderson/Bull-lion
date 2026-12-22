@@ -1,17 +1,33 @@
 import { expect, test, type Page } from "@playwright/test";
 
-type CoastStart = { loop: boolean; t: number };
+type CoastStart = { loop: boolean; t: number; dur: number };
 
 async function installCoastProbe(page: Page) {
   await page.addInitScript(() => {
-    const starts: { loop: boolean; t: number }[] = [];
-    const original = AudioBufferSourceNode.prototype.start;
+    const starts: { loop: boolean; t: number; dur: number }[] = [];
+    const liveLoops = new Set<AudioBufferSourceNode>();
+    const originalStart = AudioBufferSourceNode.prototype.start;
+    const originalStop = AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start = function (...args: Parameters<AudioBufferSourceNode["start"]>) {
-      starts.push({ loop: this.loop, t: performance.now() });
-      return original.apply(this, args);
+      starts.push({
+        loop: this.loop,
+        t: performance.now(),
+        dur: this.buffer ? this.buffer.duration : 0,
+      });
+      if (this.loop) liveLoops.add(this);
+      return originalStart.apply(this, args);
     };
-    (window as Window & { __coastStarts?: { loop: boolean; t: number }[] }).__coastStarts = starts;
+    AudioBufferSourceNode.prototype.stop = function (...args: Parameters<AudioBufferSourceNode["stop"]>) {
+      liveLoops.delete(this);
+      return originalStop.apply(this, args);
+    };
+    (window as Window & { __coastStarts?: { loop: boolean; t: number; dur: number }[] }).__coastStarts = starts;
+    (window as Window & { __coastLiveLoops?: () => number }).__coastLiveLoops = () => liveLoops.size;
   });
+}
+
+async function liveCoastLoops(page: Page) {
+  return page.evaluate(() => (window as Window & { __coastLiveLoops?: () => number }).__coastLiveLoops?.() ?? 0);
 }
 
 async function coastStarts(page: Page) {
@@ -426,4 +442,86 @@ test("a handle pull freewheels while fast, then ratchets under a finger brake in
     return starts.filter((start) => start.loop).length;
   });
   expect(loops).toBe(0);
+});
+
+test("Layer Freewheel loop stops during a mid-drag hold and resumes when the finger moves", async ({ page }) => {
+  await installCoastProbe(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "bull-lion.reel-tune.v4",
+      JSON.stringify({
+        v: 4,
+        values: { coastSoundMode: "freewheel", coastSoundMix: "layer", coastSoundVolume: 10, coastSoundMinSpeed: 10 },
+      }),
+    );
+  });
+  await page.goto("/?debug=1");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await waitCoastSounds(page);
+  await waitReelStill(page, "Metal");
+  const spot = await reelCenter(page, "Metal");
+  await point(page, "pointerdown", spot.x, spot.y);
+  for (let step = 1; step <= 8; step += 1) {
+    await page.waitForTimeout(30);
+    await point(page, "pointermove", spot.x, spot.y + step * 16);
+  }
+  await expect.poll(async () => liveCoastLoops(page), { timeout: 2000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  expect(await liveCoastLoops(page)).toBe(0);
+  await point(page, "pointermove", spot.x, spot.y + 8 * 16 + 28);
+  await expect.poll(async () => liveCoastLoops(page), { timeout: 2000 }).toBeGreaterThan(0);
+  await point(page, "pointerup", spot.x, spot.y + 8 * 16 + 28);
+  await waitReelStill(page, "Metal");
+  await expect.poll(async () => liveCoastLoops(page), { timeout: 2000 }).toBe(0);
+});
+
+test("handle pulls in Layer Freewheel ticks play no loud ratchet while every reel is still at least min speed", async ({
+  page,
+}) => {
+  await installCoastProbe(page);
+  await page.goto("/?debug=1");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await waitCoastSounds(page);
+  for (let pull = 0; pull < 4; pull += 1) {
+    await waitReelStill(page, "Metal");
+    const ball = page.getByRole("button", { name: "Pull the ball to spin all three reels" });
+    await ball.scrollIntoViewIfNeeded();
+    const box = await ball.boundingBox();
+    if (!box) throw new Error("missing pull ball");
+    const throwPx = Number((await ball.getAttribute("data-throw")) ?? "120");
+    await page.evaluate(() => {
+      const starts = (window as Window & { __coastStarts?: { loop: boolean }[] }).__coastStarts;
+      if (starts) starts.length = 0;
+      const hits: { metal: number; weight: number; count: number }[] = [];
+      (window as Window & { __ratchetHits?: typeof hits }).__ratchetHits = hits;
+      const original = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args: Parameters<AudioBufferSourceNode["start"]>) {
+        const dur = this.buffer ? this.buffer.duration : 0;
+        if (dur > 0.018 && dur < 0.03) {
+          const reels = window.__reelDebug?.reels;
+          hits.push({
+            metal: Math.abs(reels?.Metal?.velocity ?? 0),
+            weight: Math.abs(reels?.Weight?.velocity ?? 0),
+            count: Math.abs(reels?.Count?.velocity ?? 0),
+          });
+        }
+        return original.apply(this, args);
+      };
+    });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + throwPx + 16, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForFunction(
+      () =>
+        ["Metal", "Weight", "Count"].every((name) => Math.abs(window.__reelDebug?.reels[name]?.velocity ?? 0) < 0.01),
+      null,
+      { timeout: 8000 },
+    );
+    const hits = await page.evaluate(
+      () => (window as Window & { __ratchetHits?: { metal: number; weight: number; count: number }[] }).__ratchetHits ?? [],
+    );
+    const early = hits.filter((hit) => hit.metal >= 10 && hit.weight >= 10 && hit.count >= 10);
+    expect(early, `pull ${pull}`).toEqual([]);
+  }
 });

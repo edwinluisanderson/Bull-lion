@@ -22,6 +22,9 @@ export const COAST_SOUND_VOLUME_MIN = 0;
 export const COAST_SOUND_VOLUME_MAX = 100;
 export const COAST_SOUND_VOLUME_STEP = 5;
 
+/** Quiet time after the last hand-drag move before a held finger counts as still. */
+export const HAND_DRAG_IDLE_MS = 110;
+
 export const COAST_SOUND_MIXES = ["layer", "swap"] as const;
 export type CoastSoundMix = (typeof COAST_SOUND_MIXES)[number];
 
