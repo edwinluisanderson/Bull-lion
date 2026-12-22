@@ -176,6 +176,26 @@ export function fingerFlickCoastLive(input: FingerFlickCoastInput): boolean {
   return input.phase === "drag" && input.fingerBraking;
 }
 
+/**
+ * Layer plays the soft coast sound whenever the reel is turning:
+ * a hand drag that is moving, a released flick, a handle pull, or a finger brake.
+ * A stationary hold stays quiet.
+ */
+export function layerCoastLive(input: FingerFlickCoastInput & { handTurning: boolean }): boolean {
+  if (input.phase === "drag" && !input.fingerBraking) return input.handTurning;
+  return fingerFlickCoastLive(input);
+}
+
+/** Soft coast sound plays on a fast free coast, and in Layer mode whenever the reel is turning. */
+export function softCoastPass(input: {
+  mix: CoastSoundMix;
+  freeCoastActive: boolean;
+  layerLive: boolean;
+}): boolean {
+  if (input.freeCoastActive) return true;
+  return input.mix === "layer" && input.layerLive;
+}
+
 /** Touching or dragging a still reel must not fire the loud ratchet. */
 export function dragRatchetSilent(phase: string, fingerBraking: boolean): boolean {
   return phase === "drag" && !fingerBraking;

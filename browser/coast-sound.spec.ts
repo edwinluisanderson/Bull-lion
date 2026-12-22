@@ -26,6 +26,34 @@ async function reelCenter(page: Page, label: string) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+async function waitReelStill(page: Page, label: string) {
+  await page.waitForFunction(
+    (name) => {
+      const reel = window.__reelDebug?.reels[name];
+      return !!reel && Math.abs(reel.velocity) < 1e-4 && Math.abs(reel.position - Math.round(reel.position)) < 1e-3;
+    },
+    label,
+    { timeout: 8000 },
+  );
+}
+
+async function waitCoastSounds(page: Page) {
+  await page.waitForFunction(() => document.readyState === "complete");
+  await page.waitForTimeout(1200);
+}
+
+async function fastFlick(page: Page, label: string) {
+  await waitReelStill(page, label);
+  const spot = await reelCenter(page, label);
+  await point(page, "pointerdown", spot.x, spot.y);
+  for (const dy of [36, 84, 132, 180]) {
+    await page.waitForTimeout(12);
+    await point(page, "pointermove", spot.x, spot.y + dy);
+  }
+  await page.waitForTimeout(12);
+  await point(page, "pointerup", spot.x, spot.y + 180);
+}
+
 async function point(page: Page, type: string, x: number, y: number) {
   await page.evaluate(
     ({ type, x, y }) => {
@@ -269,40 +297,69 @@ for (const width of [320, 412]) {
   });
 }
 
-test("touch and drag stay quiet, a fast launch freewheels, and a slow nudge keeps the ratchet", async ({ page }) => {
+test("hand drag plays soft ticks, a stationary hold stays quiet, and a fast launch freewheels", async ({ page }) => {
   await installCoastProbe(page);
   await page.goto("/?debug=1");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
-  await page.waitForTimeout(800);
+  await waitCoastSounds(page);
+  await waitReelStill(page, "Metal");
   const spot = await reelCenter(page, "Metal");
 
-  const beforeDrag = (await coastStarts(page)).length;
+  const beforeHold = (await coastStarts(page)).length;
   await point(page, "pointerdown", spot.x, spot.y);
-  for (let step = 1; step <= 8; step += 1) {
-    await page.waitForTimeout(40);
-    await point(page, "pointermove", spot.x, spot.y + step * 12);
+  await page.waitForTimeout(280);
+  expect((await coastStarts(page)).length).toBe(beforeHold);
+  await point(page, "pointerup", spot.x, spot.y);
+  await waitReelStill(page, "Metal");
+
+  const dragSpot = await reelCenter(page, "Metal");
+  const beforeDrag = (await coastStarts(page)).length;
+  await point(page, "pointerdown", dragSpot.x, dragSpot.y);
+  for (let step = 1; step <= 10; step += 1) {
+    await page.waitForTimeout(36);
+    await point(page, "pointermove", dragSpot.x, dragSpot.y + step * 14);
   }
-  const duringDrag = (await coastStarts(page)).length;
-  expect(duringDrag).toBe(beforeDrag);
-  await point(page, "pointerup", spot.x, spot.y + 96);
-  await page.waitForTimeout(400);
+  const duringDrag = (await coastStarts(page)).slice(beforeDrag);
+  expect(duringDrag.length).toBeGreaterThan(0);
+  expect(duringDrag.every((start) => !start.loop)).toBe(true);
+  await point(page, "pointerup", dragSpot.x, dragSpot.y + 140);
+  await waitReelStill(page, "Metal");
 
   const beforeFlick = (await coastStarts(page)).length;
-  await point(page, "pointerdown", spot.x, spot.y);
-  await point(page, "pointermove", spot.x, spot.y + 40);
-  await point(page, "pointermove", spot.x, spot.y + 120);
-  await point(page, "pointerup", spot.x, spot.y + 160);
+  await fastFlick(page, "Metal");
   await expect
     .poll(async () => Math.abs((await page.evaluate(() => window.__reelDebug?.reels.Metal?.velocity ?? 0))), {
-      timeout: 2000,
+      timeout: 4000,
     })
     .toBeGreaterThan(10);
   await page.waitForTimeout(180);
   const launchStarts = (await coastStarts(page)).slice(beforeFlick);
   expect(launchStarts.some((start) => !start.loop)).toBe(true);
-  await page.waitForFunction(() => Math.abs(window.__reelDebug?.reels.Metal?.velocity ?? 0) < 0.01, null, {
-    timeout: 8000,
+  await waitReelStill(page, "Metal");
+
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "bull-lion.reel-tune.v4",
+      JSON.stringify({
+        v: 4,
+        values: { coastSoundMode: "silent", coastSoundMinSpeed: 10, coastSoundMix: "layer", coastSoundVolume: 10 },
+      }),
+    );
   });
+  await page.reload();
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await waitCoastSounds(page);
+  await waitReelStill(page, "Metal");
+  const silentSpot = await reelCenter(page, "Metal");
+  const beforeSilentDrag = (await coastStarts(page)).length;
+  await point(page, "pointerdown", silentSpot.x, silentSpot.y);
+  for (let step = 1; step <= 8; step += 1) {
+    await page.waitForTimeout(36);
+    await point(page, "pointermove", silentSpot.x, silentSpot.y + step * 14);
+  }
+  expect((await coastStarts(page)).length).toBe(beforeSilentDrag);
+  await point(page, "pointerup", silentSpot.x, silentSpot.y + 112);
+  await waitReelStill(page, "Metal");
 
   await page.evaluate(() => {
     localStorage.setItem(
@@ -312,7 +369,8 @@ test("touch and drag stay quiet, a fast launch freewheels, and a slow nudge keep
   });
   await page.reload();
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
-  await page.waitForTimeout(800);
+  await waitCoastSounds(page);
+  await waitReelStill(page, "Metal");
   const nudgeSpot = await reelCenter(page, "Metal");
   const beforeNudge = (await coastStarts(page)).length;
   await point(page, "pointerdown", nudgeSpot.x, nudgeSpot.y);
@@ -329,7 +387,8 @@ test("a handle pull freewheels while fast, then ratchets under a finger brake in
   await installCoastProbe(page);
   await page.goto("/?debug=1");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
-  await page.waitForTimeout(800);
+  await waitCoastSounds(page);
+  await waitReelStill(page, "Metal");
   const ball = page.getByRole("button", { name: "Pull the ball to spin all three reels" });
   await ball.scrollIntoViewIfNeeded();
   const box = await ball.boundingBox();

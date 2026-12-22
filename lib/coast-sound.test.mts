@@ -18,8 +18,10 @@ import {
   dragRatchetSilent,
   fingerFlickCoastLive,
   freeCoastSoundActive,
+  layerCoastLive,
   loudRatchetPass,
   playFreeCoastPass,
+  softCoastPass,
   readStoredCoastSound,
   stepCoastSoundMinSpeed,
   stepCoastSoundVolume,
@@ -312,6 +314,63 @@ test("soft free-coast sound needs a fast spin with no finger brake", () => {
   );
 });
 
+test("Layer plays the soft coast sound on a hand drag and every turning reel", () => {
+  assert.equal(
+    layerCoastLive({
+      phase: "drag",
+      pullClock: false,
+      flickReleased: false,
+      fingerBraking: false,
+      handTurning: true,
+    }),
+    true,
+  );
+  assert.equal(
+    layerCoastLive({
+      phase: "drag",
+      pullClock: false,
+      flickReleased: false,
+      fingerBraking: false,
+      handTurning: false,
+    }),
+    false,
+  );
+  assert.equal(softCoastPass({ mix: "layer", freeCoastActive: false, layerLive: true }), true);
+  assert.equal(softCoastPass({ mix: "swap", freeCoastActive: false, layerLive: true }), false);
+  assert.equal(softCoastPass({ mix: "swap", freeCoastActive: true, layerLive: false }), true);
+  assert.equal(loudRatchetPass({ phase: "drag", fingerBraking: false, freeCoastActive: false }), false);
+  assert.equal(
+    layerCoastLive({
+      phase: "coast",
+      pullClock: false,
+      flickReleased: true,
+      fingerBraking: false,
+      handTurning: false,
+    }),
+    true,
+  );
+  assert.equal(
+    layerCoastLive({
+      phase: "coast",
+      pullClock: true,
+      flickReleased: true,
+      fingerBraking: false,
+      handTurning: false,
+    }),
+    true,
+  );
+  assert.equal(
+    layerCoastLive({
+      phase: "idle",
+      pullClock: false,
+      flickReleased: false,
+      fingerBraking: false,
+      handTurning: false,
+    }),
+    false,
+  );
+});
+
 test("touch, drag, and a fast launch stay off the loud ratchet, and slow nudges keep it", () => {
   assert.equal(dragRatchetSilent("drag", false), true);
   assert.equal(dragRatchetSilent("drag", true), false);
@@ -445,9 +504,12 @@ test("the reel uses the free-coast gate and keeps the loud ratchet, landing, and
   const wheel = readFileSync(new URL("./freewheel-sound.ts", import.meta.url), "utf8");
   assert.match(reel, /freeCoastSoundActive\(/);
   assert.match(reel, /coastTune\.coastSoundMix === "layer"/);
-  assert.match(reel, /fingerFlickCoastLive\(/);
+  assert.match(reel, /layerCoastLive\(/);
   assert.match(reel, /if \(!coasting\) flickReleased = false/);
   assert.match(reel, /dragRatchetSilent\(phase, fingerBraking\)/);
+  assert.match(reel, /layerCoastLive\(/);
+  assert.match(reel, /softCoastPass\(/);
+  assert.match(reel, /handTurning/);
   assert.match(reel, /pullClock = true;\n      flickReleased = true;/);
   assert.equal(reel.includes("pullClock = false;\n      flickReleased = false;"), false);
   assert.match(reel, /playReelClick\(audioSpin, false, false, false\)/);
