@@ -637,7 +637,7 @@ export function createReelEngine(options: {
     if (detent.sound) {
       const { coastTune, active } = coastSoundGate();
       if (active) {
-        playFreeCoastPass(coastTune.coastSoundMode, audioSpin);
+        playFreeCoastPass(coastTune.coastSoundMode, audioSpin, velocity, coastTune.coastSoundMinSpeed);
       } else {
         playReelClick(audioSpin, false, false, false);
       }

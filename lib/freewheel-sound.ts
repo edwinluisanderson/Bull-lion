@@ -16,8 +16,19 @@ export const FORTUNE_CLIP_URLS = [
   "/sounds/fortune-5.mp3",
   "/sounds/fortune-6.mp3",
 ] as const;
+export const FREEWHEEL_TICK_URLS = [
+  "/sounds/freewheel-tick-01.wav",
+  "/sounds/freewheel-tick-02.wav",
+  "/sounds/freewheel-tick-03.wav",
+  "/sounds/freewheel-tick-04.wav",
+  "/sounds/freewheel-tick-05.wav",
+  "/sounds/freewheel-tick-06.wav",
+  "/sounds/freewheel-tick-07.wav",
+  "/sounds/freewheel-tick-08.wav",
+  "/sounds/freewheel-tick-09.wav",
+] as const;
 
-export const COAST_SOUND_URLS = [FREEWHEEL_LOOP_URL, ...FORTUNE_CLIP_URLS] as const;
+export const COAST_SOUND_URLS = [FREEWHEEL_LOOP_URL, ...FORTUNE_CLIP_URLS, ...FREEWHEEL_TICK_URLS] as const;
 
 /** Fade used on the freewheel loop so a start or stop does not click. */
 export const FREEWHEEL_FADE_S = 0.025;
@@ -30,6 +41,13 @@ export const FREEWHEEL_RATE_MAX = 1.22;
 export const FREEWHEEL_RATE_MAX_SPEED = 42;
 export const FORTUNE_RATE_MIN = 0.95;
 export const FORTUNE_RATE_MAX = 1.05;
+/** Freewheel-tick coast level before the 0.85–1.00 per-tick volume swing. */
+export const FREEWHEEL_TICK_GAIN = 0.34;
+export const FREEWHEEL_TICK_VOL_MIN = 0.85;
+export const FREEWHEEL_TICK_VOL_MAX = 1;
+export const FREEWHEEL_TICK_RATE_MIN = 0.95;
+export const FREEWHEEL_TICK_RATE_MAX = 1.12;
+export const FREEWHEEL_TICK_RATE_MAX_SPEED = 42;
 
 export type FreewheelUpdate = {
   active: boolean;
@@ -47,8 +65,10 @@ export type FreewheelVoice = {
 
 let loopBuffer: AudioBuffer | null = null;
 let fortuneBuffers: Array<AudioBuffer | null> = FORTUNE_CLIP_URLS.map(() => null);
+let tickBuffers: Array<AudioBuffer | null> = FREEWHEEL_TICK_URLS.map(() => null);
 let loading: Promise<void> | null = null;
 let lastFortune = -1;
+let lastTick = -1;
 const voices = new Set<LiveVoice>();
 let visibilityBound = false;
 
@@ -80,6 +100,27 @@ export function fortunePlaybackRate(random: () => number = Math.random): number 
   return FORTUNE_RATE_MIN + random() * (FORTUNE_RATE_MAX - FORTUNE_RATE_MIN);
 }
 
+/** Pitch follows reel speed: about 0.95 at the min speed, about 1.12 at 42 faces/sec. */
+export function freewheelTickPlaybackRate(
+  speed: number,
+  minSpeed: number,
+  maxSpeed = FREEWHEEL_TICK_RATE_MAX_SPEED,
+): number {
+  const velocity = Math.abs(speed);
+  const low = Number.isFinite(minSpeed) ? Math.max(0, minSpeed) : 12;
+  const high =
+    Number.isFinite(maxSpeed) && maxSpeed > low ? maxSpeed : Math.max(low + 1, FREEWHEEL_TICK_RATE_MAX_SPEED);
+  if (!Number.isFinite(velocity) || velocity <= low) return FREEWHEEL_TICK_RATE_MIN;
+  if (velocity >= high) return FREEWHEEL_TICK_RATE_MAX;
+  const t = (velocity - low) / (high - low);
+  return FREEWHEEL_TICK_RATE_MIN + t * (FREEWHEEL_TICK_RATE_MAX - FREEWHEEL_TICK_RATE_MIN);
+}
+
+export function freewheelTickGain(random: () => number = Math.random, base = FREEWHEEL_TICK_GAIN): number {
+  const swing = FREEWHEEL_TICK_VOL_MIN + random() * (FREEWHEEL_TICK_VOL_MAX - FREEWHEEL_TICK_VOL_MIN);
+  return base * swing;
+}
+
 export function pickFortuneIndex(count: number, previous: number, random: () => number = Math.random): number {
   if (count <= 1) return 0;
   const avoid = previous >= 0 && previous < count;
@@ -90,7 +131,7 @@ export function pickFortuneIndex(count: number, previous: number, random: () => 
 }
 
 function loadClips(ctx: AudioContext): Promise<void> {
-  if (loopBuffer && fortuneBuffers.every(Boolean)) return Promise.resolve();
+  if (loopBuffer && fortuneBuffers.every(Boolean) && tickBuffers.every(Boolean)) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
     loopBuffer = (await decodeSoundClip(ctx, FREEWHEEL_LOOP_URL)) ?? loopBuffer;
@@ -99,7 +140,14 @@ function loadClips(ctx: AudioContext): Promise<void> {
         fortuneBuffers[index] = (await decodeSoundClip(ctx, url)) ?? fortuneBuffers[index];
       }),
     );
-    if (!loopBuffer || fortuneBuffers.every((clip) => clip === null)) loading = null;
+    await Promise.all(
+      FREEWHEEL_TICK_URLS.map(async (url, index) => {
+        tickBuffers[index] = (await decodeSoundClip(ctx, url)) ?? tickBuffers[index];
+      }),
+    );
+    if (!loopBuffer || fortuneBuffers.every((clip) => clip === null) || tickBuffers.every((clip) => clip === null)) {
+      loading = null;
+    }
   })();
   return loading;
 }
@@ -254,6 +302,41 @@ export function createFreewheelVoice(): FreewheelVoice {
   return voice;
 }
 
+/**
+ * One freewheel tick on the spin bus. Each call starts its own source so a
+ * fast coast can overlap the 160 ms tails. Silent when sound is off or the tab is hidden.
+ */
+export function playFreewheelTick(speed: number, minSpeed: number, random: () => number = Math.random): boolean {
+  if (!coastAudible()) return false;
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    const ready = tickBuffers
+      .map((buffer, index) => (buffer ? { buffer, index } : null))
+      .filter((entry): entry is { buffer: AudioBuffer; index: number } => entry !== null);
+    if (ready.length === 0) {
+      void loadClips(ctx);
+      return false;
+    }
+    const pick = pickFortuneIndex(ready.length, lastTick, random);
+    lastTick = pick;
+    const clip = ready[pick]?.buffer;
+    if (!clip) return false;
+    const source = ctx.createBufferSource();
+    source.buffer = clip;
+    source.playbackRate.value = freewheelTickPlaybackRate(speed, minSpeed);
+    const gain = ctx.createGain();
+    gain.gain.value = freewheelTickGain(random);
+    source.connect(gain);
+    gain.connect(reelSpinBus(ctx));
+    source.start();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** One fortune-wheel tick on the spin bus. Silent when sound is off or the tab is hidden. */
 export function playFortuneTick(): boolean {
   if (!coastAudible()) return false;
@@ -291,12 +374,19 @@ export function resetCoastWheelSoundsForTests(): void {
   voices.clear();
   loopBuffer = null;
   fortuneBuffers = FORTUNE_CLIP_URLS.map(() => null);
+  tickBuffers = FREEWHEEL_TICK_URLS.map(() => null);
   loading = null;
   lastFortune = -1;
+  lastTick = -1;
 }
 
 /** Test hook: install decoded buffers without fetching. */
-export function setCoastWheelBuffersForTests(loop: AudioBuffer | null, fortune: Array<AudioBuffer | null>): void {
+export function setCoastWheelBuffersForTests(
+  loop: AudioBuffer | null,
+  fortune: Array<AudioBuffer | null>,
+  ticks: Array<AudioBuffer | null> = [],
+): void {
   loopBuffer = loop;
   fortuneBuffers = FORTUNE_CLIP_URLS.map((_, index) => fortune[index] ?? null);
+  tickBuffers = FREEWHEEL_TICK_URLS.map((_, index) => ticks[index] ?? null);
 }

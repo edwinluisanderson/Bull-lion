@@ -43,16 +43,21 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await openTune(page);
-  await expect(page.getByRole("button", { name: "Freewheel" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Freewheel ticks" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Freewheel loop" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Fortune wheel" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Split-flap" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Muffled pawl" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Silent" })).toBeVisible();
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("12");
 
+  await press(page, "Freewheel loop");
+  await expect(page.getByRole("button", { name: "Freewheel loop" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Freewheel ticks" })).toHaveAttribute("aria-pressed", "false");
+
   await press(page, "Fortune wheel");
   await expect(page.getByRole("button", { name: "Fortune wheel" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Freewheel" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Freewheel loop" })).toHaveAttribute("aria-pressed", "false");
 
   await press(page, "Muffled pawl");
   await expect(page.getByRole("button", { name: "Muffled pawl" })).toHaveAttribute("aria-pressed", "true");
@@ -76,7 +81,7 @@ test("Tune panel switches free-coast sound modes and the min-speed slider", asyn
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("7");
 
   await press(page, "Reset");
-  await expect(page.getByRole("button", { name: "Freewheel" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Freewheel ticks" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#reel-tune-coast-min-speed")).toHaveValue("12");
 });
 
@@ -87,8 +92,16 @@ for (const width of [320, 412]) {
     await page.getByRole("slider", { name: "Metal reel" }).waitFor();
     await openTune(page);
     const layout = await modeLayout(page);
-    expect(layout.boxes).toHaveLength(5);
-    expect(layout.rows).toBe(2);
+    expect(layout.boxes).toHaveLength(6);
+    expect(layout.boxes.map((box) => box.name)).toEqual([
+      "Freewheel ticks",
+      "Freewheel loop",
+      "Fortune wheel",
+      "Split-flap",
+      "Muffled pawl",
+      "Silent",
+    ]);
+    expect(layout.rows).toBeGreaterThanOrEqual(2);
     expect(layout.overlap).toBe(false);
     expect(layout.overflow).toBe(false);
     for (const box of layout.boxes) {

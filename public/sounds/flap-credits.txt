@@ -61,3 +61,8 @@ Fortune wheel coast ticks (public/sounds/fortune-1.mp3 through fortune-6.mp3)
 Source: Spinning Fortune Wheel (sfxfree.com)
 License: CC0 - free to use, no attribution required
 Notes: 6 isolated 80 ms click slices (from 1.33s-3.20s), 48 kHz mono, 3 ms edge fades, normalized to -3 dB peak. WAV masters kept in /workspace/dd105-freewheel/fortune-1..6.wav.
+
+Freewheel coast ticks (public/sounds/freewheel-tick-01.wav through freewheel-tick-09.wav)
+Source: Bicycle Wheel Freewheeling (sfxfree.com)
+License: CC0 - free to use, no attribution required
+Notes: 9 isolated 160 ms tick slices (48 kHz mono 16-bit, normalized to -3 dB) prepared by Muse.

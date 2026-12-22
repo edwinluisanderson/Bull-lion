@@ -266,7 +266,7 @@ export function ReelTuneDock({
                 <span className="reel-tune-coast-label" id="reel-tune-coast-sound">
                   Free-coast sound
                 </span>
-                <span className="reel-tune-default">Default Freewheel</span>
+                <span className="reel-tune-default">Default Freewheel ticks</span>
               </div>
               <div className="reel-tune-coast-switch">
                 {COAST_SOUND_MODES.map((mode) => (
