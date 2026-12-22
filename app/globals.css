@@ -6313,7 +6313,8 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .reel-tune-reset,
 .reel-tune-value,
 .reel-tune-coast-option,
-.reel-tune-coast-slider {
+.reel-tune-coast-slider,
+.reel-tune-coast-toggle {
   pointer-events: auto;
 }
 
@@ -6495,6 +6496,54 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+}
+
+.reel-tune-coast-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid rgba(198, 161, 90, 0.55);
+  border-radius: 12px;
+  background: #2a1a10;
+  color: #f6ecd4;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.reel-tune-coast-toggle-title {
+  flex: 0 0 auto;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.reel-tune-coast-summary {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: rgba(246, 236, 212, 0.82);
+}
+
+.reel-tune-coast-arrow {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.reel-tune-coast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .reel-tune-coast-mode,
@@ -6510,11 +6559,18 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .reel-tune-coast-label {
   font-size: 16px;
   font-weight: 650;
+  white-space: nowrap;
+}
+
+.reel-tune-coast-head .reel-tune-default {
+  white-space: nowrap;
+  font-size: 13px;
 }
 
 .reel-tune-coast-switch {
@@ -6612,5 +6668,20 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     width: 84px;
     min-width: 84px;
     padding: 0 8px;
+  }
+}
+
+@media (max-width: 379px) {
+  .reel-tune-dock[data-open="true"] .reel-tune-panel {
+    gap: 6px;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  }
+  .reel-tune-coast,
+  .reel-tune-coast-body {
+    gap: 4px;
+  }
+  .reel-tune-coast-mode,
+  .reel-tune-coast-speed {
+    gap: 4px;
   }
 }

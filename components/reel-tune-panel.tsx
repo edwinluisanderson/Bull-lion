@@ -5,12 +5,14 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { scrollPageTo } from "@/components/page-snap";
 import {
   COAST_SOUND_DEFAULTS,
+  COAST_SOUND_MIN_SPEED_DEFAULT,
   COAST_SOUND_MIN_SPEED_MAX,
   COAST_SOUND_MIN_SPEED_MIN,
   COAST_SOUND_MIN_SPEED_STEP,
   COAST_SOUND_MIXES,
   COAST_SOUND_MODE_LABELS,
   COAST_SOUND_MODES,
+  COAST_SOUND_VOLUME_DEFAULT,
   COAST_SOUND_VOLUME_MAX,
   COAST_SOUND_VOLUME_MIN,
   COAST_SOUND_VOLUME_STEP,
@@ -63,6 +65,11 @@ const PANEL_FIELDS: readonly PanelField[] = [
   })),
 ];
 
+function coastSoundSummary(coast: CoastSoundTune): string {
+  const mix = coast.coastSoundMix === "layer" ? "Layer" : "Swap";
+  return `${COAST_SOUND_MODE_LABELS[coast.coastSoundMode]} · ${mix} · ${coast.coastSoundVolume}% · ${coast.coastSoundMinSpeed}`;
+}
+
 /** Page position that centres all three reels in the band above the open dock, or null if they already fit there. */
 function reelsTargetScroll(dockTop: number): number | null {
   const rects = REEL_IDS.map((id) => document.querySelector(`[data-testid="${id}"]`))
@@ -81,6 +88,7 @@ function reelsTargetScroll(dockTop: number): number | null {
 
 export function ReelTunePanel() {
   const [open, setOpen] = useState(false);
+  const [coastOpen, setCoastOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const tune = useSyncExternalStore(subscribeReelTune, clientReelTune, () => REEL_TUNE_DEFAULTS);
   const halo = useSyncExternalStore(subscribeReelTune, clientHaloTune, () => HALO_TUNE_DEFAULTS);
@@ -164,8 +172,13 @@ export function ReelTunePanel() {
       tune={tune}
       halo={halo}
       coast={coast}
+      coastOpen={coastOpen}
       onStep={(dir) => setIndex((i) => (i + dir + PANEL_FIELDS.length) % PANEL_FIELDS.length)}
-      onToggle={() => setOpen((value) => toggleReelPanel(value))}
+      onToggle={() => {
+        setOpen((value) => toggleReelPanel(value));
+        setCoastOpen(false);
+      }}
+      onCoastToggle={() => setCoastOpen((value) => !value)}
       onTune={(next) => setReelTune(next)}
       onHalo={(next) => setHaloTune(next)}
       onCoast={(next) => setCoastSoundTune(next)}
@@ -181,11 +194,13 @@ export function ReelTuneDock({
   tune,
   halo = HALO_TUNE_DEFAULTS,
   coast = COAST_SOUND_DEFAULTS,
+  coastOpen = false,
   onStep,
   onToggle,
   onTune,
   onHalo,
   onCoast,
+  onCoastToggle,
   onReset,
 }: {
   dockRef?: Ref<HTMLDivElement>;
@@ -194,11 +209,13 @@ export function ReelTuneDock({
   tune: ReelTune;
   halo?: HaloTune;
   coast?: CoastSoundTune;
+  coastOpen?: boolean;
   onStep?: (dir: -1 | 1) => void;
   onToggle: () => void;
   onTune: (next: Partial<ReelTune>) => void;
   onHalo?: (next: HaloTune) => void;
   onCoast?: (next: Partial<CoastSoundTune>) => void;
+  onCoastToggle?: () => void;
   onReset: () => void;
 }) {
   const field = PANEL_FIELDS[index ?? 0] ?? PANEL_FIELDS[0];
@@ -266,136 +283,154 @@ export function ReelTuneDock({
             <span className="reel-tune-default">Default {field.fallback}</span>
           </div>
           <div className="reel-tune-coast">
-            <div className="reel-tune-coast-mode" role="group" aria-label="Free-coast sound">
-              <div className="reel-tune-coast-head">
-                <span className="reel-tune-coast-label" id="reel-tune-coast-sound">
-                  Free-coast sound
-                </span>
-                <span className="reel-tune-default">Default Freewheel ticks</span>
+            <button
+              type="button"
+              className="reel-tune-coast-toggle"
+              aria-expanded={coastOpen}
+              aria-controls="reel-tune-coast-body"
+              aria-label="Coast sound"
+              onClick={onCoastToggle}
+            >
+              <span className="reel-tune-coast-toggle-title">Coast sound</span>
+              <span className="reel-tune-coast-summary">{coastSoundSummary(coast)}</span>
+              <span className="reel-tune-coast-arrow" aria-hidden="true">
+                {coastOpen ? "▴" : "▾"}
+              </span>
+            </button>
+            {coastOpen ? (
+              <div id="reel-tune-coast-body" className="reel-tune-coast-body">
+                <div className="reel-tune-coast-mode" role="group" aria-label="Free-coast sound">
+                  <div className="reel-tune-coast-head">
+                    <span className="reel-tune-coast-label" id="reel-tune-coast-sound">
+                      Free-coast sound
+                    </span>
+                    <span className="reel-tune-default">Default Freewheel ticks</span>
+                  </div>
+                  <div className="reel-tune-coast-switch">
+                    {COAST_SOUND_MODES.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className="reel-tune-coast-option"
+                        aria-pressed={coast.coastSoundMode === mode}
+                        onClick={() => onCoast?.({ coastSoundMode: mode })}
+                      >
+                        {COAST_SOUND_MODE_LABELS[mode]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="reel-tune-coast-mode" role="group" aria-label="Coast mix">
+                  <div className="reel-tune-coast-head">
+                    <span className="reel-tune-coast-label">Coast mix</span>
+                    <span className="reel-tune-default">Default Layer</span>
+                  </div>
+                  <div className="reel-tune-coast-switch">
+                    {COAST_SOUND_MIXES.map((mix) => (
+                      <button
+                        key={mix}
+                        type="button"
+                        className="reel-tune-coast-option"
+                        aria-pressed={coast.coastSoundMix === mix}
+                        onClick={() => onCoast?.({ coastSoundMix: mix })}
+                      >
+                        {mix === "layer" ? "Layer" : "Swap"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="reel-tune-coast-speed">
+                  <div className="reel-tune-coast-head">
+                    <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-volume">
+                      Coast sound volume
+                    </label>
+                    <span className="reel-tune-default">Default {COAST_SOUND_VOLUME_DEFAULT}</span>
+                  </div>
+                  <div className="reel-tune-coast-speed-row">
+                    <button
+                      type="button"
+                      className="reel-tune-step"
+                      aria-label="Decrease Coast sound volume"
+                      onClick={() => onCoast?.(stepCoastSoundVolume(coast, -1))}
+                    >
+                      −
+                    </button>
+                    <input
+                      id="reel-tune-coast-volume"
+                      className="reel-tune-coast-slider"
+                      type="range"
+                      min={COAST_SOUND_VOLUME_MIN}
+                      max={COAST_SOUND_VOLUME_MAX}
+                      step={COAST_SOUND_VOLUME_STEP}
+                      value={coast.coastSoundVolume}
+                      aria-valuemin={COAST_SOUND_VOLUME_MIN}
+                      aria-valuemax={COAST_SOUND_VOLUME_MAX}
+                      aria-valuenow={coast.coastSoundVolume}
+                      aria-valuetext={`${coast.coastSoundVolume}%`}
+                      onChange={(event) => {
+                        const next = Number(event.target.value);
+                        if (!Number.isFinite(next)) return;
+                        onCoast?.({ coastSoundVolume: next });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="reel-tune-step"
+                      aria-label="Increase Coast sound volume"
+                      onClick={() => onCoast?.(stepCoastSoundVolume(coast, 1))}
+                    >
+                      +
+                    </button>
+                    <span className="reel-tune-coast-value">{coast.coastSoundVolume}</span>
+                  </div>
+                </div>
+                <div className="reel-tune-coast-speed">
+                  <div className="reel-tune-coast-head">
+                    <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-min-speed">
+                      Coast sound min speed
+                    </label>
+                    <span className="reel-tune-default">Default {COAST_SOUND_MIN_SPEED_DEFAULT}</span>
+                  </div>
+                  <div className="reel-tune-coast-speed-row">
+                    <button
+                      type="button"
+                      className="reel-tune-step"
+                      aria-label="Decrease Coast sound min speed"
+                      onClick={() => onCoast?.(stepCoastSoundMinSpeed(coast, -1))}
+                    >
+                      −
+                    </button>
+                    <input
+                      id="reel-tune-coast-min-speed"
+                      className="reel-tune-coast-slider"
+                      type="range"
+                      min={COAST_SOUND_MIN_SPEED_MIN}
+                      max={COAST_SOUND_MIN_SPEED_MAX}
+                      step={COAST_SOUND_MIN_SPEED_STEP}
+                      value={coast.coastSoundMinSpeed}
+                      aria-valuemin={COAST_SOUND_MIN_SPEED_MIN}
+                      aria-valuemax={COAST_SOUND_MIN_SPEED_MAX}
+                      aria-valuenow={coast.coastSoundMinSpeed}
+                      aria-valuetext={`${coast.coastSoundMinSpeed} faces/sec`}
+                      onChange={(event) => {
+                        const next = Number(event.target.value);
+                        if (!Number.isFinite(next)) return;
+                        onCoast?.({ coastSoundMinSpeed: next });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="reel-tune-step"
+                      aria-label="Increase Coast sound min speed"
+                      onClick={() => onCoast?.(stepCoastSoundMinSpeed(coast, 1))}
+                    >
+                      +
+                    </button>
+                    <span className="reel-tune-coast-value">{coast.coastSoundMinSpeed}</span>
+                  </div>
+                </div>
               </div>
-              <div className="reel-tune-coast-switch">
-                {COAST_SOUND_MODES.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className="reel-tune-coast-option"
-                    aria-pressed={coast.coastSoundMode === mode}
-                    onClick={() => onCoast?.({ coastSoundMode: mode })}
-                  >
-                    {COAST_SOUND_MODE_LABELS[mode]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="reel-tune-coast-mode" role="group" aria-label="Coast mix">
-              <div className="reel-tune-coast-head">
-                <span className="reel-tune-coast-label">Coast mix</span>
-                <span className="reel-tune-default">Default Layer</span>
-              </div>
-              <div className="reel-tune-coast-switch">
-                {COAST_SOUND_MIXES.map((mix) => (
-                  <button
-                    key={mix}
-                    type="button"
-                    className="reel-tune-coast-option"
-                    aria-pressed={coast.coastSoundMix === mix}
-                    onClick={() => onCoast?.({ coastSoundMix: mix })}
-                  >
-                    {mix === "layer" ? "Layer" : "Swap"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="reel-tune-coast-speed">
-              <div className="reel-tune-coast-head">
-                <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-volume">
-                  Coast sound volume
-                </label>
-                <span className="reel-tune-default">Default 35</span>
-              </div>
-              <div className="reel-tune-coast-speed-row">
-                <button
-                  type="button"
-                  className="reel-tune-step"
-                  aria-label="Decrease Coast sound volume"
-                  onClick={() => onCoast?.(stepCoastSoundVolume(coast, -1))}
-                >
-                  −
-                </button>
-                <input
-                  id="reel-tune-coast-volume"
-                  className="reel-tune-coast-slider"
-                  type="range"
-                  min={COAST_SOUND_VOLUME_MIN}
-                  max={COAST_SOUND_VOLUME_MAX}
-                  step={COAST_SOUND_VOLUME_STEP}
-                  value={coast.coastSoundVolume}
-                  aria-valuemin={COAST_SOUND_VOLUME_MIN}
-                  aria-valuemax={COAST_SOUND_VOLUME_MAX}
-                  aria-valuenow={coast.coastSoundVolume}
-                  aria-valuetext={`${coast.coastSoundVolume}%`}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (!Number.isFinite(next)) return;
-                    onCoast?.({ coastSoundVolume: next });
-                  }}
-                />
-                <button
-                  type="button"
-                  className="reel-tune-step"
-                  aria-label="Increase Coast sound volume"
-                  onClick={() => onCoast?.(stepCoastSoundVolume(coast, 1))}
-                >
-                  +
-                </button>
-                <span className="reel-tune-coast-value">{coast.coastSoundVolume}</span>
-              </div>
-            </div>
-            <div className="reel-tune-coast-speed">
-              <div className="reel-tune-coast-head">
-                <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-min-speed">
-                  Coast sound min speed
-                </label>
-                <span className="reel-tune-default">Default 12</span>
-              </div>
-              <div className="reel-tune-coast-speed-row">
-                <button
-                  type="button"
-                  className="reel-tune-step"
-                  aria-label="Decrease Coast sound min speed"
-                  onClick={() => onCoast?.(stepCoastSoundMinSpeed(coast, -1))}
-                >
-                  −
-                </button>
-                <input
-                  id="reel-tune-coast-min-speed"
-                  className="reel-tune-coast-slider"
-                  type="range"
-                  min={COAST_SOUND_MIN_SPEED_MIN}
-                  max={COAST_SOUND_MIN_SPEED_MAX}
-                  step={COAST_SOUND_MIN_SPEED_STEP}
-                  value={coast.coastSoundMinSpeed}
-                  aria-valuemin={COAST_SOUND_MIN_SPEED_MIN}
-                  aria-valuemax={COAST_SOUND_MIN_SPEED_MAX}
-                  aria-valuenow={coast.coastSoundMinSpeed}
-                  aria-valuetext={`${coast.coastSoundMinSpeed} faces/sec`}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (!Number.isFinite(next)) return;
-                    onCoast?.({ coastSoundMinSpeed: next });
-                  }}
-                />
-                <button
-                  type="button"
-                  className="reel-tune-step"
-                  aria-label="Increase Coast sound min speed"
-                  onClick={() => onCoast?.(stepCoastSoundMinSpeed(coast, 1))}
-                >
-                  +
-                </button>
-                <span className="reel-tune-coast-value">{coast.coastSoundMinSpeed}</span>
-              </div>
-            </div>
+            ) : null}
           </div>
           <div className="reel-tune-actions">
             <button type="button" className="reel-tune-reset" onClick={onReset}>

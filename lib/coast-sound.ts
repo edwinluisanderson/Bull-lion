@@ -10,12 +10,12 @@ import { playReelClick } from "@/lib/reel-click";
 export const COAST_SOUND_MODES = ["freewheel-ticks", "freewheel", "fortune", "flap", "dull", "silent"] as const;
 export type CoastSoundMode = (typeof COAST_SOUND_MODES)[number];
 
-export const COAST_SOUND_MIN_SPEED_DEFAULT = 12;
+export const COAST_SOUND_MIN_SPEED_DEFAULT = 10;
 export const COAST_SOUND_MIN_SPEED_MIN = 0;
 export const COAST_SOUND_MIN_SPEED_MAX = 30;
 export const COAST_SOUND_MIN_SPEED_STEP = 1;
 
-export const COAST_SOUND_VOLUME_DEFAULT = 35;
+export const COAST_SOUND_VOLUME_DEFAULT = 10;
 export const COAST_SOUND_VOLUME_MIN = 0;
 export const COAST_SOUND_VOLUME_MAX = 100;
 export const COAST_SOUND_VOLUME_STEP = 5;

@@ -91,7 +91,7 @@ export function freewheelPlaybackRate(
   maxSpeed = FREEWHEEL_RATE_MAX_SPEED,
 ): number {
   const velocity = Math.abs(speed);
-  const low = Number.isFinite(minSpeed) ? Math.max(0, minSpeed) : 12;
+  const low = Number.isFinite(minSpeed) ? Math.max(0, minSpeed) : 10;
   const high = Number.isFinite(maxSpeed) && maxSpeed > low ? maxSpeed : Math.max(low + 1, FREEWHEEL_RATE_MAX_SPEED);
   if (!Number.isFinite(velocity) || velocity <= low) return FREEWHEEL_RATE_MIN;
   if (velocity >= high) return FREEWHEEL_RATE_MAX;
@@ -110,7 +110,7 @@ export function freewheelTickPlaybackRate(
   maxSpeed = FREEWHEEL_TICK_RATE_MAX_SPEED,
 ): number {
   const velocity = Math.abs(speed);
-  const low = Number.isFinite(minSpeed) ? Math.max(0, minSpeed) : 12;
+  const low = Number.isFinite(minSpeed) ? Math.max(0, minSpeed) : 10;
   const high =
     Number.isFinite(maxSpeed) && maxSpeed > low ? maxSpeed : Math.max(low + 1, FREEWHEEL_TICK_RATE_MAX_SPEED);
   if (!Number.isFinite(velocity) || velocity <= low) return FREEWHEEL_TICK_RATE_MIN;
