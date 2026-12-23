@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 
-import { SoundMixer } from "@/components/sound-mixer";
+import { MixerRow, SoundMixer } from "@/components/sound-mixer";
 import { scrollPageTo } from "@/components/page-snap";
 import {
   HALO_TUNE_DEFAULTS,
@@ -285,6 +285,7 @@ export function ReelTuneDock({
     if (field.kind === "reel") onTune(stepReelTune(tune, field.key, direction));
     else onHalo?.(stepHaloTune(halo, field.key, direction));
   };
+  const mixer = useSyncExternalStore(subscribeMixer, readMixerPercents, defaultMixerPercents);
   const physicsOpen = drawer === "physics";
   const soundsOpen = drawer === "sounds";
   return (
@@ -379,19 +380,23 @@ export function ReelTuneDock({
               </div>
             </div>
           ) : null}
-          <button
-            type="button"
-            className="reel-tune-drawer-toggle"
-            aria-expanded={soundsOpen}
-            aria-controls="reel-tune-sounds"
-            onClick={() => onDrawer?.("sounds")}
-          >
-            <span>Sounds</span>
-            <span aria-hidden="true">{soundsOpen ? "▴" : "▾"}</span>
-          </button>
+          <div className="reel-tune-master-bar">
+            <MixerRow id="master" label="Master" percent={mixer.master} />
+            <button
+              type="button"
+              className="reel-tune-drawer-toggle reel-tune-sounds-toggle"
+              aria-label="Sounds"
+              aria-expanded={soundsOpen}
+              aria-controls="reel-tune-sounds"
+              onClick={() => onDrawer?.("sounds")}
+            >
+              <span className="reel-tune-sounds-name">Sounds</span>
+              <span aria-hidden="true">{soundsOpen ? "▴" : "▾"}</span>
+            </button>
+          </div>
           {soundsOpen ? (
             <div id="reel-tune-sounds" className="reel-tune-sounds">
-              <SoundMixer />
+              <SoundMixer showMaster={false} />
             </div>
           ) : null}
         </section>

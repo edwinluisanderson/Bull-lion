@@ -6421,7 +6421,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 .reel-tune-reset {
-  width: 100%;
+  width: auto;
 }
 
 /* Closed control: a 44px circle in the bottom-left corner. Hidden while it
@@ -6500,6 +6500,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .reel-tune-topbar-actions .reel-tune-reset,
 .reel-tune-topbar-actions .reel-tune-toggle {
   flex: 0 0 auto;
+  width: auto;
   min-width: 44px;
   min-height: 44px;
   padding: 0 8px;
@@ -6528,10 +6529,42 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   min-width: 0;
 }
 
+.reel-tune-master-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+.reel-tune-master-bar .sound-mixer-row {
+  min-width: 0;
+}
+
+.reel-tune-sounds-toggle {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+.reel-tune-sounds-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
 .reel-tune-sounds {
   max-height: min(32vh, 260px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   min-width: 0;
   padding-right: 2px;
 }

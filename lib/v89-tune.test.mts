@@ -17,11 +17,11 @@ import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from
 import { coastToneFrequency } from "@/lib/coast-tone";
 import { ratchetToneActive } from "@/lib/ratchet-tone";
 
-test("v8.9 preview badge uses round 1", () => {
+test("v8.9 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.9");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.9-1");
-  assert.equal(appVersionBadge("preview"), "v8.9-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.9-2");
+  assert.equal(appVersionBadge("preview"), "v8.9-2");
   assert.equal(appVersionBadge("production"), "v8.9");
 });
 
@@ -64,8 +64,18 @@ test("Tune drawers start closed and Copy marks changed settings", () => {
   assert.match(html, />Close</);
   assert.match(html, /aria-controls="reel-tune-physics"/);
   assert.match(html, /aria-controls="reel-tune-sounds"/);
+  assert.match(html, /aria-label="Master"/);
+  assert.match(html, /reel-tune-master-bar/);
   assert.equal(html.includes("Max speed (faces/sec)"), false);
   assert.equal(html.includes("Sound volume"), false);
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.reel-tune-sounds\s*\{[^}]*touch-action:\s*pan-y/);
+  assert.match(css, /\.reel-tune-sounds\s*\{[^}]*overscroll-behavior:\s*contain/);
+  assert.match(css, /\.reel-tune-sounds\s*\{[^}]*-webkit-overflow-scrolling:\s*touch/);
+  assert.match(css, /\.reel-tune-topbar-actions \.reel-tune-reset,[\s\S]*?width:\s*auto/);
+  const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
+  assert.match(snap, /HANDLED_DRAG =[\s\S]*\.reel-tune-sounds/);
+  assert.match(snap, /HANDLED_DRAG =[\s\S]*\.reel-tune-panel/);
 
   const summary = tuneCopySummary(REEL_TUNE_DEFAULTS, HALO_TUNE_DEFAULTS, MIXER_DEFAULTS, "v8.9");
   assert.match(summary, /Bull-lion Tune v8.9/);

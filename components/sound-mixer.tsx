@@ -14,7 +14,7 @@ import {
   type MixerControl,
 } from "@/lib/sound-mixer";
 
-function MixerRow({ id, label, percent }: { id: MixerControl; label: string; percent: number }) {
+export function MixerRow({ id, label, percent }: { id: MixerControl; label: string; percent: number }) {
   const nodeRef = useRef<HTMLInputElement | null>(null);
   const inputId = `sound-mixer-${id}`;
   const filter = isMixerFilter(id);
@@ -55,7 +55,7 @@ function MixerRow({ id, label, percent }: { id: MixerControl; label: string; per
   );
 }
 
-export function SoundMixer() {
+export function SoundMixer({ showMaster = true }: { showMaster?: boolean }) {
   const levels = useSyncExternalStore(subscribeMixer, readMixerPercents, defaultMixerPercents);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
@@ -63,7 +63,7 @@ export function SoundMixer() {
 
   return (
     <div className="sound-mixer" role="group" aria-label="Sound volume">
-      <MixerRow id="master" label="Master" percent={levels.master} />
+      {showMaster ? <MixerRow id="master" label="Master" percent={levels.master} /> : null}
       {MIXER_GROUPS.map((group) => {
         const open = openGroup === group.id;
         return (
