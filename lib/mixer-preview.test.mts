@@ -81,8 +81,8 @@ test("a drag repeats the sample, then plays once more on release", () => {
 test("the horn, coins, lock, and pops wait longer than their own tails", () => {
   assert.ok(DELETE_AHOOGA_SECONDS * 1000 < PREVIEW_INTERVAL_MS.deleteHorn);
   assert.ok(COINS_PREVIEW_S * 1000 < PREVIEW_INTERVAL_MS.coins);
-  assert.ok(LOCK_END_SECONDS * 1000 < PREVIEW_INTERVAL_MS.lock);
-  assert.ok(stretchEchoTailMs() < PREVIEW_INTERVAL_MS.pops);
+  assert.ok(LOCK_END_SECONDS * 1000 < PREVIEW_INTERVAL_MS.lockEnd);
+  assert.ok(stretchEchoTailMs() < PREVIEW_INTERVAL_MS.stretchPops);
   const { clock, preview } = harness();
   preview.pointerDown("coins");
   preview.input("coins");
@@ -151,13 +151,14 @@ test("release at 0% does not play, and cancel or unmount stops the loop", () => 
 test("each slider previews its own family, and master borrows a reel click", () => {
   const source = readFileSync(new URL("./mixer-preview.ts", import.meta.url), "utf8");
   const ui = readFileSync(new URL("../components/sound-mixer.tsx", import.meta.url), "utf8");
-  assert.match(source, /case "master":\s*case "reels":\s*playReelClick\(false, false, true\)/);
+  assert.match(source, /case "master":\s*case "ratchet":\s*case "ratchetLowPass":\s*playRatchetPreview\(\)/);
   assert.match(source, /playDeleteHornPreview\(\)/);
   assert.match(source, /playFlapPreview\(\)/);
   assert.match(source, /playLeverPreview\(\)/);
-  assert.match(source, /playLockPreview\(\)/);
+  assert.match(source, /playLockPreview\("end"\)/);
   assert.match(source, /playCoinsPreview\(\)/);
   assert.match(source, /playStretchPop\(\)/);
+  assert.match(source, /playFreewheelPreview\(\)/);
   assert.match(ui, /mixerPreview\(\)\.cancel\(\)/);
   assert.equal(source.includes(".destination"), false);
 });

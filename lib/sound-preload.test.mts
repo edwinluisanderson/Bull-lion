@@ -15,8 +15,17 @@ test("app open decodes every sound without touching the flap level", () => {
     .filter((name) => name.endsWith(".mp3") || name.endsWith(".wav"))
     .map((name) => `/sounds/${name}`)
     .sort();
-  assert.deepEqual([...APP_SOUND_URLS].sort(), files);
-  assert.equal(APP_SOUND_URLS.length, 40);
+  const unused = new Set([
+    "/sounds/fortune-1.mp3",
+    "/sounds/fortune-2.mp3",
+    "/sounds/fortune-3.mp3",
+    "/sounds/fortune-4.mp3",
+    "/sounds/fortune-5.mp3",
+    "/sounds/fortune-6.mp3",
+    "/sounds/freewheel-loop.mp3",
+  ]);
+  assert.deepEqual([...APP_SOUND_URLS].sort(), files.filter((url) => !unused.has(url)));
+  assert.equal(APP_SOUND_URLS.length, 33);
   assert.equal(FLAP_LEVEL_DB, -11);
   assert.match(machine, /preloadAppSounds\(\)/);
   assert.match(machine, /installAppAudioUnlock\(\)/);

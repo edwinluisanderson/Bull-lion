@@ -75,13 +75,13 @@ export function unlockStretchPops(): void {
   }
 }
 
-function playDry(ctx: AudioContext, buffer: AudioBuffer): void {
+function playDry(ctx: AudioContext, buffer: AudioBuffer, channel: "stretchPops" | "boardLiftPop" = "stretchPops"): void {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const gain = ctx.createGain();
   gain.gain.value = STRETCH_POP_GAIN;
   source.connect(gain);
-  gain.connect(mixerBus(ctx, "pops"));
+  gain.connect(mixerBus(ctx, channel));
   source.start();
 }
 
@@ -93,7 +93,7 @@ function playEcho(ctx: AudioContext, buffer: AudioBuffer): boolean {
     const dry = ctx.createGain();
     dry.gain.value = STRETCH_POP_GAIN;
     source.connect(dry);
-    dry.connect(mixerBus(ctx, "pops"));
+    dry.connect(mixerBus(ctx, "stretchPops"));
 
     const color = ctx.createBiquadFilter();
     color.type = "highpass";
@@ -108,7 +108,7 @@ function playEcho(ctx: AudioContext, buffer: AudioBuffer): boolean {
       gain.gain.value = STRETCH_POP_GAIN * tap.gain;
       color.connect(delay);
       delay.connect(gain);
-      gain.connect(mixerBus(ctx, "pops"));
+      gain.connect(mixerBus(ctx, "stretchPops"));
       return { delay, gain };
     });
 
@@ -153,7 +153,7 @@ export function playBoardLiftPop(): void {
       void load(ctx);
       return;
     }
-    playDry(ctx, buffer);
+    playDry(ctx, buffer, "boardLiftPop");
   } catch {
     /* Audio is optional. */
   }

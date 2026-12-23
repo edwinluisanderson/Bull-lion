@@ -52,7 +52,7 @@ function pageClick(gainValue: number): void {
     band.Q.value = 2.5;
     const gain = ctx.createGain();
     gain.gain.value = gainValue;
-    source.connect(band).connect(gain).connect(mixerBus(ctx, "lever"));
+    source.connect(band).connect(gain).connect(mixerBus(ctx, "pageScrollClicks"));
     source.start();
   } catch {
     /* Audio is optional. */
@@ -69,6 +69,18 @@ export function pageLandClick(): void {
   pageClick(PAGE_LAND_GAIN);
 }
 
+/** Page pass click for the mixer preview. */
+export function playPageScrollPreview(): void {
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    pageClick(PAGE_PASS_GAIN);
+  } catch {
+    /* Audio is optional. */
+  }
+}
+
 export function leverTick(): void {
   vibrate(LEVER_TICK_VIBRATE_MS);
   try {
@@ -82,7 +94,7 @@ export function leverTick(): void {
     band.Q.value = 2.5;
     const gain = ctx.createGain();
     gain.gain.value = LEVER_TICK_GAIN;
-    source.connect(band).connect(gain).connect(mixerBus(ctx, "lever"));
+    source.connect(band).connect(gain).connect(mixerBus(ctx, "leverTick"));
     source.start();
   } catch {
     /* Audio is optional. */
@@ -102,7 +114,7 @@ export function leverRelease(): void {
     const tone = ctx.createGain();
     tone.gain.setValueAtTime(RELEASE_GAIN, now);
     tone.gain.exponentialRampToValueAtTime(RELEASE_FLOOR, now + RELEASE_DECAY_S);
-    osc.connect(tone).connect(mixerBus(ctx, "lever"));
+    osc.connect(tone).connect(mixerBus(ctx, "leverSnap"));
     osc.start(now);
     osc.stop(now + RELEASE_DECAY_S);
     const tap = ctx.createBufferSource();
@@ -112,7 +124,7 @@ export function leverRelease(): void {
     low.frequency.value = RELEASE_NOISE_HZ;
     const tapGain = ctx.createGain();
     tapGain.gain.value = RELEASE_NOISE_GAIN;
-    tap.connect(low).connect(tapGain).connect(mixerBus(ctx, "lever"));
+    tap.connect(low).connect(tapGain).connect(mixerBus(ctx, "leverSnap"));
     tap.start(now);
   } catch {
     /* Audio is optional. */
@@ -133,8 +145,20 @@ export function playLeverPreview(): void {
     band.Q.value = 2.5;
     const gain = ctx.createGain();
     gain.gain.value = LEVER_TICK_GAIN;
-    source.connect(band).connect(gain).connect(mixerBus(ctx, "lever"));
+    source.connect(band).connect(gain).connect(mixerBus(ctx, "leverTick"));
     source.start();
+  } catch {
+    /* Audio is optional. */
+  }
+}
+
+/** Stage-B snap plus release thunk for the mixer preview. */
+export function playLeverSnapPreview(): void {
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    leverRelease();
   } catch {
     /* Audio is optional. */
   }

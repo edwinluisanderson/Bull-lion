@@ -67,7 +67,7 @@ function landCue(): void {
   pageLandClick();
 }
 
-const HANDLED_DRAG = ".reel-column, .reel-viewport, .pull-ball, .sound-mixer-slider, input[type='range']";
+const HANDLED_DRAG = ".reel-column, .reel-viewport, .pull-ball, .sound-mixer-slider, input[type='range'], .reel-tune-sounds, .reel-tune-panel";
 
 /**
  * Owned fling. The finger already moved the page, so native momentum never
@@ -344,6 +344,18 @@ export function bindPageSnap(): () => void {
       }
       const touch = event.changedTouches[0] ?? event.touches[0];
       if (!touch) return;
+      const target = event.target;
+      const interactive =
+        target instanceof Element && target.closest(HANDLED_DRAG) != null;
+      // A finger inside Tune must not rewrite the page scroll position.
+      if (interactive) {
+        stop();
+        fingers = event.touches.length;
+        owned = "native";
+        held = null;
+        gesture = null;
+        return;
+      }
       const pinned = held ?? root.scrollTop;
       const wasPinned = held != null;
       stop();
@@ -352,11 +364,8 @@ export function bindPageSnap(): () => void {
       originX = touch.clientX;
       originY = touch.clientY;
       lastY = touch.clientY;
-      const target = event.target;
-      const interactive =
-        target instanceof Element && target.closest(HANDLED_DRAG) != null;
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      owned = interactive || reduced ? "native" : "undecided";
+      owned = reduced ? "native" : "undecided";
       if (owned === "native") held = null;
       const measured = snapPoints(root);
       frozen = { points: measured.points, maxScroll: measured.maxScroll };

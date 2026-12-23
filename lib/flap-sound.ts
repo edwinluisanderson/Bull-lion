@@ -362,7 +362,7 @@ function playDeleteClunk(ctx: AudioContext, now: number): void {
   bodyGain.gain.setValueAtTime(CLUNK_GAIN, now);
   bodyGain.gain.exponentialRampToValueAtTime(0.001, now + CLUNK_DECAY_S);
   body.connect(bodyGain);
-  bodyGain.connect(mixerBus(ctx, "flaps"));
+  bodyGain.connect(mixerBus(ctx, "deleteClunk"));
   body.start(now);
   body.stop(now + CLUNK_STOP_S);
 
@@ -373,7 +373,7 @@ function playDeleteClunk(ctx: AudioContext, now: number): void {
   knockGain.gain.setValueAtTime(CLUNK_KNOCK_GAIN, now);
   knockGain.gain.exponentialRampToValueAtTime(0.001, now + CLUNK_KNOCK_S);
   knock.connect(knockGain);
-  knockGain.connect(mixerBus(ctx, "flaps"));
+  knockGain.connect(mixerBus(ctx, "deleteClunk"));
   knock.start(now);
   knock.stop(now + CLUNK_KNOCK_S);
 
@@ -391,7 +391,7 @@ function playDeleteClunk(ctx: AudioContext, now: number): void {
     echoGain.gain.exponentialRampToValueAtTime(0.001, when + CLUNK_ECHO_DECAY_S);
     echo.connect(filter);
     filter.connect(echoGain);
-    echoGain.connect(mixerBus(ctx, "flaps"));
+    echoGain.connect(mixerBus(ctx, "deleteClunk"));
     echo.start(when);
     echo.stop(when + CLUNK_ECHO_STOP_S);
   });
@@ -417,7 +417,7 @@ export function playSwipeTone(kind: "detent" | "clunk"): void {
     gain.gain.setValueAtTime(0.16, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
     osc.connect(gain);
-    gain.connect(flapSum(ctx));
+    gain.connect(mixerBus(ctx, "downloadTick"));
     osc.start(now);
     osc.stop(now + 0.06);
   } catch {
@@ -442,6 +442,16 @@ export function playFlapSound(now = typeof performance !== "undefined" ? perform
 /** One flap tick for the mixer preview. The board does not have to be on screen. */
 export function playFlapPreview(): void {
   startFlapTick();
+}
+
+/** Download swipe detent for the mixer preview. */
+export function playDownloadTickPreview(): void {
+  playSwipeTone("detent");
+}
+
+/** Delete clunk for the mixer preview. */
+export function playDeleteClunkPreview(): void {
+  playSwipeTone("clunk");
 }
 
 /**

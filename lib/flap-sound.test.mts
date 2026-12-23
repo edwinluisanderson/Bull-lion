@@ -176,7 +176,7 @@ test("playFlapSound follows flipping flaps and the page, and other clicks do not
   const swipe = sound.slice(sound.indexOf("export function playSwipeTone"), sound.indexOf("export function playFlapSound"));
   assert.equal(swipe.includes("shouldPlayFlapTick"), false);
   assert.equal(swipe.includes("visibilityState"), false);
-  assert.match(swipe, /flapSum\(ctx\)/);
+  assert.match(swipe, /mixerBus\(ctx, "downloadTick"\)/);
   assert.match(sound, /new IntersectionObserver/);
   assert.match(sound, /document\.visibilityState/);
   assert.match(sound, /trackFlippingFlap/);
@@ -214,13 +214,13 @@ test("the delete clunk is a loud low body, a short knock, and a short echo", () 
   const tone = sound.slice(sound.indexOf("export function playSwipeTone"), sound.indexOf("export function playFlapSound"));
   assert.match(tone, /if \(!spinSoundEnabled\(\)\) return/);
   assert.match(tone, /playDeleteClunk\(ctx, now\)/);
-  assert.match(tone, /gain\.connect\(flapSum\(ctx\)\)/);
+  assert.match(tone, /gain\.connect\(mixerBus\(ctx, "downloadTick"\)\)/);
   assert.match(tone, /setValueAtTime\(0\.16, now\)/);
   assert.match(tone, /setValueAtTime\(880, now\)/);
   const clunk = sound.slice(sound.indexOf("function playDeleteClunk"), sound.indexOf("export function playSwipeTone"));
-  assert.match(clunk, /bodyGain\.connect\(mixerBus\(ctx, "flaps"\)\)/);
-  assert.match(clunk, /knockGain\.connect\(mixerBus\(ctx, "flaps"\)\)/);
-  assert.match(clunk, /echoGain\.connect\(mixerBus\(ctx, "flaps"\)\)/);
+  assert.match(clunk, /bodyGain\.connect\(mixerBus\(ctx, "deleteClunk"\)\)/);
+  assert.match(clunk, /knockGain\.connect\(mixerBus\(ctx, "deleteClunk"\)\)/);
+  assert.match(clunk, /echoGain\.connect\(mixerBus\(ctx, "deleteClunk"\)\)/);
   assert.match(clunk, /type = "lowpass"/);
   assert.equal(clunk.includes("flapSum"), false);
 });

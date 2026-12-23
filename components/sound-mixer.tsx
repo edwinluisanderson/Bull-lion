@@ -1,31 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { mixerPreview } from "@/lib/mixer-preview";
 import {
+  MIXER_GROUPS,
   MIXER_PERCENT_MAX,
   defaultMixerPercents,
+  isMixerFilter,
   readMixerPercents,
   setMixerPercent,
   subscribeMixer,
   type MixerControl,
 } from "@/lib/sound-mixer";
 
-const ROWS: readonly { id: MixerControl; label: string }[] = [
-  { id: "master", label: "Master" },
-  { id: "deleteHorn", label: "Delete Horn" },
-  { id: "coins", label: "Coins" },
-  { id: "flaps", label: "Flaps" },
-  { id: "reels", label: "Reels" },
-  { id: "lever", label: "Lever" },
-  { id: "lock", label: "Lock" },
-  { id: "pops", label: "Pops" },
-];
-
-function MixerRow({ id, label, percent }: { id: MixerControl; label: string; percent: number }) {
+export function MixerRow({ id, label, percent }: { id: MixerControl; label: string; percent: number }) {
   const nodeRef = useRef<HTMLInputElement | null>(null);
   const inputId = `sound-mixer-${id}`;
+  const filter = isMixerFilter(id);
 
   useEffect(() => {
     const node = nodeRef.current;
@@ -45,10 +37,10 @@ function MixerRow({ id, label, percent }: { id: MixerControl; label: string; per
         type="range"
         min={0}
         max={MIXER_PERCENT_MAX}
-        step={1}
+        step={filter ? 5 : 1}
         value={percent}
         aria-label={label}
-        aria-valuetext={`${percent}%`}
+        aria-valuetext={filter ? `${percent}%` : `${percent}`}
         onPointerDown={() => mixerPreview().pointerDown(id)}
         onPointerUp={() => mixerPreview().pointerUp(id)}
         onPointerCancel={() => mixerPreview().pointerUp(id)}
@@ -58,21 +50,44 @@ function MixerRow({ id, label, percent }: { id: MixerControl; label: string; per
           mixerPreview().input(id);
         }}
       />
-      <span className="sound-mixer-readout">{percent}%</span>
+      <span className="sound-mixer-readout">{filter ? `${percent}%` : percent}</span>
     </div>
   );
 }
 
-export function SoundMixer() {
+export function SoundMixer({ showMaster = true }: { showMaster?: boolean }) {
   const levels = useSyncExternalStore(subscribeMixer, readMixerPercents, defaultMixerPercents);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   useEffect(() => () => mixerPreview().cancel(), []);
 
   return (
     <div className="sound-mixer" role="group" aria-label="Sound volume">
-      {ROWS.map((row) => (
-        <MixerRow key={row.id} id={row.id} label={row.label} percent={levels[row.id]} />
-      ))}
+      {showMaster ? <MixerRow id="master" label="Master" percent={levels.master} /> : null}
+      {MIXER_GROUPS.map((group) => {
+        const open = openGroup === group.id;
+        return (
+          <div key={group.id} className="sound-mixer-group">
+            <button
+              type="button"
+              className="sound-mixer-group-toggle"
+              aria-expanded={open}
+              aria-controls={`sound-mixer-group-${group.id}`}
+              onClick={() => setOpenGroup((current) => (current === group.id ? null : group.id))}
+            >
+              <span>{group.label}</span>
+              <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+            </button>
+            {open ? (
+              <div id={`sound-mixer-group-${group.id}`} className="sound-mixer-group-body">
+                {group.rows.map((row) => (
+                  <MixerRow key={row.id} id={row.id} label={row.label} percent={levels[row.id]} />
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

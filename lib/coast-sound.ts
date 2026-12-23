@@ -110,9 +110,9 @@ export function coastSoundGain(base: number, volume = COAST_SOUND_VOLUME_DEFAULT
 export function clampCoastSoundTune(input: Partial<CoastSoundTune> | null | undefined): CoastSoundTune {
   const source = input ?? {};
   return {
-    coastSoundMode: clampCoastSoundMode(source.coastSoundMode ?? COAST_SOUND_DEFAULTS.coastSoundMode),
-    coastSoundVolume: clampCoastSoundVolume(source.coastSoundVolume ?? COAST_SOUND_DEFAULTS.coastSoundVolume),
-    coastSoundMix: clampCoastSoundMix(source.coastSoundMix ?? COAST_SOUND_DEFAULTS.coastSoundMix),
+    coastSoundMode: COAST_SOUND_DEFAULTS.coastSoundMode,
+    coastSoundVolume: COAST_SOUND_DEFAULTS.coastSoundVolume,
+    coastSoundMix: COAST_SOUND_DEFAULTS.coastSoundMix,
     coastSoundTone: clampCoastSoundTone(source.coastSoundTone ?? COAST_SOUND_DEFAULTS.coastSoundTone),
   };
 }
@@ -131,7 +131,7 @@ export function stepCoastSoundVolume(tune: CoastSoundTune, direction: -1 | 1): C
   });
 }
 
-/** Coast-sound fields from a v4 payload. Missing or older payloads use the defaults. */
+/** Coast-sound fields from a v4 payload. Mode, mix, and volume stay locked; tone still loads. */
 export function readStoredCoastSound(raw: string | null): CoastSoundTune {
   if (!raw) return clampCoastSoundTune(COAST_SOUND_DEFAULTS);
   try {
@@ -139,7 +139,8 @@ export function readStoredCoastSound(raw: string | null): CoastSoundTune {
     if (!parsed || parsed.v !== 4 || !parsed.values || typeof parsed.values !== "object") {
       return clampCoastSoundTune(COAST_SOUND_DEFAULTS);
     }
-    return clampCoastSoundTune(parsed.values as Partial<CoastSoundTune>);
+    const values = parsed.values as Partial<CoastSoundTune>;
+    return clampCoastSoundTune({ coastSoundTone: values.coastSoundTone });
   } catch {
     return clampCoastSoundTune(COAST_SOUND_DEFAULTS);
   }

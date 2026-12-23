@@ -129,20 +129,26 @@ export function playLockCue(cue: LockCue): void {
     const gain = ctx.createGain();
     gain.gain.value = lockCueGain(cue);
     source.connect(gain);
-    gain.connect(mixerBus(ctx, "lock"));
+    gain.connect(mixerBus(ctx, lockChannel(cue)));
     source.start();
   } catch {
     /* Audio is optional. */
   }
 }
 
-/** Final bolt clunk for the mixer. A new drag cuts the previous clunk. */
-export function playLockPreview(): void {
+function lockChannel(cue: LockCue): "lockStart" | "lockMiddle" | "lockEnd" {
+  if (cue === "start") return "lockStart";
+  if (cue === "middle") return "lockMiddle";
+  return "lockEnd";
+}
+
+/** One bolt cue for the mixer. A new drag cuts the previous preview. */
+export function playLockPreview(cue: LockCue = "end"): void {
   try {
     const ctx = reelAudioContext();
     if (!ctx) return;
     if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-    const clip = buffers.end;
+    const clip = buffers[cue];
     if (!clip) {
       void loadLockSounds();
       return;
@@ -158,9 +164,9 @@ export function playLockPreview(): void {
     const source = ctx.createBufferSource();
     source.buffer = clip;
     const gain = ctx.createGain();
-    gain.gain.value = lockCueGain("end");
+    gain.gain.value = lockCueGain(cue);
     source.connect(gain);
-    gain.connect(mixerBus(ctx, "lock"));
+    gain.connect(mixerBus(ctx, lockChannel(cue)));
     source.start();
     previewVoice = source;
     source.onended = () => {

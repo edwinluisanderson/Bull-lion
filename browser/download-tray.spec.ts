@@ -143,5 +143,5 @@ test("the Operator's Manual carries the v8.7 count and backup lines", async ({ p
     "Spin the third reel. Missing a weight or a number? Press and hold the weight or quantity reel to fill in any missing number you might need. Give the reel a spin to clear them. You can even go past 100. Show-off.",
   );
   await expect(manual).toContainText("Your stack lives on this device—download a copy anytime to keep a backup.");
-  await expect(page.locator(".app-version")).toHaveText("v8.8");
+  await expect(page.locator(".app-version")).toHaveText("v8.9");
 });
