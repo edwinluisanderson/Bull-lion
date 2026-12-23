@@ -6898,21 +6898,21 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   z-index: 4;
   border-radius: 8px;
   /* Center number first, then the curved inner glass edge, then the cold frame rim. */
-  --steam-core: min(1, calc(var(--steam-t) / 0.78));
-  --steam-rim: max(0, calc((var(--steam-t) - 0.78) / 0.22));
+  --steam-core: min(1, calc(var(--steam-t) / 0.82));
+  --steam-rim: max(0, calc((var(--steam-t) - 0.76) / 0.24));
   --steam-rim-fog: calc(1 - var(--steam-rim));
 }
 
 .steam-fog-reels {
   z-index: 6;
   border-radius: 10px;
-  --steam-open: min(1, calc(var(--steam-t) / 0.72));
-  --steam-linger: max(0, calc(1 - max(0, calc((var(--steam-t) - 0.58) / 0.42))));
+  --steam-open: min(1, calc(var(--steam-t) / 0.8));
+  --steam-linger: max(0, calc(1 - max(0, calc((var(--steam-t) - 0.7) / 0.3))));
 }
 
 .steam-wipe-melt-core {
-  rx: calc(var(--steam-core) * 46);
-  ry: calc(var(--steam-core) * 38);
+  rx: calc(var(--steam-core) * 0.46);
+  ry: calc(var(--steam-core) * 0.38);
 }
 
 .steam-wipe-melt-rim {
@@ -6920,24 +6920,32 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 .steam-wipe-reel {
-  rx: calc(var(--steam-open) * 15);
-  ry: calc(10 + var(--steam-open) * 42);
+  rx: calc(var(--steam-open) * 0.15);
+  ry: calc(0.08 + var(--steam-open) * 0.42);
   opacity: calc(0.35 + var(--steam-open) * 0.65);
 }
 
 .steam-fog-melt.is-clearing {
   -webkit-mask: url(#steam-mask-melt);
   mask: url(#steam-mask-melt);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
 .steam-fog-reels.is-clearing {
   -webkit-mask: url(#steam-mask-reels);
   mask: url(#steam-mask-reels);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
 .steam-fog-melt.is-clearing,
 .steam-fog-reels.is-clearing {
-  animation: steam-evaporate 2500ms cubic-bezier(0.37, 0.0, 0.22, 1) forwards;
+  animation: steam-evaporate 2500ms cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards;
   will-change: opacity, mask-image;
 }
 

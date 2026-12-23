@@ -146,28 +146,28 @@ function FogShell({
       </svg>
       <svg className="steam-fog-wipe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <defs>
-          <filter id={filterId} x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB">
+          <filter id={filterId} filterUnits="objectBoundingBox" x="-0.2" y="-0.2" width="1.4" height="1.4" colorInterpolationFilters="sRGB">
             <feTurbulence type="fractalNoise" baseFrequency={kind === "melt" ? "0.045 0.07" : "0.035 0.055"} numOctaves="3" seed={kind === "melt" ? 4 : 12} result="noise" />
-            <feDisplacementMap in="SourceGraphic" in2="noise" scale="14" xChannelSelector="R" yChannelSelector="G" />
-            <feGaussianBlur stdDeviation="2.2" />
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="0.07" xChannelSelector="R" yChannelSelector="G" />
+            <feGaussianBlur stdDeviation="0.012" />
           </filter>
-          <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
-            <rect width="100" height="100" fill="#fff" />
+          <mask id={maskId} maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1">
+            <rect width="1" height="1" fill="#fff" />
             {kind === "melt" ? (
               <>
-                <ellipse className="steam-wipe-melt-core" cx="50" cy="48" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
+                <ellipse className="steam-wipe-melt-core" cx="0.5" cy="0.48" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
                 <path
                   className="steam-wipe-melt-rim"
-                  d="M0 0H100V100H0Z M8 10H92V90H8Z"
+                  d="M0 0H1V1H0Z M0.08 0.10H0.92V0.90H0.08Z"
                   fill="#fff"
                   fillRule="evenodd"
                 />
               </>
             ) : (
               <>
-                <ellipse className="steam-wipe-reel" cx="16.67" cy="50" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
-                <ellipse className="steam-wipe-reel" cx="50" cy="50" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
-                <ellipse className="steam-wipe-reel" cx="83.33" cy="50" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
+                <ellipse className="steam-wipe-reel" cx="0.1667" cy="0.5" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
+                <ellipse className="steam-wipe-reel" cx="0.5" cy="0.5" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
+                <ellipse className="steam-wipe-reel" cx="0.8333" cy="0.5" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
               </>
             )}
           </mask>
