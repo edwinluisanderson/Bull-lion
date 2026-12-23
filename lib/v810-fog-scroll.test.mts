@@ -21,11 +21,11 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const wheels = readFileSync(new URL("../components/wheel-readout.tsx", import.meta.url), "utf8");
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 
-test("v8.10 preview badge uses round 1", () => {
+test("v8.10 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.10");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.10-1");
-  assert.equal(appVersionBadge("preview"), "v8.10-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.10-2");
+  assert.equal(appVersionBadge("preview"), "v8.10-2");
   assert.equal(appVersionBadge("production"), "v8.10");
   assert.equal(appVersionBadge(""), "v8.10");
 });
@@ -70,16 +70,19 @@ test("both glass windows carry the locked-in frost, lettering, and filigree", ()
 
 test("the hint is first-visit only, touch-transparent, and restored from the scrap plate", () => {
   assert.equal(STEAM_HINT_KEY, "bull-lion:steam-hint-dismissed");
-  assert.equal(STEAM_HINT_CLEAR_MS, 900);
+  assert.equal(STEAM_HINT_CLEAR_MS, 2500);
   assert.equal(machine.includes("localStorage"), false);
   assert.match(machine, /<SteamHintReset \/>/);
   assert.match(hint, /scrollPageTo\(0, 480\)/);
   assert.match(css, /\.scrap-reset \{[^}]*min-height:\s*44px/);
   assert.match(css, /\.scrap-reset \{[^}]*min-width:\s*44px/);
-  assert.match(css, /@keyframes steam-melt-clear/);
-  assert.match(css, /@keyframes steam-reel-clear/);
-  assert.match(css, /animation:\s*steam-melt-clear 900ms linear forwards/);
-  assert.match(css, /animation:\s*steam-reel-clear 900ms linear forwards/);
+  assert.match(css, /@property --steam-t/);
+  assert.match(css, /@keyframes steam-evaporate/);
+  assert.match(css, /animation:\s*steam-evaporate 2500ms cubic-bezier\(0\.22, 0\.61, 0\.36, 1\) forwards/);
+  assert.match(css, /\.steam-fog-melt \{[\s\S]*--steam-core:\s*min\(1,\s*calc\(var\(--steam-t\) \/ 0\.64\)\)/);
+  assert.match(css, /\.steam-fog-melt \{[\s\S]*--steam-rim:\s*max\(0,\s*calc\(\(var\(--steam-t\) - 0\.64\) \/ 0\.36\)\)/);
+  assert.match(css, /\.steam-fog-melt \{[\s\S]*radial-gradient\(\s*ellipse 94% 90% at 50% 48%/);
+  assert.match(css, /\.steam-fog-reels \{[\s\S]*--steam-open:\s*min\(1,\s*calc\(var\(--steam-t\) \/ 0\.36\)\)/);
 });
 
 test("steam hint runtime hydrates from storage and evaporates together", () => {

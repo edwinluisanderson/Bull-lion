@@ -2,7 +2,7 @@
 export const STEAM_HINT_KEY = "bull-lion:steam-hint-dismissed";
 
 /** Patchy evaporation lasts this long, then the overlays unmount. */
-export const STEAM_HINT_CLEAR_MS = 900;
+export const STEAM_HINT_CLEAR_MS = 2500;
 
 export type SteamHintPhase = "boot" | "fogged" | "clearing" | "gone";
 

@@ -108,7 +108,7 @@ test("the first reel touch evaporates both windows and stays gone after reload",
   );
   await expect(page.locator("[data-steam-fog='melt']")).toHaveClass(/is-clearing/);
   await expect(page.locator("[data-steam-fog='reels']")).toHaveClass(/is-clearing/);
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(1250);
   const mid = await page.evaluate(() => {
     const melt = document.querySelector("[data-steam-fog='melt']");
     const reels = document.querySelector("[data-steam-fog='reels']");
@@ -121,7 +121,7 @@ test("the first reel touch evaporates both windows and stays gone after reload",
   });
   expect(mid.meltMask.length).toBeGreaterThan(0);
   expect(mid.reelMask.length).toBeGreaterThan(0);
-  await expect(page.locator("[data-steam-fog='melt']")).toHaveCount(0, { timeout: 2000 });
+  await expect(page.locator("[data-steam-fog='melt']")).toHaveCount(0, { timeout: 4000 });
   await expect(page.locator("[data-steam-fog='reels']")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("bull-lion:steam-hint-dismissed"))).toBe("1");
 

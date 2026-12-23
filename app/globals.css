@@ -6842,7 +6842,16 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 /* DD-57: first-visit steam-fogged glass hint. Touch-transparent so the first spin still lands. */
+@property --steam-t {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 .steam-fog {
+  --steam-t: 0;
+  --steam-open: 0;
+  --steam-linger: 1;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -6855,6 +6864,8 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     linear-gradient(180deg, rgba(196, 208, 212, 0.40) 0%, rgba(172, 185, 189, 0.32) 50%, rgba(145, 158, 162, 0.44) 100%);
   box-shadow: inset 0 0 22px rgba(255, 255, 255, 0.28), inset 0 0 8px rgba(10, 32, 36, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.30);
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 .steam-fog svg {
@@ -6866,78 +6877,113 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .steam-fog-melt {
   z-index: 4;
   border-radius: 8px;
+  /* Center number first, then the curved inner glass edge, then the cold frame rim. */
+  --steam-core: min(1, calc(var(--steam-t) / 0.64));
+  --steam-rim: max(0, calc((var(--steam-t) - 0.64) / 0.36));
+  --steam-rim-fog: calc(1 - var(--steam-rim));
+  --steam-hole: calc(var(--steam-core) * 62%);
+  -webkit-mask-image:
+    radial-gradient(
+      ellipse 94% 90% at 50% 48%,
+      rgb(0 0 0 / calc(1 - min(1, var(--steam-core) * 10))) 0%,
+      transparent var(--steam-hole),
+      #000 calc(var(--steam-hole) + 10%)
+    ),
+    radial-gradient(
+      ellipse 100% 100% at 50% 50%,
+      transparent 0%,
+      transparent 68%,
+      rgb(0 0 0 / var(--steam-rim-fog)) 82%,
+      rgb(0 0 0 / var(--steam-rim-fog)) 100%
+    );
+  mask-image:
+    radial-gradient(
+      ellipse 94% 90% at 50% 48%,
+      rgb(0 0 0 / calc(1 - min(1, var(--steam-core) * 10))) 0%,
+      transparent var(--steam-hole),
+      #000 calc(var(--steam-hole) + 10%)
+    ),
+    radial-gradient(
+      ellipse 100% 100% at 50% 50%,
+      transparent 0%,
+      transparent 68%,
+      rgb(0 0 0 / var(--steam-rim-fog)) 82%,
+      rgb(0 0 0 / var(--steam-rim-fog)) 100%
+    );
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
 }
 
 .steam-fog-reels {
   z-index: 6;
   border-radius: 10px;
+  --steam-open: min(1, calc(var(--steam-t) / 0.36));
+  --steam-linger: max(0, calc(1 - max(0, calc((var(--steam-t) - 0.2) / 0.8))));
+  -webkit-mask-image:
+    linear-gradient(
+      to right,
+      rgb(0 0 0 / var(--steam-linger)) 0%,
+      #000 calc(16.67% - 3% - var(--steam-open) * 9%),
+      transparent calc(16.67% - var(--steam-open) * 5.2%),
+      transparent calc(16.67% + var(--steam-open) * 5.2%),
+      #000 calc(16.67% + 3% + var(--steam-open) * 9%),
+      #000 calc(50% - 3% - var(--steam-open) * 9%),
+      transparent calc(50% - var(--steam-open) * 5.2%),
+      transparent calc(50% + var(--steam-open) * 5.2%),
+      #000 calc(50% + 3% + var(--steam-open) * 9%),
+      #000 calc(83.33% - 3% - var(--steam-open) * 9%),
+      transparent calc(83.33% - var(--steam-open) * 5.2%),
+      transparent calc(83.33% + var(--steam-open) * 5.2%),
+      #000 calc(83.33% + 3% + var(--steam-open) * 9%),
+      rgb(0 0 0 / var(--steam-linger)) 100%
+    ),
+    radial-gradient(ellipse 38% 36% at 0% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
+    radial-gradient(ellipse 38% 36% at 100% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
+    radial-gradient(ellipse 38% 36% at 0% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
+    radial-gradient(ellipse 38% 36% at 100% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%);
+  mask-image:
+    linear-gradient(
+      to right,
+      rgb(0 0 0 / var(--steam-linger)) 0%,
+      #000 calc(16.67% - 3% - var(--steam-open) * 9%),
+      transparent calc(16.67% - var(--steam-open) * 5.2%),
+      transparent calc(16.67% + var(--steam-open) * 5.2%),
+      #000 calc(16.67% + 3% + var(--steam-open) * 9%),
+      #000 calc(50% - 3% - var(--steam-open) * 9%),
+      transparent calc(50% - var(--steam-open) * 5.2%),
+      transparent calc(50% + var(--steam-open) * 5.2%),
+      #000 calc(50% + 3% + var(--steam-open) * 9%),
+      #000 calc(83.33% - 3% - var(--steam-open) * 9%),
+      transparent calc(83.33% - var(--steam-open) * 5.2%),
+      transparent calc(83.33% + var(--steam-open) * 5.2%),
+      #000 calc(83.33% + 3% + var(--steam-open) * 9%),
+      rgb(0 0 0 / var(--steam-linger)) 100%
+    ),
+    radial-gradient(ellipse 38% 36% at 0% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
+    radial-gradient(ellipse 38% 36% at 100% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
+    radial-gradient(ellipse 38% 36% at 0% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
+    radial-gradient(ellipse 38% 36% at 100% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%);
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
 }
 
-.steam-fog-melt.is-clearing {
-  animation: steam-melt-clear 900ms linear forwards;
-}
-
+.steam-fog-melt.is-clearing,
 .steam-fog-reels.is-clearing {
-  animation: steam-reel-clear 900ms linear forwards;
+  animation: steam-evaporate 2500ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: opacity, mask-image;
 }
 
-@keyframes steam-melt-clear {
-  0% {
+@keyframes steam-evaporate {
+  from {
+    --steam-t: 0;
     opacity: 1;
-    -webkit-mask-image: linear-gradient(#000, #000);
-    mask-image: linear-gradient(#000, #000);
   }
-  50% {
+  82% {
     opacity: 1;
-    -webkit-mask-image:
-      linear-gradient(to bottom, #000 0%, #000 14%, rgba(0, 0, 0, 0.35) 28%, transparent 46%, transparent 54%, rgba(0, 0, 0, 0.35) 72%, #000 86%, #000 100%),
-      radial-gradient(ellipse 48% 42% at 0% 0%, #000 0 42%, transparent 74%),
-      radial-gradient(ellipse 48% 42% at 100% 0%, #000 0 42%, transparent 74%),
-      radial-gradient(ellipse 48% 42% at 0% 100%, #000 0 42%, transparent 74%),
-      radial-gradient(ellipse 48% 42% at 100% 100%, #000 0 42%, transparent 74%);
-    mask-image:
-      linear-gradient(to bottom, #000 0%, #000 14%, rgba(0, 0, 0, 0.35) 28%, transparent 46%, transparent 54%, rgba(0, 0, 0, 0.35) 72%, #000 86%, #000 100%),
-      radial-gradient(ellipse 48% 42% at 0% 0%, #000 0 42%, transparent 74%),
-      radial-gradient(ellipse 48% 42% at 100% 0%, #000 0 42%, transparent 74%),
-      radial-gradient(ellipse 48% 42% at 0% 100%, #000 0 42%, transparent 74%),
-      radial-gradient(ellipse 48% 42% at 100% 100%, #000 0 42%, transparent 74%);
-    -webkit-mask-composite: source-over;
-    mask-composite: add;
   }
-  100% {
+  to {
+    --steam-t: 1;
     opacity: 0;
-    -webkit-mask-image: linear-gradient(transparent, transparent);
-    mask-image: linear-gradient(transparent, transparent);
-  }
-}
-
-@keyframes steam-reel-clear {
-  0% {
-    opacity: 1;
-    -webkit-mask-image: linear-gradient(#000, #000);
-    mask-image: linear-gradient(#000, #000);
-  }
-  50% {
-    opacity: 1;
-    -webkit-mask-image:
-      linear-gradient(to right, #000 0%, #000 7%, rgba(0, 0, 0, 0.4) 12%, transparent 16.5%, transparent 20%, rgba(0, 0, 0, 0.4) 26%, #000 32%, #000 40%, rgba(0, 0, 0, 0.4) 45%, transparent 49%, transparent 51%, rgba(0, 0, 0, 0.4) 55%, #000 60%, #000 68%, rgba(0, 0, 0, 0.4) 74%, transparent 80%, transparent 83.5%, rgba(0, 0, 0, 0.4) 88%, #000 93%, #000 100%),
-      radial-gradient(ellipse 36% 34% at 0% 0%, #000 0 46%, transparent 76%),
-      radial-gradient(ellipse 36% 34% at 100% 0%, #000 0 46%, transparent 76%),
-      radial-gradient(ellipse 36% 34% at 0% 100%, #000 0 46%, transparent 76%),
-      radial-gradient(ellipse 36% 34% at 100% 100%, #000 0 46%, transparent 76%);
-    mask-image:
-      linear-gradient(to right, #000 0%, #000 7%, rgba(0, 0, 0, 0.4) 12%, transparent 16.5%, transparent 20%, rgba(0, 0, 0, 0.4) 26%, #000 32%, #000 40%, rgba(0, 0, 0, 0.4) 45%, transparent 49%, transparent 51%, rgba(0, 0, 0, 0.4) 55%, #000 60%, #000 68%, rgba(0, 0, 0, 0.4) 74%, transparent 80%, transparent 83.5%, rgba(0, 0, 0, 0.4) 88%, #000 93%, #000 100%),
-      radial-gradient(ellipse 36% 34% at 0% 0%, #000 0 46%, transparent 76%),
-      radial-gradient(ellipse 36% 34% at 100% 0%, #000 0 46%, transparent 76%),
-      radial-gradient(ellipse 36% 34% at 0% 100%, #000 0 46%, transparent 76%),
-      radial-gradient(ellipse 36% 34% at 100% 100%, #000 0 46%, transparent 76%);
-    -webkit-mask-composite: source-over;
-    mask-composite: add;
-  }
-  100% {
-    opacity: 0;
-    -webkit-mask-image: linear-gradient(transparent, transparent);
-    mask-image: linear-gradient(transparent, transparent);
   }
 }
 
