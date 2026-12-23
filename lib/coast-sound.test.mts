@@ -282,7 +282,6 @@ test("preview builds show the round on the version badge", () => {
   assert.equal(APP_VERSION, "v8.9");
   assert.equal(Number.isInteger(PREVIEW_ROUND) && PREVIEW_ROUND >= 1, true);
   assert.equal(APP_PREVIEW_VERSION, `${APP_VERSION}-${PREVIEW_ROUND}`);
-  assert.equal(APP_PREVIEW_VERSION, "v8.9-2");
   assert.equal(appVersionBadge("preview"), `${APP_VERSION}-${PREVIEW_ROUND}`);
   assert.equal(appVersionBadge("production"), APP_VERSION);
   assert.equal(appVersionBadge(""), APP_VERSION);

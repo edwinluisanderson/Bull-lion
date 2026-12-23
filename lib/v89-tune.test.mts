@@ -19,9 +19,9 @@ import { ratchetToneActive } from "@/lib/ratchet-tone";
 
 test("v8.9 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.9");
-  assert.equal(PREVIEW_ROUND, 2);
-  assert.equal(APP_PREVIEW_VERSION, "v8.9-2");
-  assert.equal(appVersionBadge("preview"), "v8.9-2");
+  assert.equal(PREVIEW_ROUND, 3);
+  assert.equal(APP_PREVIEW_VERSION, "v8.9-3");
+  assert.equal(appVersionBadge("preview"), "v8.9-3");
   assert.equal(appVersionBadge("production"), "v8.9");
 });
 

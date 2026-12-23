@@ -6543,6 +6543,16 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   min-width: 0;
 }
 
+.reel-tune-master-bar input[type="range"],
+.reel-tune-master-bar .sound-mixer-slider {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  margin: 0;
+  touch-action: none;
+}
+
 .reel-tune-sounds-toggle {
   width: 44px;
   min-width: 44px;

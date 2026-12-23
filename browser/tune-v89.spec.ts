@@ -19,6 +19,13 @@ test("Tune top bar stays visible and drawers start closed and exclusive", async 
   await expect(page.getByRole("button", { name: "Previous setting" })).toHaveCount(0);
   await expect(page.getByRole("slider", { name: "Master" })).toBeVisible();
   await expect(page.getByRole("slider", { name: "Master" })).toHaveValue("100");
+  for (const width of [412, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+    const master = await page.getByRole("slider", { name: "Master" }).boundingBox();
+    expect(master?.height ?? 0, `Master slider height at ${width}px`).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 0.5)).toBe(true);
+  }
+  await page.setViewportSize({ width: 412, height: 915 });
 
   await page.getByRole("button", { name: "Reel physics" }).click();
   await expect(page.getByRole("button", { name: "Reel physics" })).toHaveAttribute("aria-expanded", "true");
