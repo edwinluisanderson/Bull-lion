@@ -23,11 +23,11 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const wheels = readFileSync(new URL("../components/wheel-readout.tsx", import.meta.url), "utf8");
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 
-test("v8.10 preview badge uses round 6", () => {
+test("v8.10 preview badge uses round 7", () => {
   assert.equal(APP_VERSION, "v8.10");
-  assert.equal(PREVIEW_ROUND, 6);
-  assert.equal(APP_PREVIEW_VERSION, "v8.10-6");
-  assert.equal(appVersionBadge("preview"), "v8.10-6");
+  assert.equal(PREVIEW_ROUND, 7);
+  assert.equal(APP_PREVIEW_VERSION, "v8.10-7");
+  assert.equal(appVersionBadge("preview"), "v8.10-7");
   assert.equal(appVersionBadge("production"), "v8.10");
   assert.equal(appVersionBadge(""), "v8.10");
 });
@@ -67,10 +67,12 @@ test("both glass windows carry the locked-in frost, lettering, and filigree", ()
   assert.match(art, /lineWidth = 2\.5/);
   assert.match(art, /letterSpacing = "0.04em"/);
   assert.match(art, /lineJoin = "round"/);
-  assert.match(art, /M 78\.00 436\.00 C 108\.00 451\.00 181\.00 445\.00 256\.00 443\.00/);
+  assert.match(art, /M 78\.00 429\.00 C 108\.00 444\.00 190\.00 437\.00 265\.00 435\.00/);
+  assert.match(art, /M 319\.13 484\.08 C 313\.12 487\.89, 308\.23 491\.53, 304\.28 495\.49/);
   assert.match(art, /M 77\.18 663\.76 C 76\.16 710\.79 78\.20 756\.80 77\.18 802\.81/);
   assert.match(art, /M 279\.61 830\.41 C 318\.46 840\.63 345\.04 805\.87 336\.86 752\.71/);
-  assert.match(art, /196 - MELT_ORIGIN\.x, 497 - MELT_ORIGIN\.y/);
+  assert.match(art, /196 - MELT_ORIGIN\.x, 484 - MELT_ORIGIN\.y/);
+  assert.equal(art.includes("tendril"), false);
   assert.match(css, /\.gear-panel-nixie-live \{[^}]*z-index:\s*8/);
   assert.match(css, /\.melt-figure > \.melt-price-tag \{[^}]*z-index:\s*9/);
   assert.match(wheels, /<SteamMeltFog \/>/);
