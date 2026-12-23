@@ -2,24 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 
+import { SoundMixer } from "@/components/sound-mixer";
 import { scrollPageTo } from "@/components/page-snap";
-import {
-  COAST_SOUND_DEFAULTS,
-  COAST_SOUND_MIXES,
-  COAST_SOUND_MODE_LABELS,
-  COAST_SOUND_MODES,
-  COAST_SOUND_TONE_DEFAULT,
-  COAST_SOUND_TONE_MAX,
-  COAST_SOUND_TONE_MIN,
-  COAST_SOUND_TONE_STEP,
-  COAST_SOUND_VOLUME_DEFAULT,
-  COAST_SOUND_VOLUME_MAX,
-  COAST_SOUND_VOLUME_MIN,
-  COAST_SOUND_VOLUME_STEP,
-  type CoastSoundTune,
-  stepCoastSoundTone,
-  stepCoastSoundVolume,
-} from "@/lib/coast-sound";
 import {
   HALO_TUNE_DEFAULTS,
   HALO_TUNE_FIELDS,
@@ -30,24 +14,34 @@ import {
   REEL_TUNE_DEFAULTS,
   REEL_TUNE_FIELDS,
   type ReelTune,
-  clientCoastSoundTune,
   clientHaloTune,
   clientReelTune,
   rectsOverlap,
   resetReelTune,
-  setCoastSoundTune,
   setHaloTune,
   setReelTune,
   stepReelTune,
   subscribeReelTune,
   toggleReelPanel,
 } from "@/lib/reel-tune";
+import {
+  MIXER_DEFAULTS,
+  MIXER_GROUPS,
+  defaultMixerPercents,
+  readMixerPercents,
+  resetMixer,
+  subscribeMixer,
+  type MixerPercents,
+} from "@/lib/sound-mixer";
+import { APP_VERSION } from "@/lib/version";
 
 const REEL_IDS = ["reel-metal", "reel-weight", "reel-count"];
 
 type PanelField =
   | { kind: "reel"; key: keyof ReelTune; label: string; fallback: number }
   | { kind: "halo"; key: keyof HaloTune; label: string; fallback: number };
+
+type TuneDrawer = "physics" | "sounds" | null;
 
 /** Physics rows first, in their existing order, then the three halo sliders. */
 const PANEL_FIELDS: readonly PanelField[] = [
@@ -65,11 +59,6 @@ const PANEL_FIELDS: readonly PanelField[] = [
   })),
 ];
 
-function coastSoundSummary(coast: CoastSoundTune): string {
-  const mix = coast.coastSoundMix === "layer" ? "Layer" : "Swap";
-  return `${COAST_SOUND_MODE_LABELS[coast.coastSoundMode]} · ${mix} · ${coast.coastSoundVolume}%`;
-}
-
 /** Page position that centres all three reels in the band above the open dock, or null if they already fit there. */
 function reelsTargetScroll(dockTop: number): number | null {
   const rects = REEL_IDS.map((id) => document.querySelector(`[data-testid="${id}"]`))
@@ -86,15 +75,74 @@ function reelsTargetScroll(dockTop: number): number | null {
   return Math.min(max, Math.max(0, window.scrollY + shift));
 }
 
+function changedMark(current: number, fallback: number): string {
+  return current === fallback ? "" : " (changed)";
+}
+
+export function tuneCopySummary(
+  tune: ReelTune,
+  halo: HaloTune,
+  mixer: MixerPercents,
+  version = APP_VERSION,
+): string {
+  const lines = [`Bull-lion Tune ${version}`, "", "Reel physics"];
+  const changed: string[] = [];
+  for (const field of PANEL_FIELDS) {
+    const value = field.kind === "reel" ? tune[field.key] : halo[field.key];
+    lines.push(`${field.label}: ${value}${changedMark(value, field.fallback)}`);
+    if (value !== field.fallback) changed.push(`${field.label}: ${value} (default ${field.fallback})`);
+  }
+  lines.push("", "Sounds", `Master: ${mixer.master}${changedMark(mixer.master, MIXER_DEFAULTS.master)}`);
+  if (mixer.master !== MIXER_DEFAULTS.master) {
+    changed.push(`Master: ${mixer.master} (default ${MIXER_DEFAULTS.master})`);
+  }
+  for (const group of MIXER_GROUPS) {
+    lines.push(group.label);
+    for (const row of group.rows) {
+      const value = mixer[row.id];
+      const fallback = MIXER_DEFAULTS[row.id];
+      const suffix = row.id === "ratchetLowPass" || row.id === "freewheelLowPass" ? "%" : "";
+      lines.push(`${row.label}: ${value}${suffix}${changedMark(value, fallback)}`);
+      if (value !== fallback) changed.push(`${row.label}: ${value}${suffix} (default ${fallback}${suffix})`);
+    }
+  }
+  lines.push("", "Changed from defaults");
+  if (changed.length === 0) lines.push("None");
+  else lines.push(...changed);
+  return lines.join("\n");
+}
+
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    /* Fall through to the textarea copy. */
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.left = "-9999px";
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand("copy");
+  document.body.removeChild(area);
+}
+
 export function ReelTunePanel() {
   const [open, setOpen] = useState(false);
-  const [coastOpen, setCoastOpen] = useState(false);
+  const [drawer, setDrawer] = useState<TuneDrawer>(null);
   const [index, setIndex] = useState(0);
+  const [copied, setCopied] = useState(false);
   const tune = useSyncExternalStore(subscribeReelTune, clientReelTune, () => REEL_TUNE_DEFAULTS);
   const halo = useSyncExternalStore(subscribeReelTune, clientHaloTune, () => HALO_TUNE_DEFAULTS);
-  const coast = useSyncExternalStore(subscribeReelTune, clientCoastSoundTune, () => COAST_SOUND_DEFAULTS);
+  const mixer = useSyncExternalStore(subscribeMixer, readMixerPercents, defaultMixerPercents);
   const dockRef = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<number | null>(null);
+  const copyTimer = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const dock = dockRef.current;
@@ -130,8 +178,6 @@ export function ReelTunePanel() {
     };
     let frame = 0;
     const schedule = () => {
-      // Hide for this frame. The scroll event can run before geometry moves,
-      // so the show-or-keep decision waits until the next paint.
       dock.dataset.clear = "false";
       if (frame) return;
       frame = window.requestAnimationFrame(update);
@@ -162,7 +208,13 @@ export function ReelTunePanel() {
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [open]);
+  }, [open, drawer]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+    };
+  }, []);
 
   return (
     <ReelTuneDock
@@ -171,18 +223,27 @@ export function ReelTunePanel() {
       index={index}
       tune={tune}
       halo={halo}
-      coast={coast}
-      coastOpen={coastOpen}
+      drawer={drawer}
+      copied={copied}
       onStep={(dir) => setIndex((i) => (i + dir + PANEL_FIELDS.length) % PANEL_FIELDS.length)}
       onToggle={() => {
         setOpen((value) => toggleReelPanel(value));
-        setCoastOpen(false);
+        setDrawer(null);
+        setCopied(false);
       }}
-      onCoastToggle={() => setCoastOpen((value) => !value)}
+      onDrawer={(next) => setDrawer((current) => (current === next ? null : next))}
       onTune={(next) => setReelTune(next)}
       onHalo={(next) => setHaloTune(next)}
-      onCoast={(next) => setCoastSoundTune(next)}
-      onReset={() => resetReelTune()}
+      onCopy={async () => {
+        await writeClipboard(tuneCopySummary(tune, halo, mixer));
+        setCopied(true);
+        if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+        copyTimer.current = window.setTimeout(() => setCopied(false), 1500);
+      }}
+      onReset={() => {
+        resetReelTune();
+        resetMixer();
+      }}
     />
   );
 }
@@ -193,14 +254,14 @@ export function ReelTuneDock({
   index,
   tune,
   halo = HALO_TUNE_DEFAULTS,
-  coast = COAST_SOUND_DEFAULTS,
-  coastOpen = false,
+  drawer = null,
+  copied = false,
   onStep,
   onToggle,
+  onDrawer,
   onTune,
   onHalo,
-  onCoast,
-  onCoastToggle,
+  onCopy,
   onReset,
 }: {
   dockRef?: Ref<HTMLDivElement>;
@@ -208,14 +269,14 @@ export function ReelTuneDock({
   index?: number;
   tune: ReelTune;
   halo?: HaloTune;
-  coast?: CoastSoundTune;
-  coastOpen?: boolean;
+  drawer?: TuneDrawer;
+  copied?: boolean;
   onStep?: (dir: -1 | 1) => void;
   onToggle: () => void;
+  onDrawer?: (next: Exclude<TuneDrawer, null>) => void;
   onTune: (next: Partial<ReelTune>) => void;
   onHalo?: (next: HaloTune) => void;
-  onCoast?: (next: Partial<CoastSoundTune>) => void;
-  onCoastToggle?: () => void;
+  onCopy?: () => void;
   onReset: () => void;
 }) {
   const field = PANEL_FIELDS[index ?? 0] ?? PANEL_FIELDS[0];
@@ -224,6 +285,8 @@ export function ReelTuneDock({
     if (field.kind === "reel") onTune(stepReelTune(tune, field.key, direction));
     else onHalo?.(stepHaloTune(halo, field.key, direction));
   };
+  const physicsOpen = drawer === "physics";
+  const soundsOpen = drawer === "sounds";
   return (
     <div className="reel-tune-dock" data-open={open ? "true" : "false"} ref={dockRef}>
       {!open ? (
@@ -238,214 +301,99 @@ export function ReelTuneDock({
         </button>
       ) : (
         <section id="reel-tune-panel" className="reel-tune-panel" aria-label="Reel tuning">
-          <div className="reel-tune-nav">
-            <button type="button" className="reel-tune-step reel-tune-prev" aria-label="Previous setting" onClick={() => onStep?.(-1)}>
-              ‹
-            </button>
-            <div className="reel-tune-title">
-              <span className="reel-tune-label" id={`reel-tune-${field.key}`}>
-                {field.label}
-              </span>
+          <div className="reel-tune-topbar">
+            <span className="reel-tune-topbar-title">Tune</span>
+            <div className="reel-tune-topbar-actions">
+              <button type="button" className="reel-tune-copy-btn" onClick={onCopy}>
+                {copied ? "Copied!" : "Copy"}
+              </button>
+              <button type="button" className="reel-tune-reset" onClick={onReset}>
+                Reset
+              </button>
+              <button
+                type="button"
+                className="reel-tune-toggle"
+                aria-expanded={true}
+                aria-controls="reel-tune-panel"
+                onClick={onToggle}
+              >
+                Close
+              </button>
             </div>
-            <button type="button" className="reel-tune-step reel-tune-next" aria-label="Next setting" onClick={() => onStep?.(1)}>
-              ›
-            </button>
           </div>
-          <div className="reel-tune-adjust">
-            <button
-              type="button"
-              className="reel-tune-step"
-              aria-label={`Decrease ${field.label}`}
-              onClick={() => step(-1)}
-            >
-              −
-            </button>
-            <input
-              className="reel-tune-value"
-              aria-labelledby={`reel-tune-${field.key}`}
-              inputMode="decimal"
-              value={value}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                if (!Number.isFinite(next)) return;
-                if (field.kind === "reel") onTune({ [field.key]: next });
-                else onHalo?.({ ...halo, [field.key]: next });
-              }}
-            />
-            <button
-              type="button"
-              className="reel-tune-step"
-              aria-label={`Increase ${field.label}`}
-              onClick={() => step(1)}
-            >
-              +
-            </button>
-            <span className="reel-tune-default">Default {field.fallback}</span>
-          </div>
-          <div className="reel-tune-coast">
-            <button
-              type="button"
-              className="reel-tune-coast-toggle"
-              aria-expanded={coastOpen}
-              aria-controls="reel-tune-coast-body"
-              aria-label="Coast sound"
-              onClick={onCoastToggle}
-            >
-              <span className="reel-tune-coast-toggle-title">Coast sound</span>
-              <span className="reel-tune-coast-summary">{coastSoundSummary(coast)}</span>
-              <span className="reel-tune-coast-arrow" aria-hidden="true">
-                {coastOpen ? "▴" : "▾"}
-              </span>
-            </button>
-            {coastOpen ? (
-              <div id="reel-tune-coast-body" className="reel-tune-coast-body">
-                <div className="reel-tune-coast-mode" role="group" aria-label="Free-coast sound">
-                  <div className="reel-tune-coast-head">
-                    <span className="reel-tune-coast-label" id="reel-tune-coast-sound">
-                      Free-coast sound
-                    </span>
-                    <span className="reel-tune-default">Default Freewheel ticks</span>
-                  </div>
-                  <div className="reel-tune-coast-switch">
-                    {COAST_SOUND_MODES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className="reel-tune-coast-option"
-                        aria-pressed={coast.coastSoundMode === mode}
-                        onClick={() => onCoast?.({ coastSoundMode: mode })}
-                      >
-                        {COAST_SOUND_MODE_LABELS[mode]}
-                      </button>
-                    ))}
-                  </div>
+          <button
+            type="button"
+            className="reel-tune-drawer-toggle"
+            aria-expanded={physicsOpen}
+            aria-controls="reel-tune-physics"
+            onClick={() => onDrawer?.("physics")}
+          >
+            <span>Reel physics</span>
+            <span aria-hidden="true">{physicsOpen ? "▴" : "▾"}</span>
+          </button>
+          {physicsOpen ? (
+            <div id="reel-tune-physics" className="reel-tune-physics">
+              <div className="reel-tune-nav">
+                <button type="button" className="reel-tune-step reel-tune-prev" aria-label="Previous setting" onClick={() => onStep?.(-1)}>
+                  ‹
+                </button>
+                <div className="reel-tune-title">
+                  <span className="reel-tune-label" id={`reel-tune-${field.key}`}>
+                    {field.label}
+                  </span>
                 </div>
-                <div className="reel-tune-coast-mode" role="group" aria-label="Coast mix">
-                  <div className="reel-tune-coast-head">
-                    <span className="reel-tune-coast-label">Coast mix</span>
-                    <span className="reel-tune-default">Default Layer</span>
-                  </div>
-                  <div className="reel-tune-coast-switch">
-                    {COAST_SOUND_MIXES.map((mix) => (
-                      <button
-                        key={mix}
-                        type="button"
-                        className="reel-tune-coast-option"
-                        aria-pressed={coast.coastSoundMix === mix}
-                        onClick={() => onCoast?.({ coastSoundMix: mix })}
-                      >
-                        {mix === "layer" ? "Layer" : "Swap"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="reel-tune-coast-speed">
-                  <div className="reel-tune-coast-head">
-                    <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-volume">
-                      Coast sound volume
-                    </label>
-                    <span className="reel-tune-default">Default {COAST_SOUND_VOLUME_DEFAULT}</span>
-                  </div>
-                  <div className="reel-tune-coast-speed-row">
-                    <button
-                      type="button"
-                      className="reel-tune-step"
-                      aria-label="Decrease Coast sound volume"
-                      onClick={() => onCoast?.(stepCoastSoundVolume(coast, -1))}
-                    >
-                      −
-                    </button>
-                    <input
-                      id="reel-tune-coast-volume"
-                      className="reel-tune-coast-slider"
-                      type="range"
-                      min={COAST_SOUND_VOLUME_MIN}
-                      max={COAST_SOUND_VOLUME_MAX}
-                      step={COAST_SOUND_VOLUME_STEP}
-                      value={coast.coastSoundVolume}
-                      aria-valuemin={COAST_SOUND_VOLUME_MIN}
-                      aria-valuemax={COAST_SOUND_VOLUME_MAX}
-                      aria-valuenow={coast.coastSoundVolume}
-                      aria-valuetext={`${coast.coastSoundVolume}%`}
-                      onChange={(event) => {
-                        const next = Number(event.target.value);
-                        if (!Number.isFinite(next)) return;
-                        onCoast?.({ coastSoundVolume: next });
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="reel-tune-step"
-                      aria-label="Increase Coast sound volume"
-                      onClick={() => onCoast?.(stepCoastSoundVolume(coast, 1))}
-                    >
-                      +
-                    </button>
-                    <span className="reel-tune-coast-value">{coast.coastSoundVolume}</span>
-                  </div>
-                </div>
-                <div className="reel-tune-coast-speed">
-                  <div className="reel-tune-coast-head">
-                    <label className="reel-tune-coast-label" htmlFor="reel-tune-coast-tone">
-                      Tone / Muffle
-                    </label>
-                    <span className="reel-tune-default">Default {COAST_SOUND_TONE_DEFAULT}</span>
-                  </div>
-                  <div className="reel-tune-coast-speed-row">
-                    <button
-                      type="button"
-                      className="reel-tune-step"
-                      aria-label="Decrease Tone / Muffle"
-                      onClick={() => onCoast?.({ coastSoundTone: stepCoastSoundTone(coast, -1).coastSoundTone })}
-                    >
-                      −
-                    </button>
-                    <input
-                      id="reel-tune-coast-tone"
-                      className="reel-tune-coast-slider"
-                      type="range"
-                      min={COAST_SOUND_TONE_MIN}
-                      max={COAST_SOUND_TONE_MAX}
-                      step={COAST_SOUND_TONE_STEP}
-                      value={coast.coastSoundTone}
-                      aria-valuemin={COAST_SOUND_TONE_MIN}
-                      aria-valuemax={COAST_SOUND_TONE_MAX}
-                      aria-valuenow={coast.coastSoundTone}
-                      aria-valuetext={`${coast.coastSoundTone}%`}
-                      onChange={(event) => {
-                        const next = Number(event.target.value);
-                        if (!Number.isFinite(next)) return;
-                        onCoast?.({ coastSoundTone: next });
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="reel-tune-step"
-                      aria-label="Increase Tone / Muffle"
-                      onClick={() => onCoast?.({ coastSoundTone: stepCoastSoundTone(coast, 1).coastSoundTone })}
-                    >
-                      +
-                    </button>
-                    <span className="reel-tune-coast-value">{coast.coastSoundTone}</span>
-                  </div>
-                </div>
+                <button type="button" className="reel-tune-step reel-tune-next" aria-label="Next setting" onClick={() => onStep?.(1)}>
+                  ›
+                </button>
               </div>
-            ) : null}
-          </div>
-          <div className="reel-tune-actions">
-            <button type="button" className="reel-tune-reset" onClick={onReset}>
-              Reset
-            </button>
-            <button
-              type="button"
-              className="reel-tune-toggle"
-              aria-expanded={true}
-              aria-controls="reel-tune-panel"
-              onClick={onToggle}
-            >
-              Close
-            </button>
-          </div>
+              <div className="reel-tune-adjust">
+                <button
+                  type="button"
+                  className="reel-tune-step"
+                  aria-label={`Decrease ${field.label}`}
+                  onClick={() => step(-1)}
+                >
+                  −
+                </button>
+                <input
+                  className="reel-tune-value"
+                  aria-labelledby={`reel-tune-${field.key}`}
+                  inputMode="decimal"
+                  value={value}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (!Number.isFinite(next)) return;
+                    if (field.kind === "reel") onTune({ [field.key]: next });
+                    else onHalo?.({ ...halo, [field.key]: next });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="reel-tune-step"
+                  aria-label={`Increase ${field.label}`}
+                  onClick={() => step(1)}
+                >
+                  +
+                </button>
+                <span className="reel-tune-default">Default {field.fallback}</span>
+              </div>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            className="reel-tune-drawer-toggle"
+            aria-expanded={soundsOpen}
+            aria-controls="reel-tune-sounds"
+            onClick={() => onDrawer?.("sounds")}
+          >
+            <span>Sounds</span>
+            <span aria-hidden="true">{soundsOpen ? "▴" : "▾"}</span>
+          </button>
+          {soundsOpen ? (
+            <div id="reel-tune-sounds" className="reel-tune-sounds">
+              <SoundMixer />
+            </div>
+          ) : null}
         </section>
       )}
     </div>

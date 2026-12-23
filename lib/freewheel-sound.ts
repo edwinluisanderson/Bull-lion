@@ -29,7 +29,7 @@ export const FREEWHEEL_TICK_URLS = [
   "/sounds/freewheel-tick-09.wav",
 ] as const;
 
-export const COAST_SOUND_URLS = [FREEWHEEL_LOOP_URL, ...FORTUNE_CLIP_URLS, ...FREEWHEEL_TICK_URLS] as const;
+export const COAST_SOUND_URLS = [...FREEWHEEL_TICK_URLS] as const;
 
 /** Fade used on the freewheel loop so a start or stop does not click. */
 export const FREEWHEEL_FADE_S = 0.025;
@@ -135,21 +135,15 @@ export function pickFortuneIndex(count: number, previous: number, random: () => 
 }
 
 function loadClips(ctx: AudioContext): Promise<void> {
-  if (loopBuffer && fortuneBuffers.every(Boolean) && tickBuffers.every(Boolean)) return Promise.resolve();
+  if (tickBuffers.every(Boolean)) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
-    loopBuffer = (await decodeSoundClip(ctx, FREEWHEEL_LOOP_URL)) ?? loopBuffer;
-    await Promise.all(
-      FORTUNE_CLIP_URLS.map(async (url, index) => {
-        fortuneBuffers[index] = (await decodeSoundClip(ctx, url)) ?? fortuneBuffers[index];
-      }),
-    );
     await Promise.all(
       FREEWHEEL_TICK_URLS.map(async (url, index) => {
         tickBuffers[index] = (await decodeSoundClip(ctx, url)) ?? tickBuffers[index];
       }),
     );
-    if (!loopBuffer || fortuneBuffers.every((clip) => clip === null) || tickBuffers.every((clip) => clip === null)) {
+    if (tickBuffers.every((clip) => clip === null)) {
       loading = null;
     }
   })();
@@ -355,6 +349,17 @@ export function playFreewheelTick(
   } catch {
     return false;
   }
+}
+
+/** One freewheel tick at the locked v8.8 coast level, for the mixer preview. */
+export function playFreewheelPreview(): void {
+  try {
+    const ctx = reelAudioContext();
+    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
+  } catch {
+    /* Audio is optional. */
+  }
+  playFreewheelTick(18, 10, Math.random, 0.1);
 }
 
 /** One fortune-wheel tick on the spin bus. Silent when sound is off or the tab is hidden. */

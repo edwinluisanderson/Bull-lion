@@ -1,11 +1,12 @@
 import { playDeleteHornPreview } from "@/lib/delete-alarm";
-import { playFlapPreview } from "@/lib/flap-sound";
-import { playLeverPreview } from "@/lib/lever-sound";
+import { playDeleteClunkPreview, playDownloadTickPreview, playFlapPreview } from "@/lib/flap-sound";
+import { playFreewheelPreview } from "@/lib/freewheel-sound";
+import { playLeverPreview, playLeverSnapPreview, playPageScrollPreview } from "@/lib/lever-sound";
 import { playLockPreview } from "@/lib/lock-sound";
-import { playReelClick } from "@/lib/reel-click";
+import { playGrayStopPreview, playLandingPreview, playRatchetPreview } from "@/lib/reel-click";
 import { readMixerPercents, type MixerControl } from "@/lib/sound-mixer";
 import { playCoinsPreview } from "@/lib/spin-overlay";
-import { playStretchPop } from "@/lib/stretch-pop";
+import { playBoardLiftPop, playStretchPop } from "@/lib/stretch-pop";
 
 /**
  * Gap between preview hits. Each one is longer than that channel's sample,
@@ -14,36 +15,96 @@ import { playStretchPop } from "@/lib/stretch-pop";
  */
 export const PREVIEW_INTERVAL_MS: Record<MixerControl, number> = {
   master: 240,
-  deleteHorn: 2100,
+  ratchet: 240,
+  ratchetLowPass: 240,
+  freewheel: 240,
+  freewheelLowPass: 240,
+  landingTick: 280,
+  grayStopTick: 240,
+  stretchPops: 360,
+  leverTick: 300,
+  leverSnap: 300,
   coins: 720,
+  lockStart: 280,
+  lockMiddle: 280,
+  lockEnd: 480,
+  deleteClunk: 500,
+  deleteHorn: 2100,
+  boardLiftPop: 280,
   flaps: 240,
+  downloadTick: 240,
+  pageScrollClicks: 240,
   reels: 240,
   lever: 300,
   lock: 480,
   pops: 360,
 };
 
-/** One sample at the current mix. Master borrows a reel click. */
+/** One sample at the current mix. Master borrows a ratchet click. */
 export function playMixerSample(control: MixerControl): void {
   switch (control) {
     case "master":
-    case "reels":
-      playReelClick(false, false, true);
+    case "ratchet":
+    case "ratchetLowPass":
+      playRatchetPreview();
       return;
-    case "deleteHorn":
-      playDeleteHornPreview();
+    case "freewheel":
+    case "freewheelLowPass":
+      playFreewheelPreview();
+      return;
+    case "landingTick":
+      playLandingPreview();
+      return;
+    case "grayStopTick":
+      playGrayStopPreview();
+      return;
+    case "stretchPops":
+      playStretchPop();
+      return;
+    case "leverTick":
+      playLeverPreview();
+      return;
+    case "leverSnap":
+      playLeverSnapPreview();
       return;
     case "coins":
       playCoinsPreview();
       return;
+    case "lockStart":
+      playLockPreview("start");
+      return;
+    case "lockMiddle":
+      playLockPreview("middle");
+      return;
+    case "lockEnd":
+      playLockPreview("end");
+      return;
+    case "deleteClunk":
+      playDeleteClunkPreview();
+      return;
+    case "deleteHorn":
+      playDeleteHornPreview();
+      return;
+    case "boardLiftPop":
+      playBoardLiftPop();
+      return;
     case "flaps":
       playFlapPreview();
+      return;
+    case "downloadTick":
+      playDownloadTickPreview();
+      return;
+    case "pageScrollClicks":
+      playPageScrollPreview();
+      return;
+    case "reels":
+      playRatchetPreview();
       return;
     case "lever":
       playLeverPreview();
       return;
     case "lock":
-      playLockPreview();
+      playLockPreview("end");
       return;
     case "pops":
       playStretchPop();
@@ -109,7 +170,7 @@ export function createMixerPreview(deps: {
 
   function playIf(control: MixerControl, dedupe: boolean): void {
     const level = deps.percent(control);
-    if (!(level > 0)) return;
+    if (control !== "ratchetLowPass" && control !== "freewheelLowPass" && !(level > 0)) return;
     if (dedupe && lastPlayed?.control === control && lastPlayed.percent === level) return;
     lastPlayed = { control, percent: level };
     deps.play(control);
@@ -201,7 +262,14 @@ export function mixerPreview(): MixerPreview {
   if (!shared) {
     shared = createMixerPreview({
       play: playMixerSample,
-      percent: (control) => readMixerPercents()[control],
+      percent: (control) => {
+        const levels = readMixerPercents();
+        if (control === "reels") return levels.ratchet;
+        if (control === "lever") return levels.leverTick;
+        if (control === "lock") return levels.lockEnd;
+        if (control === "pops") return levels.stretchPops;
+        return levels[control];
+      },
     });
   }
   return shared;

@@ -385,7 +385,7 @@ test("the tune toggle opens and closes the panel", () => {
   assert.match(closed, />Tune</);
   assert.equal(closed.includes("Reset"), false);
   assert.equal(closed.includes("Flick distance"), false);
-  const open = renderToStaticMarkup(createElement(ReelTuneDock, { ...props, open: true }));
+  const open = renderToStaticMarkup(createElement(ReelTuneDock, { ...props, open: true, drawer: "physics" }));
   assert.match(open, /aria-expanded="true"/);
   assert.match(open, />Close</);
   assert.match(open, /Max speed \(faces\/sec\)/);
@@ -397,7 +397,7 @@ test("the tune toggle opens and closes the panel", () => {
   assert.match(open, />Reset</);
   assert.match(open, /reel-tune-panel/);
   for (const [index, field] of REEL_TUNE_FIELDS.entries()) {
-    const html = renderToStaticMarkup(createElement(ReelTuneDock, { ...props, open: true, index }));
+    const html = renderToStaticMarkup(createElement(ReelTuneDock, { ...props, open: true, index, drawer: "physics" }));
     assert.equal(html.includes(field.label), true, field.label);
     assert.match(html, />Reset</);
     assert.match(html, />Close</);

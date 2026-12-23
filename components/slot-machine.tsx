@@ -13,7 +13,6 @@ import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
 import { ReelHardware } from "@/components/reel-hardware";
 import { HeaderNameplate } from "@/components/header-nameplate";
-import { SoundMixer } from "@/components/sound-mixer";
 import { Readout } from "@/components/readout";
 import { Reel, type ReelSymbol } from "@/components/reel";
 import { ReelTunePanel } from "@/components/reel-tune-panel";
@@ -583,7 +582,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               </button>
             ) : null}
           </div>
-          <SoundMixer />
         </div>
         {lampCompare ? (
           <div className="lamp-compare">

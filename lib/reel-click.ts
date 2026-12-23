@@ -1,6 +1,7 @@
 import { coastMuffleFilter } from "@/lib/coast-tone";
 import { HAPTIC_MIN_GAP_MS, hapticStageSnap, reelTicksOpen, setReelTicksOpen } from "@/lib/haptics";
-import { mixerBus } from "@/lib/sound-mixer";
+import { ratchetMuffleFilter, ratchetToneActive } from "@/lib/ratchet-tone";
+import { mixerBus, type MixerChannel } from "@/lib/sound-mixer";
 
 /**
  * Pawl ticks cut from the slow opening of "Freewheel clicks" by donkpow,
@@ -54,8 +55,7 @@ let framePlays = 0;
 let lastClickAt = Number.NEGATIVE_INFINITY;
 let lastPawl = -1;
 let spinVoices = 0;
-let spinTrim: GainNode | null = null;
-let spinFilter: BiquadFilterNode | null = null;
+const spinBuses = new Map<MixerChannel, { trim: GainNode; filter: BiquadFilterNode }>();
 
 function audioCtor(): (new () => AudioContext) | null {
   if (typeof window === "undefined") return null;
@@ -162,37 +162,46 @@ export function pawlPlaybackRate(landing: boolean, random: () => number = Math.r
   return min + random() * (max - min);
 }
 
-function ensureSpinBus(ctx: AudioContext): GainNode | null {
-  if (spinTrim && spinFilter) return spinTrim;
+function makeSpinBus(ctx: AudioContext, channel: MixerChannel): { trim: GainNode; filter: BiquadFilterNode } | null {
   try {
-    spinTrim = ctx.createGain();
-    spinTrim.gain.value = 1;
-    spinFilter = ctx.createBiquadFilter();
-    spinFilter.type = "lowpass";
-    spinFilter.Q.value = SPIN_LOWPASS_Q;
-    spinFilter.frequency.value = SPIN_OPEN_HZ;
-    spinTrim.connect(spinFilter);
-    spinFilter.connect(mixerBus(ctx, "reels"));
-    return spinTrim;
+    const trim = ctx.createGain();
+    trim.gain.value = 1;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.Q.value = SPIN_LOWPASS_Q;
+    filter.frequency.value = spinVoices > 0 ? SPIN_LOWPASS_HZ : SPIN_OPEN_HZ;
+    trim.connect(filter);
+    filter.connect(mixerBus(ctx, channel));
+    return { trim, filter };
   } catch {
-    spinTrim = null;
-    spinFilter = null;
     return null;
   }
+}
+
+function ensureChannelSpinBus(ctx: AudioContext, channel: MixerChannel): GainNode | null {
+  const existing = spinBuses.get(channel);
+  if (existing) return existing.trim;
+  const made = makeSpinBus(ctx, channel);
+  if (!made) return null;
+  spinBuses.set(channel, made);
+  return made.trim;
 }
 
 function rampSpinFilter(closed: boolean): void {
   const ctx = getContext();
   if (!ctx) return;
-  const bus = ensureSpinBus(ctx);
-  if (!bus || !spinFilter) return;
+  ensureChannelSpinBus(ctx, "ratchet");
+  ensureChannelSpinBus(ctx, "grayStopTick");
+  ensureChannelSpinBus(ctx, "freewheel");
   try {
     const now = ctx.currentTime;
-    const freq = spinFilter.frequency;
     const target = closed ? SPIN_LOWPASS_HZ : SPIN_OPEN_HZ;
-    freq.cancelScheduledValues(now);
-    freq.setValueAtTime(freq.value, now);
-    freq.setTargetAtTime(target, now, SPIN_FILTER_RAMP_S);
+    for (const bus of spinBuses.values()) {
+      const freq = bus.filter.frequency;
+      freq.cancelScheduledValues(now);
+      freq.setValueAtTime(freq.value, now);
+      freq.setTargetAtTime(target, now, SPIN_FILTER_RAMP_S);
+    }
   } catch {
     /* Audio is optional. */
   }
@@ -200,7 +209,22 @@ function rampSpinFilter(closed: boolean): void {
 
 /** Shared spin bus. Coast loops and fortune ticks enter here so they follow the same lowpass. */
 export function reelSpinBus(ctx: AudioContext): AudioNode {
-  return ensureSpinBus(ctx) ?? mixerBus(ctx, "reels");
+  return ensureChannelSpinBus(ctx, "freewheel") ?? mixerBus(ctx, "freewheel");
+}
+
+function clickChannel(
+  dull: boolean,
+  landing: boolean,
+  force: boolean,
+  spin: boolean,
+  muffle: boolean,
+  previewRatchet: boolean,
+): MixerChannel {
+  if (previewRatchet) return "ratchet";
+  if (force && !landing && !dull && !spin && !muffle) return "leverSnap";
+  if (landing) return "landingTick";
+  if (dull) return "grayStopTick";
+  return "ratchet";
 }
 
 /** One reel entered or left a multi-stop spin. The bus filters only while any reel is spinning. */
@@ -230,6 +254,7 @@ function startVoice(
   rate: number,
   spin: boolean,
   muffle = false,
+  channel: MixerChannel = "ratchet",
 ): void {
   const source = ctx.createBufferSource();
   source.buffer = clip;
@@ -237,8 +262,16 @@ function startVoice(
   const gain = ctx.createGain();
   gain.gain.value = gainValue;
   source.connect(gain);
-  const output = spin ? (ensureSpinBus(ctx) ?? mixerBus(ctx, "reels")) : mixerBus(ctx, "reels");
-  gain.connect(muffle ? coastMuffleFilter(ctx, output) : output);
+  const dry = mixerBus(ctx, channel);
+  try {
+    const output = spin ? (ensureChannelSpinBus(ctx, channel) ?? dry) : dry;
+    let dest: AudioNode = output;
+    if (muffle) dest = coastMuffleFilter(ctx, dest);
+    else if (channel === "ratchet" && !spin && ratchetToneActive()) dest = ratchetMuffleFilter(ctx, dest);
+    gain.connect(dest);
+  } catch {
+    gain.connect(dry);
+  }
   source.start();
 }
 
@@ -257,16 +290,17 @@ export function playReelClick(
   landing = false,
   gainScale = 1,
   muffle = false,
+  previewRatchet = false,
 ): void {
   const now = typeof performance !== "undefined" ? performance.now() : Date.now();
   if (!landing && !force && (!reelTicksOpen() || now - lastClickAt < HAPTIC_MIN_GAP_MS)) return;
-  if (!landing) lastClickAt = now;
   try {
     const ctx = getContext();
     if (!ctx || pawlBuffers.length === 0) {
       if (ctx) void load(ctx);
       return;
     }
+    if (!landing) lastClickAt = now;
     if (!landing && !allowThisFrame()) return;
     if (landing) lastClickAt = now;
     if (ctx.state === "suspended") void ctx.resume().catch(() => {});
@@ -277,10 +311,11 @@ export function playReelClick(
     if (!(scale > 0)) return;
     const pawlGain = (landing ? LANDING_PAWL_GAIN : PAWL_GAIN) * (dull ? REEL_CLICK_DULL : 1) * scale;
     const clip = pawlBuffers[index];
-    if (clip) startVoice(ctx, clip, pawlGain, rate, spin && !landing, muffle);
+    const channel = clickChannel(dull, landing, force, spin && !landing, muffle, previewRatchet);
+    if (clip) startVoice(ctx, clip, pawlGain, rate, spin && !landing, muffle, channel);
     if (!dull && knockBuffer) {
       const knockGain = (landing ? LANDING_KNOCK_GAIN : KNOCK_GAIN) * scale;
-      startVoice(ctx, knockBuffer, knockGain, rate, spin && !landing, muffle);
+      startVoice(ctx, knockBuffer, knockGain, rate, spin && !landing, muffle, channel);
     }
   } catch {
     /* Audio is optional. */
@@ -291,6 +326,21 @@ export function playReelClick(
 export function reelSnap(): void {
   hapticStageSnap();
   playReelClick(false, false, true);
+}
+
+/** Dry ratchet tick for the mixer preview. */
+export function playRatchetPreview(): void {
+  playReelClick(false, false, true, false, 1, false, true);
+}
+
+/** Landing tick for the mixer preview. */
+export function playLandingPreview(): void {
+  playReelClick(false, false, true, true);
+}
+
+/** Gray-stop tick for the mixer preview. */
+export function playGrayStopPreview(): void {
+  playReelClick(false, true, true);
 }
 
 export function resetReelClickForTests(): void {
@@ -305,6 +355,5 @@ export function resetReelClickForTests(): void {
   lastPawl = -1;
   setReelTicksOpen(true);
   spinVoices = 0;
-  spinTrim = null;
-  spinFilter = null;
+  spinBuses.clear();
 }

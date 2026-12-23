@@ -290,12 +290,12 @@ test("the tune dock keeps the 15 physics rows and adds the three halo sliders af
     onTune() {},
     onReset() {},
   };
-  const first = renderToStaticMarkup(createElement(ReelTuneDock, { ...props, open: true, index: 0 }));
+  const first = renderToStaticMarkup(createElement(ReelTuneDock, { ...props, open: true, index: 0, drawer: "physics" }));
   assert.match(first, /Max speed \(faces\/sec\)/);
   assert.equal(first.includes("Halo fade start"), false);
   for (const [offset, field] of HALO_TUNE_FIELDS.entries()) {
     const html = renderToStaticMarkup(
-      createElement(ReelTuneDock, { ...props, open: true, index: REEL_TUNE_FIELDS.length + offset }),
+      createElement(ReelTuneDock, { ...props, open: true, index: REEL_TUNE_FIELDS.length + offset, drawer: "physics" }),
     );
     assert.equal(html.includes(field.label), true, field.label);
     assert.match(html, new RegExp(`Default ${field.fallback}`));
