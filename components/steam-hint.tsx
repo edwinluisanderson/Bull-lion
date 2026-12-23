@@ -1,19 +1,34 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { scrollPageTo } from "@/components/page-snap";
 import {
   dismissSteamHint,
   hydrateSteamHint,
   resetSteamHint,
+  STEAM_HINT_CLEAR_MS,
+  steamHintClearElapsed,
   steamHintPhase,
   subscribeSteamHint,
   type SteamHintPhase,
 } from "@/lib/steam-hint";
+import { buildFogField, fogAlpha, fogThreshold, type FogKind } from "@/lib/steam-fog-field";
 
 const HINT_FONT = 'var(--font-finger-paint), "Finger Paint", cursive, sans-serif';
 const DISMISS_HIT = ".reel-column, .reel-viewport, .pull-ball, .pull-ball-hit, .pull-handle";
+const FEATHER = 0.08;
+const fieldCache = new Map<string, ReturnType<typeof buildFogField>>();
+const artCache = new Map<string, Uint8ClampedArray>();
+
+function cachedField(kind: FogKind, width: number, height: number) {
+  const key = `${kind}:${width}x${height}`;
+  const hit = fieldCache.get(key);
+  if (hit) return hit;
+  const field = buildFogField(width, height, kind);
+  fieldCache.set(key, field);
+  return field;
+}
 
 const MW = 296;
 const MH = 76;
@@ -69,7 +84,7 @@ const REEL_ARROWS: { d: string; w: number }[] = [
 ];
 
 function useSteamHintPhase(): SteamHintPhase {
-  const [phase, setPhase] = useState<SteamHintPhase>("boot");
+  const [phase, setPhase] = useState<SteamHintPhase>(() => steamHintPhase());
   useEffect(() => {
     hydrateSteamHint();
     const sync = () => setPhase(steamHintPhase());
@@ -79,133 +94,217 @@ function useSteamHintPhase(): SteamHintPhase {
   return phase;
 }
 
-function HintText({
-  x,
-  y,
-  size,
-  children,
-}: {
-  x: number;
-  y: number;
-  size: number;
-  children: string;
-}) {
-  const shared = {
-    x,
-    y,
-    textAnchor: "middle" as const,
-    letterSpacing: "0.04em",
-    strokeLinejoin: "round" as const,
-    strokeLinecap: "round" as const,
-    paintOrder: "stroke",
-    fontSize: size,
-    fontFamily: HINT_FONT,
-  };
-  return (
-    <>
-      <text {...shared} fill="#ffffff" stroke="#ffffff" strokeWidth="5.1">
-        {children}
-      </text>
-      <text {...shared} fill="#0a2024" stroke="#0a2024" strokeWidth="2.5">
-        {children}
-      </text>
-    </>
-  );
+function fingerFamily(): string {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--font-finger-paint").trim();
+  return raw ? `${raw}, "Finger Paint", cursive, sans-serif` : HINT_FONT;
 }
 
-function HintPath({ d, w }: { d: string; w: number }) {
-  return (
-    <>
-      <path d={d} fill="none" stroke="#ffffff" strokeWidth={w + 2.6} strokeLinecap="round" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke="#0a2024" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
-    </>
-  );
+function paintHintText(
+  ctx: CanvasRenderingContext2D,
+  family: string,
+  x: number,
+  y: number,
+  size: number,
+  copy: string,
+): void {
+  ctx.font = `400 ${size}px ${family}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.letterSpacing = "0.04em";
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = "#ffffff";
+  ctx.lineWidth = 5.1;
+  ctx.strokeText(copy, x, y);
+  ctx.fillText(copy, x, y);
+  ctx.strokeStyle = "#0a2024";
+  ctx.fillStyle = "#0a2024";
+  ctx.lineWidth = 2.5;
+  ctx.strokeText(copy, x, y);
+  ctx.fillText(copy, x, y);
 }
 
-function FogShell({
-  kind,
-  viewBox,
-  children,
-}: {
-  kind: "melt" | "reels";
-  viewBox: string;
-  children: ReactNode;
-}) {
+async function bakeArt(kind: FogKind, cssW: number, cssH: number, dpr: number): Promise<HTMLCanvasElement> {
+  await document.fonts.ready;
+  const family = fingerFamily();
+  try {
+    await document.fonts.load(`400 29px ${family}`);
+  } catch {
+    /* The bake still waits for fonts.ready. */
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(cssW * dpr));
+  canvas.height = Math.max(1, Math.round(cssH * dpr));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  // Natural proportions: viewBox 0 0 296 76 / 0 0 304 240, preserveAspectRatio xMidYMid meet.
+  const vbW = kind === "melt" ? 296 : 304;
+  const vbH = kind === "melt" ? 76 : 240;
+  const scale = Math.min(canvas.width / vbW, canvas.height / vbH);
+  ctx.setTransform(scale, 0, 0, scale, (canvas.width - vbW * scale) / 2, (canvas.height - vbH * scale) / 2);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const arrow of kind === "melt" ? MELT_ARROWS : REEL_ARROWS) {
+    const path = new Path2D(arrow.d);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = arrow.w + 2.6;
+    ctx.stroke(path);
+    ctx.strokeStyle = "#0a2024";
+    ctx.lineWidth = arrow.w;
+    ctx.stroke(path);
+  }
+  if (kind === "melt") paintHintText(ctx, family, MW * 0.42, MH * 0.78, 26, "start there");
+  else {
+    paintHintText(ctx, family, 130, 84, 29, "spin these");
+    paintHintText(ctx, family, 142, 198, 29, "pull that");
+  }
+  return canvas;
+}
+
+function paintFog(
+  ctx: CanvasRenderingContext2D,
+  field: ReturnType<typeof buildFogField>,
+  art: Uint8ClampedArray | null,
+  elapsedMs: number,
+  image: ImageData,
+): void {
+  const { cost, maxCost } = field;
+  const data = image.data;
+  const feather = Math.max(1.5, maxCost * FEATHER);
+  // Stay fully frosted at t = 0. The threshold starts below every cost.
+  const threshold = elapsedMs <= 0 ? -feather * 2 : fogThreshold(field, elapsedMs, STEAM_HINT_CLEAR_MS);
+  const artData = art;
+  for (let i = 0; i < cost.length; i += 1) {
+    const alpha = fogAlpha(cost[i]!, threshold, feather);
+    const edge = alpha > 0.08 && alpha < 0.92 ? (1 - Math.abs(alpha - 0.5) * 2) * 0.28 : 0;
+    const o = i * 4;
+    const frost = 196 + edge * 50;
+    data[o] = Math.min(255, frost);
+    data[o + 1] = Math.min(255, frost + 8);
+    data[o + 2] = Math.min(255, frost + 12);
+    data[o + 3] = Math.round(alpha * 214);
+    if (artData && artData[o + 3]! > 0 && alpha > 0) {
+      const ink = (artData[o + 3]! / 255) * alpha;
+      data[o] = Math.round(data[o]! * (1 - ink) + artData[o]! * ink);
+      data[o + 1] = Math.round(data[o + 1]! * (1 - ink) + artData[o + 1]! * ink);
+      data[o + 2] = Math.round(data[o + 2]! * (1 - ink) + artData[o + 2]! * ink);
+      data[o + 3] = Math.max(data[o + 3]!, Math.round(ink * 255));
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+function FogShell({ kind, copy }: { kind: FogKind; copy: string }) {
   const phase = useSteamHintPhase();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (phase !== "fogged" && phase !== "clearing") return;
+    const canvas = canvasRef.current;
+    const host = hostRef.current;
+    if (!canvas || !host) return;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+    let cancelled = false;
+    let frame = 0;
+    let field = buildFogField(1, 1, kind);
+    let art: Uint8ClampedArray | null = null;
+    let image: ImageData | null = null;
+
+    const resize = () => {
+      const rect = host.getBoundingClientRect();
+      const dpr = 1;
+      const width = Math.max(1, Math.round(rect.width * dpr));
+      const height = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      if (field.width !== width || field.height !== height) {
+        field = cachedField(kind, width, height);
+      }
+      const artKey = `${kind}:${width}x${height}`;
+      if (!art) art = artCache.get(artKey) ?? null;
+      if (!image || image.width !== width || image.height !== height) {
+        image = ctx.createImageData(width, height);
+      }
+      return { width, height, dpr, cssW: rect.width, cssH: rect.height };
+    };
+
+    const draw = (now: number) => {
+      if (cancelled) return;
+      const size = resize();
+      const elapsed = phase === "clearing" ? steamHintClearElapsed(now) : 0;
+      const progress = phase === "clearing" ? Math.min(1, elapsed / STEAM_HINT_CLEAR_MS) : 0;
+      host.style.setProperty("--steam-t", progress.toFixed(4));
+      host.dataset.steamT = progress.toFixed(3);
+      if (image) paintFog(ctx, field, art && art.length === size.width * size.height * 4 ? art : null, phase === "clearing" ? elapsed : 0, image);
+      if (phase === "clearing" && elapsed < STEAM_HINT_CLEAR_MS) frame = requestAnimationFrame(draw);
+    };
+
+    const boot = async () => {
+      const size = resize();
+      if (image) {
+        paintFog(ctx, field, null, phase === "clearing" ? steamHintClearElapsed() : 0, image);
+      }
+      if (!cancelled) frame = requestAnimationFrame(draw);
+      const artKey = `${kind}:${size.width}x${size.height}`;
+      const cached = artCache.get(artKey);
+      if (cached) {
+        art = cached;
+        return;
+      }
+      try {
+        const baked = await bakeArt(kind, size.cssW, size.cssH, size.dpr);
+        const pixels = baked.getContext("2d")?.getImageData(0, 0, baked.width, baked.height).data ?? null;
+        if (pixels) artCache.set(artKey, pixels);
+        if (!cancelled) art = pixels;
+      } catch {
+        art = null;
+      }
+    };
+    void boot();
+    const observer = new ResizeObserver(() => {
+      const rect = host.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const height = Math.max(1, Math.round(rect.height));
+      if (field.width === width && field.height === height) return;
+      art = null;
+      void boot();
+    });
+    observer.observe(host);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [kind, phase]);
+
   if (phase !== "fogged" && phase !== "clearing") return null;
-  const filterId = `steam-organic-${kind}`;
-  const maskId = `steam-mask-${kind}`;
   return (
     <div
+      ref={hostRef}
       className={`steam-fog steam-fog-${kind}${phase === "clearing" ? " is-clearing" : ""}`}
       data-steam-fog={kind}
+      data-fog-state={phase}
+      data-hint-copy={copy}
       aria-hidden="true"
     >
-      <svg className="steam-fog-art" viewBox={viewBox} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        {children}
-      </svg>
-      <svg className="steam-fog-wipe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <filter id={filterId} filterUnits="objectBoundingBox" x="-0.2" y="-0.2" width="1.4" height="1.4" colorInterpolationFilters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency={kind === "melt" ? "0.045 0.07" : "0.035 0.055"} numOctaves="3" seed={kind === "melt" ? 4 : 12} result="noise" />
-            <feDisplacementMap in="SourceGraphic" in2="noise" scale="0.07" xChannelSelector="R" yChannelSelector="G" />
-            <feGaussianBlur stdDeviation="0.012" />
-          </filter>
-          <mask id={maskId} maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1">
-            <rect width="1" height="1" fill="#fff" />
-            {kind === "melt" ? (
-              <>
-                <ellipse className="steam-wipe-melt-core" cx="0.5" cy="0.48" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
-                <path
-                  className="steam-wipe-melt-rim"
-                  d="M0 0H1V1H0Z M0.08 0.10H0.92V0.90H0.08Z"
-                  fill="#fff"
-                  fillRule="evenodd"
-                />
-              </>
-            ) : (
-              <>
-                <ellipse className="steam-wipe-reel" cx="0.1667" cy="0.5" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
-                <ellipse className="steam-wipe-reel" cx="0.5" cy="0.5" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
-                <ellipse className="steam-wipe-reel" cx="0.8333" cy="0.5" rx="0" ry="0" fill="#000" filter={`url(#${filterId})`} />
-              </>
-            )}
-          </mask>
-        </defs>
-      </svg>
+      <canvas ref={canvasRef} className="steam-fog-canvas" />
     </div>
   );
 }
 
 /** Frosted first-visit hint on the melt-price glass. Scrolls with the machine. */
 export function SteamMeltFog() {
-  return (
-    <FogShell kind="melt" viewBox="0 0 296 76">
-      {MELT_ARROWS.map((arrow) => (
-        <HintPath key={arrow.d} d={arrow.d} w={arrow.w} />
-      ))}
-      <HintText x={MW * 0.42} y={MH * 0.78} size={26}>
-        start there
-      </HintText>
-    </FogShell>
-  );
+  return <FogShell kind="melt" copy="start there" />;
 }
 
 /** Frosted first-visit hint on the 3-reel glass. Sits behind the PULL ball. */
 export function SteamReelFog() {
-  return (
-    <FogShell kind="reels" viewBox="0 0 304 240">
-      {REEL_ARROWS.map((arrow) => (
-        <HintPath key={arrow.d} d={arrow.d} w={arrow.w} />
-      ))}
-      <HintText x={130} y={84} size={29}>
-        spin these
-      </HintText>
-      <HintText x={142} y={198} size={29}>
-        pull that
-      </HintText>
-    </FogShell>
-  );
+  return <FogShell kind="reels" copy="spin these pull that" />;
 }
 
 /** Capture the first reel touch or handle pull and start the shared evaporation. */

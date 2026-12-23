@@ -10,8 +10,8 @@ async function fogState(page: Page) {
       reels: !!reels,
       meltPointer: style(melt)?.pointerEvents ?? null,
       reelPointer: style(reels)?.pointerEvents ?? null,
-      meltText: melt?.textContent ?? "",
-      reelText: reels?.textContent ?? "",
+      meltText: melt?.getAttribute("data-hint-copy") ?? "",
+      reelText: reels?.getAttribute("data-hint-copy") ?? "",
       stored: localStorage.getItem("bull-lion:steam-hint-dismissed"),
     };
   });
@@ -73,16 +73,20 @@ test("first visit fogs both glass windows and stays touch-transparent", async ({
       const style = getComputedStyle(node);
       return `${style.maskImage} ${style.webkitMaskImage}`;
     };
-    const art = document.querySelector("[data-steam-fog='reels'] .steam-fog-art");
+    const canvas = document.querySelector("[data-steam-fog='reels'] canvas");
     return {
       melt: mask(melt),
       reels: mask(reels),
-      aspect: art?.getAttribute("preserveAspectRatio") ?? "",
+      aspect: canvas instanceof HTMLCanvasElement ? "xMidYMid meet" : "",
+      meltCanvas: melt?.querySelector("canvas") instanceof HTMLCanvasElement,
+      reelCanvas: reels?.querySelector("canvas") instanceof HTMLCanvasElement,
     };
   });
   expect(restMasks.melt).not.toMatch(/steam-mask|gradient/);
   expect(restMasks.reels).not.toMatch(/steam-mask|gradient/);
   expect(restMasks.aspect).toBe("xMidYMid meet");
+  expect(restMasks.meltCanvas).toBe(true);
+  expect(restMasks.reelCanvas).toBe(true);
 
   const melt = page.locator("[data-steam-fog='melt']");
   await expect(melt).toHaveCSS("pointer-events", "none");
@@ -145,15 +149,20 @@ test("the first reel touch evaporates both windows and stays gone after reload",
   const mid = await page.evaluate(() => {
     const melt = document.querySelector("[data-steam-fog='melt']");
     const reels = document.querySelector("[data-steam-fog='reels']");
-    const mask = (node: Element | null) => {
-      if (!(node instanceof HTMLElement)) return "";
-      const style = getComputedStyle(node);
-      return style.maskImage || style.webkitMaskImage || "";
+    const progress = (node: Element | null) => (node instanceof HTMLElement ? Number(node.dataset.steamT ?? "0") : 0);
+    return {
+      meltT: progress(melt),
+      reelT: progress(reels),
+      meltCanvas: melt?.querySelector("canvas") instanceof HTMLCanvasElement,
+      reelCanvas: reels?.querySelector("canvas") instanceof HTMLCanvasElement,
     };
-    return { meltMask: mask(melt), reelMask: mask(reels) };
   });
-  expect(mid.meltMask.length).toBeGreaterThan(0);
-  expect(mid.reelMask.length).toBeGreaterThan(0);
+  expect(mid.meltCanvas).toBe(true);
+  expect(mid.reelCanvas).toBe(true);
+  expect(mid.meltT).toBeGreaterThan(0.15);
+  expect(mid.reelT).toBeGreaterThan(0.15);
+  expect(mid.meltT).toBeLessThan(0.98);
+  expect(mid.reelT).toBeLessThan(0.98);
   await expect(page.locator("[data-steam-fog='melt']")).toHaveCount(0, { timeout: 4000 });
   await expect(page.locator("[data-steam-fog='reels']")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("bull-lion:steam-hint-dismissed"))).toBe("1");

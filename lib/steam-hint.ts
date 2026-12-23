@@ -9,6 +9,7 @@ export type SteamHintPhase = "boot" | "fogged" | "clearing" | "gone";
 let phase: SteamHintPhase = "boot";
 const listeners = new Set<() => void>();
 let clearTimer: ReturnType<typeof setTimeout> | 0 = 0;
+let clearStartedAt = 0;
 
 function emit(): void {
   for (const listener of listeners) listener();
@@ -44,6 +45,12 @@ export function steamHintPhase(): SteamHintPhase {
   return phase;
 }
 
+/** Elapsed clear time survives overlay remounts while the reels are moving. */
+export function steamHintClearElapsed(now = typeof performance === "undefined" ? 0 : performance.now()): number {
+  if (phase !== "clearing" || clearStartedAt <= 0) return 0;
+  return Math.max(0, now - clearStartedAt);
+}
+
 export function subscribeSteamHint(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -60,6 +67,7 @@ export function dismissSteamHint(): void {
   if (phase !== "fogged") return;
   writeDismissed(true);
   phase = "clearing";
+  clearStartedAt = typeof performance === "undefined" ? 0 : performance.now();
   emit();
   clearTimeout(clearTimer);
   clearTimer = setTimeout(() => {
@@ -71,6 +79,7 @@ export function dismissSteamHint(): void {
 
 export function resetSteamHint(): void {
   clearTimeout(clearTimer);
+  clearStartedAt = 0;
   writeDismissed(false);
   phase = "fogged";
   emit();
@@ -79,5 +88,6 @@ export function resetSteamHint(): void {
 /** Test helper: forget the in-memory phase so the next hydrate reads storage again. */
 export function resetSteamHintRuntime(): void {
   clearTimeout(clearTimer);
+  clearStartedAt = 0;
   phase = "boot";
 }
