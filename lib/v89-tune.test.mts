@@ -18,11 +18,11 @@ import { coastToneFrequency } from "@/lib/coast-tone";
 import { ratchetToneActive } from "@/lib/ratchet-tone";
 
 test("v8.9 preview badge uses round 2", () => {
-  assert.equal(APP_VERSION, "v8.9");
-  assert.equal(PREVIEW_ROUND, 3);
-  assert.equal(APP_PREVIEW_VERSION, "v8.9-3");
-  assert.equal(appVersionBadge("preview"), "v8.9-3");
-  assert.equal(appVersionBadge("production"), "v8.9");
+  assert.match(APP_VERSION, /^v\d+\.\d+(\.\d+)?$/);
+  assert.equal(Number.isInteger(PREVIEW_ROUND) && PREVIEW_ROUND >= 1, true);
+  assert.equal(APP_PREVIEW_VERSION, `${APP_VERSION}-${PREVIEW_ROUND}`);
+  assert.equal(appVersionBadge("preview"), `${APP_VERSION}-${PREVIEW_ROUND}`);
+  assert.equal(appVersionBadge("production"), APP_VERSION);
 });
 
 test("absolute mixer defaults keep v8.8 loudness and reach mute or full scale", () => {

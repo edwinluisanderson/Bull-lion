@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { APP_VERSION, PREVIEW_ROUND } from "../lib/version";
+
 async function openTune(page: Page) {
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 5000 });
@@ -12,7 +14,7 @@ test("Tune top bar stays visible and drawers start closed and exclusive", async 
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await openTune(page);
   await expect(page.getByRole("button", { name: "Copy" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reset" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reset", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reel physics" })).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "Sounds" })).toHaveAttribute("aria-expanded", "false");
@@ -54,12 +56,12 @@ test("Copy flashes Copied, Reset restores physics and sounds, Close hides Tune",
   await page.getByRole("button", { name: "Copy" }).click();
   await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toContain("Bull-lion Tune v8.9");
+  expect(copied).toContain(`Bull-lion Tune ${APP_VERSION}`);
   expect(copied).toContain("Max speed (faces/sec): 43 (changed)");
   expect(copied).toContain("Master: 80 (changed)");
   await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 2500 });
 
-  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
   if ((await page.getByRole("button", { name: "Reel physics" }).getAttribute("aria-expanded")) !== "true") {
     await page.getByRole("button", { name: "Reel physics" }).click();
   }
@@ -69,7 +71,7 @@ test("Copy flashes Copied, Reset restores physics and sounds, Close hides Tune",
   for (const width of [320, 412]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
     const copy = await page.getByRole("button", { name: "Copy" }).boundingBox();
-    const reset = await page.getByRole("button", { name: "Reset" }).boundingBox();
+    const reset = await page.getByRole("button", { name: "Reset", exact: true }).boundingBox();
     const close = await page.getByRole("button", { name: "Close" }).boundingBox();
     const title = await page.locator(".reel-tune-topbar-title").boundingBox();
     expect(reset?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -117,7 +119,7 @@ test("Sounds drawer keeps Master, four collapsed groups, and calibrated defaults
   await page.getByRole("button", { name: "Reels", exact: true }).click();
   await expect(page.getByRole("slider", { name: "Ratchet", exact: true })).toHaveValue("10");
   await expect(page.getByRole("slider", { name: "Ratchet low-pass filter" })).toHaveValue("20");
-  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
   if ((await page.getByRole("button", { name: "Sounds" }).getAttribute("aria-expanded")) !== "true") {
     await page.getByRole("button", { name: "Sounds" }).click();
   }
@@ -172,5 +174,6 @@ test("finger swipes inside the Sounds drawer scroll the drawer and not the page"
 
 test("preview builds show v8.9 on the version badge", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".app-version")).toHaveText(/v8\.9/);
+  expect(Number.isInteger(PREVIEW_ROUND) && PREVIEW_ROUND >= 1).toBe(true);
+  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
 });

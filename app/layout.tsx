@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Big_Shoulders, Cinzel, IBM_Plex_Mono, Inter, Rye, Source_Serif_4 } from "next/font/google";
+import { Big_Shoulders, Cinzel, Finger_Paint, IBM_Plex_Mono, Inter, Rye, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 
 import { PageFloor } from "@/components/page-floor";
@@ -50,6 +50,13 @@ const body = Source_Serif_4({
   display: "swap",
 });
 
+const fingerPaint = Finger_Paint({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-finger-paint",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Bull-lion.app: The whimsical bullion spot calculator",
   description:
@@ -74,7 +81,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-bars="long"
       data-gearscale="1.2"
       data-ball="ruby"
-      className={`${display.variable} ${nameplate.variable} ${reel.variable} ${readout.variable} ${body.variable} ${flap.variable} h-full antialiased`}
+      className={`${display.variable} ${nameplate.variable} ${reel.variable} ${readout.variable} ${body.variable} ${flap.variable} ${fingerPaint.variable} h-full antialiased`}
     >
       <body className="min-h-full">
         <PageSnap />

@@ -414,7 +414,7 @@ test("min nudge speed holds 3 faces per second and the tune panel stores it", as
   await expect(page.locator(".reel-tune-value")).toHaveValue("0");
   await page.getByRole("button", { name: "Increase Min spin speed (faces/sec)" }).click();
   await expect(page.locator(".reel-tune-value")).toHaveValue("1");
-  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(page.locator(".reel-tune-value")).toHaveValue("4");
 
   await page.evaluate(() => {

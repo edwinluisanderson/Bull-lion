@@ -157,7 +157,7 @@ async function expandCoast(page: Page) {
 }
 
 async function press(page: Page, name: string) {
-  await page.getByRole("button", { name }).evaluate((button) => (button as HTMLButtonElement).click());
+  await page.getByRole("button", { name, exact: true }).evaluate((button) => (button as HTMLButtonElement).click());
 }
 
 async function modeLayout(page: Page) {
