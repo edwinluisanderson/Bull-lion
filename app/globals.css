@@ -754,6 +754,18 @@ button,
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: row;
+  align-items: stretch;
+}
+
+/* Debug stamp must not become a fourth grid cell and wrap the Count reel. */
+.reel-grid > .pull-debug {
+  position: absolute;
+  z-index: 7;
+  top: 2px;
+  left: 4px;
+  width: max-content;
+  pointer-events: none;
 }
 
 /* In the brass gap, flush with the outer drum and under the payline triangles. */
@@ -6868,108 +6880,64 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   backface-visibility: hidden;
 }
 
-.steam-fog svg {
+.steam-fog-art,
+.steam-fog-wipe {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.steam-fog-wipe {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .steam-fog-melt {
   z-index: 4;
   border-radius: 8px;
   /* Center number first, then the curved inner glass edge, then the cold frame rim. */
-  --steam-core: min(1, calc(var(--steam-t) / 0.64));
-  --steam-rim: max(0, calc((var(--steam-t) - 0.64) / 0.36));
+  --steam-core: min(1, calc(var(--steam-t) / 0.78));
+  --steam-rim: max(0, calc((var(--steam-t) - 0.78) / 0.22));
   --steam-rim-fog: calc(1 - var(--steam-rim));
-  --steam-hole: calc(var(--steam-core) * 62%);
-  -webkit-mask-image:
-    radial-gradient(
-      ellipse 94% 90% at 50% 48%,
-      rgb(0 0 0 / calc(1 - min(1, var(--steam-core) * 10))) 0%,
-      transparent var(--steam-hole),
-      #000 calc(var(--steam-hole) + 10%)
-    ),
-    radial-gradient(
-      ellipse 100% 100% at 50% 50%,
-      transparent 0%,
-      transparent 68%,
-      rgb(0 0 0 / var(--steam-rim-fog)) 82%,
-      rgb(0 0 0 / var(--steam-rim-fog)) 100%
-    );
-  mask-image:
-    radial-gradient(
-      ellipse 94% 90% at 50% 48%,
-      rgb(0 0 0 / calc(1 - min(1, var(--steam-core) * 10))) 0%,
-      transparent var(--steam-hole),
-      #000 calc(var(--steam-hole) + 10%)
-    ),
-    radial-gradient(
-      ellipse 100% 100% at 50% 50%,
-      transparent 0%,
-      transparent 68%,
-      rgb(0 0 0 / var(--steam-rim-fog)) 82%,
-      rgb(0 0 0 / var(--steam-rim-fog)) 100%
-    );
-  -webkit-mask-composite: source-over;
-  mask-composite: add;
 }
 
 .steam-fog-reels {
   z-index: 6;
   border-radius: 10px;
-  --steam-open: min(1, calc(var(--steam-t) / 0.36));
-  --steam-linger: max(0, calc(1 - max(0, calc((var(--steam-t) - 0.2) / 0.8))));
-  -webkit-mask-image:
-    linear-gradient(
-      to right,
-      rgb(0 0 0 / var(--steam-linger)) 0%,
-      #000 calc(16.67% - 3% - var(--steam-open) * 9%),
-      transparent calc(16.67% - var(--steam-open) * 5.2%),
-      transparent calc(16.67% + var(--steam-open) * 5.2%),
-      #000 calc(16.67% + 3% + var(--steam-open) * 9%),
-      #000 calc(50% - 3% - var(--steam-open) * 9%),
-      transparent calc(50% - var(--steam-open) * 5.2%),
-      transparent calc(50% + var(--steam-open) * 5.2%),
-      #000 calc(50% + 3% + var(--steam-open) * 9%),
-      #000 calc(83.33% - 3% - var(--steam-open) * 9%),
-      transparent calc(83.33% - var(--steam-open) * 5.2%),
-      transparent calc(83.33% + var(--steam-open) * 5.2%),
-      #000 calc(83.33% + 3% + var(--steam-open) * 9%),
-      rgb(0 0 0 / var(--steam-linger)) 100%
-    ),
-    radial-gradient(ellipse 38% 36% at 0% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
-    radial-gradient(ellipse 38% 36% at 100% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
-    radial-gradient(ellipse 38% 36% at 0% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
-    radial-gradient(ellipse 38% 36% at 100% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%);
-  mask-image:
-    linear-gradient(
-      to right,
-      rgb(0 0 0 / var(--steam-linger)) 0%,
-      #000 calc(16.67% - 3% - var(--steam-open) * 9%),
-      transparent calc(16.67% - var(--steam-open) * 5.2%),
-      transparent calc(16.67% + var(--steam-open) * 5.2%),
-      #000 calc(16.67% + 3% + var(--steam-open) * 9%),
-      #000 calc(50% - 3% - var(--steam-open) * 9%),
-      transparent calc(50% - var(--steam-open) * 5.2%),
-      transparent calc(50% + var(--steam-open) * 5.2%),
-      #000 calc(50% + 3% + var(--steam-open) * 9%),
-      #000 calc(83.33% - 3% - var(--steam-open) * 9%),
-      transparent calc(83.33% - var(--steam-open) * 5.2%),
-      transparent calc(83.33% + var(--steam-open) * 5.2%),
-      #000 calc(83.33% + 3% + var(--steam-open) * 9%),
-      rgb(0 0 0 / var(--steam-linger)) 100%
-    ),
-    radial-gradient(ellipse 38% 36% at 0% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
-    radial-gradient(ellipse 38% 36% at 100% 0%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
-    radial-gradient(ellipse 38% 36% at 0% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%),
-    radial-gradient(ellipse 38% 36% at 100% 100%, rgb(0 0 0 / var(--steam-linger)) 0 42%, transparent 78%);
-  -webkit-mask-composite: source-over;
-  mask-composite: add;
+  --steam-open: min(1, calc(var(--steam-t) / 0.72));
+  --steam-linger: max(0, calc(1 - max(0, calc((var(--steam-t) - 0.58) / 0.42))));
+}
+
+.steam-wipe-melt-core {
+  rx: calc(var(--steam-core) * 46);
+  ry: calc(var(--steam-core) * 38);
+}
+
+.steam-wipe-melt-rim {
+  opacity: var(--steam-rim-fog);
+}
+
+.steam-wipe-reel {
+  rx: calc(var(--steam-open) * 15);
+  ry: calc(10 + var(--steam-open) * 42);
+  opacity: calc(0.35 + var(--steam-open) * 0.65);
+}
+
+.steam-fog-melt.is-clearing {
+  -webkit-mask: url(#steam-mask-melt);
+  mask: url(#steam-mask-melt);
+}
+
+.steam-fog-reels.is-clearing {
+  -webkit-mask: url(#steam-mask-reels);
+  mask: url(#steam-mask-reels);
 }
 
 .steam-fog-melt.is-clearing,
 .steam-fog-reels.is-clearing {
-  animation: steam-evaporate 2500ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation: steam-evaporate 2500ms cubic-bezier(0.37, 0.0, 0.22, 1) forwards;
   will-change: opacity, mask-image;
 }
 
@@ -6978,7 +6946,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     --steam-t: 0;
     opacity: 1;
   }
-  82% {
+  88% {
     opacity: 1;
   }
   to {

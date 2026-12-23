@@ -65,6 +65,24 @@ test("first visit fogs both glass windows and stays touch-transparent", async ({
   expect(state.meltText).toContain("start there");
   expect(state.reelText).toContain("spin these");
   expect(state.reelText).toContain("pull that");
+  const restMasks = await page.evaluate(() => {
+    const melt = document.querySelector("[data-steam-fog='melt']");
+    const reels = document.querySelector("[data-steam-fog='reels']");
+    const mask = (node: Element | null) => {
+      if (!(node instanceof HTMLElement)) return "";
+      const style = getComputedStyle(node);
+      return `${style.maskImage} ${style.webkitMaskImage}`;
+    };
+    const art = document.querySelector("[data-steam-fog='reels'] .steam-fog-art");
+    return {
+      melt: mask(melt),
+      reels: mask(reels),
+      aspect: art?.getAttribute("preserveAspectRatio") ?? "",
+    };
+  });
+  expect(restMasks.melt).not.toMatch(/steam-mask|gradient/);
+  expect(restMasks.reels).not.toMatch(/steam-mask|gradient/);
+  expect(restMasks.aspect).toBe("xMidYMid meet");
 
   const melt = page.locator("[data-steam-fog='melt']");
   await expect(melt).toHaveCSS("pointer-events", "none");
@@ -76,6 +94,21 @@ test("first visit fogs both glass windows and stays touch-transparent", async ({
       { x: meltBox.x + meltBox.width / 2, y: meltBox.y + meltBox.height / 2 },
     );
     expect(through).toBe(true);
+  }
+
+  for (const width of [412, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+    await page.locator("[data-steam-fog='reels']").scrollIntoViewIfNeeded();
+    const reelRow = await page.evaluate(() => {
+      const labels = ["Metal reel", "Weight reel", "Count reel"].map((name) => {
+        const node = document.querySelector(`[aria-label="${name}"]`);
+        return node instanceof HTMLElement ? node.getBoundingClientRect() : null;
+      });
+      if (labels.some((box) => box == null)) return null;
+      return labels.map((box) => ({ x: box!.x, y: box!.y }));
+    });
+    expect(reelRow, `reel boxes at ${width}px`).toBeTruthy();
+    expect(Math.abs((reelRow?.[0]?.y ?? 0) - (reelRow?.[2]?.y ?? 99)), `reels share a row at ${width}px`).toBeLessThan(4);
   }
 });
 
@@ -160,6 +193,23 @@ test("Reset hint is a 44px scrap-plate control that restores the fog and scrolls
     expect(layout.overflow, `scrap dock overflow at ${width}px`).toBe(false);
     expect(layout.overlap, `scrap dock overlap at ${width}px`).toBe(false);
     expect(layout.pageOverflow, `page overflow at ${width}px`).toBe(false);
+
+    const reelRow = await page.evaluate(() => {
+      const metal = document.querySelector('[aria-label="Metal reel"]');
+      const weight = document.querySelector('[aria-label="Weight reel"]');
+      const count = document.querySelector('[aria-label="Count reel"]');
+      if (!(metal instanceof HTMLElement) || !(weight instanceof HTMLElement) || !(count instanceof HTMLElement)) {
+        return null;
+      }
+      const a = metal.getBoundingClientRect();
+      const b = weight.getBoundingClientRect();
+      const c = count.getBoundingClientRect();
+      return { metalY: a.y, weightY: b.y, countY: c.y, metalX: a.x, weightX: b.x, countX: c.x };
+    });
+    expect(reelRow, `reel boxes at ${width}px`).toBeTruthy();
+    expect(Math.abs((reelRow?.metalY ?? 0) - (reelRow?.countY ?? 99)), `reels share a row at ${width}px`).toBeLessThan(4);
+    expect(Math.abs((reelRow?.metalY ?? 0) - (reelRow?.weightY ?? 99)), `weight shares the row at ${width}px`).toBeLessThan(4);
+    expect((reelRow?.metalX ?? 0) < (reelRow?.weightX ?? 0) && (reelRow?.weightX ?? 0) < (reelRow?.countX ?? 0)).toBe(true);
   }
 
   await page.setViewportSize({ width: 412, height: 915 });

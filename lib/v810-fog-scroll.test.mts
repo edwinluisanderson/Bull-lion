@@ -21,11 +21,11 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const wheels = readFileSync(new URL("../components/wheel-readout.tsx", import.meta.url), "utf8");
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 
-test("v8.10 preview badge uses round 2", () => {
+test("v8.10 preview badge uses round 3", () => {
   assert.equal(APP_VERSION, "v8.10");
-  assert.equal(PREVIEW_ROUND, 2);
-  assert.equal(APP_PREVIEW_VERSION, "v8.10-2");
-  assert.equal(appVersionBadge("preview"), "v8.10-2");
+  assert.equal(PREVIEW_ROUND, 3);
+  assert.equal(APP_PREVIEW_VERSION, "v8.10-3");
+  assert.equal(appVersionBadge("preview"), "v8.10-3");
   assert.equal(appVersionBadge("production"), "v8.10");
   assert.equal(appVersionBadge(""), "v8.10");
 });
@@ -49,8 +49,15 @@ test("both glass windows carry the locked-in frost, lettering, and filigree", ()
   assert.match(css, /border:\s*1px solid rgba\(255, 255, 255, 0\.30\)/);
   assert.match(css, /\.steam-fog-melt \{[^}]*border-radius:\s*8px/);
   assert.match(css, /\.steam-fog-reels \{[^}]*border-radius:\s*10px/);
+  assert.match(css, /\.reel-grid \{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.reel-column \{[^}]*min-width:\s*0/);
+  assert.match(css, /\.reel-grid > \.pull-debug \{[^}]*position:\s*absolute/);
   assert.match(hint, /viewBox="0 0 296 76"/);
   assert.match(hint, /viewBox="0 0 304 240"/);
+  assert.match(hint, /preserveAspectRatio="xMidYMid meet"/);
+  assert.match(hint, /feTurbulence/);
+  assert.match(hint, /feDisplacementMap/);
+  assert.match(hint, /feGaussianBlur/);
   assert.match(hint, /start there/);
   assert.match(hint, /spin these/);
   assert.match(hint, /pull that/);
@@ -78,11 +85,14 @@ test("the hint is first-visit only, touch-transparent, and restored from the scr
   assert.match(css, /\.scrap-reset \{[^}]*min-width:\s*44px/);
   assert.match(css, /@property --steam-t/);
   assert.match(css, /@keyframes steam-evaporate/);
-  assert.match(css, /animation:\s*steam-evaporate 2500ms cubic-bezier\(0\.22, 0\.61, 0\.36, 1\) forwards/);
-  assert.match(css, /\.steam-fog-melt \{[\s\S]*--steam-core:\s*min\(1,\s*calc\(var\(--steam-t\) \/ 0\.64\)\)/);
-  assert.match(css, /\.steam-fog-melt \{[\s\S]*--steam-rim:\s*max\(0,\s*calc\(\(var\(--steam-t\) - 0\.64\) \/ 0\.36\)\)/);
-  assert.match(css, /\.steam-fog-melt \{[\s\S]*radial-gradient\(\s*ellipse 94% 90% at 50% 48%/);
-  assert.match(css, /\.steam-fog-reels \{[\s\S]*--steam-open:\s*min\(1,\s*calc\(var\(--steam-t\) \/ 0\.36\)\)/);
+  assert.match(css, /animation:\s*steam-evaporate 2500ms cubic-bezier\(0\.37, 0\.0, 0\.22, 1\) forwards/);
+  assert.match(css, /\.steam-fog-melt \{[\s\S]*--steam-core:\s*min\(1,\s*calc\(var\(--steam-t\) \/ 0\.78\)\)/);
+  assert.match(css, /\.steam-fog-melt \{[\s\S]*--steam-rim:\s*max\(0,\s*calc\(\(var\(--steam-t\) - 0\.78\) \/ 0\.22\)\)/);
+  assert.match(css, /\.steam-fog-melt\.is-clearing \{[^}]*mask:\s*url\(#steam-mask-melt\)/);
+  assert.match(css, /\.steam-fog-reels\.is-clearing \{[^}]*mask:\s*url\(#steam-mask-reels\)/);
+  assert.match(css, /\.steam-fog-reels \{[\s\S]*--steam-open:\s*min\(1,\s*calc\(var\(--steam-t\) \/ 0\.72\)\)/);
+  assert.equal(/\.steam-fog-melt \{[^}]*mask:/.test(css), false);
+  assert.equal(/\.steam-fog-reels \{[^}]*mask:/.test(css), false);
 });
 
 test("steam hint runtime hydrates from storage and evaporates together", () => {
