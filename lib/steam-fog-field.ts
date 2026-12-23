@@ -54,12 +54,11 @@ function originDistance(kind: FogKind, x: number, y: number, width: number, heig
   const horizontal = Math.abs(y - cy);
   if (kind === "melt") return horizontal;
   const reel = width / 3;
-  const vertical = Math.min(
+  return Math.min(
     Math.abs(x - reel * 0.5),
     Math.abs(x - reel * 1.5),
     Math.abs(x - reel * 2.5),
   );
-  return Math.min(horizontal, vertical);
 }
 
 function borderPenalty(kind: FogKind, x: number, y: number, width: number, height: number): number {

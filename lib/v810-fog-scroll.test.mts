@@ -18,15 +18,16 @@ import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 const hint = readFileSync(new URL("../components/steam-hint.tsx", import.meta.url), "utf8");
+const art = readFileSync(new URL("../lib/steam-hint-art.ts", import.meta.url), "utf8");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const wheels = readFileSync(new URL("../components/wheel-readout.tsx", import.meta.url), "utf8");
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 
-test("v8.10 preview badge uses round 5", () => {
+test("v8.10 preview badge uses round 6", () => {
   assert.equal(APP_VERSION, "v8.10");
-  assert.equal(PREVIEW_ROUND, 5);
-  assert.equal(APP_PREVIEW_VERSION, "v8.10-5");
-  assert.equal(appVersionBadge("preview"), "v8.10-5");
+  assert.equal(PREVIEW_ROUND, 6);
+  assert.equal(APP_PREVIEW_VERSION, "v8.10-6");
+  assert.equal(appVersionBadge("preview"), "v8.10-6");
   assert.equal(appVersionBadge("production"), "v8.10");
   assert.equal(appVersionBadge(""), "v8.10");
 });
@@ -53,8 +54,7 @@ test("both glass windows carry the locked-in frost, lettering, and filigree", ()
   assert.match(css, /\.reel-grid \{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /\.reel-column \{[^}]*min-width:\s*0/);
   assert.match(css, /\.reel-grid > \.pull-debug \{[^}]*position:\s*absolute/);
-  assert.match(hint, /0 0 296 76/);
-  assert.match(hint, /0 0 304 240/);
+  assert.match(hint, /328\.8/);
   assert.match(hint, /xMidYMid meet/);
   assert.match(hint, /requestAnimationFrame/);
   assert.match(hint, /document\.fonts\.ready/);
@@ -63,13 +63,16 @@ test("both glass windows carry the locked-in frost, lettering, and filigree", ()
   assert.match(hint, /start there/);
   assert.match(hint, /spin these/);
   assert.match(hint, /pull that/);
-  assert.match(hint, /lineWidth = 5\.1/);
-  assert.match(hint, /lineWidth = 2\.5/);
-  assert.match(hint, /letterSpacing = "0.04em"/);
-  assert.match(hint, /lineJoin = "round"/);
-  assert.match(hint, /M 26 29 C 18 50, 33 72, 26 88 C 19 110, 33 134, 26 156 C 19 174, 34 194, 26 215/);
-  assert.match(hint, /M 235 29 C 243 49, 228 63, 235 75 C 242 87, 227 101, 235 121/);
-  assert.match(hint, /M 224 192 C 262 202, 288 168, 280 116 C 272 68, 278 44, 292 28/);
+  assert.match(art, /lineWidth = 5\.1/);
+  assert.match(art, /lineWidth = 2\.5/);
+  assert.match(art, /letterSpacing = "0.04em"/);
+  assert.match(art, /lineJoin = "round"/);
+  assert.match(art, /M 78\.00 436\.00 C 108\.00 451\.00 181\.00 445\.00 256\.00 443\.00/);
+  assert.match(art, /M 77\.18 663\.76 C 76\.16 710\.79 78\.20 756\.80 77\.18 802\.81/);
+  assert.match(art, /M 279\.61 830\.41 C 318\.46 840\.63 345\.04 805\.87 336\.86 752\.71/);
+  assert.match(art, /196 - MELT_ORIGIN\.x, 497 - MELT_ORIGIN\.y/);
+  assert.match(css, /\.gear-panel-nixie-live \{[^}]*z-index:\s*8/);
+  assert.match(css, /\.melt-figure > \.melt-price-tag \{[^}]*z-index:\s*9/);
   assert.match(wheels, /<SteamMeltFog \/>/);
   assert.match(machine, /<SteamReelFog \/>/);
   const stage = machine.slice(machine.indexOf('className="reel-stage"'), machine.indexOf("<PullBall"));
@@ -86,6 +89,7 @@ test("the hint is first-visit only, touch-transparent, and restored from the scr
   assert.match(css, /\.scrap-reset \{[^}]*min-height:\s*44px/);
   assert.match(css, /\.scrap-reset \{[^}]*min-width:\s*44px/);
   assert.match(css, /\.steam-fog-canvas/);
+  assert.match(css, /\.steam-fog-art/);
   assert.equal(css.includes("@property --steam-t"), false);
   assert.equal(css.includes("steam-mask-melt"), false);
   assert.equal(/\.steam-fog-melt \{[^}]*mask:/.test(css), false);
@@ -97,10 +101,12 @@ test("fog distance field starts at the origin lines and lingers on the metal rim
   const reels = buildFogField(90, 60, "reels");
   const meltCenter = melt.cost[20 * 80 + 40]!;
   const meltRim = melt.cost[0]!;
-  const reelCross = reels.cost[30 * 90 + 45]!;
+  const reelOnLine = reels.cost[30 * 90 + 15]!;
+  const reelBetween = reels.cost[8 * 90 + 30]!;
   const reelCorner = reels.cost[0]!;
   assert.ok(meltCenter < meltRim);
-  assert.ok(reelCross < reelCorner);
+  assert.ok(reelOnLine < reelBetween);
+  assert.ok(reelOnLine < reelCorner);
   assert.equal(fogAlpha(0, -2, 1), 1);
   assert.ok(fogThreshold(melt, 600, 2500) < melt.midCost);
   assert.ok(fogThreshold(melt, 1200, 2500) >= melt.midCost - 0.01);
