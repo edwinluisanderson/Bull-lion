@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { SteamMeltFog } from "@/components/steam-hint";
 import {
   WHEEL_COUNT,
   WHEEL_STEP_DEG,
@@ -184,6 +185,7 @@ export function WheelReadout({ value, motion = "idle" }: { value: string; motion
         </div>
       </div>
       <div className="nixie-glass" aria-hidden="true">
+        <SteamMeltFog />
         <span className="rivet" data-corner="tl" />
         <span className="rivet" data-corner="tr" />
         <span className="rivet" data-corner="bl" />

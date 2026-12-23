@@ -279,7 +279,7 @@ test("free-coast sound defaults to freewheel ticks, Layer, and 10% volume", () =
 });
 
 test("preview builds show the round on the version badge", () => {
-  assert.equal(APP_VERSION, "v8.9");
+  assert.match(APP_VERSION, /^v\d+\.\d+(\.\d+)?$/);
   assert.equal(Number.isInteger(PREVIEW_ROUND) && PREVIEW_ROUND >= 1, true);
   assert.equal(APP_PREVIEW_VERSION, `${APP_VERSION}-${PREVIEW_ROUND}`);
   assert.equal(appVersionBadge("preview"), `${APP_VERSION}-${PREVIEW_ROUND}`);

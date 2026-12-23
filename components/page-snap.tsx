@@ -21,9 +21,10 @@ import {
   overlayGesture,
   pageOwnsTouch,
   passStopPositions,
+  REST_STOP_PX,
   flingStop,
   startOwnedGlide,
-  stopsPassed,
+  stopsPassedLeaving,
   type DisabledStop,
   type PageGesture,
   type SnapMark,
@@ -51,6 +52,12 @@ function snapPoints(root: Element): { points: SnapMark[]; maxScroll: number; top
   }));
   points.push({ at: 0, always: true, name: "top" }, { at: maxScroll, always: true, name: "bottom" });
   return { points, maxScroll, top };
+}
+
+function markScrollCue(kind: "pass" | "land"): void {
+  const host = window as Window & { __pageScrollCues?: { pass: number; land: number } };
+  if (!host.__pageScrollCues) return;
+  host.__pageScrollCues[kind] += 1;
 }
 
 function passCue(): void {
@@ -116,7 +123,10 @@ function glide(
     if (stopped) return;
     if (state.done) {
       place(state.y);
-      if (next.landed) landCue();
+      if (next.landed) {
+        markScrollCue("land");
+        landCue();
+      }
       finishOnce();
       return;
     }
@@ -222,6 +232,20 @@ export function bindPageSnap(): () => void {
     let chainY = 0;
     let lastDrag = root.scrollTop;
     let gestureStart = root.scrollTop;
+    // Stop the page was resting on when this drag began. Leaving it is not a pass.
+    let departingStop: number | null = null;
+    const restStopAt = (y: number, stops: readonly number[]) => {
+      let best: number | null = null;
+      let gap = REST_STOP_PX;
+      for (const stop of stops) {
+        const distance = Math.abs(y - stop);
+        if (distance <= gap) {
+          gap = distance;
+          best = stop;
+        }
+      }
+      return best;
+    };
     let originX = 0;
     let originY = 0;
     let lastY = 0;
@@ -297,9 +321,14 @@ export function bindPageSnap(): () => void {
     const noteDrag = (y: number) => {
       if (gliding) return;
       const measured = snapPoints(root);
-      const passed = stopsPassed(lastDrag, y, passStopPositions(measured.points, measured.maxScroll));
+      const stops = passStopPositions(measured.points, measured.maxScroll);
+      const passed = stopsPassedLeaving(lastDrag, y, stops, departingStop);
       lastDrag = y;
-      for (const _stop of passed) passCue();
+      if (departingStop != null && Math.abs(y - departingStop) > REST_STOP_PX) departingStop = null;
+      for (const _stop of passed) {
+        markScrollCue("pass");
+        passCue();
+      }
     };
 
     const freeze = () => {
@@ -372,6 +401,7 @@ export function bindPageSnap(): () => void {
       gesture = owned === "native" ? null : beginPageGesture(performance.now(), root.scrollTop, touch.clientY);
       lastDrag = root.scrollTop;
       gestureStart = root.scrollTop;
+      departingStop = restStopAt(root.scrollTop, passStopPositions(measured.points, measured.maxScroll));
       setOverscroll();
     };
     const onTouchMove = (event: TouchEvent) => {

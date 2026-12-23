@@ -11,6 +11,7 @@ import { pulseWheelLamp } from "@/lib/wheel-lamp";
 import { StackTable } from "@/components/stack-table";
 import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
+import { SteamHintBinder, SteamHintReset, SteamReelFog } from "@/components/steam-hint";
 import { ReelHardware } from "@/components/reel-hardware";
 import { HeaderNameplate } from "@/components/header-nameplate";
 import { Readout } from "@/components/readout";
@@ -340,6 +341,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   return (
     <div className="workshop">
       <p className="app-version" aria-hidden="true">{APP_VERSION}{appVersionBadge().slice(APP_VERSION.length)}</p>
+      <SteamHintBinder />
       <main className="machine-wrap">
         <section className="cabinet" aria-label="Bullion slot machine">
           <FastenerSkin />
@@ -517,6 +519,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 </div>
                 <div className="payline" aria-hidden="true" />
                 <div className="glass" aria-hidden="true" />
+                <SteamReelFog />
               </div>
               <span
                 className="reel-outer-light"
@@ -581,6 +584,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 {pullSame ? "Same" : "Random"}
               </button>
             ) : null}
+            <SteamHintReset />
           </div>
         </div>
         {lampCompare ? (

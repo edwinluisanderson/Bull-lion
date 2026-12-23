@@ -473,6 +473,22 @@ export function stopsPassed(from: number, to: number, stops: readonly number[]):
 }
 
 /**
+ * Pass ticks for a drag. A stop the page is leaving is not a pass: landing
+ * already cued it, and integer `scrollTop` can sit a pixel off that stop so
+ * the first departure sample would otherwise look like a crossing.
+ */
+export function stopsPassedLeaving(
+  from: number,
+  to: number,
+  stops: readonly number[],
+  restAt: number | null,
+): number[] {
+  const passed = stopsPassed(from, to, stops);
+  if (restAt == null || !Number.isFinite(restAt)) return passed;
+  return passed.filter((stop) => Math.abs(stop - restAt) > REST_STOP_PX);
+}
+
+/**
  * Drag-pass ticks use only the active stops that sit inside the page.
  * The natural top, the bottom edge, and marks such as the wheel window do not.
  */
