@@ -86,7 +86,7 @@ test("each file type is its own plate, with one big name and at most one short l
     ["CSV", "Excel", "OpenDocument", "Google Sheets"],
   );
   for (const choice of stackExportChoices()) assert.ok(choice.detail.length > 24, choice.label);
-  assert.match(css, /\.plate-name \{[^}]*font-size:\s*21px/);
+  assert.match(css, /\.plate-name \{[^}]*font-size:\s*18px/);
   assert.match(css, /\.plate-line \{[^}]*font-size:\s*15px/);
   assert.match(css, /\.drop-plate \{[^}]*min-height:\s*56px/);
   assert.match(css, /\.drop-plate \{[^}]*background:\s*linear-gradient\(180deg,\s*#e8c25f 0%,\s*#dcb14f 100%\)/);

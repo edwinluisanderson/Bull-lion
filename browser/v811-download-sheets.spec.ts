@@ -126,10 +126,10 @@ test("the Download tray shows File name and four matching live plates", async ({
   for (const [index, plate] of PLATES.entries()) {
     const entry = look[index];
     expect(entry?.title?.toUpperCase()).toBe(plate.title);
-    expect(entry?.dash).toBe(" - ");
+    expect(entry?.dash).toBe("\u00A0- ");
     expect(entry?.detail).toBe(plate.detail);
-    expect(entry?.ext).toBe(plate.ext);
-    expect(entry?.titleSize).toBe("21px");
+    expect(entry?.ext).toBe(` ${plate.ext}`);
+    expect(entry?.titleSize).toBe("18px");
     expect(entry?.titleFamily.toLowerCase()).toContain("cinzel");
     expect(entry?.titleTransform).toBe("uppercase");
     expect(entry?.lineSize).toBe("15px");
@@ -138,12 +138,13 @@ test("the Download tray shows File name and four matching live plates", async ({
     expect(entry?.opacity).toBe("1");
     expect(entry?.cursor).toBe("pointer");
     expect(entry?.disabled).toBe(false);
-    expect(entry?.plateHeight ?? 0).toBeGreaterThan(40);
-    expect((entry?.plateRight ?? 0) - (entry?.extRight ?? 0)).toBeGreaterThanOrEqual((entry?.padRight ?? 16) - 1.5);
-    expect((entry?.plateRight ?? 0) - (entry?.extRight ?? 0)).toBeLessThanOrEqual((entry?.padRight ?? 16) + 1.5);
+    expect(entry?.plateHeight ?? 0).toBeGreaterThan(60);
+    expect(entry?.plateHeight ?? 0).toBeLessThan(78);
+    expect(entry?.extPosition).toBe("absolute");
+    expect((entry?.plateRight ?? 0) - (entry?.extRight ?? 0)).toBeGreaterThanOrEqual((entry?.padRight ?? 12) - 1.5);
+    expect((entry?.plateRight ?? 0) - (entry?.extRight ?? 0)).toBeLessThanOrEqual((entry?.padRight ?? 12) + 1.5);
     expect((entry?.extLeft ?? 0) - (entry?.lineRight ?? 0)).toBeGreaterThanOrEqual(4);
-    expect((entry?.plateBottom ?? 0) - (entry?.extBottom ?? 0)).toBeLessThanOrEqual(16);
-    expect(Math.abs((entry?.extBottom ?? 0) - (entry?.lineBottom ?? 0))).toBeLessThanOrEqual(18);
+    expect(Math.abs((entry?.extBottom ?? 0) - (entry?.lineBottom ?? 0))).toBeLessThanOrEqual(2);
   }
 
   const lineCounts = await plates.evaluateAll((nodes) =>
@@ -196,32 +197,53 @@ test("narrow phones keep bold extensions inline so titles never collide", async 
   const look = await plates.evaluateAll((nodes) =>
     nodes.map((node) => {
       const title = node.querySelector(".plate-name");
+      const dash = node.querySelector(".plate-dash");
+      const line = node.querySelector(".plate-line");
       const ext = node.querySelector(".plate-ext");
-      if (!(title instanceof HTMLElement) || !(ext instanceof HTMLElement)) return null;
+      if (
+        !(title instanceof HTMLElement) ||
+        !(dash instanceof HTMLElement) ||
+        !(line instanceof HTMLElement) ||
+        !(ext instanceof HTMLElement)
+      ) {
+        return null;
+      }
       const titleBox = title.getBoundingClientRect();
-      const extBox = ext.getBoundingClientRect();
+      const dashBox = dash.getBoundingClientRect();
       const extStyle = getComputedStyle(ext);
+      const rectsOf = (node: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+      };
+      const overlaps = (a: DOMRect, b: DOMRect) =>
+        a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+      const extRects = rectsOf(ext);
+      const copyRects = [...rectsOf(title), ...rectsOf(dash), ...rectsOf(line)];
       return {
         title: title.textContent,
+        dash: dash.textContent,
+        detail: line.textContent,
         ext: ext.textContent,
         extWeight: extStyle.fontWeight,
         extDisplay: extStyle.display,
-        titleRight: titleBox.right,
-        extLeft: extBox.left,
-        overlap:
-          titleBox.left < extBox.right &&
-          titleBox.right > extBox.left &&
-          titleBox.top < extBox.bottom &&
-          titleBox.bottom > extBox.top,
+        extPosition: extStyle.position,
+        titleTop: titleBox.top,
+        dashTop: dashBox.top,
+        overlap: copyRects.some((copy) => extRects.some((extRect) => overlaps(copy, extRect))),
       };
     }),
   );
   expect(look.every((entry) => entry != null)).toBe(true);
   for (const [index, plate] of PLATES.entries()) {
     const entry = look[index];
-    expect(entry?.ext).toBe(plate.ext);
+    expect(entry?.dash).toBe("\u00A0- ");
+    expect(entry?.ext).toBe(` ${plate.ext}`);
+    expect(entry?.detail?.endsWith(` ${plate.ext}`)).toBe(false);
     expect(Number(entry?.extWeight)).toBeGreaterThanOrEqual(700);
     expect(entry?.extDisplay).toBe("inline");
+    expect(entry?.extPosition).toBe("static");
+    expect(Math.abs((entry?.dashTop ?? 0) - (entry?.titleTop ?? 0))).toBeLessThanOrEqual(8);
     expect(entry?.overlap).toBe(false);
   }
 });
@@ -321,7 +343,7 @@ test("CSV Excel and OpenDocument stay frozen without IMPORTDATA", async ({ page 
 
 test("local and CI keep the clean v8.11 badge", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(2);
+  expect(PREVIEW_ROUND).toBe(3);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.11");
 });

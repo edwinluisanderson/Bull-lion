@@ -214,10 +214,10 @@ export function DownloadList({
           >
             <span className="plate-copy">
               <strong className="plate-name">{choice.label}</strong>
-              <span className="plate-dash"> - </span>
+              <span className="plate-dash">{"\u00A0- "}</span>
               <span className="plate-line">{choice.detail}</span>
             </span>
-            <span className="plate-ext">(.{choice.extension})</span>
+            <span className="plate-ext">{` (.${choice.extension})`}</span>
           </button>
         ))}
       </div>
