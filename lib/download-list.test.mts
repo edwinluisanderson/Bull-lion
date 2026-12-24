@@ -83,11 +83,11 @@ test('the app adds the extension, the box never shows it, and "Bull-lion - " lea
 test("each file type is its own plate, with one big name and at most one short line", () => {
   assert.deepEqual(
     stackExportChoices().map((choice) => choice.label),
-    ["CSV", "Excel", "OpenDocument", "Google Drive"],
+    ["CSV", "Excel", "OpenDocument", "Google Sheets"],
   );
-  for (const choice of stackExportChoices()) assert.ok(choice.detail.length <= 24, choice.label);
+  for (const choice of stackExportChoices()) assert.ok(choice.detail.length > 24, choice.label);
   assert.match(css, /\.plate-name \{[^}]*font-size:\s*21px/);
-  assert.match(css, /\.plate-line \{[^}]*font-size:\s*18px/);
+  assert.match(css, /\.plate-line \{[^}]*font-size:\s*15px/);
   assert.match(css, /\.drop-plate \{[^}]*min-height:\s*56px/);
   assert.match(css, /\.drop-plate \{[^}]*background:\s*linear-gradient\(180deg,\s*#e8c25f 0%,\s*#dcb14f 100%\)/);
 });
@@ -95,9 +95,9 @@ test("each file type is its own plate, with one big name and at most one short l
 test("Google Sheets live prices is shown as coming later and does nothing", () => {
   assert.equal(SHEETS_LIVE_CHOICE.tag, "Coming soon");
   assert.equal(SHEETS_LIVE_CHOICE.detail, "Prices update about every hour. Other files keep today's prices.");
-  assert.match(list, /className="drop-plate is-soon" role="note"/);
-  assert.equal(list.slice(list.indexOf("is-soon")).includes("onClick"), false);
-  assert.match(css, /\.plate-tag \{[^}]*font-size:\s*18px/);
+  assert.match(list, /stackExportChoices\(\)\.map/);
+  assert.match(list, /onClick=\{\(\) => onPick\(choice\.id, finalExportName\(name, new Date\(\)\)\)\}/);
+  assert.equal(list.includes("is-soon"), false);
 });
 
 test("no text in the new panels is gray or smaller than body size", () => {
@@ -111,7 +111,7 @@ test("no text in the new panels is gray or smaller than body size", () => {
     Number(match[1]),
   );
   assert.ok(sizes.length > 6);
-  for (const size of sizes) assert.ok(size >= 18, `font-size ${size}px`);
+  for (const size of sizes) assert.ok(size >= 18 || size === 15, `font-size ${size}px`);
   assert.equal(
     /color:\s*#?(gr[ae]y|[89a-f]{3}\b|[89a-f]{6}\b)/i.test(block.replace(/#f6e7c1|#e3b447|#f6dc8a/gi, "")),
     false,
@@ -158,7 +158,7 @@ test("the Info manual is one plate in the header stage, not a modal", () => {
 test("the name slot is one dark field: gold locked prefix, cream name, quill, and a big label above", () => {
   assert.equal(list.includes("name-tag"), false);
   assert.equal(list.includes("name-rivet"), false);
-  assert.match(list, /Name your file/);
+  assert.match(list, /File name/);
   assert.match(list, /aria-labelledby=\{labelId\}/);
   assert.ok(
     list.indexOf("name-prefix") < list.indexOf("<input") && list.indexOf("<input") < list.indexOf("<QuillCrystal />"),

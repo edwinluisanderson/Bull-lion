@@ -11,7 +11,7 @@ import {
   limitExportName,
 } from "@/lib/export-name";
 import { downloadPlateSvg, downloadTraySvg, type DownloadPlateBox } from "@/lib/download-plate";
-import { SHEETS_LIVE_CHOICE, stackExportChoices, type StackExportKind } from "@/lib/stack-export";
+import { stackExportChoices, type StackExportKind } from "@/lib/stack-export";
 
 /** A small brass quill at the right end of the name slot. It only hints that the name is editable. */
 function Quill() {
@@ -173,7 +173,7 @@ export function DownloadList({
           <p className="drop-hoard-sub">to keep it safe</p>
         </div>
         <p className="name-label" id={labelId}>
-          Name your file
+          File name
         </p>
         <div ref={slot} className="name-slot">
           <label className="name-field">
@@ -212,17 +212,10 @@ export function DownloadList({
             className="drop-plate"
             onClick={() => onPick(choice.id, finalExportName(name, new Date()))}
           >
-            <strong className="plate-name">{choice.label}</strong>
-            {choice.detail ? <span className="plate-line">{choice.detail}</span> : null}
+            <strong className="plate-name">{choice.label}</strong>{" "}
+            <span className="plate-line">{choice.detail}</span>
           </button>
         ))}
-        <div className="drop-plate is-soon" role="note">
-          <span className="plate-top">
-            <strong className="plate-name">{SHEETS_LIVE_CHOICE.label}</strong>
-            <span className="plate-tag">{SHEETS_LIVE_CHOICE.tag}</span>
-          </span>
-          <span className="plate-line">{SHEETS_LIVE_CHOICE.detail}</span>
-        </div>
       </div>
     </div>
   );

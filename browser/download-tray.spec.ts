@@ -99,7 +99,7 @@ test("the Download tray shows the two-line hoard heading", async ({ page }) => {
   const heading = page.locator(".drop-hoard");
   await expect(heading.getByText("Download My Hoard", { exact: true })).toBeVisible();
   await expect(heading.getByText("to keep it safe", { exact: true })).toBeVisible();
-  await expect(page.getByText("Name your file", { exact: true })).toBeVisible();
+  await expect(page.getByText("File name", { exact: true })).toBeVisible();
 
   const type = await heading.evaluate((node) => {
     const title = node.querySelector(".drop-hoard-title");

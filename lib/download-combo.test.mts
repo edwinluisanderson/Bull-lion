@@ -73,8 +73,8 @@ test("Download still restores the saved scroll when the tray closes", () => {
 test("the Download tray opens with Download My Hoard above Name your file", () => {
   assert.match(list, /Download My Hoard/);
   assert.match(list, /to keep it safe/);
-  assert.ok(list.indexOf("Download My Hoard") < list.indexOf("Name your file"));
-  assert.ok(list.indexOf("to keep it safe") < list.indexOf("Name your file"));
+  assert.ok(list.indexOf("Download My Hoard") < list.indexOf("File name"));
+  assert.ok(list.indexOf("to keep it safe") < list.indexOf("File name"));
   assert.match(css, /\.drop-hoard \{[^}]*margin:\s*28px 0 10px/);
   assert.match(css, /\.drop-hoard \{[^}]*text-align:\s*center/);
   assert.match(css, /\.drop-hoard-title \{[^}]*font-family:\s*var\(--font-display\), Palatino, serif/);
