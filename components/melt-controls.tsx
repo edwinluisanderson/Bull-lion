@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 
 import { SilverNameTag } from "@/components/silver-name-tag";
 import { hapticDetent, hapticPressTick } from "@/lib/haptics";
+import { lockDialPageScroll, unlockDialPageScroll } from "@/lib/dial-scroll-lock";
 import { playKnobPop, playKnobTick } from "@/lib/knob-sound";
 import { NIXIE_DIGITS, NIXIE_GLYPH } from "@/lib/nixie";
 import {
@@ -255,6 +256,12 @@ export function MeltControls({
     hapticDetent();
   };
 
+  useEffect(() => {
+    return () => {
+      unlockDialPageScroll();
+    };
+  }, []);
+
   const lift = (kind: KnobKind) => {
     setPopped(kind);
     playKnobPop();
@@ -300,6 +307,7 @@ export function MeltControls({
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
+    unlockDialPageScroll();
     const tapped = !state.popped && !state.moved;
     hold.current = null;
     setPopped(null);
@@ -324,6 +332,7 @@ export function MeltControls({
     event.currentTarget.setPointerCapture(event.pointerId);
     const current = hold.current;
     if (current) window.clearTimeout(current.timer);
+    lockDialPageScroll();
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);

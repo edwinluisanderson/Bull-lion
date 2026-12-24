@@ -33,11 +33,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
 
-test("v8.13 preview badge uses round 2", () => {
+test("v8.13 preview badge uses round 3", () => {
   assert.equal(APP_VERSION, "v8.13");
-  assert.equal(PREVIEW_ROUND, 2);
-  assert.equal(APP_PREVIEW_VERSION, "v8.13-2");
-  assert.equal(appVersionBadge("preview"), "v8.13-2");
+  assert.equal(PREVIEW_ROUND, 3);
+  assert.equal(APP_PREVIEW_VERSION, "v8.13-3");
+  assert.equal(appVersionBadge("preview"), "v8.13-3");
   assert.equal(appVersionBadge("production"), "v8.13");
   assert.equal(appVersionBadge(""), "v8.13");
 });

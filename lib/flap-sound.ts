@@ -1,5 +1,6 @@
 import { coastMuffleFilter } from "@/lib/coast-tone";
 import { decodeSoundClip } from "@/lib/decode-clip";
+import { playDownloadSoundPreview } from "@/lib/download-sound";
 import { REEL_CLICK_GAIN, reelAudioContext } from "@/lib/reel-click";
 import { mixerBus } from "@/lib/sound-mixer";
 import { spinSoundEnabled } from "@/lib/spin-overlay";
@@ -444,9 +445,9 @@ export function playFlapPreview(): void {
   startFlapTick();
 }
 
-/** Download swipe detent for the mixer preview. */
+/** Download clip for the mixer preview. */
 export function playDownloadTickPreview(): void {
-  playSwipeTone("detent");
+  playDownloadSoundPreview();
 }
 
 /** Delete clunk for the mixer preview. */

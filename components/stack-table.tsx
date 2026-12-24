@@ -28,6 +28,7 @@ import {
   queuedCoverId,
   type DeleteCover,
 } from "@/lib/delete-cover";
+import { playDownloadSound, unlockDownloadSound } from "@/lib/download-sound";
 import { playSwipeTone, unlockFlapSamples } from "@/lib/flap-sound";
 import {
   REORDER_SLIDE_MS,
@@ -946,7 +947,8 @@ export function StackTable({
   /** A pick starts the file at once. The crystal goes green and the panel leaves on its own. The coin is not held for either. */
   function downloadStack(kind: StackExportKind, name: string) {
     if (downloadLines.length === 0) return;
-    playSwipeTone("detent");
+    unlockDownloadSound();
+    playDownloadSound();
     const file = stackExport(kind, downloadLines, quotesRef.current, new Date(), name);
     const blob = new Blob([file.bytes.buffer.slice(file.bytes.byteOffset, file.bytes.byteOffset + file.bytes.byteLength) as ArrayBuffer], { type: file.mime });
     const url = URL.createObjectURL(blob);

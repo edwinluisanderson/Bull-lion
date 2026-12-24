@@ -199,13 +199,53 @@ test("Keep same pull preserves Gold 14k, and a metal switch resets to fine", asy
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "14k");
 
   const metal = page.getByRole("slider", { name: "Metal reel" });
-  await metal.focus();
+  await metal.scrollIntoViewIfNeeded();
+  await metal.click();
   await metal.press("ArrowDown");
+  await expect
+    .poll(async () => page.locator(".melt-heading").getAttribute("data-metal"), { timeout: 8_000 })
+    .toBe("Silver");
   await expect
     .poll(async () => page.evaluate(() => window.__reelDebug?.reels.Metal?.velocity ?? 1), { timeout: 8_000 })
     .toBeLessThan(1e-3);
   await expect(page.locator(".melt-heading")).toHaveAttribute("data-metal", "Silver");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", ".999");
+});
+
+test("a popped dial locks page scroll until the finger lifts", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto("/");
+  await page.locator(".melt-controls").scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 80));
+  const lockedY = await page.evaluate(() => window.scrollY);
+  expect(lockedY).toBeGreaterThan(0);
+
+  const { x, y } = await knobBox(page, "Haggle knob");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await expect(page.locator('[data-arc="haggle"] .mk-knob')).toHaveClass(/is-popped/);
+  await page.mouse.move(x, y - 48, { steps: 6 });
+  await page.mouse.move(x, y + 48, { steps: 6 });
+  await page.mouse.wheel(0, 160);
+  await page.evaluate(() => {
+    const touch = new Touch({ identifier: 1, target: document.body, clientX: 40, clientY: 420 });
+    window.dispatchEvent(
+      new TouchEvent("touchmove", {
+        bubbles: true,
+        cancelable: true,
+        touches: [touch],
+        changedTouches: [touch],
+      }),
+    );
+  });
+  expect(await page.evaluate(() => window.scrollY)).toBe(lockedY);
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe("hidden");
+
+  await page.mouse.up();
+  await expect(page.locator('[data-arc="haggle"] .mk-knob')).not.toHaveClass(/is-popped/);
+  await page.mouse.wheel(0, 160);
+  await expect.poll(async () => page.evaluate(() => window.scrollY)).toBeGreaterThan(lockedY);
 });
 
 test("a popped knob shows the pack-ice well glow", async ({ page }) => {

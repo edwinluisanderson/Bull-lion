@@ -1,5 +1,6 @@
 import { playDeleteHornPreview } from "@/lib/delete-alarm";
-import { playDeleteClunkPreview, playDownloadTickPreview, playFlapPreview } from "@/lib/flap-sound";
+import { playDownloadSoundPreview } from "@/lib/download-sound";
+import { playDeleteClunkPreview, playFlapPreview } from "@/lib/flap-sound";
 import { playFreewheelPreview } from "@/lib/freewheel-sound";
 import { playLeverPreview, playLeverSnapPreview, playPageScrollPreview } from "@/lib/lever-sound";
 import { playLockPreview } from "@/lib/lock-sound";
@@ -32,7 +33,7 @@ export const PREVIEW_INTERVAL_MS: Record<MixerControl, number> = {
   deleteHorn: 2100,
   boardLiftPop: 280,
   flaps: 240,
-  downloadTick: 240,
+  downloadTick: 4000,
   pageScrollClicks: 240,
   reels: 240,
   lever: 300,
@@ -92,7 +93,7 @@ export function playMixerSample(control: MixerControl): void {
       playFlapPreview();
       return;
     case "downloadTick":
-      playDownloadTickPreview();
+      playDownloadSoundPreview();
       return;
     case "pageScrollClicks":
       playPageScrollPreview();
