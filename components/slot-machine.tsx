@@ -568,6 +568,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         <div className="gear-panel">
           <span className="settings-snap" data-snap="floor" aria-hidden="true" />
           <div className="scrap-dock">
+            <SteamHintReset />
             {/* TEMP_CLEAR_ALL: testing control on the scrap plate. Remove with the flag. */}
             {TEMP_CLEAR_ALL ? (
               <button
@@ -575,16 +576,15 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 className="scrap-clear"
                 onClick={() => window.dispatchEvent(new Event(CLEAR_STACK_EVENT))}
               >
-                Clear all
+                Delete all cards
               </button>
             ) : null}
             {/* TEMP_PULL_SAME: lever landing. Remove with the flag. Starts on Same every full load. */}
             {TEMP_PULL_SAME ? (
               <button type="button" className="scrap-same" onClick={() => setPullSame((same) => !same)}>
-                {pullSame ? "Same" : "Random"}
+                {pullSame ? "Pull lever: Keep same" : "Pull lever: Random"}
               </button>
             ) : null}
-            <SteamHintReset />
           </div>
         </div>
         {lampCompare ? (

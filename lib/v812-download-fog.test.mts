@@ -21,6 +21,8 @@ const preview = readFileSync(new URL("./mixer-preview.ts", import.meta.url), "ut
 const download = readFileSync(new URL("./download-sound.ts", import.meta.url), "utf8");
 const preload = readFileSync(new URL("./sound-preload.ts", import.meta.url), "utf8");
 const credits = readFileSync(new URL("../public/sounds/download-credits.txt", import.meta.url), "utf8");
+const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const soundPath = new URL("../public/sounds/09-hiss-rollers-real-chaching.mp3", import.meta.url);
 
 const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -64,11 +66,11 @@ afterEach(() => {
   else delete (globalThis as { window?: unknown }).window;
 });
 
-test("v8.12 preview badge uses round 1", () => {
+test("v8.12 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.12");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.12-1");
-  assert.equal(appVersionBadge("preview"), "v8.12-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.12-2");
+  assert.equal(appVersionBadge("preview"), "v8.12-2");
   assert.equal(appVersionBadge("production"), "v8.12");
   assert.equal(appVersionBadge(""), "v8.12");
 });
@@ -142,4 +144,20 @@ test("steam-hint loads Finger Paint by primary family and rebakes on loadingdone
   assert.match(hint, /removeEventListener\("loadingdone"/);
   assert.match(hint, /artCache\.delete/);
   assert.equal(hint.includes("document.fonts.load(`400 29px ${family}`)"), false);
+});
+
+test("scrap-plate actions stack in order with the v8.12-2 wording", () => {
+  const dock = machine.slice(machine.indexOf('className="scrap-dock"'), machine.indexOf("</div>", machine.indexOf('className="scrap-dock"')));
+  assert.ok(dock.indexOf("<SteamHintReset />") < dock.indexOf('className="scrap-clear"'));
+  assert.ok(dock.indexOf('className="scrap-clear"') < dock.indexOf('className="scrap-same"'));
+  assert.match(hint, /Reset fog hint/);
+  assert.match(dock, /Delete all cards/);
+  assert.match(dock, /pullSame \? "Pull lever: Keep same" : "Pull lever: Random"/);
+  assert.match(dock, /window\.dispatchEvent\(new Event\(CLEAR_STACK_EVENT\)\)/);
+  assert.match(dock, /setPullSame\(\(same\) => !same\)/);
+  assert.match(css, /\.scrap-dock \{[^}]*flex-direction:\s*column/);
+  assert.match(css, /\.scrap-dock \{[^}]*align-items:\s*stretch/);
+  assert.match(css, /\.scrap-clear,\s*\.scrap-same \{[^}]*width:\s*100%/);
+  assert.match(css, /\.scrap-reset \{[^}]*width:\s*100%/);
+  assert.match(css, /\.scrap-reset \{[^}]*min-height:\s*44px/);
 });

@@ -2146,9 +2146,8 @@ html[data-ball="cobalt"] .pull-ball {
   min-height: 360px;
   margin-top: 20px;
   margin-bottom: 0;
-  /* The button row used to sit in the middle of the 360px plate. Keep that
-     offset, then let the mixer continue downward past the old bottom edge. */
-  padding-top: 168px;
+  /* The scrap-plate actions stack from the top of the 360px plate. */
+  padding-top: 36px;
   overflow: hidden;
   border-radius: var(--cabinet-radius);
   background:
@@ -4489,16 +4488,19 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   }
 }
 
-/* TEMP_CLEAR_ALL: Clear all sits centered on the scrap plate. Info lives on the nameplate. */
+/* TEMP_CLEAR_ALL: scrap-plate actions stack in one column. Info lives on the nameplate. */
 .scrap-dock {
   position: relative;
   z-index: 10;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
   width: 100%;
   margin: 0;
+  padding: 0 28px 28px;
   pointer-events: auto;
 }
 
@@ -4506,8 +4508,12 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .scrap-same {
   position: static;
   z-index: 10;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 44px;
+  min-height: 48px;
   margin: 0;
-  padding: 3px 7px;
+  padding: 10px 12px;
   border: 0;
   border-radius: 3px;
   background: linear-gradient(180deg, #f8e7b8 0%, #d7b56a 40%, #a3783c 100%);
@@ -4515,9 +4521,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   color: #140c06;
   font-family: var(--font-readout), ui-monospace, monospace;
   font-size: 12px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
-  line-height: 1;
+  line-height: 1.2;
+  text-align: center;
   text-transform: uppercase;
   pointer-events: auto;
   cursor: pointer;
@@ -4527,10 +4534,11 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   position: static;
   z-index: 10;
   box-sizing: border-box;
+  width: 100%;
   min-width: 44px;
   min-height: 44px;
   margin: 0;
-  padding: 3px 7px;
+  padding: 10px 12px;
   border: 0;
   border-radius: 3px;
   background: linear-gradient(180deg, #f8e7b8 0%, #d7b56a 40%, #a3783c 100%);
@@ -4538,9 +4546,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   color: #140c06;
   font-family: var(--font-readout), ui-monospace, monospace;
   font-size: 12px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
-  line-height: 1;
+  line-height: 1.2;
+  text-align: center;
   text-transform: uppercase;
   pointer-events: auto;
   cursor: pointer;

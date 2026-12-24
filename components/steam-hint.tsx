@@ -339,7 +339,7 @@ export function SteamHintReset() {
         scrollPageTo(0, 480);
       }}
     >
-      Reset hint
+      Reset fog hint
     </button>
   );
 }

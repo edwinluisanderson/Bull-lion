@@ -181,7 +181,7 @@ test("Reset hint is a 44px scrap-plate control that restores the fog and scrolls
 
   for (const width of [412, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
-    const reset = page.getByRole("button", { name: "Reset hint" });
+    const reset = page.getByRole("button", { name: "Reset fog hint" });
     await reset.scrollIntoViewIfNeeded();
     const box = await reset.boundingBox();
     expect(box?.height ?? 0, `Reset hint height at ${width}px`).toBeGreaterThanOrEqual(44);
@@ -222,10 +222,10 @@ test("Reset hint is a 44px scrap-plate control that restores the fog and scrolls
   }
 
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.getByRole("button", { name: "Reset hint" }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Reset fog hint" }).scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
   expect(before).toBeGreaterThan(40);
-  await page.getByRole("button", { name: "Reset hint" }).click();
+  await page.getByRole("button", { name: "Reset fog hint" }).click();
   await expect(page.locator("[data-steam-fog='melt']")).toBeVisible();
   await expect(page.locator("[data-steam-fog='reels']")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("bull-lion:steam-hint-dismissed"))).toBeNull();

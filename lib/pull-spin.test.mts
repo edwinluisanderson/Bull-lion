@@ -551,7 +551,7 @@ test("the Same toggle starts on every full load and is not stored", () => {
   assert.match(machine, /const \[pullSame, setPullSame\] = useState\(true\)/);
   assert.match(machine, /TEMP_PULL_SAME && pullSame/);
   assert.match(machine, /className="scrap-same"/);
-  assert.match(machine, /pullSame \? "Same" : "Random"/);
+  assert.match(machine, /pullSame \? "Pull lever: Keep same" : "Pull lever: Random"/);
   const dock = machine.slice(machine.indexOf('className="scrap-dock"'), machine.indexOf("<AssayDialog"));
   assert.ok(dock.indexOf('className="scrap-clear"') < dock.indexOf('className="scrap-same"'));
   assert.equal(machine.includes("localStorage"), false);
