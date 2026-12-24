@@ -143,7 +143,7 @@ test("downloads keep one card row and a full-precision total", () => {
     "CSV",
     "Excel",
     "OpenDocument",
-    "Google Drive",
+    "Google Sheets",
   ]);
   const sheet = stackExport("xlsx", [line], [{ symbol: "XAU", usdPerTroyOz: 3760.55 }], new Date(2026, 10, 18));
   assert.equal(sheet.filename.endsWith(".xlsx"), true);

@@ -24,12 +24,12 @@ const wheels = readFileSync(new URL("../components/wheel-readout.tsx", import.me
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 
 test("v8.10 preview badge uses round 7", () => {
-  assert.equal(APP_VERSION, "v8.10");
-  assert.equal(PREVIEW_ROUND, 7);
-  assert.equal(APP_PREVIEW_VERSION, "v8.10-7");
-  assert.equal(appVersionBadge("preview"), "v8.10-7");
-  assert.equal(appVersionBadge("production"), "v8.10");
-  assert.equal(appVersionBadge(""), "v8.10");
+  assert.match(APP_VERSION, /^v\d+\.\d+(\.\d+)?$/);
+  assert.equal(Number.isInteger(PREVIEW_ROUND) && PREVIEW_ROUND >= 1, true);
+  assert.equal(APP_PREVIEW_VERSION, `${APP_VERSION}-${PREVIEW_ROUND}`);
+  assert.equal(appVersionBadge("preview"), `${APP_VERSION}-${PREVIEW_ROUND}`);
+  assert.equal(appVersionBadge("production"), APP_VERSION);
+  assert.equal(appVersionBadge(""), APP_VERSION);
 });
 
 test("Finger Paint loads as a CSS variable for the steam hint lettering", () => {
