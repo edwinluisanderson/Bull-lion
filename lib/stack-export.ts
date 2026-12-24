@@ -22,28 +22,28 @@ const EXPORTS: readonly { id: StackExportKind; label: string; extension: string;
     id: "csv",
     label: "CSV",
     extension: "csv",
-    detail: "Basic text file with comma-separated values (.csv)",
+    detail: "Basic text file with comma-separated values",
     mime: "text/csv;charset=utf-8",
   },
   {
     id: "xlsx",
     label: "Excel",
     extension: "xlsx",
-    detail: "Spreadsheet used by Office and Google Drive (.xlsx)",
+    detail: "Spreadsheet used by Office and Google Drive",
     mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   },
   {
     id: "ods",
     label: "OpenDocument",
     extension: "ods",
-    detail: "Spreadsheet for LibreOffice and more (.ods)",
+    detail: "Spreadsheet for LibreOffice and more",
     mime: "application/vnd.oasis.opendocument.spreadsheet",
   },
   {
     id: "sheets",
     label: "Google Sheets",
     extension: "xlsx",
-    detail: "Live prices updated about every hour (.xlsx)",
+    detail: "Live prices updated about every hour",
     mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   },
 ];
@@ -378,10 +378,10 @@ export const SHEETS_LIVE_CHOICE = {
   detail: "Prices update about every hour. Other files keep today's prices.",
 } as const;
 
-export type StackExportChoice = { id: StackExportKind; label: string; detail: string };
+export type StackExportChoice = { id: StackExportKind; label: string; detail: string; extension: string };
 
 export function stackExportChoices(): readonly StackExportChoice[] {
-  return EXPORTS.map(({ id, label, detail }) => ({ id, label, detail }));
+  return EXPORTS.map(({ id, label, detail, extension }) => ({ id, label, detail, extension }));
 }
 
 /** A downloadable file. CSV, Excel, and OpenDocument keep frozen prices. Sheets stays live through IMPORTDATA. */

@@ -15,10 +15,10 @@ const STACK = [
 ];
 
 const PLATES = [
-  { title: "CSV", detail: "Basic text file with comma-separated values (.csv)" },
-  { title: "EXCEL", detail: "Spreadsheet used by Office and Google Drive (.xlsx)" },
-  { title: "OPENDOCUMENT", detail: "Spreadsheet for LibreOffice and more (.ods)" },
-  { title: "GOOGLE SHEETS", detail: "Live prices updated about every hour (.xlsx)" },
+  { title: "CSV", detail: "Basic text file with comma-separated values", ext: "(.csv)" },
+  { title: "EXCEL", detail: "Spreadsheet used by Office and Google Drive", ext: "(.xlsx)" },
+  { title: "OPENDOCUMENT", detail: "Spreadsheet for LibreOffice and more", ext: "(.ods)" },
+  { title: "GOOGLE SHEETS", detail: "Live prices updated about every hour", ext: "(.xlsx)" },
 ] as const;
 
 async function seedStack(page: Page) {
@@ -74,29 +74,50 @@ test("the Download tray shows File name and four matching live plates", async ({
   const look = await plates.evaluateAll((nodes) =>
     nodes.map((node) => {
       const title = node.querySelector(".plate-name");
+      const dash = node.querySelector(".plate-dash");
       const line = node.querySelector(".plate-line");
-      if (!(title instanceof HTMLElement) || !(line instanceof HTMLElement)) return null;
+      const ext = node.querySelector(".plate-ext");
+      if (
+        !(title instanceof HTMLElement) ||
+        !(dash instanceof HTMLElement) ||
+        !(line instanceof HTMLElement) ||
+        !(ext instanceof HTMLElement)
+      ) {
+        return null;
+      }
       const titleStyle = getComputedStyle(title);
       const lineStyle = getComputedStyle(line);
+      const extStyle = getComputedStyle(ext);
       const plateStyle = getComputedStyle(node);
-      const titleBox = title.getBoundingClientRect();
-      const lineBox = line.getBoundingClientRect();
+      const plateBox = node.getBoundingClientRect();
+      const lineRects = [...line.getClientRects()];
+      const lineBox = lineRects.at(-1) ?? line.getBoundingClientRect();
+      const extBox = ext.getBoundingClientRect();
+      const padRight = Number.parseFloat(plateStyle.paddingRight) || 0;
       return {
         title: title.textContent,
+        dash: dash.textContent,
         detail: line.textContent,
+        ext: ext.textContent,
         titleSize: titleStyle.fontSize,
         titleFamily: titleStyle.fontFamily,
         titleTransform: titleStyle.textTransform,
         lineSize: lineStyle.fontSize,
+        extWeight: extStyle.fontWeight,
+        extPosition: extStyle.position,
         background: plateStyle.backgroundImage,
         opacity: plateStyle.opacity,
         cursor: plateStyle.cursor,
         disabled: node.hasAttribute("disabled"),
-        titleTop: titleBox.top,
-        lineTop: lineBox.top,
-        plateHeight: node.getBoundingClientRect().height,
-        plateTop: node.getBoundingClientRect().top,
-        plateBottom: node.getBoundingClientRect().bottom,
+        plateHeight: plateBox.height,
+        plateRight: plateBox.right,
+        padRight,
+        lineRight: lineBox.right,
+        lineBottom: lineBox.bottom,
+        extLeft: extBox.left,
+        extRight: extBox.right,
+        extBottom: extBox.bottom,
+        plateBottom: plateBox.bottom,
       };
     }),
   );
@@ -105,22 +126,31 @@ test("the Download tray shows File name and four matching live plates", async ({
   for (const [index, plate] of PLATES.entries()) {
     const entry = look[index];
     expect(entry?.title?.toUpperCase()).toBe(plate.title);
+    expect(entry?.dash).toBe(" - ");
     expect(entry?.detail).toBe(plate.detail);
+    expect(entry?.ext).toBe(plate.ext);
     expect(entry?.titleSize).toBe("21px");
     expect(entry?.titleFamily.toLowerCase()).toContain("cinzel");
     expect(entry?.titleTransform).toBe("uppercase");
     expect(entry?.lineSize).toBe("15px");
+    expect(Number(entry?.extWeight)).toBeGreaterThanOrEqual(700);
     expect(entry?.background).toContain("linear-gradient");
     expect(entry?.opacity).toBe("1");
     expect(entry?.cursor).toBe("pointer");
     expect(entry?.disabled).toBe(false);
     expect(entry?.plateHeight ?? 0).toBeGreaterThan(40);
+    expect((entry?.plateRight ?? 0) - (entry?.extRight ?? 0)).toBeGreaterThanOrEqual((entry?.padRight ?? 16) - 1.5);
+    expect((entry?.plateRight ?? 0) - (entry?.extRight ?? 0)).toBeLessThanOrEqual((entry?.padRight ?? 16) + 1.5);
+    expect((entry?.extLeft ?? 0) - (entry?.lineRight ?? 0)).toBeGreaterThanOrEqual(4);
+    expect((entry?.plateBottom ?? 0) - (entry?.extBottom ?? 0)).toBeLessThanOrEqual(16);
+    expect(Math.abs((entry?.extBottom ?? 0) - (entry?.lineBottom ?? 0))).toBeLessThanOrEqual(18);
   }
 
   const lineCounts = await plates.evaluateAll((nodes) =>
     nodes.map((node) => {
       const tops: number[] = [];
-      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const copy = node.querySelector(".plate-copy");
+      const walker = document.createTreeWalker(copy ?? node, NodeFilter.SHOW_TEXT);
       let current = walker.nextNode();
       while (current) {
         const text = current.textContent ?? "";
@@ -147,6 +177,52 @@ test("the Download tray shows File name and four matching live plates", async ({
   );
   for (const count of lineCounts) {
     expect(count).toBe(2);
+  }
+
+  const extRights = look.map((entry) => entry?.extRight ?? 0);
+  for (const right of extRights) {
+    expect(Math.abs(right - (extRights[0] ?? 0))).toBeLessThanOrEqual(1.5);
+  }
+});
+
+test("narrow phones keep bold extensions inline so titles never collide", async ({ page }) => {
+  await seedStack(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await openDownload(page);
+
+  const plates = page.locator("button.drop-plate");
+  await expect(plates).toHaveCount(4);
+  const look = await plates.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const title = node.querySelector(".plate-name");
+      const ext = node.querySelector(".plate-ext");
+      if (!(title instanceof HTMLElement) || !(ext instanceof HTMLElement)) return null;
+      const titleBox = title.getBoundingClientRect();
+      const extBox = ext.getBoundingClientRect();
+      const extStyle = getComputedStyle(ext);
+      return {
+        title: title.textContent,
+        ext: ext.textContent,
+        extWeight: extStyle.fontWeight,
+        extDisplay: extStyle.display,
+        titleRight: titleBox.right,
+        extLeft: extBox.left,
+        overlap:
+          titleBox.left < extBox.right &&
+          titleBox.right > extBox.left &&
+          titleBox.top < extBox.bottom &&
+          titleBox.bottom > extBox.top,
+      };
+    }),
+  );
+  expect(look.every((entry) => entry != null)).toBe(true);
+  for (const [index, plate] of PLATES.entries()) {
+    const entry = look[index];
+    expect(entry?.ext).toBe(plate.ext);
+    expect(Number(entry?.extWeight)).toBeGreaterThanOrEqual(700);
+    expect(entry?.extDisplay).toBe("inline");
+    expect(entry?.overlap).toBe(false);
   }
 });
 
@@ -245,7 +321,7 @@ test("CSV Excel and OpenDocument stay frozen without IMPORTDATA", async ({ page 
 
 test("local and CI keep the clean v8.11 badge", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(1);
+  expect(PREVIEW_ROUND).toBe(2);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.11");
 });

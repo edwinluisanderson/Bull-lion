@@ -212,8 +212,12 @@ export function DownloadList({
             className="drop-plate"
             onClick={() => onPick(choice.id, finalExportName(name, new Date()))}
           >
-            <strong className="plate-name">{choice.label}</strong>{" "}
-            <span className="plate-line">{choice.detail}</span>
+            <span className="plate-copy">
+              <strong className="plate-name">{choice.label}</strong>
+              <span className="plate-dash"> - </span>
+              <span className="plate-line">{choice.detail}</span>
+            </span>
+            <span className="plate-ext">(.{choice.extension})</span>
           </button>
         ))}
       </div>

@@ -52,11 +52,11 @@ function unzipStored(bytes: Uint8Array): Map<string, string> {
   return files;
 }
 
-test("v8.11 preview badge uses round 1", () => {
+test("v8.11 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.11");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.11-1");
-  assert.equal(appVersionBadge("preview"), "v8.11-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.11-2");
+  assert.equal(appVersionBadge("preview"), "v8.11-2");
   assert.equal(appVersionBadge("production"), "v8.11");
   assert.equal(appVersionBadge(""), "v8.11");
 });
@@ -100,11 +100,15 @@ test("the Download tray has four matching live plates and the File name label", 
   assert.deepEqual(
     stackExportChoices().map((choice) => choice.detail),
     [
-      "Basic text file with comma-separated values (.csv)",
-      "Spreadsheet used by Office and Google Drive (.xlsx)",
-      "Spreadsheet for LibreOffice and more (.ods)",
-      "Live prices updated about every hour (.xlsx)",
+      "Basic text file with comma-separated values",
+      "Spreadsheet used by Office and Google Drive",
+      "Spreadsheet for LibreOffice and more",
+      "Live prices updated about every hour",
     ],
+  );
+  assert.deepEqual(
+    stackExportChoices().map((choice) => choice.extension),
+    ["csv", "xlsx", "ods", "xlsx"],
   );
   assert.match(list, /File name/);
   assert.equal(list.includes("Name your file"), false);
@@ -114,13 +118,17 @@ test("the Download tray has four matching live plates and the File name label", 
   assert.equal(list.includes("SHEETS_LIVE_CHOICE"), false);
   assert.equal(list.includes("Coming soon"), false);
   assert.match(list, /stackExportChoices\(\)\.map/);
+  assert.match(list, /className="plate-dash"> - <\/span>/);
+  assert.match(list, /className="plate-ext">\(\.\{choice\.extension\}\)<\/span>/);
   assert.match(css, /\.plate-name \{[^}]*font-size:\s*21px/);
   assert.match(css, /\.plate-name \{[^}]*text-transform:\s*uppercase/);
   assert.match(css, /\.plate-name \{[^}]*Cinzel/);
   assert.match(css, /\.plate-line \{[^}]*font-size:\s*15px/);
+  assert.match(css, /\.plate-ext \{[^}]*font-weight:\s*700/);
   assert.match(css, /\.drop-plate \{[^}]*text-wrap:\s*balance/);
   assert.match(css, /\.plate-name \{[^}]*display:\s*inline/);
   assert.match(css, /\.plate-line \{[^}]*display:\s*inline/);
+  assert.match(css, /@media \(min-width:\s*390px\) \{[\s\S]*\.plate-ext \{[^}]*float:\s*right/);
   assert.equal(css.includes(".drop-plate.is-soon"), false);
   assert.equal(css.includes(".plate-tag"), false);
   assert.match(table, /stackExport\(kind, downloadLines, quotesRef\.current, new Date\(\), name\)/);
