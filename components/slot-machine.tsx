@@ -52,7 +52,7 @@ import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
-import { finePurityStop } from "@/lib/purity-haggle";
+import { finePurityStop, purityAfterMetalLand } from "@/lib/purity-haggle";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -109,6 +109,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   const metal = book.metals[metalIndex] ?? book.metals[0];
   const metalSymbolRef = useRef(metal?.symbol);
+  const landedMetalRef = useRef<string | null>(metal?.symbol ?? null);
+  const metalIndexRef = useRef(metalIndex);
+  const purityRef = useRef(purity);
   const listedWeight = WEIGHTS[weightIndex] ?? WEIGHTS[DEFAULT_WEIGHT_INDEX];
   const customFace = customGrams == null ? null : weightStretchLabel(customGrams);
   const weight =
@@ -177,7 +180,19 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     setMotion(next);
   }, []);
 
-  const onMetalMotion = useCallback((moving: boolean) => setReelMotion(0, moving), [setReelMotion]);
+  const onMetalMotion = useCallback((moving: boolean) => {
+    setReelMotion(0, moving);
+    if (moving) return;
+    const symbol = bookRef.current.metals[metalIndexRef.current]?.symbol;
+    if (!symbol) return;
+    const previous = landedMetalRef.current;
+    landedMetalRef.current = symbol;
+    const nextPurity = purityAfterMetalLand(previous, symbol, purityRef.current);
+    if (nextPurity !== purityRef.current) {
+      purityRef.current = nextPurity;
+      setPurity(nextPurity);
+    }
+  }, [setReelMotion]);
   const onWeightMotion = useCallback((moving: boolean) => setReelMotion(1, moving), [setReelMotion]);
   const onCountMotion = useCallback((moving: boolean) => setReelMotion(2, moving), [setReelMotion]);
 
@@ -368,7 +383,10 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               feed={feedStatusForFailures(feedFailures)}
               purity={purity}
               haggle={haggle}
-              onPurity={setPurity}
+              onPurity={(factor) => {
+                purityRef.current = factor;
+                setPurity(factor);
+              }}
               onHaggle={setHaggle}
             />
           ) : null}
@@ -432,9 +450,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   bendDegrees={bendDegrees}
                   onIndex={(index) => {
                     pulseWheelLamp(0);
+                    metalIndexRef.current = index;
                     setMetalIndex(index);
-                    const next = book.metals[index] ?? book.metals[0];
-                    if (next) setPurity(finePurityStop(next.symbol).factor);
                   }}
                   onMotion={onMetalMotion}
                   onGestureMotion={onMetalHandled}

@@ -172,6 +172,42 @@ test("twin displays shrink on 320px screens and the three reels stay on one row"
   }
 });
 
+test("Keep same pull preserves Gold 14k, and a metal switch resets to fine", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?debug=1");
+  await expect(page.getByRole("button", { name: "Same" })).toBeVisible();
+  const purity = page.getByRole("button", { name: /Purity knob/ });
+  await purity.focus();
+  await purity.press("ArrowDown");
+  await purity.press("ArrowDown");
+  await purity.press("ArrowDown");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "14k");
+
+  const ball = page.getByRole("button", { name: "Pull the ball to spin all three reels" });
+  await ball.scrollIntoViewIfNeeded();
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  const throwPx = Number((await ball.getAttribute("data-throw")) ?? "120");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + throwPx + 16, { steps: 12 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => page.evaluate(() => window.__reelDebug?.reels.Metal?.velocity ?? 1), { timeout: 12_000 })
+    .toBeLessThan(1e-3);
+  await expect(page.locator(".melt-heading")).toHaveAttribute("data-metal", "Gold");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "14k");
+
+  const metal = page.getByRole("slider", { name: "Metal reel" });
+  await metal.focus();
+  await metal.press("ArrowDown");
+  await expect
+    .poll(async () => page.evaluate(() => window.__reelDebug?.reels.Metal?.velocity ?? 1), { timeout: 8_000 })
+    .toBeLessThan(1e-3);
+  await expect(page.locator(".melt-heading")).toHaveAttribute("data-metal", "Silver");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", ".999");
+});
+
 test("a popped knob shows the pack-ice well glow", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");

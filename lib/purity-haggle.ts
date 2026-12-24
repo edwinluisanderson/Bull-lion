@@ -118,17 +118,33 @@ export function haggleStepSize(value: number): number {
   return Math.abs(value) < 10 - 1e-9 ? HAGGLE_FINE_STEP : HAGGLE_COARSE_STEP;
 }
 
-/** Next haggle stop. Fine 0.5% steps inside ±9.5%, then 1% steps out to ±30%. */
+/** Next haggle stop. Fine 0.5% steps inside ±9.5%, then 1% steps both ways out to ±30%. */
 export function stepHaggle(value: number, direction: 1 | -1): number {
   const current = clampHaggle(roundHaggle(value));
   if (direction > 0) {
+    if (current >= HAGGLE_MAX - 1e-9) return HAGGLE_MAX;
+    if (current < -10 - 1e-9) return roundHaggle(Math.min(-10, Math.ceil(current) + HAGGLE_COARSE_STEP));
+    if (current < -HAGGLE_FINE_LIMIT - 1e-9) return -HAGGLE_FINE_LIMIT;
     if (current < HAGGLE_FINE_LIMIT - 1e-9) return roundHaggle(Math.min(HAGGLE_FINE_LIMIT, current + HAGGLE_FINE_STEP));
     if (current < 10 - 1e-9) return 10;
     return clampHaggle(Math.min(HAGGLE_MAX, Math.floor(current) + HAGGLE_COARSE_STEP));
   }
+  if (current <= HAGGLE_MIN + 1e-9) return HAGGLE_MIN;
+  if (current > 10 + 1e-9) return roundHaggle(Math.max(10, Math.floor(current) - HAGGLE_COARSE_STEP));
+  if (current > HAGGLE_FINE_LIMIT + 1e-9) return HAGGLE_FINE_LIMIT;
   if (current > -HAGGLE_FINE_LIMIT + 1e-9) return roundHaggle(Math.max(-HAGGLE_FINE_LIMIT, current - HAGGLE_FINE_STEP));
   if (current > -10 + 1e-9) return -10;
   return clampHaggle(Math.max(HAGGLE_MIN, Math.ceil(current) - HAGGLE_COARSE_STEP));
+}
+
+/** Reset purity only when the landed metal actually changes. Mid-spin faces do not count. */
+export function purityAfterMetalLand(
+  previousLandedSymbol: string | null,
+  landedSymbol: string,
+  currentPurity: number,
+): number {
+  if (!previousLandedSymbol || previousLandedSymbol === landedSymbol) return currentPurity;
+  return finePurityStop(landedSymbol).factor;
 }
 
 export function haggleStops(): number[] {

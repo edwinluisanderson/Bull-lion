@@ -14,6 +14,7 @@ import {
   linePurityFactor,
   linePurityLabel,
   meltWithPurityHaggle,
+  purityAfterMetalLand,
   purityAngle,
   purityGlow,
   purityLabel,
@@ -32,11 +33,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
 
-test("v8.13 preview badge uses round 1", () => {
+test("v8.13 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.13");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.13-1");
-  assert.equal(appVersionBadge("preview"), "v8.13-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.13-2");
+  assert.equal(appVersionBadge("preview"), "v8.13-2");
   assert.equal(appVersionBadge("production"), "v8.13");
   assert.equal(appVersionBadge(""), "v8.13");
 });
@@ -75,7 +76,11 @@ test("each metal has the locked purity stops, labels, and fine default", () => {
   assert.equal(purityGlow("XAU", 1), "green");
   assert.equal(purityGlow("XAU", 0.75), "none");
   assert.equal(isFinePurity("XAG", 1), true);
-  assert.match(machine, /setPurity\(finePurityStop\(next\.symbol\)\.factor\)/);
+  assert.match(machine, /purityAfterMetalLand/);
+  assert.equal(machine.includes("setPurity(finePurityStop(next.symbol).factor)"), false);
+  assert.equal(purityAfterMetalLand("XAU", "XAU", 0.583), 0.583);
+  assert.equal(purityAfterMetalLand("XAU", "XAG", 0.583), 1);
+  assert.equal(purityAfterMetalLand(null, "XAU", 0.583), 0.583);
 });
 
 test("haggle steps, labels, glow, and pointer sweep cover −30% to +30%", () => {
@@ -93,6 +98,27 @@ test("haggle steps, labels, glow, and pointer sweep cover −30% to +30%", () =>
   assert.equal(stepHaggle(-9.5, -1), -10);
   assert.equal(stepHaggle(-30, -1), -30);
   assert.equal(stepHaggle(30, 1), 30);
+  assert.equal(stepHaggle(30, -1), 29);
+  assert.equal(stepHaggle(29, -1), 28);
+  assert.equal(stepHaggle(11, -1), 10);
+  assert.equal(stepHaggle(-30, 1), -29);
+  assert.equal(stepHaggle(-29, 1), -28);
+  assert.equal(stepHaggle(-11, 1), -10);
+  assert.equal(stepHaggle(-10, 1), -9.5);
+  let down = 30;
+  const downPath: number[] = [down];
+  while (down > 9.5 + 1e-9) {
+    down = stepHaggle(down, -1);
+    downPath.push(down);
+  }
+  assert.deepEqual(downPath, [30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9.5]);
+  let up = -30;
+  const upPath: number[] = [up];
+  while (up < -9.5 - 1e-9) {
+    up = stepHaggle(up, 1);
+    upPath.push(up);
+  }
+  assert.deepEqual(upPath, [-30, -29, -28, -27, -26, -25, -24, -23, -22, -21, -20, -19, -18, -17, -16, -15, -14, -13, -12, -11, -10, -9.5]);
   const stops = haggleStops();
   assert.equal(stops[0], -30);
   assert.equal(stops.at(-1), 30);
