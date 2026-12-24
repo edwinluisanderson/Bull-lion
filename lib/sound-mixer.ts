@@ -118,7 +118,7 @@ export const MIXER_GROUPS = [
     label: "Board & Navigation",
     rows: [
       { id: "flaps", label: "Flaps" },
-      { id: "downloadTick", label: "Download tick" },
+      { id: "downloadTick", label: "Download" },
       { id: "pageScrollClicks", label: "Page scroll clicks" },
     ],
   },

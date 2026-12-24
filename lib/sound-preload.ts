@@ -1,4 +1,5 @@
 import { DELETE_AHOOGA_URL, loadDeleteAhooga } from "@/lib/delete-alarm";
+import { DOWNLOAD_SOUND_URL, loadDownloadSound } from "@/lib/download-sound";
 import { FLAP_CLIP_URLS, loadFlapSamples } from "@/lib/flap-sound";
 import { COAST_SOUND_URLS, loadCoastWheelSounds } from "@/lib/freewheel-sound";
 import { LOCK_SOUND_URLS, loadLockSounds } from "@/lib/lock-sound";
@@ -14,6 +15,7 @@ export const APP_SOUND_URLS = [
   ...FLAP_CLIP_URLS,
   COINS_FALL_URL,
   DELETE_AHOOGA_URL,
+  DOWNLOAD_SOUND_URL,
   ...LOCK_SOUND_URLS,
   ...COAST_SOUND_URLS,
 ] as const;
@@ -24,6 +26,7 @@ const loads = [
   loadFlapSamples,
   loadCoinsFall,
   loadDeleteAhooga,
+  loadDownloadSound,
   loadLockSounds,
   loadCoastWheelSounds,
 ];

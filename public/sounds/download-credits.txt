@@ -1,0 +1,4 @@
+09-hiss-rollers-real-chaching (wav/mp3)
+- Front section (pneumatic hiss + metal rollers): synthesized by Muse for Edwin Anderson, Dec 24, 2026.
+- Cha-ching section: "Cash Register Fake.wav" by CapsLok, CC0 1.0 (public domain dedication), via Freesound / slapalert.com. Commercial use allowed, no attribution required.
+- License: https://creativecommons.org/publicdomain/zero/1.0/
