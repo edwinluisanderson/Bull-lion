@@ -7223,10 +7223,122 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   margin: 0;
   transform: translateX(-50%);
 }
-.nameplate.melt-plate { padding-bottom: 42px; }
+.nameplate.melt-plate { padding-bottom: 26px; }
 
 @media (max-width: 359px) {
   .melt-controls { --mk-cell-w: 12px; }
   .mk-bezel { width: 72px; }
   .mk-unit { gap: 3px; }
 }
+
+/* ==== melt-knobs r8 on v8.13-3: smaller Nixie digits, no color arcs, 42px cogs, pack-ice popped halo, LIVE WIRE-style LEDs, tighter plate bottom ==== */
+.melt-controls { --mk-cell-h: 16.5px; --mk-cell-w: 9px; --mk-knob-d: 42px; }
+.mk-dot { width: 3px; }
+
+/* no color arcs */
+.mk-arc, .mk-arc-groove, .mk-arc-glow { display: none; }
+
+/* bigger cog: cap and pointer dot scaled with the 42px knob */
+.mk-cap { left: 7.05px; top: 7.05px; width: 27.9px; height: 27.9px; }
+.mk-dotp { top: 3.9px; width: 6.4px; height: 6.4px; margin-left: -3.2px; }
+/* subtle recessed brass well behind the cog */
+.mk-knob-well::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 47px;
+  height: 47px;
+  margin: -23.5px 0 0 -23.5px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(circle, rgba(52, 30, 6, 0.42) 0 60%, rgba(52, 30, 6, 0.22) 78%, rgba(52, 30, 6, 0) 100%);
+  box-shadow: inset 0 1.2px 2px rgba(40, 22, 4, 0.45), 0 1px 0 rgba(255, 240, 200, 0.45);
+}
+
+/* pack-ice popped halo: generous soft radial fade around the popped cog */
+.mk-knob-well::before {
+  left: 50%;
+  top: 50%;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  background: radial-gradient(circle,
+    rgba(124, 232, 255, 0) 0 19px,
+    rgba(190, 244, 255, 0.95) 21.5px,
+    rgba(124, 232, 255, 0.8) 24px,
+    rgba(78, 214, 255, 0.5) 28px,
+    rgba(78, 214, 255, 0.22) 32px,
+    rgba(78, 214, 255, 0) 38px);
+}
+.mk-knob-well:has(.mk-knob.is-popped)::before { opacity: 1; transform: translateY(-1.5px); }
+
+/* LEDs: LIVE WIRE bulb look scaled to a ~5.5px lens */
+.mk-edge-glow { display: none; }
+.mk-led {
+  position: absolute;
+  z-index: 4;
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(135deg, #5a3a12 0%, #7a5420 30%, #b98a42 55%, #cfa75e 82%, #dcbb74 100%);
+}
+.mk-led::before {
+  content: "";
+  position: absolute;
+  inset: 0.7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #120a04 0 70%, #1e1208 100%);
+  box-shadow: inset 0.3px 0.4px 0.6px rgba(0, 0, 0, 0.9);
+}
+.mk-led::after {
+  content: "";
+  position: absolute;
+  inset: 1.1px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.55) 0 0.4px, rgba(255, 255, 255, 0) 0.8px),
+    radial-gradient(circle at 40% 35%, #3a3128 0%, #241c14 55%, #120c07 100%);
+}
+.mk-led[data-pos="tl"] { left: 3px; top: 3px; }
+
+/* tighter plate bottom */
+.nameplate.melt-plate { padding-bottom: 26px; }
+
+@media (max-width: 359px) {
+  .melt-controls { --mk-cell-w: 8.4px; }
+}
+
+/* ==== r9: single top-left LIVE WIRE-style bulb on both displays; Option A jewel ramp ==== */
+.mk-led {
+  --c-hi: #ffffff;
+  --c: #ffffff;
+  --c-lo: #888888;
+  --g: 255, 255, 255;
+  --lvl: 1;
+}
+.mk-led::after {
+  background:
+    radial-gradient(circle at 33% 27%, rgba(255, 255, 255, 0.95) 0 0.4px, rgba(255, 255, 255, 0) 0.8px),
+    radial-gradient(circle at 36% 30%, var(--c-hi) 0%, var(--c) 34%, var(--c-lo) 70%, color-mix(in srgb, var(--c-lo) 55%, #000) 100%);
+  filter: brightness(calc(0.72 + 0.28 * var(--lvl)));
+}
+.mk-led { box-shadow: 0 0 calc(1.2px + 3.2px * var(--lvl)) calc(0.2px + 0.9px * var(--lvl)) rgba(var(--g), calc(0.3 + 0.5 * var(--lvl))); }
+/* Purity */
+.mk-led[data-lit="emerald"] { --c-hi: #d8ffe9; --c: #14e082; --c-lo: #00a85a; --g: 0, 200, 107; --lvl: 1; }
+.mk-led[data-lit="amber"] { --c-hi: #fff0c8; --c: #ffb020; --c-lo: #c26a00; --g: 255, 158, 26; --lvl: 0.8; }
+.mk-led[data-lit="ember"] { --c-hi: #ffd9a0; --c: #f08a12; --c-lo: #9a4a00; --g: 230, 120, 10; --lvl: 0.85; }
+/* Haggle: 0% ivory, dim */
+.mk-led[data-lit="zero"] { --c-hi: #fffaf0; --c: #f2e6c9; --c-lo: #b8a888; --g: 242, 230, 201; --lvl: 0.12; }
+/* Haggle minus */
+.mk-unit[data-unit="haggle"] .mk-led[data-lit="minus"] { --c-hi: #b8ffd8; --c: #14e082; --c-lo: #00a85a; --g: 0, 200, 107; }
+/* Haggle plus: Option A ruby; level picks medium vs bright */
+.mk-unit[data-unit="haggle"] .mk-led[data-lit="plus"] { --c-hi: #ffc2cf; --c: #e84a6a; --c-lo: #a8243f; --g: 232, 74, 106; }
+.mk-unit[data-unit="haggle"] .mk-led[data-lit="plus-hi"] { --c-hi: #ffb3c2; --c: #ff1e4d; --c-lo: #b00c2f; --g: 255, 30, 77; }
+
+.mk-pane.is-decimal .mk-cell,
+.mk-pane.is-karat .mk-cell { transition: opacity 260ms ease-in-out; }
+.mk-pane.is-settling .mk-cell { opacity: 0.28; }

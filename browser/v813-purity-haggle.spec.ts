@@ -10,12 +10,21 @@ async function knobBox(page: Page, name: string) {
   return { knob, box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-async function longPressSlide(page: Page, name: string, dy: number) {
+async function longPressSlide(page: Page, name: string, dy: number, holdMs = 0) {
   const { x, y } = await knobBox(page, name);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.waitForTimeout(280);
   await page.mouse.move(x, y + dy, { steps: 8 });
+  if (holdMs > 0) await page.waitForTimeout(holdMs);
+  await page.mouse.up();
+}
+
+async function stationaryTap(page: Page, name: string) {
+  const { x, y } = await knobBox(page, name);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(40);
   await page.mouse.up();
 }
 
@@ -29,8 +38,10 @@ test("local badge, twin dials, and melt math stay live", async ({ page }) => {
   await expect(page.locator('[data-unit="haggle"] .mk-unit-tag')).toContainText("Haggle");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", "+0.0%");
-  await expect(page.locator('[data-unit="purity"] .mk-pane')).toHaveAttribute("data-glow", "green");
-  await expect(page.locator('[data-unit="haggle"] .mk-pane')).toHaveAttribute("data-glow", "none");
+  await expect(page.locator('[data-unit="purity"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", "emerald");
+  await expect(page.locator('[data-unit="haggle"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", "zero");
+  await expect(page.locator(".mk-led")).toHaveCount(2);
+  await expect(page.locator(".mk-arc")).toHaveCount(0);
 
   const twins = await page.locator(".mk-bezel").evaluateAll((nodes) =>
     nodes.map((node) => {
@@ -44,39 +55,35 @@ test("local badge, twin dials, and melt math stay live", async ({ page }) => {
   expect(Math.abs((twins[0]?.h ?? 0) - 40)).toBeLessThan(2.5);
 });
 
-test("haggle long-press slide, glow, and double-tap reset", async ({ page }) => {
+test("haggle long-press shuttle, ruby bulb, and stationary tap reset", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
-  await longPressSlide(page, "Haggle knob", -36);
+  await longPressSlide(page, "Haggle knob", -36, 420);
   await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-haggle", "+0.0%");
   const haggle = await page.locator(".melt-controls").getAttribute("data-haggle");
-  expect(haggle?.startsWith("+") || haggle?.startsWith("-")).toBe(true);
-  const glow = await page.locator('[data-unit="haggle"] .mk-pane').getAttribute("data-glow");
-  if (haggle?.startsWith("+") && haggle !== "+0.0%") expect(glow).toBe("green");
-  if (haggle?.startsWith("-")) expect(glow).toBe("red");
+  expect(haggle?.startsWith("+")).toBe(true);
+  await expect(page.locator('[data-unit="haggle"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", /plus/);
 
-  const { x, y } = await knobBox(page, "Haggle knob");
-  await page.mouse.dblclick(x, y);
+  await stationaryTap(page, "Haggle knob");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", "+0.0%");
-  await expect(page.locator('[data-unit="haggle"] .mk-pane')).toHaveAttribute("data-glow", "none");
+  await expect(page.locator('[data-unit="haggle"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", "zero");
 });
 
-test("purity long-press slides off fine, then double-tap restores 24k", async ({ page }) => {
+test("purity long-press slides off fine, then a stationary tap restores 24k", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
-  await longPressSlide(page, "Purity knob", 40);
-  await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-purity", "24k");
-  await expect(page.locator('[data-unit="purity"] .mk-pane')).toHaveAttribute("data-glow", "none");
-  const { x, y } = await knobBox(page, "Purity knob");
-  await page.mouse.dblclick(x, y);
+  await longPressSlide(page, "Purity knob", 50);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
+  await expect(page.locator('[data-unit="purity"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", "amber");
+  await stationaryTap(page, "Purity knob");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
-  await expect(page.locator('[data-unit="purity"] .mk-pane')).toHaveAttribute("data-glow", "green");
+  await expect(page.locator('[data-unit="purity"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", "emerald");
 });
 
 test("haggle survives a lever pull and resets on reload", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
-  await longPressSlide(page, "Haggle knob", -54);
+  await longPressSlide(page, "Haggle knob", -54, 420);
   const held = await page.locator(".melt-controls").getAttribute("data-haggle");
   expect(held).not.toBe("+0.0%");
   const ball = page.locator(".pull-ball");
@@ -261,7 +268,81 @@ test("a popped knob shows the pack-ice well glow", async ({ page }) => {
     return { opacity: style.opacity, background: style.backgroundImage };
   });
   expect(Number(glow.opacity)).toBeGreaterThan(0.9);
-  expect(glow.background).toContain("224, 246, 255");
+  expect(glow.background).toContain("124, 232, 255");
   await page.mouse.up();
   await expect(page.locator('[data-arc="haggle"] .mk-knob')).not.toHaveClass(/is-popped/);
+});
+
+test("a swipe on a dial does not reset, and the haggle dead zone holds still", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await longPressSlide(page, "Purity knob", 50);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
+  const purity = await knobBox(page, "Purity knob");
+  await page.mouse.move(purity.x, purity.y);
+  await page.mouse.down();
+  await page.mouse.move(purity.x, purity.y + 12, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
+
+  await longPressSlide(page, "Haggle knob", -40, 420);
+  const held = await page.locator(".melt-controls").getAttribute("data-haggle");
+  expect(held).not.toBe("+0.0%");
+  const haggle = await knobBox(page, "Haggle knob");
+  await page.mouse.move(haggle.x, haggle.y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await page.mouse.move(haggle.x, haggle.y - 12, { steps: 4 });
+  await page.waitForTimeout(420);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", held ?? "");
+  await page.mouse.up();
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", held ?? "");
+});
+
+test("gold karat fades to decimal fineness after settle and returns on pop", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "karat");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
+  await expect(page.locator('[data-unit="purity"] .mk-bezel')).toHaveAttribute("aria-label", "Purity .999");
+
+  const { x, y } = await knobBox(page, "Purity knob");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "karat");
+  await page.mouse.up();
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
+});
+
+test("haggle shuttle ticks faster farther from the dial and stops on release", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  const { x, y } = await knobBox(page, "Haggle knob");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await page.mouse.move(x, y - 28, { steps: 4 });
+  await page.waitForTimeout(700);
+  const near = await page.locator(".melt-controls").getAttribute("data-haggle");
+  await page.mouse.up();
+  expect(near).not.toBe("+0.0%");
+
+  await page.reload();
+  const again = await knobBox(page, "Haggle knob");
+  await page.mouse.move(again.x, again.y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await page.mouse.move(again.x, again.y - 140, { steps: 6 });
+  await page.waitForTimeout(700);
+  const far = await page.locator(".melt-controls").getAttribute("data-haggle");
+  await page.mouse.up();
+  const locked = await page.locator(".melt-controls").getAttribute("data-haggle");
+  const nearValue = Number((near ?? "+0").replace(/[+%]/g, ""));
+  const farValue = Number((far ?? "+0").replace(/[+%]/g, ""));
+  expect(farValue).toBeGreaterThan(nearValue);
+  await page.waitForTimeout(400);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", locked ?? "");
+  await expect(page.locator('[data-unit="haggle"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", /plus/);
 });

@@ -7,8 +7,17 @@ import {
   KNOB_SWEEP_DEG,
   finePurityStop,
   formatHaggle,
+  GOLD_SETTLE_MS,
+  HAGGLE_DEAD_ZONE_PX,
+  HAGGLE_SHUTTLE_FAR_MS,
+  HAGGLE_SHUTTLE_NEAR_MS,
+  SLIDE_PX_PER_STOP,
+  TAP_TRAVEL_PX,
+  goldDecimalLabel,
   haggleAngle,
   haggleGlow,
+  haggleLed,
+  haggleShuttleMs,
   haggleStops,
   isFinePurity,
   linePurityFactor,
@@ -17,6 +26,7 @@ import {
   purityAfterMetalLand,
   purityAngle,
   purityGlow,
+  purityLed,
   purityLabel,
   purityStops,
   stepHaggle,
@@ -33,11 +43,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
 
-test("v8.13 preview badge uses round 3", () => {
+test("v8.13 preview badge uses round 4", () => {
   assert.equal(APP_VERSION, "v8.13");
-  assert.equal(PREVIEW_ROUND, 3);
-  assert.equal(APP_PREVIEW_VERSION, "v8.13-3");
-  assert.equal(appVersionBadge("preview"), "v8.13-3");
+  assert.equal(PREVIEW_ROUND, 4);
+  assert.equal(APP_PREVIEW_VERSION, "v8.13-4");
+  assert.equal(appVersionBadge("preview"), "v8.13-4");
   assert.equal(appVersionBadge("production"), "v8.13");
   assert.equal(appVersionBadge(""), "v8.13");
 });
@@ -208,17 +218,62 @@ test("My Stack stores purity, defaults legacy cards to fine, and never stores ha
 
 test("knob gestures, twin displays, pack-ice glow, and the 320px polish are wired", () => {
   assert.match(controls, /LONG_PRESS_MS/);
-  assert.match(controls, /DOUBLE_TAP_MS/);
+  assert.match(controls, /TAP_TRAVEL_PX/);
+  assert.match(controls, /haggleShuttleMs/);
+  assert.match(controls, /GOLD_SETTLE_MS/);
   assert.match(controls, /data-unit="purity"/);
   assert.match(controls, /data-unit="haggle"/);
   assert.match(controls, /label="Purity"/);
   assert.match(controls, /label="Haggle"/);
+  assert.match(controls, /pos: "tl"/);
+  assert.equal(controls.includes("DOUBLE_TAP_MS"), false);
+  assert.equal(controls.includes('data-pos="h-top"'), false);
+  assert.equal(css.includes('html[data-pal="B"]'), false);
   assert.match(css, /\.mk-bezel \{[^}]*width:\s*78px/);
   assert.match(css, /@media \(max-width: 359px\) \{[\s\S]*width:\s*72px/);
-  assert.match(css, /rgba\(224, 246, 255/);
-  assert.match(css, /rgba\(126, 212, 255/);
-  assert.match(css, /rgba\(69, 166, 230/);
-  assert.match(css, /\.mk-pane\[data-glow="green"\]/);
-  assert.match(css, /\.mk-pane\[data-glow="red"\]/);
+  assert.match(css, /--mk-cell-h:\s*16\.5px/);
+  assert.match(css, /--mk-knob-d:\s*42px/);
+  assert.match(css, /\.mk-arc, \.mk-arc-groove, \.mk-arc-glow \{ display: none; \}/);
+  assert.match(css, /rgba\(124, 232, 255/);
+  assert.match(css, /rgba\(78, 214, 255/);
+  assert.match(css, /\.mk-led\[data-pos="tl"\]/);
+  assert.match(css, /\.mk-led\[data-lit="emerald"\]/);
+  assert.match(css, /\.mk-led\[data-lit="zero"\]/);
+  assert.match(css, /\.mk-led\[data-lit="plus-hi"\]/);
+  assert.match(css, /\.nameplate\.melt-plate \{ padding-bottom: 26px; \}/);
   assert.match(readout, /<MeltControls /);
+});
+
+test("v8.13-4 LEDs, gold decimal faces, tap travel, and haggle shuttle throttle", () => {
+  assert.equal(SLIDE_PX_PER_STOP, 34);
+  assert.equal(TAP_TRAVEL_PX, 8);
+  assert.equal(HAGGLE_DEAD_ZONE_PX, 20);
+  assert.equal(GOLD_SETTLE_MS, 1300);
+  assert.equal(goldDecimalLabel(1), ".999");
+  assert.equal(goldDecimalLabel(0.917), ".917");
+  assert.equal(goldDecimalLabel(0.75), ".750");
+  assert.equal(goldDecimalLabel(0.583), ".583");
+  assert.equal(goldDecimalLabel(0.417), ".417");
+  assert.equal(meltWithPurityHaggle(4000, TROY_OUNCE_GRAMS, 1, 1, 0), 4000);
+  assert.equal(purityLed("XAU", 1), "emerald");
+  assert.equal(purityLed("XAU", 0.917), "amber");
+  assert.equal(purityLed("XAU", 0.75), "amber");
+  assert.equal(purityLed("XAU", 0.583), "ember");
+  assert.equal(purityLed("XAG", 1), "emerald");
+  assert.deepEqual(haggleLed(0), { lit: "zero", level: 0.12 });
+  assert.equal(haggleLed(2.5).lit, "plus");
+  assert.equal(haggleLed(12).lit, "plus-hi");
+  assert.equal(haggleLed(-8).lit, "minus");
+  assert.ok(haggleLed(12).level > haggleLed(2.5).level);
+  assert.equal(haggleShuttleMs(0), null);
+  assert.equal(haggleShuttleMs(20), null);
+  assert.equal(haggleShuttleMs(-20), null);
+  const near = haggleShuttleMs(-24);
+  const far = haggleShuttleMs(-140);
+  assert.ok(near != null && far != null);
+  assert.ok(near >= 260 && near <= 320);
+  assert.ok(far >= 45 && far <= 60);
+  assert.ok(far < near);
+  assert.equal(HAGGLE_SHUTTLE_NEAR_MS, 300);
+  assert.equal(HAGGLE_SHUTTLE_FAR_MS, 52);
 });

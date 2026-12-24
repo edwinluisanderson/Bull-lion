@@ -11,7 +11,13 @@ export const HAGGLE_COARSE_STEP = 1;
 export const KNOB_SWEEP_DEG = 135;
 export const LONG_PRESS_MS = 250;
 export const DOUBLE_TAP_MS = 320;
-export const SLIDE_PX_PER_STOP = 18;
+export const SLIDE_PX_PER_STOP = 34;
+export const TAP_TRAVEL_PX = 8;
+export const HAGGLE_DEAD_ZONE_PX = 20;
+export const HAGGLE_SHUTTLE_NEAR_MS = 300;
+export const HAGGLE_SHUTTLE_FAR_MS = 52;
+export const HAGGLE_SHUTTLE_FAR_PX = 130;
+export const GOLD_SETTLE_MS = 1300;
 
 export type PurityStop = {
   label: string;
@@ -202,4 +208,32 @@ export function linePurityFactor(line: { symbol: string; purity?: number }): num
 
 export function linePurityLabel(line: { symbol: string; purity?: number }): string {
   return purityLabel(line.symbol, linePurityFactor(line));
+}
+
+/** Gold settle face: 24k stays 1.0 × spot while the Nixie shows .999. */
+export function goldDecimalLabel(factor: number): string {
+  if (Math.abs(factor - FINE_PURITY) < 1e-9) return ".999";
+  return factor.toFixed(3).replace(/^0/, "");
+}
+
+export function purityLed(symbol: string, factor: number): "emerald" | "amber" | "ember" {
+  if (isFinePurity(symbol, factor)) return "emerald";
+  return factor >= 0.75 - 1e-9 ? "amber" : "ember";
+}
+
+export function haggleLed(value: number): { lit: "zero" | "plus" | "plus-hi" | "minus"; level: number } {
+  const current = clampHaggle(roundHaggle(value));
+  if (Math.abs(current) < 1e-9) return { lit: "zero", level: 0.12 };
+  const level = Math.min(1, Math.abs(current) / 12);
+  if (current < 0) return { lit: "minus", level };
+  return { lit: Math.abs(current) >= 10 - 1e-9 ? "plus-hi" : "plus", level };
+}
+
+/** null inside the dead zone; otherwise ms per shuttle tick, slower near the edge. */
+export function haggleShuttleMs(dy: number): number | null {
+  const distance = Math.abs(dy);
+  if (distance <= HAGGLE_DEAD_ZONE_PX) return null;
+  const span = Math.max(1, HAGGLE_SHUTTLE_FAR_PX - HAGGLE_DEAD_ZONE_PX);
+  const t = Math.min(1, (distance - HAGGLE_DEAD_ZONE_PX) / span);
+  return Math.round(HAGGLE_SHUTTLE_NEAR_MS + (HAGGLE_SHUTTLE_FAR_MS - HAGGLE_SHUTTLE_NEAR_MS) * t);
 }

@@ -8,15 +8,18 @@ import { lockDialPageScroll, unlockDialPageScroll } from "@/lib/dial-scroll-lock
 import { playKnobPop, playKnobTick } from "@/lib/knob-sound";
 import { NIXIE_DIGITS, NIXIE_GLYPH } from "@/lib/nixie";
 import {
-  DOUBLE_TAP_MS,
+  GOLD_SETTLE_MS,
   LONG_PRESS_MS,
   SLIDE_PX_PER_STOP,
+  TAP_TRAVEL_PX,
   finePurityStop,
   formatHaggle,
+  goldDecimalLabel,
   haggleAngle,
-  haggleGlow,
+  haggleLed,
+  haggleShuttleMs,
   purityAngle,
-  purityGlow,
+  purityLed,
   purityStopAt,
   purityStops,
   stepHaggle,
@@ -72,18 +75,32 @@ function Dot({ lit }: { lit: boolean }) {
 
 export function NixieWindow({
   cells,
-  glow = "none",
+  leds = [],
+  face,
+  settling = false,
   label,
 }: {
   cells: CellSpec[];
-  glow?: "green" | "red" | "none";
+  leds?: { pos: "tl"; lit: string; level?: number }[];
+  face?: "karat" | "decimal";
+  settling?: boolean;
   label: string;
 }) {
+  const faceClass = face === "decimal" ? "mk-pane is-decimal" : face === "karat" ? "mk-pane is-karat" : "mk-pane";
   return (
     <span className="mk-bezel" aria-label={label}>
-      <span className="mk-pane" data-glow={glow}>
+      <span className={settling ? `${faceClass} is-settling` : faceClass} data-face={face}>
         {cells.map((c, i) => ("dot" in c ? <Dot key={i} lit={c.dot} /> : <Cell key={i} stack={c.stack} lit={c.lit} narrow={c.narrow} />))}
-        <span className="mk-edge-glow" />
+        {leds.map((l) => (
+          <i
+            key={l.pos}
+            className="mk-led"
+            data-pos={l.pos}
+            data-lit={l.lit}
+            style={{ "--lvl": l.level ?? 1 } as CSSProperties}
+            aria-hidden="true"
+          />
+        ))}
         <span className="mk-glare" />
       </span>
     </span>
@@ -133,9 +150,6 @@ export function MeltKnob({
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
     >
-      <span className="mk-arc-glow" />
-      <span className="mk-arc-groove" />
-      <span className="mk-arc" />
       <span className={popped ? "mk-knob is-popped" : "mk-knob"} style={{ "--mk-angle": `${angle}deg` } as CSSProperties}>
         {popped ? <span className="mk-pop-halo" /> : null}
         <span className="mk-knob-shadow" />
@@ -162,8 +176,8 @@ export function MeltKnob({
 const DIGITS = NIXIE_DIGITS as readonly Glyph[];
 const DIGITS_K = [...NIXIE_DIGITS, "k"] as readonly Glyph[];
 
-function purityCells(symbol: string, label: string): CellSpec[] {
-  if (symbol === "XAU") {
+function purityCells(symbol: string, label: string, goldDecimal: boolean): CellSpec[] {
+  if (symbol === "XAU" && !goldDecimal) {
     const digits = label.replace(/k$/i, "").padStart(2, "0");
     return [
       { dot: false },
@@ -172,7 +186,8 @@ function purityCells(symbol: string, label: string): CellSpec[] {
       { stack: DIGITS_K, lit: "k" },
     ];
   }
-  const ds = label.replace(".", "").padStart(3, "0").split("").map(Number);
+  const face = symbol === "XAU" && goldDecimal ? goldDecimalLabel(purityStops(symbol).find((s) => s.label === label)?.factor ?? 1) : label;
+  const ds = face.replace(".", "").padStart(3, "0").split("").map(Number);
   return [{ dot: true }, { stack: DIGITS, lit: ds[0] ?? 0 }, { stack: DIGITS, lit: ds[1] ?? 0 }, { stack: DIGITS, lit: ds[2] ?? 0 }];
 }
 
@@ -199,13 +214,6 @@ function haggleCells(value: number): CellSpec[] {
   ];
 }
 
-function walkHaggle(origin: number, steps: number): number {
-  let next = origin;
-  const dir: 1 | -1 = steps >= 0 ? 1 : -1;
-  for (let i = 0; i < Math.abs(steps); i += 1) next = stepHaggle(next, dir);
-  return next;
-}
-
 export function MeltControls({
   symbol,
   purity,
@@ -224,24 +232,33 @@ export function MeltControls({
   const liveIndex = found < 0 ? stops.length - 1 : found;
   const stop = purityStopAt(symbol, liveIndex);
   const [popped, setPopped] = useState<KnobKind | null>(null);
+  const goldKey = `${symbol}:${purity}:${popped === "purity" ? "pop" : "idle"}`;
+  const [goldFace, setGoldFace] = useState({ key: goldKey, decimal: false, settling: false });
+  const goldDecimal = goldFace.key === goldKey && goldFace.decimal;
+  const settling = goldFace.key === goldKey && goldFace.settling;
   const hold = useRef<{
     kind: KnobKind;
     pointerId: number;
+    startX: number;
     startY: number;
+    popY: number;
     originIndex: number;
     originHaggle: number;
     lastStep: number;
     popped: boolean;
     moved: boolean;
+    travel: number;
     timer: number;
+    shuttle: number;
+    dy: number;
   } | null>(null);
-  const tap = useRef<{ kind: KnobKind; at: number } | null>(null);
   const indexRef = useRef(liveIndex);
   const haggleRef = useRef(haggle);
   const purityRef = useRef(onPurity);
   const haggleSetRef = useRef(onHaggle);
   const symbolRef = useRef(symbol);
   const stopsRef = useRef(stops);
+  const purityLiveRef = useRef(purity);
   useEffect(() => {
     indexRef.current = liveIndex;
     haggleRef.current = haggle;
@@ -249,81 +266,158 @@ export function MeltControls({
     haggleSetRef.current = onHaggle;
     symbolRef.current = symbol;
     stopsRef.current = stops;
-  }, [liveIndex, haggle, onPurity, onHaggle, symbol, stops]);
+    purityLiveRef.current = purity;
+  }, [liveIndex, haggle, onPurity, onHaggle, symbol, stops, purity]);
 
   const tick = () => {
     playKnobTick();
     hapticDetent();
   };
 
+  const stopShuttle = () => {
+    const state = hold.current;
+    if (!state) return;
+    if (state.shuttle) window.clearTimeout(state.shuttle);
+    state.shuttle = 0;
+  };
+
+  const runShuttle = () => {
+    const state = hold.current;
+    if (!state || state.kind !== "haggle" || !state.popped) return;
+    const interval = haggleShuttleMs(state.dy);
+    if (interval == null) {
+      state.shuttle = 0;
+      return;
+    }
+    const dir: 1 | -1 = state.dy < 0 ? 1 : -1;
+    const next = stepHaggle(haggleRef.current, dir);
+    if (next !== haggleRef.current) {
+      haggleSetRef.current(next);
+      tick();
+    }
+    state.shuttle = window.setTimeout(runShuttle, interval);
+  };
+
   useEffect(() => {
     return () => {
+      const state = hold.current;
+      if (state) {
+        window.clearTimeout(state.timer);
+        if (state.shuttle) window.clearTimeout(state.shuttle);
+      }
       unlockDialPageScroll();
     };
   }, []);
+
+  useEffect(() => {
+    if (symbol !== "XAU" || popped === "purity") return;
+    const fade = window.setTimeout(() => {
+      setGoldFace({ key: goldKey, decimal: false, settling: true });
+    }, Math.max(0, GOLD_SETTLE_MS - 260));
+    const done = window.setTimeout(() => {
+      setGoldFace({ key: goldKey, decimal: true, settling: false });
+    }, GOLD_SETTLE_MS);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(done);
+    };
+  }, [symbol, popped, goldKey]);
 
   const lift = (kind: KnobKind) => {
     setPopped(kind);
     playKnobPop();
     hapticPressTick();
+    if (hold.current) {
+      hold.current.popped = true;
+      hold.current.popY = hold.current.startY + (hold.current.dy || 0);
+      if (kind === "haggle") {
+        stopShuttle();
+        hold.current.shuttle = window.setTimeout(runShuttle, haggleShuttleMs(hold.current.dy) ?? 0);
+      }
+    }
   };
 
   const move = (event: globalThis.PointerEvent) => {
     const state = hold.current;
     if (!state || state.pointerId !== event.pointerId) return;
     const dy = event.clientY - state.startY;
-    if (Math.abs(dy) > 6) state.moved = true;
+    const dx = event.clientX - state.startX;
+    state.dy = event.clientY - (state.popped ? state.popY : state.startY);
+    state.travel = Math.hypot(dx, dy);
+    if (state.travel > TAP_TRAVEL_PX) state.moved = true;
     if (!state.popped) {
       if (event.pointerType === "mouse" && Math.abs(dy) > 4) {
         window.clearTimeout(state.timer);
-        state.popped = true;
         lift(state.kind);
       } else {
         return;
       }
     }
     event.preventDefault();
+    if (state.kind === "haggle") {
+      const interval = haggleShuttleMs(state.dy);
+      if (interval == null) {
+        stopShuttle();
+        return;
+      }
+      if (!state.shuttle) state.shuttle = window.setTimeout(runShuttle, interval);
+      return;
+    }
     const steps = Math.round(-dy / SLIDE_PX_PER_STOP);
     if (steps === state.lastStep) return;
     state.lastStep = steps;
-    if (state.kind === "purity") {
-      const next = Math.max(0, Math.min(stopsRef.current.length - 1, state.originIndex + steps));
-      if (next !== indexRef.current) {
-        purityRef.current(purityStopAt(symbolRef.current, next).factor);
-        tick();
-      }
-    } else {
-      const next = walkHaggle(state.originHaggle, steps);
-      if (next !== haggleRef.current) {
-        haggleSetRef.current(next);
-        tick();
-      }
+    const next = Math.max(0, Math.min(stopsRef.current.length - 1, state.originIndex + steps));
+    if (next !== indexRef.current) {
+      purityRef.current(purityStopAt(symbolRef.current, next).factor);
+      tick();
     }
   };
-  const up = (event: globalThis.PointerEvent) => {
+
+  const finishHold = () => {
     const state = hold.current;
-    if (!state || state.pointerId !== event.pointerId) return;
+    if (!state) return;
     window.clearTimeout(state.timer);
+    if (state.shuttle) window.clearTimeout(state.shuttle);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", up);
+    window.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("blur", onBlur);
     unlockDialPageScroll();
-    const tapped = !state.popped && !state.moved;
     hold.current = null;
     setPopped(null);
-    if (!tapped) {
-      tap.current = null;
-      return;
-    }
-    const now = event.timeStamp;
-    if (tap.current && tap.current.kind === state.kind && now - tap.current.at <= DOUBLE_TAP_MS) {
-      tap.current = null;
-      if (state.kind === "haggle") haggleSetRef.current(0);
-      else purityRef.current(finePurityStop(symbolRef.current).factor);
+  };
+
+  const resetIfIdleTap = (kind: KnobKind) => {
+    if (kind === "haggle") {
+      if (Math.abs(haggleRef.current) < 1e-9) return;
+      haggleSetRef.current(0);
       tick();
       return;
     }
-    tap.current = { kind: state.kind, at: now };
+    const fine = finePurityStop(symbolRef.current).factor;
+    if (Math.abs(purityLiveRef.current - fine) < 1e-9) return;
+    purityRef.current(fine);
+    tick();
+  };
+
+  const up = (event: globalThis.PointerEvent) => {
+    const state = hold.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    const tapped = !state.popped && !state.moved && state.travel <= TAP_TRAVEL_PX;
+    const kind = state.kind;
+    finishHold();
+    if (tapped) resetIfIdleTap(kind);
+  };
+
+  const onCancel = (event: globalThis.PointerEvent) => {
+    const state = hold.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    finishHold();
+  };
+
+  const onBlur = () => {
+    if (!hold.current) return;
+    finishHold();
   };
 
   const beginHold = (kind: KnobKind, event: PointerEvent<HTMLButtonElement>) => {
@@ -331,26 +425,34 @@ export function MeltControls({
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const current = hold.current;
-    if (current) window.clearTimeout(current.timer);
+    if (current) {
+      window.clearTimeout(current.timer);
+      if (current.shuttle) window.clearTimeout(current.shuttle);
+    }
     lockDialPageScroll();
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onBlur);
     const timer = window.setTimeout(() => {
       if (!hold.current || hold.current.kind !== kind) return;
-      hold.current.popped = true;
       lift(kind);
     }, LONG_PRESS_MS);
     hold.current = {
       kind,
       pointerId: event.pointerId,
+      startX: event.clientX,
       startY: event.clientY,
+      popY: event.clientY,
       originIndex: liveIndex,
       originHaggle: haggle,
       lastStep: 0,
       popped: false,
       moved: false,
+      travel: 0,
       timer,
+      shuttle: 0,
+      dy: 0,
     };
   };
 
@@ -365,18 +467,32 @@ export function MeltControls({
       if (kind === "purity") onPurity(purityStopAt(symbol, Math.max(0, liveIndex - 1)).factor);
       else onHaggle(stepHaggle(haggle, -1));
       tick();
-    } else if (event.key === "Home") {
+    } else if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      if (kind === "haggle") onHaggle(0);
-      else onPurity(finePurityStop(symbol).factor);
+      if (kind === "haggle") onHaggle(event.key === "End" ? 30 : 0);
+      else onPurity(event.key === "End" ? purityStopAt(symbol, 0).factor : finePurityStop(symbol).factor);
       tick();
     }
   };
 
+  const showingGoldDecimal = symbol === "XAU" && goldDecimal;
+  const haggleLamp = haggleLed(haggle);
+
   return (
-    <div className="melt-controls" data-purity={stop.label} data-haggle={formatHaggle(haggle)}>
+    <div
+      className="melt-controls"
+      data-purity={stop.label}
+      data-haggle={formatHaggle(haggle)}
+      data-purity-face={symbol === "XAU" ? (showingGoldDecimal ? "decimal" : "karat") : "fineness"}
+    >
       <div className="mk-unit" data-unit="purity">
-        <NixieWindow cells={purityCells(symbol, stop.label)} glow={purityGlow(symbol, stop.factor)} label={`Purity ${stop.label}`} />
+        <NixieWindow
+          cells={purityCells(symbol, stop.label, showingGoldDecimal)}
+          leds={[{ pos: "tl", lit: purityLed(symbol, stop.factor) }]}
+          face={symbol === "XAU" ? (showingGoldDecimal ? "decimal" : "karat") : undefined}
+          settling={symbol === "XAU" && settling}
+          label={`Purity ${showingGoldDecimal ? goldDecimalLabel(stop.factor) : stop.label}`}
+        />
         <MeltKnob
           arc="purity"
           angle={purityAngle(symbol, stop.factor)}
@@ -389,7 +505,11 @@ export function MeltControls({
         <SilverNameTag className="gauge-nameplate mk-unit-tag" label="Purity" />
       </div>
       <div className="mk-unit" data-unit="haggle">
-        <NixieWindow cells={haggleCells(haggle)} glow={haggleGlow(haggle)} label={`Haggle ${formatHaggle(haggle)}`} />
+        <NixieWindow
+          cells={haggleCells(haggle)}
+          leds={[{ pos: "tl", lit: haggleLamp.lit, level: haggleLamp.level }]}
+          label={`Haggle ${formatHaggle(haggle)}`}
+        />
         <MeltKnob
           arc="haggle"
           angle={haggleAngle(haggle)}
