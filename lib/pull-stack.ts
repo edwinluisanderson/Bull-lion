@@ -1,4 +1,5 @@
 import { releaseCommitsSpin } from "@/lib/drum";
+import { linePurityFactor } from "@/lib/purity-haggle";
 import {
   defaultLineDescription,
   resolveAdd,
@@ -17,6 +18,7 @@ export type ShownSelection = {
   grams: number;
   weightLabel: string;
   qty: number;
+  purity?: number;
 };
 
 export type PullAddPhase = {
@@ -65,6 +67,7 @@ export function draftFromShown(selection: ShownSelection | null, descriptionWidt
     grams: selection.grams,
     qty: selection.qty,
     description: defaultLineDescription(selection.name, selection.weightLabel, descriptionWidth),
+    purity: selection.purity,
   };
 }
 
@@ -84,7 +87,7 @@ export function notePullAdd(
   if (!draft) {
     return { phase, started: true, draft: null, melt: null, playNow: false, from };
   }
-  const melt = rowMelt(pricePerTroyOz, draft.grams, draft.qty);
+  const melt = rowMelt(pricePerTroyOz, draft.grams, draft.qty, linePurityFactor(draft));
   if (phase.cascading || phase.queued.length > 0) {
     return {
       phase: { ...phase, queued: [...phase.queued, draft] },

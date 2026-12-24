@@ -52,6 +52,7 @@ import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
+import { finePurityStop } from "@/lib/purity-haggle";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -77,6 +78,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     bookRef.current = book;
   }, [book]);
   const [metalIndex, setMetalIndex] = useState(DEFAULT_METAL_INDEX);
+  const [purity, setPurity] = useState(() => finePurityStop("XAU").factor);
+  const [haggle, setHaggle] = useState(0);
   const [weightIndex, setWeightIndex] = useState(DEFAULT_WEIGHT_INDEX);
   const [countIndex, setCountIndex] = useState(DEFAULT_COUNT_INDEX);
   const [customPieces, setCustomPieces] = useState<number | null>(null);
@@ -223,7 +226,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const onCountHandled = useCallback((moving: boolean) => setReelHandled(2, moving), [setReelHandled]);
 
   const noun = pieces === 1 ? "piece" : "pieces";
-  const total = metal ? meltValue(metal.usdPerTroyOz, weight.grams, pieces) : 0;
+  const total = metal ? meltValue(metal.usdPerTroyOz, weight.grams, pieces) * purity * (1 + haggle / 100) : 0;
   const announcement = spinning
     ? "Reels in motion"
     : metal
@@ -363,6 +366,10 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               source={book.source}
               fetchedAt={book.fetchedAt}
               feed={feedStatusForFailures(feedFailures)}
+              purity={purity}
+              haggle={haggle}
+              onPurity={setPurity}
+              onHaggle={setHaggle}
             />
           ) : null}
 
@@ -426,6 +433,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onIndex={(index) => {
                     pulseWheelLamp(0);
                     setMetalIndex(index);
+                    const next = book.metals[index] ?? book.metals[0];
+                    if (next) setPurity(finePurityStop(next.symbol).factor);
                   }}
                   onMotion={onMetalMotion}
                   onGestureMotion={onMetalHandled}
@@ -558,6 +567,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                     grams: weight.grams,
                     weightLabel: weight.face,
                     qty: pieces,
+                    purity,
                   }
                 : null
             }

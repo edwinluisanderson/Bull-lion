@@ -1,0 +1,191 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { APP_VERSION } from "../lib/version";
+
+async function knobBox(page: Page, name: string) {
+  const knob = page.getByRole("button", { name });
+  await knob.scrollIntoViewIfNeeded();
+  const box = await knob.boundingBox();
+  if (!box) throw new Error(`missing ${name}`);
+  return { knob, box, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+async function longPressSlide(page: Page, name: string, dy: number) {
+  const { x, y } = await knobBox(page, name);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await page.mouse.move(x, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
+test("local badge, twin dials, and melt math stay live", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
+  await expect(page.locator(".app-version")).toHaveText("v8.13");
+  await expect(page.locator(".melt-controls")).toBeVisible();
+  await expect(page.locator('[data-unit="purity"] .mk-unit-tag')).toContainText("Purity");
+  await expect(page.locator('[data-unit="haggle"] .mk-unit-tag')).toContainText("Haggle");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", "+0.0%");
+  await expect(page.locator('[data-unit="purity"] .mk-pane')).toHaveAttribute("data-glow", "green");
+  await expect(page.locator('[data-unit="haggle"] .mk-pane')).toHaveAttribute("data-glow", "none");
+
+  const twins = await page.locator(".mk-bezel").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return { w: box.width, h: box.height };
+    }),
+  );
+  expect(twins).toHaveLength(2);
+  expect(Math.abs((twins[0]?.w ?? 0) - 78)).toBeLessThan(1.5);
+  expect(Math.abs((twins[1]?.w ?? 0) - 78)).toBeLessThan(1.5);
+  expect(Math.abs((twins[0]?.h ?? 0) - 40)).toBeLessThan(2.5);
+});
+
+test("haggle long-press slide, glow, and double-tap reset", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await longPressSlide(page, "Haggle knob", -36);
+  await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-haggle", "+0.0%");
+  const haggle = await page.locator(".melt-controls").getAttribute("data-haggle");
+  expect(haggle?.startsWith("+") || haggle?.startsWith("-")).toBe(true);
+  const glow = await page.locator('[data-unit="haggle"] .mk-pane').getAttribute("data-glow");
+  if (haggle?.startsWith("+") && haggle !== "+0.0%") expect(glow).toBe("green");
+  if (haggle?.startsWith("-")) expect(glow).toBe("red");
+
+  const { x, y } = await knobBox(page, "Haggle knob");
+  await page.mouse.dblclick(x, y);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", "+0.0%");
+  await expect(page.locator('[data-unit="haggle"] .mk-pane')).toHaveAttribute("data-glow", "none");
+});
+
+test("purity long-press slides off fine, then double-tap restores 24k", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await longPressSlide(page, "Purity knob", 40);
+  await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-purity", "24k");
+  await expect(page.locator('[data-unit="purity"] .mk-pane')).toHaveAttribute("data-glow", "none");
+  const { x, y } = await knobBox(page, "Purity knob");
+  await page.mouse.dblclick(x, y);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
+  await expect(page.locator('[data-unit="purity"] .mk-pane')).toHaveAttribute("data-glow", "green");
+});
+
+test("haggle survives a lever pull and resets on reload", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await longPressSlide(page, "Haggle knob", -54);
+  const held = await page.locator(".melt-controls").getAttribute("data-haggle");
+  expect(held).not.toBe("+0.0%");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 180, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", held ?? "");
+  const stored = await page.evaluate(() => localStorage.getItem("bull-lion-stack") ?? "");
+  expect(stored.includes("haggle")).toBe(false);
+  if (stored) expect(stored.includes("purity")).toBe(true);
+
+  await page.reload();
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-haggle", "+0.0%");
+});
+
+test("legacy stack cards without purity read as fine and keep a 14k card", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "bull-lion-stack",
+      JSON.stringify([
+        {
+          id: "legacy-gold",
+          symbol: "XAU",
+          mark: "Au",
+          weightLabel: "1 oz",
+          grams: 31.1034768,
+          qty: 1,
+          description: "Legacy ring",
+        },
+        {
+          id: "saved-14k",
+          symbol: "XAU",
+          mark: "Au",
+          weightLabel: "1 oz",
+          grams: 31.1034768,
+          qty: 1,
+          description: "Saved ring",
+          purity: 0.583,
+        },
+      ]),
+    );
+  });
+  await page.goto("/");
+  await expect(page.locator('.stack-lock[data-fixed="purity"]')).toHaveCount(2);
+  const marks = await page.locator('.stack-lock[data-fixed="purity"]').evaluateAll((nodes) =>
+    nodes.map((node) => (node.textContent ?? "").replace(/\s+/g, "")),
+  );
+  expect(marks.some((mark) => /2+4+K+/.test(mark))).toBe(true);
+  expect(marks.some((mark) => /1+4+K+/.test(mark))).toBe(true);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]") as { id: string; purity?: number }[]);
+  expect(stored.find((line) => line.id === "legacy-gold")?.purity).toBe(1);
+  expect(stored.find((line) => line.id === "saved-14k")?.purity).toBe(0.583);
+});
+
+test("twin displays shrink on 320px screens and the three reels stay on one row", async ({ page }) => {
+  await page.goto("/");
+  for (const width of [412, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+    await page.locator(".melt-controls").scrollIntoViewIfNeeded();
+    const layout = await page.evaluate(() => {
+      const bezels = [...document.querySelectorAll(".mk-bezel")].map((node) => node.getBoundingClientRect());
+      const units = [...document.querySelectorAll(".mk-unit")].map((node) => node.getBoundingClientRect());
+      const labels = ["Metal reel", "Weight reel", "Count reel"].map((name) => {
+        const node = document.querySelector(`[aria-label="${name}"]`);
+        return node instanceof HTMLElement ? node.getBoundingClientRect() : null;
+      });
+      const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+      const overlap =
+        units.length === 2 &&
+        units[0]!.right > units[1]!.left + 0.5 &&
+        units[0]!.bottom > units[1]!.top &&
+        units[0]!.top < units[1]!.bottom;
+      return {
+        widths: bezels.map((box) => box.width),
+        overflow,
+        overlap,
+        reelY: labels.map((box) => box?.y ?? null),
+      };
+    });
+    expect(layout.overflow, `page overflow at ${width}px`).toBe(false);
+    expect(layout.overlap, `knob pairs overlap at ${width}px`).toBe(false);
+    const expected = width <= 359 ? 72 : 78;
+    for (const bezel of layout.widths) {
+      expect(Math.abs(bezel - expected), `bezel ${bezel} at ${width}px`).toBeLessThan(1.6);
+    }
+    expect(layout.reelY.every((y) => y != null)).toBe(true);
+    expect(Math.abs((layout.reelY[0] ?? 0) - (layout.reelY[2] ?? 99))).toBeLessThan(4);
+  }
+});
+
+test("a popped knob shows the pack-ice well glow", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  const { x, y } = await knobBox(page, "Haggle knob");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await expect(page.locator('[data-arc="haggle"] .mk-knob')).toHaveClass(/is-popped/);
+  const glow = await page.locator('[data-arc="haggle"]').evaluate((node) => {
+    const style = getComputedStyle(node, "::before");
+    return { opacity: style.opacity, background: style.backgroundImage };
+  });
+  expect(Number(glow.opacity)).toBeGreaterThan(0.9);
+  expect(glow.background).toContain("224, 246, 255");
+  await page.mouse.up();
+  await expect(page.locator('[data-arc="haggle"] .mk-knob')).not.toHaveClass(/is-popped/);
+});

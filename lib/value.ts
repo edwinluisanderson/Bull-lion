@@ -22,11 +22,17 @@ export function gramsToTroyOunces(grams: number): number {
   return grams / TROY_OUNCE_GRAMS;
 }
 
-/** Melt value = spot per troy ounce × weight in troy ounces × number of pieces. */
+/**
+ * Melt value = spot per troy ounce × weight in troy ounces × number of pieces.
+ * Optional purity and haggle scale that fine-metal figure:
+ * spot × weight × count × purity × (1 + haggle / 100).
+ */
 export function meltValue(
   usdPerTroyOz: number,
   grams: number,
   pieces: number,
+  purity = 1,
+  haggle = 0,
 ): number {
-  return usdPerTroyOz * gramsToTroyOunces(grams) * pieces;
+  return usdPerTroyOz * gramsToTroyOunces(grams) * pieces * purity * (1 + haggle / 100);
 }

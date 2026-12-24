@@ -270,7 +270,7 @@ test("Google Sheets downloads a live IMPORTDATA workbook from this origin", asyn
   expect(live).toContain(`IMPORTDATA(&quot;${origin}/api/spot-csv&quot;)`);
   expect(live).not.toContain("_xlfn.");
   expect(stack).not.toContain("_xlfn.");
-  expect(stack).toMatch(/<c r="F3"><f>[^<]+<\/f><v>[0-9.]+<\/v><\/c>/);
+  expect(stack).toMatch(/<c r="G3"><f>[^<]+<\/f><v>[0-9.]+<\/v><\/c>/);
   expect(stack).toContain("Live Spot Prices");
 });
 
@@ -305,7 +305,7 @@ test("CSV Excel and OpenDocument stay frozen without IMPORTDATA", async ({ page 
 
 test("local and CI keep the clean v8.11 badge", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(4);
+  expect(PREVIEW_ROUND).toBe(1);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.11");
+  await expect(page.locator(".app-version")).toHaveText("v8.13");
 });

@@ -30,8 +30,8 @@ test("a stack row quotes commas and quotes, and the numbers stay plain", () => {
   assert.ok(csv.endsWith("\r\n"));
   const rows = csv.slice(1).trim().split("\r\n");
   assert.deepEqual(rows[0].split(","), [...STACK_CSV_COLUMNS]);
-  assert.equal(rows[1], 'Au,"Gold ""maple"", 1 oz",2,1 oz,31.1034768,3760.5,7521');
-  assert.equal(rows[2], "Total,,2,,,,7521");
+  assert.equal(rows[1], 'Au,"Gold ""maple"", 1 oz",2,1 oz,31.1034768,24k,3760.5,7521');
+  assert.equal(rows[2], "Total,,2,,,,,7521");
   assert.equal(rows[1].includes("$"), false);
 });
 
@@ -47,20 +47,20 @@ test("spot dust rounds to four decimals and grams keep the troy ounce", () => {
   };
   const csv = stackToCsv([silver], [{ symbol: "XAG", usdPerTroyOz: 45.825001 }]);
   const row = csv.slice(1).trim().split("\r\n")[1];
-  assert.equal(row, "Ag,Silver 10 oz,1,10 oz,311.034768,45.825,458.25");
+  assert.equal(row, "Ag,Silver 10 oz,1,10 oz,311.034768,.999,45.825,458.25");
 });
 
 test("a missing spot leaves the melt blank and the Total skips it", () => {
   const csv = stackToCsv([gold], []);
   const rows = csv.slice(1).trim().split("\r\n");
-  assert.equal(rows[1], 'Au,"Gold ""maple"", 1 oz",2,1 oz,31.1034768,,');
-  assert.equal(rows[2], "Total,,2,,,,0");
+  assert.equal(rows[1], 'Au,"Gold ""maple"", 1 oz",2,1 oz,31.1034768,24k,,');
+  assert.equal(rows[2], "Total,,2,,,,,0");
 });
 
 test("an empty stack is a header and a zero Total, and the button stays disabled", () => {
   const csv = stackToCsv([], []);
   const rows = csv.slice(1).trim().split("\r\n");
-  assert.deepEqual(rows, [[...STACK_CSV_COLUMNS].join(","), "Total,,0,,,,0"]);
+  assert.deepEqual(rows, [[...STACK_CSV_COLUMNS].join(","), "Total,,0,,,,,0"]);
   assert.match(table, /aria-label="Download My Stack"/);
   assert.match(table, /<CoinFace v="D" g="down" color="emerald" lit=\{downloadLines\.length > 0\} id="stack-down" px=\{44\} \/>/);
   assert.equal(table.includes('stroke="#40e0d0"'), false);

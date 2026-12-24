@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { MeltControls } from "@/components/melt-controls";
 import { NameDrum } from "@/components/name-drum";
 import { RoundedLight } from "@/components/rounded-light";
 import { SilverNameTag } from "@/components/silver-name-tag";
@@ -28,6 +29,10 @@ export function Readout({
   source,
   fetchedAt,
   feed,
+  purity,
+  haggle,
+  onPurity,
+  onHaggle,
 }: {
   metal: MetalQuote;
   /** METAL reel order. The drum rolls through these names. */
@@ -41,8 +46,12 @@ export function Readout({
   fetchedAt: string;
   /** Feed words. Separate from the bulb, which follows the age of `fetchedAt`. */
   feed: FeedStatus;
+  purity: number;
+  haggle: number;
+  onPurity: (factor: number) => void;
+  onHaggle: (value: number) => void;
 }) {
-  const total = meltValue(metal.usdPerTroyOz, weight.grams, pieces);
+  const total = meltValue(metal.usdPerTroyOz, weight.grams, pieces) * purity * (1 + haggle / 100);
   const face = meltWheelFace(total);
   const [exactOpen, setExactOpen] = useState(false);
   const swallowClose = useRef(false);
@@ -128,6 +137,7 @@ export function Readout({
             </span>
           </p>
         </div>
+        <MeltControls symbol={metal.symbol} purity={purity} haggle={haggle} onPurity={onPurity} onHaggle={onHaggle} />
       </div>
     </div>
   );
