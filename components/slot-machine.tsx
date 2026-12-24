@@ -11,6 +11,7 @@ import { pulseWheelLamp } from "@/lib/wheel-lamp";
 import { StackTable } from "@/components/stack-table";
 import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
+import { SilverNameTag } from "@/components/silver-name-tag";
 import { SteamHintBinder, SteamHintReset, SteamReelFog } from "@/components/steam-hint";
 import { ReelHardware } from "@/components/reel-hardware";
 import { HeaderNameplate } from "@/components/header-nameplate";
@@ -568,6 +569,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         <div className="gear-panel">
           <span className="settings-snap" data-snap="floor" aria-hidden="true" />
           <div className="scrap-dock">
+            <SilverNameTag className="scrap-plate-tag" label="Scrap Plate" />
+            <p className="scrap-plate-note">Temporary workspace.</p>
             <SteamHintReset />
             {/* TEMP_CLEAR_ALL: testing control on the scrap plate. Remove with the flag. */}
             {TEMP_CLEAR_ALL ? (

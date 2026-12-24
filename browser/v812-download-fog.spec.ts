@@ -11,7 +11,7 @@ async function openTune(page: import("@playwright/test").Page) {
 
 test("local and CI keep the clean v8.12 badge", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(2);
+  expect(PREVIEW_ROUND).toBe(3);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.12");
 });
@@ -98,6 +98,55 @@ test("scrap-plate actions stack vertically with the v8.12-2 wording", async ({ p
     expect(layout.pageOverflow, `page overflow at ${width}px`).toBe(false);
     for (const height of layout.heights) expect(height, `scrap button height at ${width}px`).toBeGreaterThanOrEqual(44);
     for (const buttonWidth of layout.widths) expect(buttonWidth, `scrap button width at ${width}px`).toBeGreaterThan(120);
+  }
+});
+
+test("Scrap Plate nameplate and subtitle sit above Reset fog hint", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  const tag = page.locator(".scrap-plate-tag");
+  const note = page.locator(".scrap-plate-note");
+  const reset = page.getByRole("button", { name: "Reset fog hint" });
+  await expect(tag).toBeVisible();
+  await expect(note).toHaveText("Temporary workspace.");
+  await expect(tag.locator(".gauge-nameplate-cut")).toHaveText("Scrap Plate");
+
+  for (const width of [412, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+    await tag.scrollIntoViewIfNeeded();
+    await expect(tag).toBeVisible();
+    await expect(note).toBeVisible();
+    await expect(reset).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const plate = document.querySelector(".scrap-plate-tag");
+      const subtitle = document.querySelector(".scrap-plate-note");
+      const button = document.querySelector(".scrap-reset");
+      if (!(plate instanceof HTMLElement) || !(subtitle instanceof HTMLElement) || !(button instanceof HTMLElement)) {
+        return null;
+      }
+      const a = plate.getBoundingClientRect();
+      const b = subtitle.getBoundingClientRect();
+      const c = button.getBoundingClientRect();
+      const overflow = [a, b, c].some((box) => box.left < -0.5 || box.right > window.innerWidth + 0.5);
+      const clipped = [plate, subtitle].some((node) => node.scrollWidth > node.clientWidth + 0.5);
+      return {
+        order: a.bottom <= b.top + 0.5 && b.bottom <= c.top + 0.5,
+        overlap:
+          (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) ||
+          (b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top),
+        overflow,
+        clipped,
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
+        centered: Math.abs((a.left + a.right) / 2 - window.innerWidth / 2) < 24,
+      };
+    });
+    expect(layout, `scrap plate heading at ${width}px`).toBeTruthy();
+    expect(layout?.order, `nameplate then subtitle then Reset fog hint at ${width}px`).toBe(true);
+    expect(layout?.overlap, `scrap plate heading overlap at ${width}px`).toBe(false);
+    expect(layout?.overflow, `scrap plate heading overflow at ${width}px`).toBe(false);
+    expect(layout?.clipped, `scrap plate heading clipped at ${width}px`).toBe(false);
+    expect(layout?.pageOverflow, `page overflow at ${width}px`).toBe(false);
+    expect(layout?.centered, `Scrap Plate centered at ${width}px`).toBe(true);
   }
 });
 
