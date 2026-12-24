@@ -17,6 +17,7 @@ import { paintSteamHintArt } from "@/lib/steam-hint-art";
 import { buildFogField, fogAlpha, fogThreshold, type FogKind } from "@/lib/steam-fog-field";
 
 const HINT_FONT = 'var(--font-finger-paint), "Finger Paint", cursive, sans-serif';
+const HINT_SAMPLE = "start there spin these pull that";
 const DISMISS_HIT = ".reel-column, .reel-viewport, .pull-ball, .pull-ball-hit, .pull-handle";
 const FEATHER = 0.08;
 const fieldCache = new Map<string, ReturnType<typeof buildFogField>>();
@@ -47,11 +48,28 @@ function fingerFamily(): string {
   return raw ? `${raw}, "Finger Paint", cursive, sans-serif` : HINT_FONT;
 }
 
+/** First family in --font-finger-paint. fonts.load needs that face, not the fallback stack. */
+function fingerPaintPrimary(): string {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--font-finger-paint").trim();
+  return raw.split(",")[0].trim();
+}
+
+function fingerPaintReady(): boolean {
+  const primary = fingerPaintPrimary();
+  if (!primary) return false;
+  try {
+    return document.fonts.check(`400 29px ${primary}`, HINT_SAMPLE);
+  } catch {
+    return false;
+  }
+}
+
 async function bakeArt(kind: FogKind, cssW: number, cssH: number, dpr: number): Promise<HTMLCanvasElement> {
   await document.fonts.ready;
   const family = fingerFamily();
+  const primary = fingerPaintPrimary();
   try {
-    await document.fonts.load(`400 29px ${family}`);
+    if (primary) await document.fonts.load(`400 29px ${primary}`, HINT_SAMPLE);
   } catch {
     /* The bake still waits for fonts.ready. */
   }
@@ -135,6 +153,8 @@ function FogShell({ kind, copy }: { kind: FogKind; copy: string }) {
     let field = buildFogField(1, 1, kind);
     let art: HTMLCanvasElement | null = null;
     let image: ImageData | null = null;
+    let rebakedForFingerPaint = false;
+    let bakeGen = 0;
 
     const resize = () => {
       const rect = host.getBoundingClientRect();
@@ -188,6 +208,7 @@ function FogShell({ kind, copy }: { kind: FogKind; copy: string }) {
     };
 
     const boot = async () => {
+      const gen = ++bakeGen;
       const size = resize();
       if (image) {
         const elapsedMs = phase === "clearing" ? steamHintClearElapsed() : 0;
@@ -213,16 +234,27 @@ function FogShell({ kind, copy }: { kind: FogKind; copy: string }) {
       }
       try {
         const baked = await bakeArt(kind, size.cssW, size.cssH, 1);
+        if (cancelled || gen !== bakeGen) return;
         artCache.set(artKey, baked);
-        if (!cancelled) {
-          art = baked;
-          frame = requestAnimationFrame(draw);
-        }
+        art = baked;
+        frame = requestAnimationFrame(draw);
       } catch {
-        art = null;
+        if (gen === bakeGen) art = null;
       }
     };
     void boot();
+    const rebakeWhenFingerPaintLoads = () => {
+      if (cancelled || rebakedForFingerPaint) return;
+      if (!fingerPaintReady()) return;
+      rebakedForFingerPaint = true;
+      const rect = host.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const height = Math.max(1, Math.round(rect.height));
+      artCache.delete(`${kind}:${width}x${height}`);
+      art = null;
+      void boot();
+    };
+    document.fonts.addEventListener("loadingdone", rebakeWhenFingerPaintLoads);
     const observer = new ResizeObserver(() => {
       const rect = host.getBoundingClientRect();
       const width = Math.max(1, Math.round(rect.width));
@@ -237,6 +269,7 @@ function FogShell({ kind, copy }: { kind: FogKind; copy: string }) {
       cancelled = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", rebakeWhenFingerPaintLoads);
     };
   }, [kind, phase]);
 

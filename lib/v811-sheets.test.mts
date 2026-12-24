@@ -53,12 +53,12 @@ function unzipStored(bytes: Uint8Array): Map<string, string> {
 }
 
 test("v8.11 preview badge uses round 4", () => {
-  assert.equal(APP_VERSION, "v8.11");
-  assert.equal(PREVIEW_ROUND, 4);
-  assert.equal(APP_PREVIEW_VERSION, "v8.11-4");
-  assert.equal(appVersionBadge("preview"), "v8.11-4");
-  assert.equal(appVersionBadge("production"), "v8.11");
-  assert.equal(appVersionBadge(""), "v8.11");
+  assert.equal(APP_VERSION, "v8.12");
+  assert.equal(PREVIEW_ROUND, 1);
+  assert.equal(APP_PREVIEW_VERSION, "v8.12-1");
+  assert.equal(appVersionBadge("preview"), "v8.12-1");
+  assert.equal(appVersionBadge("production"), "v8.12");
+  assert.equal(appVersionBadge(""), "v8.12");
 });
 
 test("the public spot CSV lists all five metals in troy-ounce USD", () => {
