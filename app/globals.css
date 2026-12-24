@@ -3945,7 +3945,9 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 /* One plate per file type: a raised gold button with a clear tap target. */
 .drop-plate {
   box-sizing: border-box;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   width: 100%;
   min-height: 56px;
   margin: 0;
@@ -3955,7 +3957,6 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   background: linear-gradient(180deg, #e8c25f 0%, #dcb14f 100%);
   color: #1c1005;
   text-align: left;
-  text-wrap: balance;
   cursor: pointer;
   box-shadow:
     inset 0 1.5px 0 rgba(255, 247, 214, 0.9),
@@ -3979,8 +3980,11 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   outline-offset: -5px;
 }
 
-.plate-copy {
-  display: inline;
+.plate-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
 }
 
 .plate-name {
@@ -3993,48 +3997,25 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   text-transform: uppercase;
 }
 
-.plate-dash {
-  display: inline;
-  font-family: var(--font-body), Palatino, serif;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-
 .plate-line {
-  display: inline;
+  display: block;
+  width: 100%;
   font-family: var(--font-body), Palatino, serif;
   font-size: 15px;
   font-weight: 500;
   line-height: 1.3;
-  text-wrap: balance;
+  text-align: left;
+  text-wrap: wrap;
 }
 
 .plate-ext {
   display: inline;
+  flex: 0 0 auto;
   font-family: var(--font-body), Palatino, serif;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.3;
-}
-
-@media (min-width: 390px) {
-  .drop-plate {
-    position: relative;
-  }
-
-  .plate-copy {
-    display: block;
-    text-wrap: balance;
-  }
-
-  .plate-ext {
-    position: absolute;
-    right: 12px;
-    bottom: 8px;
-    margin: 0;
-    white-space: nowrap;
-  }
+  white-space: nowrap;
 }
 
 /* Info manual: one casting over the nameplate and melt plate (see lib/info-plate.ts). It lives in the

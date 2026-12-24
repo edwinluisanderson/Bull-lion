@@ -22,14 +22,14 @@ const EXPORTS: readonly { id: StackExportKind; label: string; extension: string;
     id: "csv",
     label: "CSV",
     extension: "csv",
-    detail: "Basic text file with comma-separated values",
+    detail: "Text file with comma-separated values",
     mime: "text/csv;charset=utf-8",
   },
   {
     id: "xlsx",
     label: "Excel",
     extension: "xlsx",
-    detail: "Spreadsheet used by Office and Google Drive",
+    detail: "Spreadsheet for Office and Google Drive",
     mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   },
   {
