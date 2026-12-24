@@ -316,6 +316,26 @@ test("gold karat fades to decimal fineness after settle and returns on pop", asy
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
 });
 
+test("tap-reset after a settled 24k shows karat again before fading to .999", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
+  await expect(page.locator('[data-unit="purity"] .mk-bezel')).toHaveAttribute("aria-label", "Purity .999");
+
+  await longPressSlide(page, "Purity knob", 50);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "karat");
+  await expect(page.locator('[data-unit="purity"] .mk-bezel')).toHaveAttribute("aria-label", "Purity 22k");
+
+  await stationaryTap(page, "Purity knob");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "karat");
+  await expect(page.locator('[data-unit="purity"] .mk-bezel')).toHaveAttribute("aria-label", "Purity 24k");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
+  await expect(page.locator('[data-unit="purity"] .mk-bezel')).toHaveAttribute("aria-label", "Purity .999");
+});
+
 test("haggle shuttle ticks faster farther from the dial and stops on release", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");

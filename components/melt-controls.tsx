@@ -232,10 +232,19 @@ export function MeltControls({
   const liveIndex = found < 0 ? stops.length - 1 : found;
   const stop = purityStopAt(symbol, liveIndex);
   const [popped, setPopped] = useState<KnobKind | null>(null);
-  const goldKey = `${symbol}:${purity}:${popped === "purity" ? "pop" : "idle"}`;
-  const [goldFace, setGoldFace] = useState({ key: goldKey, decimal: false, settling: false });
-  const goldDecimal = goldFace.key === goldKey && goldFace.decimal;
-  const settling = goldFace.key === goldKey && goldFace.settling;
+  const [goldTrack, setGoldTrack] = useState({ symbol, purity, epoch: 0 });
+  let goldEpoch = goldTrack.epoch;
+  if (goldTrack.symbol !== symbol || goldTrack.purity !== purity) {
+    goldEpoch = goldTrack.epoch + 1;
+    setGoldTrack({ symbol, purity, epoch: goldEpoch });
+  }
+  const goldVisit = `${symbol}:${purity}:${goldEpoch}:${popped === "purity" ? "pop" : "idle"}`;
+  const [goldFace, setGoldFace] = useState({ visit: goldVisit, decimal: false, settling: false });
+  if (goldFace.visit !== goldVisit) {
+    setGoldFace({ visit: goldVisit, decimal: false, settling: false });
+  }
+  const goldDecimal = goldFace.visit === goldVisit && goldFace.decimal;
+  const settling = goldFace.visit === goldVisit && goldFace.settling;
   const hold = useRef<{
     kind: KnobKind;
     pointerId: number;
@@ -312,16 +321,16 @@ export function MeltControls({
   useEffect(() => {
     if (symbol !== "XAU" || popped === "purity") return;
     const fade = window.setTimeout(() => {
-      setGoldFace({ key: goldKey, decimal: false, settling: true });
+      setGoldFace({ visit: goldVisit, decimal: false, settling: true });
     }, Math.max(0, GOLD_SETTLE_MS - 260));
     const done = window.setTimeout(() => {
-      setGoldFace({ key: goldKey, decimal: true, settling: false });
+      setGoldFace({ visit: goldVisit, decimal: true, settling: false });
     }, GOLD_SETTLE_MS);
     return () => {
       window.clearTimeout(fade);
       window.clearTimeout(done);
     };
-  }, [symbol, popped, goldKey]);
+  }, [symbol, popped, goldVisit]);
 
   const lift = (kind: KnobKind) => {
     setPopped(kind);
