@@ -4453,14 +4453,12 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   border-radius: 3px;
   background: none;
   box-sizing: border-box;
-  border: 4.5px solid;
-  border-color: #f0d58f #b88a40 #7d5722 #d4ad65;
-  box-shadow:
-    0 0 0 0.6px rgba(20, 8, 0, 0.9),
-    0 1px 1.5px rgba(0, 0, 0, 0.6);
+  border: 0;
+  box-shadow: none;
 }
 
 .stack-swipe .mock-slot .qz-bezel-shade {
+  display: none;
   position: absolute;
   inset: -4.5px;
   border-radius: 3px;
@@ -4540,12 +4538,16 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   background: radial-gradient(ellipse 90% 140% at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(7, 26, 39, 0.62) 100%);
 }
 
+.stack-swipe.is-lifted .mock-slot {
+  z-index: 2;
+}
+
 .stack-swipe.qz-lit .mock-glow,
 .stack-swipe.is-edit .mock-glow,
 .stack-swipe.is-lifted .mock-glow {
   display: block;
   inset: var(--pw);
-  z-index: -1;
+  z-index: 2;
   border-radius: 3px;
   mix-blend-mode: screen;
   box-shadow:

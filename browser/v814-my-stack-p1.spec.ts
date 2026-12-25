@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 2", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 3", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(2);
+  expect(PREVIEW_ROUND).toBe(3);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -139,11 +139,21 @@ test("Edit swipe lights the Pack-Ice well and keeps the quill inside a closed ca
 
   await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
   await expect(card).not.toHaveClass(/qz-lit/);
+  await page.waitForTimeout(700);
+  await expect(card).not.toHaveClass(/qz-lit/);
+  await expect(card).not.toHaveClass(/is-edit/);
   const cleared = await card.evaluate((node) => {
     const glow = node.querySelector(".mock-glow");
-    return glow instanceof HTMLElement ? getComputedStyle(glow).display : "none";
+    const well = node.querySelector(".mock-slot");
+    return {
+      glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
+      well: well instanceof HTMLElement ? getComputedStyle(well).display : "none",
+      lit: node.classList.contains("qz-lit"),
+    };
   });
-  expect(cleared).toBe("none");
+  expect(cleared.lit).toBe(false);
+  expect(cleared.glow).toBe("none");
+  expect(cleared.well).toBe("none");
 });
 
 test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", async ({ page }) => {
@@ -199,6 +209,26 @@ test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", 
   expect(dragWell.del).toBe("hidden");
   expect(dragWell.edit).toBe("none");
   expect(dragWell.cut).toBe("none");
+  const vacated = await card.evaluate((node) => {
+    const slot = node.querySelector(".mock-slot");
+    const svg = slot?.querySelector("svg");
+    const wellBox = slot instanceof HTMLElement ? slot.getBoundingClientRect() : null;
+    const svgBox = svg instanceof SVGElement ? svg.getBoundingClientRect() : null;
+    return {
+      svg: !!svg,
+      polygons: slot?.querySelectorAll("polygon").length ?? 0,
+      blur: svg?.innerHTML.includes("feGaussianBlur") ?? true,
+      quill: !!node.querySelector(".qb-quill"),
+      cut: !!node.querySelector(".qb-cut"),
+      fill: wellBox && svgBox ? Math.abs(wellBox.width - svgBox.width) < 2 && Math.abs(wellBox.height - svgBox.height) < 2 : false,
+    };
+  });
+  expect(vacated.svg).toBe(true);
+  expect(vacated.polygons).toBeGreaterThan(8);
+  expect(vacated.blur).toBe(false);
+  expect(vacated.quill).toBe(false);
+  expect(vacated.cut).toBe(false);
+  expect(vacated.fill).toBe(true);
   await page.mouse.up();
   await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
 });

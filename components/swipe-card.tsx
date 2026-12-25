@@ -434,9 +434,13 @@ export function SwipeCard({
     if (card) {
       card.classList.toggle("is-raised", Math.abs(px) > 0.5);
       card.classList.toggle("is-edit", px < -0.5);
-      card.classList.toggle("qz-on", Math.abs(px) > 0.5);
-      card.classList.toggle("qz-lit", px < -0.5);
-      card.classList.toggle("qz-rest", px > 0.5);
+      const lit = px < -0.5 && !springing.current;
+      card.classList.toggle("qz-on", Math.abs(px) > 0.5 && !springing.current);
+      card.classList.toggle("qz-lit", lit);
+      card.classList.toggle("qz-rest", px > 0.5 && !lit);
+      if (!lit && Math.abs(px) <= 0.5) {
+        card.classList.remove("qz-lit", "qz-on", "is-edit");
+      }
     }
     if (face && !face.classList.contains("is-dragging")) face.classList.add("is-dragging");
     if (swipeFrame.current) return;
@@ -663,7 +667,7 @@ export function SwipeCard({
     if (event.button !== 0) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest(".stack-swipe-delete")) {
+    if (target.closest(".stack-swipe-delete, .stack-swipe-edit")) {
       releaseGestureClick();
       setClosing(false);
       return;
@@ -785,6 +789,27 @@ export function SwipeCard({
     onDepart();
   }
 
+  function closeEditWell() {
+    const host = cardRef.current;
+    const face = faceRef.current;
+    drag.current.offset = 0;
+    drag.current.mode = "idle";
+    setOffset(0);
+    setEditOpen(false);
+    setClosing(false);
+    springSide.current = null;
+    springing.current = false;
+    if (host) {
+      host.classList.remove("qz-lit", "is-edit", "is-raised", "qz-on");
+      host.style.setProperty("--swipe", "0px");
+    }
+    if (face) {
+      face.style.transition = "";
+      face.style.transform = "";
+    }
+    onClose();
+  }
+
   function onLeverClick() {
     if (!leverTapDeletes(performance.now() - drag.current.endedAt)) return;
     depart();
@@ -796,7 +821,7 @@ export function SwipeCard({
   const alarm = leaving ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
   const wellOn = Math.abs(shown) > 0.5 || dragging || editOpen || leaving || closing || reorderRole === "lifted" || reorderRole === "settling";
   const reorderingWell = reorderRole === "lifted" || reorderRole === "settling";
-  const wellLit = reorderingWell || ((editOpen || offset < -0.5) && !leaving && !closing);
+  const wellLit = reorderingWell || (editOpen && !leaving && !closing);
 
   useLayoutEffect(() => {
     if (alarm !== "open") {
@@ -935,14 +960,8 @@ export function SwipeCard({
               tabIndex={-1}
               onClick={(event) => {
                 event.preventDefault();
-                const host = cardRef.current;
-                if (host) {
-                  host.classList.remove("qz-lit", "is-edit", "is-raised", "qz-on");
-                  host.classList.add("qz-rest");
-                }
-                setEditOpen(false);
-                setClosing(false);
-                onClose();
+                event.stopPropagation();
+                closeEditWell();
               }}
             >
               <EditQuill id={id} />
@@ -977,7 +996,7 @@ export function SwipeCard({
           </span>
         </span>
       </button>
-      {!editing || reorderingWell ? (
+      {!editing && !reorderingWell ? (
         <button
           type="button"
           className="stack-swipe-edit qbtn"
@@ -1006,6 +1025,11 @@ export function SwipeCard({
             springSide.current = null;
             setEditOpen(false);
             setClosing(false);
+            setOffset(0);
+            if (host) {
+              host.classList.remove("qz-lit", "is-edit", "qz-on", "is-raised");
+              host.style.setProperty("--swipe", "0px");
+            }
           }}
           onKeyDown={(event) => {
             if (fromEditor(event.target) || fromEditor(document.activeElement)) return;
