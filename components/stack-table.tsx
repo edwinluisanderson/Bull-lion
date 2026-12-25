@@ -33,7 +33,8 @@ import { playSwipeTone, unlockFlapSamples } from "@/lib/flap-sound";
 import {
   REORDER_SLIDE_MS,
   clampLiftTop,
-  nextReorderHole,
+  holeFromLift,
+  reorderDrift,
   reorderLines,
   restingTranslate,
   type SlotBox,
@@ -259,17 +260,21 @@ export function StackTable({
     from: number;
     hole: number;
     anchorY: number;
+    anchorX: number;
     slots: SlotBox[];
     dragY: number;
+    dragX: number;
     windowNode: HTMLElement | null;
   } | null>(null);
   const reorderPin = useRef<(() => void) | null>(null);
+  const reorderScrollTo = useRef<((next: number) => void) | null>(null);
   const dropTimer = useRef(0);
   const [reorder, setReorder] = useState<{
     id: string;
     from: number;
     hole: number;
     dragY: number;
+    dragX: number;
     settling: boolean;
     slots: SlotBox[];
   } | null>(null);
@@ -975,12 +980,13 @@ export function StackTable({
       };
       return;
     }
-    const y = root.scrollTop;
     const html = document.documentElement;
     const prevHtml = html.style.overflow;
     const prevRoot = root instanceof HTMLElement ? root.style.overflow : "";
     html.style.overflow = "hidden";
+    html.dataset.reorderScroll = "1";
     if (root instanceof HTMLElement) root.style.overflow = "hidden";
+    let y = root.scrollTop;
     const pin = () => {
       if (root.scrollTop !== y) root.scrollTop = y;
     };
@@ -988,10 +994,31 @@ export function StackTable({
     reorderPin.current = () => {
       document.removeEventListener("scroll", pin, true);
       html.style.overflow = prevHtml;
+      delete html.dataset.reorderScroll;
+      reorderScrollTo.current = null;
       if (root instanceof HTMLElement) root.style.overflow = prevRoot;
       reorderPin.current = null;
       resumePageScroll();
     };
+    reorderScrollTo.current = (next: number) => {
+      y = next;
+      root.scrollTop = next;
+    };
+  }
+
+  function autoScrollReorder(clientY: number): void {
+    const root = document.scrollingElement;
+    if (!root) return;
+    const view = root.clientHeight;
+    const edge = 56;
+    let delta = 0;
+    if (clientY < edge) delta = -Math.ceil((edge - clientY) * 0.45);
+    else if (clientY > view - edge) delta = Math.ceil((clientY - (view - edge)) * 0.45);
+    if (delta === 0) return;
+    const max = Math.max(0, root.scrollHeight - root.clientHeight);
+    const next = Math.min(max, Math.max(0, root.scrollTop + delta));
+    if (reorderScrollTo.current) reorderScrollTo.current(next);
+    else root.scrollTop = next;
   }
 
   function measureReorderSlots(rows: readonly StackLine[]): SlotBox[] {
@@ -1014,11 +1041,13 @@ export function StackTable({
       from,
       hole: from,
       anchorY: clientY,
+      anchorX: Number.NaN,
       slots,
       dragY: 0,
+      dragX: 0,
       windowNode: windowNode instanceof HTMLElement ? windowNode : null,
     };
-    setReorder({ id, from, hole: from, dragY: 0, settling: false, slots });
+    setReorder({ id, from, hole: from, dragY: 0, dragX: 0, settling: false, slots });
     setOpenId(null);
     hapticClick();
     playBoardLiftPop();
@@ -1036,24 +1065,27 @@ export function StackTable({
     }
   }
 
-  function onReorderMove(id: string, clientY: number) {
+  function onReorderMove(id: string, clientY: number, clientX = 0) {
     const session = reorderRef.current;
     if (!session || session.id !== id) return;
+    if (!Number.isFinite(session.anchorX)) session.anchorX = clientX;
+    autoScrollReorder(clientY);
+    session.slots = measureReorderSlots(linesRef.current);
     const height = session.slots[session.from]?.height ?? 0;
     const rawTop = (session.slots[session.from]?.top ?? 0) + (clientY - session.anchorY);
     const top = clampLiftTop(rawTop, height, session.slots);
     const dragY = top - (session.slots[session.from]?.top ?? 0);
-    let hole = session.hole;
-    for (let guard = 0; guard < session.slots.length; guard += 1) {
-      const next = nextReorderHole(hole, top, height, session.slots);
-      if (next === hole) break;
-      hole = next;
-    }
+    const dragX = reorderDrift(clientX - session.anchorX);
+    const hole = holeFromLift(top, height, session.slots);
     const holeChanged = hole !== session.hole;
     session.hole = hole;
     session.dragY = dragY;
-    if (session.windowNode) session.windowNode.style.transform = `translateY(${dragY}px) scale(1.04)`;
-    if (holeChanged) paintNeighbors(session);
+    session.dragX = dragX;
+    if (session.windowNode) session.windowNode.style.transform = `translate(${dragX}px, ${dragY}px) scale(1.04)`;
+    if (holeChanged) {
+      paintNeighbors(session);
+      hapticClick();
+    }
   }
 
   function onReorderEnd(id: string) {
@@ -1067,7 +1099,7 @@ export function StackTable({
     if (board instanceof HTMLElement) board.classList.add("is-settling");
     if (session.windowNode) {
       session.windowNode.style.transition = "transform 180ms cubic-bezier(0.22, 1.15, 0.36, 1), filter 180ms ease";
-      session.windowNode.style.transform = `translateY(${target}px) scale(1)`;
+      session.windowNode.style.transform = `translate(0px, ${target}px) scale(1)`;
     }
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.setTimeout(() => {
@@ -1078,6 +1110,7 @@ export function StackTable({
         from: current.from,
         hole: current.hole,
         dragY: target,
+        dragX: 0,
         settling: true,
         slots: current.slots,
       });
@@ -1244,6 +1277,7 @@ export function StackTable({
               reorderShift={neighborShift}
               reorderRole={moving == null ? "idle" : moving.settling ? "settling" : "lifted"}
               reorderDrag={moving == null ? 0 : moving.dragY}
+              reorderDragX={moving == null ? 0 : moving.dragX}
               layoutIndex={index}
               layoutCount={shown.length}
               onReorderStart={onReorderStart}

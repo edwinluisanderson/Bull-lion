@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { holeFromLift, reorderDrift, REORDER_DRIFT_PX } from "@/lib/board-gesture";
+import { quillSVG, scoredLeftEdge } from "@/lib/edit-quill";
+import { atPageFloor, floorGive, FLOOR_GIVE_MAX_PX } from "@/lib/floor-spring";
+import { facets, quartzSVG, wellMarkup } from "@/lib/quartz-well";
+import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
+
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.url), "utf8");
+const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
+const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
+const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
+const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
+
+test("v8.14 preview badge uses round 1", () => {
+  assert.equal(APP_VERSION, "v8.14");
+  assert.equal(PREVIEW_ROUND, 1);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-1");
+  assert.equal(appVersionBadge("preview"), "v8.14-1");
+  assert.equal(appVersionBadge("production"), "v8.14");
+  assert.equal(appVersionBadge(""), "v8.14");
+});
+
+test("Option B split-flap geometry sits on 46.5% with centered rings and trimmed type", () => {
+  assert.match(css, /--flap-font:\s*calc\(var\(--flap-h\) \* 0\.88 \* 0\.945\)/);
+  assert.match(css, /\.flap-top,\s*\.flap-leaf \{[^}]*height:\s*calc\(var\(--flap-h, 17px\) \* 0\.465\)/);
+  assert.match(css, /\.flap-bottom \{[^}]*top:\s*calc\(var\(--flap-h, 17px\) \* 0\.465\)/);
+  assert.match(css, /\.flap-bottom \{[^}]*height:\s*calc\(var\(--flap-h, 17px\) \* 0\.535\)/);
+  assert.match(css, /\.flap-tile::before,\s*\.flap-tile::after \{[^}]*top:\s*calc\(var\(--flap-h, 17px\) \* 0\.465\)/);
+  assert.match(css, /\.flap-tile::before,\s*\.flap-tile::after \{[^}]*margin-top:\s*0/);
+  assert.match(css, /\.flap-tile::before,\s*\.flap-tile::after \{[^}]*transform:\s*translateY\(-50%\)/);
+  assert.match(css, /\.stack-card \.flap-top span,\s*\.stack-card \.flap-leaf span,\s*\.split-total \.flap-top span,\s*\.split-total \.flap-leaf span \{[^}]*top:\s*0/);
+  assert.match(css, /\.stack-card \.flap-bottom span,\s*\.split-total \.flap-bottom span \{[^}]*bottom:\s*0/);
+  assert.match(css, /\.split-total \{[^}]*--word-font:\s*calc\(var\(--word-h\) \* 0\.86 \* 0\.945\)/);
+  assert.match(css, /\.split-total \{[^}]*--amount-font:\s*calc\(var\(--amount-h\) \* 0\.89 \* 0\.945\)/);
+});
+
+test("W3 smoky quartz well lights Pack-Ice on Edit and stays unlit on Delete or drag", () => {
+  assert.match(css, /\.stack-swipe\.qz-on \.mock-slot/);
+  assert.match(css, /border-color:\s*#f0d58f #b88a40 #7d5722 #d4ad65/);
+  assert.match(css, /\.stack-swipe\.qz-lit \.mock-slot/);
+  assert.match(css, /\.stack-swipe\.is-edit \.mock-slot/);
+  assert.match(css, /--pack-ice-pale:\s*#d1ecfa/);
+  assert.match(css, /\.stack-swipe\.is-lifted:not\(\.is-edit\) \.mock-glow/);
+  assert.match(css, /\.stack-swipe\.qz-rest \.mock-glow/);
+  assert.match(card, /qz-lit/);
+  assert.match(card, /qz-rest/);
+  assert.match(card, /QuartzWell/);
+  assert.match(well, /wellMarkup/);
+  const dark = wellMarkup("tD", false);
+  const lit = wellMarkup("tL", true);
+  assert.match(dark, /#050302/);
+  assert.match(lit, /#071a27/);
+  assert.equal(dark.includes("gear"), false);
+  assert.ok(facets(7).length > 8);
+  assert.match(quartzSVG({ lit: false, soft: true, seed: 7, id: "u" }), /feTurbulence/);
+});
+
+test("Q4 two-tone bullion quill sits flush in the well with a scored left edge", () => {
+  assert.match(card, /stack-swipe-edit/);
+  assert.match(card, /aria-label=\{`Edit \$\{label\}`\}/);
+  assert.match(card, /EditQuill/);
+  assert.match(quill, /quillSVG/);
+  assert.match(quill, /scoredLeftEdge/);
+  assert.match(css, /\.stack-swipe-edit \{[^}]*overflow:\s*hidden/);
+  assert.match(css, /\.qb \{[^}]*inset:\s*0/);
+  assert.match(css, /\.qb-score/);
+  const svg = quillSVG("q4");
+  assert.match(svg, /url\(#q4pt\)/);
+  assert.match(svg, /url\(#q4gold\)/);
+  assert.equal((svg.match(/r="\.55"/g) ?? []).length, 5);
+  assert.match(scoredLeftEdge("sc"), /M3\.2,0\.4/);
+});
+
+test("MY HOARD total board uses brushed pale brass polarity", () => {
+  assert.match(css, /\.split-total \.flap-tile \{[^}]*color:\s*#1a120c/);
+  assert.match(css, /\.split-total \.flap-top,\s*\.split-total \.flap-leaf \{[^}]*#f0ddb0/);
+  assert.match(css, /\.split-total \.flap-bottom \{[^}]*#d2b06a/);
+  assert.match(css, /repeating-linear-gradient\(90deg, rgba\(120, 86, 32, 0\.08\)/);
+});
+
+test("bubble-push drag reads the whole list and keeps a short sideways drift", () => {
+  const slots = [
+    { top: 0, height: 58 },
+    { top: 66, height: 58 },
+    { top: 132, height: 58 },
+    { top: 198, height: 58 },
+  ];
+  assert.equal(holeFromLift(0, 58, slots), 0);
+  assert.equal(holeFromLift(70, 58, slots), 1);
+  assert.equal(holeFromLift(140, 58, slots), 2);
+  assert.equal(holeFromLift(200, 58, slots), 3);
+  assert.equal(REORDER_DRIFT_PX, 12);
+  assert.ok(Math.abs(reorderDrift(40)) <= 12);
+  assert.ok(reorderDrift(8) > 4);
+  assert.match(table, /holeFromLift/);
+  assert.match(table, /autoScrollReorder/);
+  assert.match(table, /reorderDrift/);
+  assert.match(table, /dataset\.reorderScroll/);
+  assert.match(css, /scale\(1\.04\)/);
+  assert.match(css, /lift-pop 280ms/);
+  assert.match(card, /onReorderMove\?\.\(id, event\.clientY, event\.clientX\)/);
+});
+
+test("page floor gives and springs back without moving the interim stop", () => {
+  assert.equal(atPageFloor(800, 800), true);
+  assert.equal(atPageFloor(700, 800), false);
+  assert.equal(floorGive(0), 0);
+  assert.ok(floorGive(40) > 8);
+  assert.equal(floorGive(400), FLOOR_GIVE_MAX_PX);
+  assert.match(snap, /floorGive/);
+  assert.match(snap, /is-floor-give/);
+  assert.match(snap, /is-floor-spring/);
+  assert.match(css, /\.workshop\.is-floor-give/);
+  assert.match(css, /\.workshop\.is-floor-spring/);
+});

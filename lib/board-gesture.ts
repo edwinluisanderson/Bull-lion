@@ -177,6 +177,46 @@ export function nextReorderHole(
   return hole;
 }
 
+/**
+ * Target slot from the lifted board's place across the whole list.
+ * A fast drag can skip several neighbors in one sample; the hole is the slot
+ * whose midpoint is nearest the lifted center, still covering about half.
+ */
+export function holeFromLift(
+  liftedTop: number,
+  liftedHeight: number,
+  slots: readonly SlotBox[],
+  _fraction = REORDER_COVER,
+): number {
+  if (slots.length === 0 || liftedHeight <= 0 || !Number.isFinite(liftedTop)) return 0;
+  void _fraction;
+  const center = liftedTop + liftedHeight / 2;
+  let best = 0;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < slots.length; index += 1) {
+    const slot = slots[index];
+    if (!slot || slot.height <= 0) continue;
+    const mid = slot.top + slot.height / 2;
+    const dist = Math.abs(center - mid);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = index;
+    }
+  }
+  return best;
+}
+
+/** Elastic sideways play while a lifted board is dragged. */
+export const REORDER_DRIFT_PX = 12;
+
+export function reorderDrift(dx: number, play = REORDER_DRIFT_PX): number {
+  if (!Number.isFinite(dx) || play <= 0) return 0;
+  const sign = dx < 0 ? -1 : 1;
+  const mag = Math.abs(dx);
+  const eased = play * (1 - Math.exp(-mag / play));
+  return sign * Math.min(play, eased);
+}
+
 /** How many slots a resting board shifts while `origin` is held over `hole`. */
 export function boardShift(index: number, origin: number, hole: number): number {
   if (index === origin) return 0;

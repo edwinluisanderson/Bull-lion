@@ -30,8 +30,19 @@ import {
   type SnapMark,
 } from "@/lib/page-snap";
 import { pageScrollPaused, subscribePageScroll, touchTargetCanScroll } from "@/lib/page-scroll-lock";
+import { atPageFloor, floorGive, FLOOR_SPRING_MS } from "@/lib/floor-spring";
 
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
+
+function workshopNode(): HTMLElement | null {
+  if (typeof document === "undefined" || typeof document.querySelector !== "function") return null;
+  const node = document.querySelector(".workshop");
+  return node instanceof HTMLElement ? node : null;
+}
+
+function reorderScrollOpen(): boolean {
+  return document.documentElement?.dataset?.reorderScroll === "1";
+}
 
 let scrollPageDriver: ((to: number, ms: number) => void) | null = null;
 
@@ -417,7 +428,7 @@ export function bindPageSnap(): () => void {
         document.documentElement.style.overscrollBehaviorY = "none";
         if (dy !== 0 && !touchTargetCanScroll(event.target, dy)) {
           if (event.cancelable) event.preventDefault();
-          if (held != null) root.scrollTop = held;
+          if (held != null && !reorderScrollOpen()) root.scrollTop = held;
         }
         return;
       }
@@ -458,12 +469,33 @@ export function bindPageSnap(): () => void {
       }
       if (event.cancelable) event.preventDefault();
       const limit = Math.max(0, root.scrollHeight - root.clientHeight);
-      const next = Math.min(limit, Math.max(0, root.scrollTop - (touch.clientY - lastY)));
+      const finger = touch.clientY - lastY;
+      const raw = root.scrollTop - finger;
       lastY = touch.clientY;
-      pinScroll(next);
+      const workshop = workshopNode();
+      if (atPageFloor(root.scrollTop, limit) && raw > limit) {
+        const give = floorGive(raw - limit);
+        if (workshop) {
+          workshop.classList.add("is-floor-give");
+          workshop.classList.remove("is-floor-spring");
+          workshop.style.setProperty("--floor-give", `${give}px`);
+        }
+        pinScroll(limit);
+      } else {
+        if (workshop?.classList.contains("is-floor-give")) {
+          workshop.classList.remove("is-floor-give");
+          workshop.style.setProperty("--floor-give", "0px");
+        }
+        const next = Math.min(limit, Math.max(0, raw));
+        pinScroll(next);
+        const now = performance.now();
+        if (gesture) gesture = notePageScroll(gesture, now, next);
+        noteDrag(next);
+        return;
+      }
       const now = performance.now();
-      if (gesture) gesture = notePageScroll(gesture, now, next);
-      noteDrag(next);
+      if (gesture) gesture = notePageScroll(gesture, now, limit);
+      noteDrag(limit);
     };
     const onScroll = () => {
       if (documentHasOpenOverlay(document)) {
@@ -472,7 +504,13 @@ export function bindPageSnap(): () => void {
       }
       if (pageScrollPaused()) {
         document.documentElement.style.overscrollBehaviorY = "none";
-        if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
+        if (
+          held != null &&
+          Math.abs(root.scrollTop - held) > 0.5 &&
+          !reorderScrollOpen()
+        ) {
+          root.scrollTop = held;
+        }
         return;
       }
       setOverscroll();
@@ -512,6 +550,13 @@ export function bindPageSnap(): () => void {
       if (!current) return;
       if (owned !== "own") return;
       if (event.cancelable) event.preventDefault();
+      const workshop = workshopNode();
+      if (workshop?.classList.contains("is-floor-give")) {
+        workshop.classList.remove("is-floor-give");
+        workshop.classList.add("is-floor-spring");
+        workshop.style.setProperty("--floor-give", "0px");
+        window.setTimeout(() => workshop.classList.remove("is-floor-spring"), FLOOR_SPRING_MS);
+      }
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const velocity = pageGestureVelocity(current);
       const origin = root.scrollTop;

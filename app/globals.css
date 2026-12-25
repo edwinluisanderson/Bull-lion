@@ -2569,6 +2569,11 @@ html[data-ball="cobalt"] .pull-ball {
   --flap-font: calc(var(--flap-h) * 0.88);
 }
 
+/* Option B: 5.5% lettering trim on My Stack cards. The 0.88 base stays above for the old lock. */
+.stack-card {
+  --flap-font: calc(var(--flap-h) * 0.88 * 0.945);
+}
+
 .split-total {
   /* Same outer height as a card. The word row stays a little smaller than the amount. */
   --card-h: calc(100cqw * 58.25 / 292.8);
@@ -2576,8 +2581,8 @@ html[data-ball="cobalt"] .pull-ball {
   --card-body: calc(var(--card-flap) * 2 + 2px);
   --word-h: calc(var(--card-flap) * 2 * 0.86 / 1.98);
   --amount-h: calc(var(--card-flap) * 2 * 1.12 / 1.98);
-  --word-font: calc(var(--word-h) * 0.86);
-  --amount-font: calc(var(--amount-h) * 0.89);
+  --word-font: calc(var(--word-h) * 0.86 * 0.945);
+  --amount-font: calc(var(--amount-h) * 0.89 * 0.945);
 }
 
 .stack-card {
@@ -2678,10 +2683,11 @@ html[data-ball="cobalt"] .pull-ball {
   content: "";
   position: absolute;
   z-index: 3;
-  top: calc(var(--flap-h, 17px) / 2 - 1.5px);
+  top: calc(var(--flap-h, 17px) * 0.465);
   width: 1.5px;
   height: 4px;
-  margin-top: -2px;
+  margin-top: 0;
+  transform: translateY(-50%);
   border-radius: 0.5px;
   background: linear-gradient(180deg, #4a4a4a, #1a1a1a);
 }
@@ -2709,13 +2715,13 @@ html[data-ball="cobalt"] .pull-ball {
 .flap-top,
 .flap-leaf {
   top: 0;
-  height: calc(var(--flap-h, 17px) / 2);
+  height: calc(var(--flap-h, 17px) * 0.465);
   background: #101010;
 }
 
 .flap-bottom {
-  top: calc(var(--flap-h, 17px) / 2);
-  height: calc(var(--flap-h, 17px) / 2);
+  top: calc(var(--flap-h, 17px) * 0.465);
+  height: calc(var(--flap-h, 17px) * 0.535);
   border-top: 1px solid #1a1a1a;
   background: #000;
   box-shadow: inset 0 7px 6px rgba(0, 0, 0, 0.38);
@@ -2750,6 +2756,14 @@ html[data-ball="cobalt"] .pull-ball {
   top: -0.06em;
 }
 
+/* Option B: glyphs sit optically centered on My Stack cards and MY HOARD. */
+.stack-card .flap-top span,
+.stack-card .flap-leaf span,
+.split-total .flap-top span,
+.split-total .flap-leaf span {
+  top: 0;
+}
+
 .flap-tile.is-unit .flap-top span,
 .flap-tile.is-unit .flap-bottom span,
 .flap-tile.is-unit .flap-leaf span {
@@ -2759,6 +2773,11 @@ html[data-ball="cobalt"] .pull-ball {
 
 .flap-bottom span {
   bottom: 0.06em;
+}
+
+.stack-card .flap-bottom span,
+.split-total .flap-bottom span {
+  bottom: 0;
 }
 
 .flap-leaf {
@@ -2922,11 +2941,10 @@ html[data-ball="cobalt"] .pull-ball {
   padding: 0;
   border: 0;
   border-radius: 0 3px 3px 0;
-  background: #1a130e;
-  color: #f3e2ad;
-  font: 700 11px/1 var(--font-readout), ui-monospace, sans-serif;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  background: none;
+  color: transparent;
+  font-size: 0;
+  overflow: hidden;
 }
 
 .stack-swipe:not(.is-raised) .stack-swipe-edit,
@@ -3310,15 +3328,24 @@ html[data-ball="cobalt"] .pull-ball {
   position: relative;
   z-index: 5;
   will-change: transform;
-  transform: translateY(var(--drag-y, 0px)) scale(1.04);
+  transform: translate(var(--drag-x, 0px), var(--drag-y, 0px)) scale(1.04);
   filter:
-    drop-shadow(0 14px 18px rgba(0, 0, 0, 0.5))
-    drop-shadow(0 3px 6px rgba(0, 0, 0, 0.38));
+    drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
+    drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
   transition: none;
 }
 
+.stack-swipe.is-lifted:not(.is-settling) .stack-swipe-window {
+  animation: lift-pop 280ms cubic-bezier(0.22, 1.18, 0.36, 1);
+}
+
+@keyframes lift-pop {
+  from { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.28)); }
+  to { filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42)); }
+}
+
 .stack-swipe.is-lifted.is-settling .stack-swipe-window {
-  transform: translateY(var(--drag-y, 0px)) scale(1);
+  transform: translate(0px, var(--drag-y, 0px)) scale(1);
   filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.18));
   transition:
     transform 180ms cubic-bezier(0.22, 1.15, 0.36, 1),
@@ -3413,6 +3440,50 @@ html[data-ball="cobalt"] .pull-ball {
   background: #0f0f0f;
 }
 
+/* Brushed pale brass MY HOARD: champagne tiles, blackened-bronze lettering. */
+.split-total {
+  background:
+    linear-gradient(#e8d3a0, #d4b56e) content-box,
+    linear-gradient(180deg, #1d1612, #0c0907) padding-box;
+}
+
+.split-total::before {
+  background:
+    linear-gradient(180deg, rgba(255, 244, 214, 0.55), rgba(255, 244, 214, 0) 18%),
+    repeating-linear-gradient(90deg, rgba(120, 86, 32, 0.08) 0 1px, rgba(255, 236, 190, 0.05) 1px 3px),
+    linear-gradient(#e6d09a, #c9a45c);
+}
+
+.split-total .split-total-word,
+.split-total .split-total-amount {
+  background: transparent;
+}
+
+.split-total .flap-tile {
+  background: #c9a45c;
+  color: #1a120c;
+}
+
+.split-total .flap-top,
+.split-total .flap-leaf {
+  background: linear-gradient(180deg, #f0ddb0, #dcc48a);
+}
+
+.split-total .flap-bottom {
+  background: linear-gradient(180deg, #d2b06a, #c49a52);
+  border-top-color: #8a6830;
+  box-shadow: inset 0 7px 6px rgba(90, 58, 16, 0.28);
+}
+
+.split-total .flap-tile::before,
+.split-total .flap-tile::after {
+  background: linear-gradient(180deg, #8a6830, #3a2810);
+}
+
+.split-total .flap-stack {
+  background: repeating-linear-gradient(to bottom, #b8924a 0 0.7px, #8a6830 0.7px 1.35px);
+}
+
 .split-total-word {
   display: grid;
   grid-template-columns: repeat(18, minmax(0, 1fr));
@@ -3490,10 +3561,11 @@ html[data-ball="cobalt"] .pull-ball {
   content: "";
   position: absolute;
   z-index: 3;
-  top: calc(var(--flap-h) / 2 - 1.5px);
+  top: calc(var(--flap-h) * 0.465);
   width: 1.5px;
   height: 4px;
-  margin-top: -2px;
+  margin-top: 0;
+  transform: translateY(-50%);
   border-radius: 0.5px;
   background: linear-gradient(180deg, #4a4a4a, #1a1a1a);
   pointer-events: none;
@@ -3516,13 +3588,14 @@ html[data-ball="cobalt"] .pull-ball {
   position: absolute;
   right: 0;
   left: 0;
-  height: calc(var(--flap-h) / 2);
+  height: calc(var(--flap-h) * 0.465);
 }
 
 .stack-face-top { top: 0; }
 
 .stack-face-bottom {
-  top: calc(var(--flap-h) / 2);
+  top: calc(var(--flap-h) * 0.465);
+  height: calc(var(--flap-h) * 0.535);
   border-top: 1px solid rgba(0, 0, 0, 0.4);
   box-shadow: inset 0 6px 6px rgba(0, 0, 0, 0.16);
 }
@@ -3537,7 +3610,7 @@ html[data-ball="cobalt"] .pull-ball {
   height: var(--flap-h);
   /* A transform here splits the letters onto their own layer. During the
      spring they composite against the page and the metal looks punched out. */
-  bottom: calc(var(--stack-h, 3px) + 0.06em);
+  bottom: var(--stack-h, 3px);
 }
 
 .stack-metal[data-tone="gold"] { color: #1a100b; }
@@ -3554,7 +3627,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-metal[data-tone="copper"] .stack-face-bottom { background: #c47a45; }
 
 .stack-metal .stack-face-label {
-  font-size: calc(var(--flap-h) * 0.88);
+  font-size: calc(var(--flap-h) * 0.88 * 0.945);
 }
 
 .stack-qty {
@@ -3572,7 +3645,7 @@ html[data-ball="cobalt"] .pull-ball {
 }
 
 .stack-qty .stack-face-label {
-  font-size: calc(var(--flap-h) * 12.5 / 17.125);
+  font-size: calc(var(--flap-h) * 12.5 / 17.125 * 0.945);
   letter-spacing: -0.05em;
   background: #000;
 }
@@ -4363,18 +4436,121 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 
 .stack-swipe.mock-lifted { z-index: 6; }
 
-.stack-swipe.mock-lifted .mock-slot {
+/* W3 softened smoky-quartz card base well. */
+.stack-swipe.mock-lifted .mock-slot,
+.stack-swipe.qz-on .mock-slot,
+.stack-swipe.is-raised .mock-slot,
+.stack-swipe.is-edit .mock-slot,
+.stack-swipe.is-lifted .mock-slot,
+.stack-swipe.is-departing .mock-slot {
   display: block;
   inset: var(--pw);
   z-index: -1;
   border-radius: 3px;
-  background:
-    radial-gradient(ellipse 55% 120% at 50% 80%, rgba(240, 253, 255, 0.80), rgba(170, 230, 255, 0.15) 55%, transparent 80%),
-    var(--crystal) center / cover;
+  background: none;
+  box-sizing: border-box;
+  border: 4.5px solid;
+  border-color: #f0d58f #b88a40 #7d5722 #d4ad65;
   box-shadow:
-    inset 0 2px 3px rgba(0, 25, 50, 0.6),
-    inset 0 0 0 0.6px rgba(225, 250, 255, 0.9),
-    inset 0 0 5px 1px rgba(200, 245, 255, 0.5);
+    0 0 0 0.6px rgba(20, 8, 0, 0.9),
+    0 1px 1.5px rgba(0, 0, 0, 0.6);
+}
+
+.stack-swipe .mock-slot .qz-bezel-shade {
+  position: absolute;
+  inset: -4.5px;
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 3;
+  background:
+    linear-gradient(180deg, rgba(255, 244, 208, 0.55), rgba(255, 244, 208, 0) 2px),
+    linear-gradient(0deg, rgba(40, 20, 0, 0.38), rgba(40, 20, 0, 0) 2.4px);
+  -webkit-mask:
+    linear-gradient(#000 0 0) top / 100% 4.5px no-repeat,
+    linear-gradient(#000 0 0) bottom / 100% 4.5px no-repeat,
+    linear-gradient(#000 0 0) left / 4.5px 100% no-repeat,
+    linear-gradient(#000 0 0) right / 4.5px 100% no-repeat;
+}
+
+.stack-swipe .mock-slot .qz {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5px;
+  overflow: hidden;
+  background: #050302;
+  box-shadow: inset 0 0 0 1px rgba(10, 4, 0, 0.9);
+}
+
+.stack-swipe .mock-slot .qz svg,
+.stack-swipe .mock-slot .qz .qz-svg,
+.stack-swipe .mock-slot .qz .qz-svg svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stack-swipe .mock-slot .qz-lip {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 1.5px;
+  box-shadow:
+    inset 0 2.5px 3px 0 rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.75),
+    inset 0 -1px 0 0 rgba(255, 214, 150, 0.22),
+    inset 6px 0 7px -3px rgba(0, 0, 0, 0.5),
+    inset -6px 0 7px -3px rgba(0, 0, 0, 0.5);
+}
+
+.stack-swipe .mock-slot .qz-vig {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 85% 130% at 50% 50%, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.7) 100%);
+}
+
+.stack-swipe.qz-lit .mock-slot,
+.stack-swipe.is-edit .mock-slot {
+  border-color: #f2d996 #c0924a #86602a #d8b36e;
+}
+
+.stack-swipe.qz-lit .mock-slot .qz-lip,
+.stack-swipe.is-edit .mock-slot .qz-lip {
+  box-shadow:
+    inset 0 2.5px 3px 0 rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(7, 26, 39, 0.8),
+    inset 0 0 0 1.4px rgba(110, 187, 232, 0.34),
+    inset 0 -1.2px 0 0 rgba(209, 236, 250, 0.8),
+    inset 0 -4px 6px -2px rgba(110, 187, 232, 0.48);
+}
+
+.stack-swipe.qz-lit .mock-slot .qz-vig,
+.stack-swipe.is-edit .mock-slot .qz-vig {
+  background: radial-gradient(ellipse 90% 140% at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(7, 26, 39, 0.62) 100%);
+}
+
+.stack-swipe.qz-lit .mock-glow,
+.stack-swipe.is-edit .mock-glow {
+  display: block;
+  inset: var(--pw);
+  z-index: -1;
+  border-radius: 3px;
+  mix-blend-mode: screen;
+  box-shadow:
+    0 0 3px 0.5px rgba(209, 236, 250, 0.45),
+    0 0 10px 1px rgba(110, 187, 232, 0.3),
+    0 -4px 12px 2px rgba(72, 159, 212, 0.26);
+}
+
+.stack-swipe.qz-rest .mock-glow,
+.stack-swipe.is-lifted:not(.is-edit) .mock-glow,
+.stack-swipe.is-raised:not(.is-edit) .mock-glow,
+.stack-swipe.is-departing .mock-glow {
+  display: none;
 }
 
 .stack-swipe.mock-lifted .mock-glow {
@@ -7342,3 +7518,108 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .mk-pane.is-decimal .mk-cell,
 .mk-pane.is-karat .mk-cell { transition: opacity 260ms ease-in-out; }
 .mk-pane.is-settling .mk-cell { opacity: 0.28; }
+
+/* Q4 Two-Tone Bullion edit quill, flush inside the W3 well. */
+.qb {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-radius: 0 1.5px 1.5px 0;
+  overflow: hidden;
+  background: #050302;
+}
+.qb-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    linear-gradient(180deg, rgba(255, 244, 208, 0.35), rgba(255, 244, 208, 0) 2px),
+    linear-gradient(0deg, rgba(40, 20, 0, 0.28), rgba(40, 20, 0, 0) 2.4px);
+}
+.qb-stone {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #050302;
+}
+.qb-stone svg,
+.qb-stone .qz-svg,
+.qb-stone > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.qb-vig {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 90% 90% at 50% 52%, rgba(0, 0, 0, 0) 36%, rgba(2, 8, 12, 0.78) 100%);
+}
+.qb-lip {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow:
+    inset 0 2.5px 3px 0 rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(8, 22, 30, 0.8),
+    inset 0 0 0 1.4px rgba(150, 222, 255, 0.3),
+    inset 0 -1.2px 0 0 rgba(190, 238, 255, 0.8),
+    inset 0 -4px 6px -2px rgba(130, 210, 255, 0.45),
+    inset 5px 0 6px -3px rgba(0, 0, 0, 0.45),
+    inset -5px 0 6px -3px rgba(0, 0, 0, 0.45);
+}
+.qb-score {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 7px;
+  z-index: 4;
+  pointer-events: none;
+}
+.qb-score svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.qb-quill {
+  position: absolute;
+  inset: 4%;
+  z-index: 2;
+  transform: translate(0.7px, -0.7px);
+}
+.qb-quill svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stack-swipe-edit.qbtn {
+  background: none !important;
+  font-size: 0 !important;
+  color: transparent !important;
+  border-radius: 3px !important;
+  overflow: hidden;
+}
+
+.workshop.is-floor-give {
+  transform: translateY(var(--floor-give, 0px));
+  transition: none;
+}
+.workshop.is-floor-spring {
+  transform: translateY(0px);
+  transition: transform 280ms cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stack-swipe.is-lifted:not(.is-settling) .stack-swipe-window {
+    animation: none;
+  }
+  .workshop.is-floor-spring {
+    transition: none;
+  }
+}

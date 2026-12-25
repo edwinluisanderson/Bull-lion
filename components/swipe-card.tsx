@@ -17,6 +17,8 @@ import {
   type LockDrag,
 } from "@/lib/lock-sound";
 import { unlockAppAudio } from "@/lib/sound-preload";
+import { QuartzWell } from "@/components/quartz-well";
+import { EditQuill } from "@/components/edit-quill";
 import { isDeleteIntent } from "@/lib/editor-keys";
 import {
   BOARD_HOLD_MS,
@@ -98,6 +100,7 @@ export function SwipeCard({
   reorderShift = 0,
   reorderRole = "idle",
   reorderDrag = 0,
+  reorderDragX = 0,
   layoutIndex = 0,
   layoutCount = 1,
   onReorderStart,
@@ -116,10 +119,11 @@ export function SwipeCard({
   reorderShift?: number;
   reorderRole?: "idle" | "lifted" | "settling";
   reorderDrag?: number;
+  reorderDragX?: number;
   layoutIndex?: number;
   layoutCount?: number;
   onReorderStart?: (id: string, clientY: number) => void;
-  onReorderMove?: (id: string, clientY: number) => void;
+  onReorderMove?: (id: string, clientY: number, clientX?: number) => void;
   onReorderEnd?: (id: string) => void;
   /** "arm" readies the slot, "over" pulls the rows up across it, "front" paints a row above it. */
   cover?: "row" | "arm" | "over" | "front";
@@ -412,6 +416,14 @@ export function SwipeCard({
     window.clearTimeout(reactTimer.current);
   }, []);
 
+  useEffect(() => {
+    const onBlur = () => {
+      if (drag.current.mode === "lift") onReorderEnd?.(id);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [id, onReorderEnd]);
+
   /** One transform per frame. React state catches up when the finger lifts. */
   function paintSwipe(px: number) {
     swipePending.current = px;
@@ -420,6 +432,9 @@ export function SwipeCard({
     if (card) {
       card.classList.toggle("is-raised", Math.abs(px) > 0.5);
       card.classList.toggle("is-edit", px < -0.5);
+      card.classList.toggle("qz-on", Math.abs(px) > 0.5);
+      card.classList.toggle("qz-lit", px < -0.5);
+      card.classList.toggle("qz-rest", px > 0.5);
     }
     if (face && !face.classList.contains("is-dragging")) face.classList.add("is-dragging");
     if (swipeFrame.current) return;
@@ -441,7 +456,7 @@ export function SwipeCard({
     const travelX = event.clientX - state.startX;
     const travelY = event.clientY - state.startY;
     if (state.mode === "lift") {
-      onReorderMove?.(id, event.clientY);
+      onReorderMove?.(id, event.clientY, event.clientX);
       return;
     }
     if (state.mode !== "pending" && state.mode !== "swipe") return;
@@ -761,6 +776,8 @@ export function SwipeCard({
   const editing = liveSwipe < -0.5 || editOpen || (closing && springSide.current === "edit");
   const liveDragging = dragging || drag.current.mode === "swipe";
   const alarm = leaving ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
+  const wellOn = Math.abs(shown) > 0.5 || dragging || editOpen || leaving || closing || reorderRole === "lifted" || reorderRole === "settling";
+  const wellLit = (editOpen || offset < -0.5) && reorderRole === "idle" && !leaving;
 
   useLayoutEffect(() => {
     if (alarm !== "open") {
@@ -847,7 +864,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${Math.abs(liveSwipe) > 0.5 || editOpen || leaving || closing ? " is-raised" : ""}${editing ? " is-edit" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}`}
+      className={`stack-swipe${Math.abs(liveSwipe) > 0.5 || editOpen || leaving || closing ? " is-raised" : ""}${editing ? " is-edit" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""}${wellLit ? " qz-lit" : wellOn ? " qz-rest" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
@@ -872,6 +889,7 @@ export function SwipeCard({
         ["--zone-up" as string]: `${zone.up}px`,
         ["--zone-down" as string]: `${zone.down}px`,
         ["--drag-y" as string]: `${reorderDrag}px`,
+        ["--drag-x" as string]: `${reorderDragX}px`,
         ["--slot-shift" as string]: `${reorderShift}px`,
         ["--cover" as string]: cover === "arm" || cover === "over" ? `${coverShift}px` : undefined,
         ["--reel" as string]: shell ? `${shell.lift && shell.lift > 0 ? shell.lift + shell.height : shell.height}px` : undefined,
@@ -888,7 +906,9 @@ export function SwipeCard({
         </>
       ) : null}
       <span className="mock-plate" aria-hidden="true" />
-      <span className="mock-slot" aria-hidden="true" />
+      <span className="mock-slot" aria-hidden="true">
+        <QuartzWell id={id} lit={wellLit} />
+      </span>
       <span className="mock-glow" aria-hidden="true" />
       <span className="mock-hole is-top is-left" aria-hidden="true" />
       <span className="mock-hole is-top is-right" aria-hidden="true" />
@@ -918,12 +938,12 @@ export function SwipeCard({
       </button>
       <button
         type="button"
-        className="stack-swipe-edit"
+        className="stack-swipe-edit qbtn"
         aria-label={`Edit ${label}`}
         tabIndex={-1}
         onClick={(event) => event.preventDefault()}
       >
-        Edit
+        <EditQuill id={id} />
       </button>
       <div className={`stack-swipe-window${paying || lowering ? " is-masked" : ""}`}>
         <div
