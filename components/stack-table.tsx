@@ -1079,7 +1079,8 @@ export function StackTable({
         node.classList.add("qz-on", "qz-lit");
         node.classList.remove("qz-rest");
       } else if (line.id !== session.id) {
-        node.classList.remove("is-hole", "qz-on", "qz-lit", "qz-rest");
+        node.classList.remove("is-hole", "qz-on", "qz-rest");
+        node.classList.add("qz-lit");
       }
     }
   }
@@ -1121,7 +1122,8 @@ export function StackTable({
       const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
       if (node instanceof HTMLElement) {
         node.style.setProperty("--slot-shift", "0px");
-        node.classList.remove("is-hole", "qz-on", "qz-lit", "qz-rest");
+        node.classList.remove("is-hole", "qz-on", "qz-rest");
+        node.classList.add("qz-lit");
       }
     }
     reorderRef.current = null;

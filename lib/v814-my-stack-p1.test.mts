@@ -15,11 +15,11 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 10", () => {
+test("v8.14 preview badge uses round 11", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 10);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-10");
-  assert.equal(appVersionBadge("preview"), "v8.14-10");
+  assert.equal(PREVIEW_ROUND, 11);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-11");
+  assert.equal(appVersionBadge("preview"), "v8.14-11");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });
@@ -53,19 +53,19 @@ test("EM2 crystal well uses Dee's soft generator and lights Pack-Ice on Edit and
   assert.match(css, /\.stack-swipe\.qz-rest \.mock-glow/);
   assert.match(css, /\.stack-swipe\.is-lifted \.stack-swipe-delete/);
   assert.match(card, /qz-lit/);
-  assert.match(card, /qz-rest/);
+  assert.match(card, /is-edit-closing/);
   assert.match(card, /QuartzWell/);
   assert.match(card, /onReorderCancel/);
   assert.match(card, /pointercancel/);
   assert.match(well, /wellMarkup/);
-  const dark = wellMarkup("tD", false);
+  assert.match(well, /wellMarkup\(`\$\{safe\}L`, true\)/);
+  assert.equal(well.includes("false)"), false);
   const lit = wellMarkup("tL", true);
-  assert.match(dark, /#050302/);
   assert.match(lit, /#06141c/);
-  assert.equal(dark.includes("gear"), false);
-  assert.equal(dark.includes("feGaussianBlur"), true);
-  assert.equal(dark.includes("feTurbulence"), true);
-  assert.match(dark, /preserveAspectRatio="none"/);
+  assert.equal(lit.includes("gear"), false);
+  assert.equal(lit.includes("feGaussianBlur"), true);
+  assert.equal(lit.includes("feTurbulence"), true);
+  assert.match(lit, /preserveAspectRatio="none"/);
   assert.match(wellMarkup("cardA", true), /id="cardAf0"/);
   assert.match(wellMarkup("cardB", true), /id="cardBf0"/);
   assert.ok(facets(7).length > 8);

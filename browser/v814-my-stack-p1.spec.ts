@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 10", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 11", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(10);
+  expect(PREVIEW_ROUND).toBe(11);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -163,21 +163,16 @@ test("Edit swipe lights the Pack-Ice well and keeps the quill inside a closed ca
   await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
   for (const wait of [100, 400, 1000]) {
     await page.waitForTimeout(wait);
-    await expect(card).not.toHaveClass(/qz-lit/);
+    await expect(card).toHaveClass(/qz-lit/);
     await expect(card).not.toHaveClass(/is-edit-mode/);
-    const cleared = await card.evaluate((node) => {
-      const glow = node.querySelector(".mock-glow");
-      return {
-        glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
-        lit: node.classList.contains("qz-lit"),
-      };
-    });
-    expect(cleared.lit).toBe(false);
-    expect(cleared.glow).toBe("none");
+    const cleared = await visibleWell(page, ".stack-swipe:first-child .mock-slot");
+    expect(cleared.lit).toBe(true);
+    expect(cleared.ice).toBe(true);
+    expect(cleared.dark).toBe(false);
   }
 });
 
-test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", async ({ page }) => {
+test("Delete swipe stays lit Pack-Ice and drag-reorder lights the full Pack-Ice well", async ({ page }) => {
   await seedStack(page);
   await openStack(page);
   const card = page.locator(".stack-swipe").first();
@@ -189,17 +184,19 @@ test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", 
   await page.mouse.move(box.x + box.width * 0.5 + 80, box.y + box.height / 2, { steps: 8 });
   await page.mouse.up();
   await expect(card).toHaveClass(/is-raised/);
-  await expect(card).toHaveClass(/qz-rest/);
+  await expect(card).toHaveClass(/qz-lit/);
   const deleteWell = await card.evaluate((node) => {
     const well = node.querySelector(".mock-slot");
-    const glow = node.querySelector(".mock-glow");
+    const shown = [...(well?.querySelectorAll(".qz-svg") ?? [])].find((svg) => svg instanceof HTMLElement && getComputedStyle(svg).display !== "none");
     return {
       well: well instanceof HTMLElement ? getComputedStyle(well).display : "none",
-      glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
+      ice: shown?.innerHTML.includes("#06141c") ?? false,
+      dark: shown?.innerHTML.includes("#050302") ?? false,
     };
   });
   expect(deleteWell.well).toBe("block");
-  expect(deleteWell.glow).toBe("none");
+  expect(deleteWell.ice).toBe(true);
+  expect(deleteWell.dark).toBe(false);
   await page.mouse.click(20, 20);
   await expect(card).not.toHaveClass(/is-raised/);
 
@@ -476,13 +473,14 @@ test("crystal well is the base well on first load", async ({ page }) => {
       return {
         display: slot instanceof HTMLElement ? getComputedStyle(slot).display : "none",
         crystal: !!svg,
-        unlit: svg?.innerHTML.includes("#050302") ?? false,
+        lit: svg?.innerHTML.includes("#06141c") ?? false,
+        dark: svg?.innerHTML.includes("#050302") ?? false,
         metalWell: !!node.querySelector("[data-metal-well], .metal-well"),
       };
     }),
   );
   expect(wells.length).toBeGreaterThan(1);
-  expect(wells.every((well) => well.display === "block" && well.crystal && well.unlit && !well.metalWell)).toBe(true);
+  expect(wells.every((well) => well.display === "block" && well.crystal && well.lit && !well.dark && !well.metalWell)).toBe(true);
 });
 
 async function holdPointer(page: Page, x: number, y: number) {
@@ -712,7 +710,7 @@ async function visibleWell(page: Page, selector: string) {
   });
 }
 
-test("Pack-Ice well lights on frame 0 and a short press stays unlit", async ({ page }) => {
+test("Pack-Ice well stays lit on frame 0 and a short press stays lit", async ({ page }) => {
   await seedStack(page);
   await openStack(page);
   const card = page.locator(".stack-swipe").first();
@@ -723,8 +721,9 @@ test("Pack-Ice well lights on frame 0 and a short press stays unlit", async ({ p
   await page.waitForTimeout(80);
   await page.mouse.up();
   const rested = await visibleWell(page, ".stack-swipe:first-child .mock-slot");
-  expect(rested.lit).toBe(false);
-  expect(rested.dark).toBe(true);
+  expect(rested.lit).toBe(true);
+  expect(rested.ice).toBe(true);
+  expect(rested.dark).toBe(false);
 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -806,6 +805,159 @@ test("Edit quill stays on one flush button with no shift from swipe through Edit
   expect(opened.y - partial.y).toBe(0);
   expect(popped.x - partial.x).toBe(0);
   expect(popped.y - partial.y).toBe(0);
+});
+
+async function quillShown(card: ReturnType<Page["locator"]>) {
+  return card.evaluate((node) => {
+    const edit = node.querySelector(".stack-swipe-edit");
+    const face = node.querySelector(".stack-swipe-face");
+    const swipe = face instanceof HTMLElement ? new DOMMatrix(getComputedStyle(face).transform).m41 : 0;
+    return {
+      visible: edit instanceof HTMLElement && getComputedStyle(edit).display !== "none" && getComputedStyle(edit).visibility !== "hidden",
+      swipe,
+      count: node.querySelectorAll(".stack-swipe-edit").length,
+    };
+  });
+}
+
+test("crystal well stays Pack-Ice blue in every card state", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const assertLit = async (selector: string) => {
+    const well = await visibleWell(page, selector);
+    expect(well.lit).toBe(true);
+    expect(well.ice).toBe(true);
+    expect(well.dark).toBe(false);
+  };
+  await assertLit(".stack-swipe:first-child .mock-slot");
+
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await assertLit(".stack-swipe:first-child .mock-slot");
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  await assertLit(".stack-swipe:first-child .mock-slot");
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(card).toHaveClass(/is-edit-mode/);
+  await assertLit(".stack-swipe.is-edit-mode .mock-slot");
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await page.waitForTimeout(40);
+  await assertLit(".stack-swipe:first-child .mock-slot");
+  await expect(card).not.toHaveClass(/is-edit-mode/);
+  await page.waitForTimeout(220);
+  await assertLit(".stack-swipe:first-child .mock-slot");
+
+  const again = await card.boundingBox();
+  if (!again) throw new Error("missing card");
+  await page.mouse.move(again.x + again.width * 0.5, again.y + again.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(again.x + again.width * 0.5 + 80, again.y + again.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-raised/);
+  await assertLit(".stack-swipe:first-child .mock-slot");
+  const deleteBox = await card.boundingBox();
+  if (!deleteBox) throw new Error("missing delete card");
+  await page.mouse.click(deleteBox.x + deleteBox.width * 0.7, deleteBox.y + deleteBox.height / 2);
+  await expect(card).not.toHaveClass(/is-raised/);
+  await assertLit(".stack-swipe:first-child .mock-slot");
+
+  const rest = await card.boundingBox();
+  if (!rest) throw new Error("missing card");
+  await page.mouse.move(rest.x + rest.width / 2, rest.y + rest.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(card).toHaveClass(/is-lifted/);
+  await assertLit(".stack-swipe.is-lifted .mock-slot");
+  const target = page.locator(".stack-swipe").nth(2);
+  const targetBox = await target.boundingBox();
+  if (!targetBox) throw new Error("missing target");
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(40);
+  await assertLit(".stack-swipe.is-hole .mock-slot");
+  const holeQuill = await page.locator(".stack-swipe.is-hole").evaluate((node) => {
+    const edit = node.querySelector(".stack-swipe-edit");
+    return edit instanceof HTMLElement ? getComputedStyle(edit).display : "none";
+  });
+  expect(holeQuill).toBe("none");
+  await page.mouse.up();
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+  await assertLit(".stack-swipe:first-child .mock-slot");
+});
+
+test("Edit quill stays visible until a closing card finishes sliding shut", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const other = page.locator(".stack-swipe").nth(1);
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  await page.waitForTimeout(220);
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(40);
+  const selfClose = await quillShown(card);
+  expect(selfClose.count).toBe(1);
+  expect(Math.abs(selfClose.swipe)).toBeGreaterThan(1);
+  expect(selfClose.visible).toBe(true);
+  await page.waitForTimeout(240);
+  const selfShut = await quillShown(card);
+  expect(Math.abs(selfShut.swipe)).toBeLessThan(1);
+  expect(selfShut.visible).toBe(false);
+
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  await page.waitForTimeout(220);
+  await other.scrollIntoViewIfNeeded();
+  const otherBox = await other.boundingBox();
+  if (!otherBox) throw new Error("missing other card");
+  await page.mouse.move(otherBox.x + otherBox.width * 0.45, otherBox.y + otherBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(otherBox.x + otherBox.width * 0.45 - 24, otherBox.y + otherBox.height / 2, { steps: 3 });
+  const handoffA = await quillShown(card);
+  expect(Math.abs(handoffA.swipe)).toBeGreaterThan(1);
+  await page.mouse.move(otherBox.x + otherBox.width * 0.45 - 80, otherBox.y + otherBox.height / 2, { steps: 4 });
+  const handoffB = await quillShown(other);
+  expect(handoffA.visible).toBe(true);
+  expect(handoffB.visible).toBe(true);
+  expect(handoffA.count).toBe(1);
+  expect(handoffB.count).toBe(1);
+  await page.mouse.up();
+  await page.waitForTimeout(240);
+  const afterHandoff = await quillShown(card);
+  expect(afterHandoff.visible).toBe(false);
+  await page.mouse.click(20, 20);
+  await expect(other).not.toHaveClass(/is-edit/);
+
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  await page.waitForTimeout(220);
+  await other.scrollIntoViewIfNeeded();
+  const pressBox = await other.boundingBox();
+  if (!pressBox) throw new Error("missing other card");
+  await page.mouse.move(pressBox.x + pressBox.width / 2, pressBox.y + pressBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(40);
+  const pressClose = await quillShown(card);
+  expect(pressClose.visible).toBe(true);
+  await page.mouse.up();
+  await page.waitForTimeout(240);
+  expect((await quillShown(card)).visible).toBe(false);
 });
 
 for (const view of [
