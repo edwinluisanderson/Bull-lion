@@ -15,11 +15,11 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 5", () => {
+test("v8.14 preview badge uses round 6", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 5);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-5");
-  assert.equal(appVersionBadge("preview"), "v8.14-5");
+  assert.equal(PREVIEW_ROUND, 6);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-6");
+  assert.equal(appVersionBadge("preview"), "v8.14-6");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });

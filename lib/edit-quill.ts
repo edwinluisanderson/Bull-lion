@@ -148,6 +148,10 @@ const nibG = (inner: string) => `<g transform="translate(${f(COLLAR[0])},${f(COL
 const NIB =
   "M0,-2.5C3.6,-2.9 7.4,-2.2 10.5,-1.3C12.6,-.7 13.8,-.25 14.6,0C13.8,.25 12.6,.7 10.5,1.3C7.4,2.2 3.6,2.9 0,2.5Z";
 
+/** Bottom-left nib point and top-right feather point in the 100×100 quill viewBox. */
+export const QUILL_NIB: [number, number] = [COLLAR[0] + back[0] * 14.6, COLLAR[1] + back[1] * 14.6];
+export const QUILL_FEATHER: [number, number] = [D[0], D[1]];
+
 export function quillSVG(id = "q"): string {
   const U = (s: string) => `${id}${s}`;
   const bs = barbs(34, 5);

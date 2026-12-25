@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 5", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 6", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(5);
+  expect(PREVIEW_ROUND).toBe(6);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -441,3 +441,94 @@ test("page floor springs back and Scrap Plate stays reachable", async ({ page })
   });
   await expect(page.locator(".workshop")).toHaveClass(/is-floor-spring/);
 });
+
+async function enterEditMode(page: Page) {
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(card).toHaveClass(/is-edit-mode/);
+  return card;
+}
+
+test("Edit Mode blocks drag-to-reorder until the quill closes it", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = await enterEditMode(page);
+  const other = page.locator(".stack-swipe").nth(1);
+  const otherBox = await other.boundingBox();
+  const cardBox = await card.boundingBox();
+  if (!otherBox || !cardBox) throw new Error("missing cards");
+  await page.mouse.move(cardBox.x + cardBox.width * 0.35, cardBox.y + cardBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(460);
+  await expect(card).not.toHaveClass(/is-lifted/);
+  await expect(card).toHaveClass(/is-edit-mode/);
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit-mode/);
+  await page.mouse.move(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(460);
+  await expect(other).not.toHaveClass(/is-lifted/);
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+  await page.mouse.up();
+  if (await card.evaluate((node) => node.classList.contains("is-edit-mode"))) {
+    await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  }
+  await expect(card).not.toHaveClass(/is-edit-mode/);
+  const again = await card.boundingBox();
+  if (!again) throw new Error("missing card after edit close");
+  await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(card).toHaveClass(/is-lifted/);
+  await page.mouse.up();
+});
+
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`Edit quill tips sit on the edit-square diagonal at ${view.width}x${view.height}`, async ({ page }) => {
+    await seedStack(page);
+    await page.setViewportSize(view);
+    await openStack(page);
+    await enterEditMode(page);
+    const measured = await page.evaluate(() => {
+      const button = document.querySelector(".stack-swipe.is-edit-mode .stack-swipe-edit.is-flush");
+      const svg = button?.querySelector("svg");
+      if (!(button instanceof HTMLElement) || !(svg instanceof SVGSVGElement)) return null;
+      const box = button.getBoundingClientRect();
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return null;
+      const point = svg.createSVGPoint();
+      const map = (raw: string) => {
+        const [x, y] = raw.split(",").map(Number);
+        point.x = x ?? 0;
+        point.y = y ?? 0;
+        const screen = point.matrixTransform(ctm);
+        return { x: screen.x - box.left, y: screen.y - box.top };
+      };
+      const nib = map(svg.dataset.nib ?? "");
+      const feather = map(svg.dataset.feather ?? "");
+      const lineLen = Math.hypot(box.width, box.height);
+      const offLine = (p: { x: number; y: number }) =>
+        Math.abs(box.width * (box.height - p.y) - (0 - p.x) * (0 - box.height)) / lineLen;
+      return {
+        nibOff: offLine(nib),
+        featherOff: offLine(feather),
+        nibDist: Math.hypot(nib.x - 0, nib.y - box.height),
+        featherDist: Math.hypot(feather.x - box.width, feather.y - 0),
+      };
+    });
+    expect(measured).toBeTruthy();
+    expect(measured!.nibOff).toBeLessThanOrEqual(1.5);
+    expect(measured!.featherOff).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(measured!.nibDist - measured!.featherDist)).toBeLessThanOrEqual(1.5);
+  });
+}

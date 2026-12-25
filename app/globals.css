@@ -7677,7 +7677,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .qb-flush .qb-quill {
   position: absolute;
   z-index: 2;
-  inset: 1px 1.5px 1.5px 8.5px;
+  inset: 0;
   transform: none;
   pointer-events: none;
   filter:
@@ -7696,8 +7696,9 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .qb-flush .qb-quill svg {
   position: relative;
   z-index: 1;
-  transform: translate(-2%, 3%) scale(1.08);
-  transform-origin: 50% 50%;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 /* Q4 Two-Tone Bullion edit quill, flush inside the W3 well. */

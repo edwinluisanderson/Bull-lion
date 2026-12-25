@@ -761,9 +761,11 @@ export function SwipeCard({
     };
     clearHold();
     if (!canReorder || open || reorderRole !== "idle") return;
+    if (document.querySelector(".stack-swipe.is-edit-mode")) return;
     holdTimer.current = window.setTimeout(() => {
       const state = drag.current;
       if (state.mode !== "pending" || state.pointer !== pointerId) return;
+      if (document.querySelector(".stack-swipe.is-edit-mode")) return;
       const held = holdPhase(
         BOARD_HOLD_MS,
         lastPoint.current.x - state.startX,
