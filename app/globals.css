@@ -4502,6 +4502,27 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   display: block;
   width: 100%;
   height: 100%;
+  transition: none;
+}
+
+.stack-swipe .mock-slot .qz .qz-svg.is-lit {
+  display: none;
+}
+
+.stack-swipe.qz-lit .mock-slot .qz .qz-svg,
+.stack-swipe.is-edit .mock-slot .qz .qz-svg,
+.stack-swipe.is-edit-mode .mock-slot .qz .qz-svg,
+.stack-swipe.is-lifted .mock-slot .qz .qz-svg,
+.stack-swipe.is-hole .mock-slot .qz .qz-svg {
+  display: none;
+}
+
+.stack-swipe.qz-lit .mock-slot .qz .qz-svg.is-lit,
+.stack-swipe.is-edit .mock-slot .qz .qz-svg.is-lit,
+.stack-swipe.is-edit-mode .mock-slot .qz .qz-svg.is-lit,
+.stack-swipe.is-lifted .mock-slot .qz .qz-svg.is-lit,
+.stack-swipe.is-hole .mock-slot .qz .qz-svg.is-lit {
+  display: block;
 }
 
 .stack-swipe .mock-slot .qz-lip,

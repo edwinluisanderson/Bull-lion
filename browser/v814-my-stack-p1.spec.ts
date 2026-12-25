@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 8", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 9", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(8);
+  expect(PREVIEW_ROUND).toBe(9);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -232,7 +232,7 @@ test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", 
   expect(dragWell.cut).toBe("none");
   const vacated = await card.evaluate((node) => {
     const slot = node.querySelector(".mock-slot");
-    const svg = slot?.querySelector("svg");
+    const svg = [...(slot?.querySelectorAll("svg") ?? [])].find((node) => node instanceof SVGElement && getComputedStyle(node).display !== "none" && getComputedStyle(node.parentElement as Element).display !== "none");
     const wellBox = slot instanceof HTMLElement ? slot.getBoundingClientRect() : null;
     const svgBox = svg instanceof SVGElement ? svg.getBoundingClientRect() : null;
     return {
@@ -274,7 +274,7 @@ test("dragging two slots away paints the visible target gap with lit Pack-Ice cr
   const gap = await page.evaluate(() => {
     const hole = document.querySelector(".stack-swipe.is-hole");
     const slot = hole?.querySelector(".mock-slot");
-    const svg = slot?.querySelector("svg");
+    const svg = [...(slot?.querySelectorAll("svg") ?? [])].find((node) => node instanceof SVGElement && getComputedStyle(node.parentElement as Element).display !== "none");
     const box = slot instanceof HTMLElement ? slot.getBoundingClientRect() : null;
     const plate = hole?.querySelector(".mock-plate");
     const slotZ = slot instanceof HTMLElement ? Number.parseInt(getComputedStyle(slot).zIndex, 10) : -9;
@@ -687,6 +687,69 @@ test("long-press on another card closes an open swipe and lifts that card", asyn
   await expect(card).not.toHaveAttribute("data-open", "true");
   await expect(other).toHaveClass(/is-lifted/);
   await page.mouse.up();
+});
+
+async function visibleWell(page: Page, selector: string) {
+  return page.locator(selector).evaluate((node) => {
+    const svgs = [...node.querySelectorAll(".qz-svg")];
+    const shown = svgs.find((svg) => svg instanceof HTMLElement && getComputedStyle(svg).display !== "none");
+    const transition = shown instanceof HTMLElement ? getComputedStyle(shown).transitionDuration : "";
+    return {
+      lit: !!shown?.classList.contains("is-lit"),
+      ice: shown?.innerHTML.includes("#06141c") ?? false,
+      dark: shown?.innerHTML.includes("#050302") ?? false,
+      transition,
+    };
+  });
+}
+
+test("Pack-Ice well lights on frame 0 and a short press stays unlit", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  const rested = await visibleWell(page, ".stack-swipe:first-child .mock-slot");
+  expect(rested.lit).toBe(false);
+  expect(rested.dark).toBe(true);
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(card).toHaveClass(/is-lifted/);
+  const lifted = await visibleWell(page, ".stack-swipe.is-lifted .mock-slot");
+  expect(lifted.lit).toBe(true);
+  expect(lifted.ice).toBe(true);
+  expect(lifted.transition === "0s" || lifted.transition === "0ms").toBe(true);
+  const target = page.locator(".stack-swipe").nth(2);
+  const targetBox = await target.boundingBox();
+  if (!targetBox) throw new Error("missing target card");
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(40);
+  const hole = await visibleWell(page, ".stack-swipe.is-hole .mock-slot");
+  expect(hole.lit).toBe(true);
+  expect(hole.ice).toBe(true);
+  expect(hole.transition === "0s" || hole.transition === "0ms").toBe(true);
+  await page.mouse.up();
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  const goldBox = await gold.boundingBox();
+  if (!goldBox) throw new Error("missing gold card");
+  await page.mouse.move(goldBox.x + goldBox.width * 0.7, goldBox.y + goldBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(goldBox.x + goldBox.width * 0.7 - 80, goldBox.y + goldBox.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(gold).toHaveClass(/is-edit-mode/);
+  const popped = await visibleWell(page, ".stack-swipe.is-edit-mode .mock-slot");
+  expect(popped.lit).toBe(true);
+  expect(popped.ice).toBe(true);
+  expect(popped.transition === "0s" || popped.transition === "0ms").toBe(true);
 });
 
 for (const view of [

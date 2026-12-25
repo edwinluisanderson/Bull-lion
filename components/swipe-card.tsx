@@ -785,6 +785,11 @@ export function SwipeCard({
         lastPoint.current.y - state.startY,
       );
       if (held !== "lift") return;
+      const host = cardRef.current;
+      if (host) {
+        host.classList.add("qz-on", "qz-lit");
+        host.classList.remove("qz-rest");
+      }
       state.mode = "lift";
       state.axis = "undecided";
       armGestureClick();
