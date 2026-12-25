@@ -1,4 +1,5 @@
-/** Procedural smoky-quartz well: convex facets by BSP slicing, lit per facet. */
+/** Procedural smoky-quartz well: convex facets by BSP slicing, lit per facet.
+ *  soft=true: mineral finish (soft plane transitions, smoky veils, fracture glints). */
 
 type Point = [number, number];
 
@@ -24,10 +25,7 @@ const area = (p: Point[]) =>
     }, 0),
   ) / 2;
 
-const centroid = (p: Point[]): Point => [
-  p.reduce((s, q) => s + q[0], 0) / p.length,
-  p.reduce((s, q) => s + q[1], 0) / p.length,
-];
+const centroid = (p: Point[]): Point => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 
 function clip(poly: Point[], nx: number, ny: number, d: number): Point[] {
   const out: Point[] = [];
@@ -100,8 +98,38 @@ const SMOKE_D = [8, 5, 3];
 const SMOKE_M = [34, 24, 16];
 const SMOKE_L = [78, 60, 42];
 const BRASS = [196, 150, 76];
-const ICE = [209, 236, 250];
-const ICE2 = [110, 187, 232];
+const ICE = [196, 238, 255];
+const ICE2 = [98, 184, 244];
+
+function gearPath(cx: number, cy: number, R: number, teeth: number, th: number, hub: number): string {
+  const pts: Point[] = [];
+  const n = teeth * 4;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const k = i % 4;
+    const rr = k === 1 || k === 2 ? R + th : R;
+    const aa = a + (k === 1 ? -0.0 : 0);
+    pts.push([cx + Math.cos(aa) * rr, cy + Math.sin(aa) * rr]);
+  }
+  let d = "M" + pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L") + "Z";
+  d += `M${cx + hub},${cy}A${hub},${hub} 0 1 0 ${cx - hub},${cy}A${hub},${hub} 0 1 0 ${cx + hub},${cy}Z`;
+  const ri = R * 0.78;
+  d += `M${cx + ri},${cy}A${ri},${ri} 0 1 0 ${cx - ri},${cy}A${ri},${ri} 0 1 0 ${cx + ri},${cy}Z`;
+  return d;
+}
+
+function spokesPath(cx: number, cy: number, R: number, hub: number, n: number, w: number): string {
+  let d = "";
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + 0.3;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const nx = (-s * w) / 2;
+    const ny = (c * w) / 2;
+    d += `M${cx + c * hub + nx},${cy + s * hub + ny}L${cx + c * R * 0.8 + nx},${cy + s * R * 0.8 + ny}L${cx + c * R * 0.8 - nx},${cy + s * R * 0.8 - ny}L${cx + c * hub - nx},${cy + s * hub - ny}Z`;
+  }
+  return d;
+}
 
 function walkFracture(r: () => number, x0: number, y0: number, ang: number, len: number, wobble: number): Point[] {
   const pts: Point[] = [[x0, y0]];
@@ -127,6 +155,7 @@ function pathOf(pts: Point[]): string {
 
 export function quartzSVG({
   lit = false,
+  gears = false,
   seed = 7,
   id = "q",
   soft = false,
@@ -150,6 +179,7 @@ export function quartzSVG({
     cores.reduce((s, c) => s + c.k * Math.exp(-(((x - c.x) / c.r) ** 2 + (((y - c.y) * 1.5) / c.r) ** 2)), 0);
   const L = [-0.55, -0.75];
   let defs = "";
+  let under = "";
   let over = "";
   let edges = "";
   let spec = "";
@@ -182,7 +212,7 @@ export function quartzSVG({
     if (lit) {
       if (soft) {
         tt = mix(top, ICE2, Math.min(0.8, pass * 0.82));
-        bb = mix(bot, [34, 131, 191], Math.min(0.64, pass * 0.64));
+        bb = mix(bot, [36, 88, 128], Math.min(0.64, pass * 0.64));
       } else {
         tt = mix(top, ICE2, Math.min(0.85, pass * 0.9));
         bb = mix(bot, [40, 96, 140], Math.min(0.7, pass * 0.7));
@@ -197,7 +227,9 @@ export function quartzSVG({
         const s = 0.5 + r() * 0.25;
         const ox = (r() - 0.5) * 5;
         const oy = (r() - 0.5) * 4;
-        const q = p.map(([x, y]) => [cx + (x - cx) * s + ox, cy + (y - cy) * s + oy].map((v) => v.toFixed(2)).join(",")).join(" ");
+        const q = p
+          .map(([x, y]) => [cx + (x - cx) * s + ox, cy + (y - cy) * s + oy].map((v) => v.toFixed(2)).join(","))
+          .join(" ");
         over += `<polygon points="${q}" fill="none" stroke="${lit ? `rgba(${hex(mix(ICE, [255, 255, 255], 0.2))},${(0.1 + 0.38 * g).toFixed(2)})` : `rgba(230,190,130,${(0.07 + 0.06 * r()).toFixed(2)})`}" stroke-width=".5"/>`;
       }
       if (lit && g > 0.2 && A > 200 && r() > 0.4) {
@@ -220,7 +252,7 @@ export function quartzSVG({
         over += `<g clip-path="url(#${cid})" stroke="${lit ? `rgba(${hex(ICE)},${(0.1 + 0.3 * g).toFixed(2)})` : "rgba(230,190,130,.10)"}" stroke-width=".5">${ln}</g>`;
       }
       if (r() > 0.9 && A > 120)
-        spec += `<polygon points="${pts}" fill="${lit ? `rgba(209,236,250,${(0.1 + 0.16 * g).toFixed(2)})` : `rgba(255,226,170,${(0.08 + 0.1 * r()).toFixed(2)})`}"/>`;
+        spec += `<polygon points="${pts}" fill="${lit ? `rgba(235,250,255,${(0.1 + 0.16 * g).toFixed(2)})` : `rgba(255,226,170,${(0.08 + 0.1 * r()).toFixed(2)})`}"/>`;
       const pl = p.map((q) => q);
       for (let k = 0; k < pl.length; k++) {
         const a = pl[k]!;
@@ -253,7 +285,9 @@ export function quartzSVG({
         const s = 0.55 + r() * 0.22;
         const ox = (r() - 0.5) * 3;
         const oy = (r() - 0.5) * 2.4;
-        const q = p.map(([x, y]) => [cx + (x - cx) * s + ox, cy + (y - cy) * s + oy].map((v) => v.toFixed(2)).join(",")).join(" ");
+        const q = p
+          .map(([x, y]) => [cx + (x - cx) * s + ox, cy + (y - cy) * s + oy].map((v) => v.toFixed(2)).join(","))
+          .join(" ");
         const sheen = lit ? `rgba(${hex(mix(ICE2, ICE, 0.4))},${(0.05 + 0.16 * g).toFixed(2)})` : `rgba(180,140,90,${(0.04 + 0.05 * r()).toFixed(2)})`;
         over += `<polygon points="${q}" fill="${sheen}"/>`;
       }
@@ -273,7 +307,7 @@ export function quartzSVG({
         over += `<g clip-path="url(#${cid})" stroke="${col}" stroke-width="2.2" stroke-linecap="round">${ln}</g>`;
       }
       if (r() > 0.88 && A > 140) {
-        spec += `<polygon points="${pts}" fill="${lit ? `rgba(209,236,250,${(0.05 + 0.09 * g).toFixed(2)})` : `rgba(255,226,170,${(0.05 + 0.06 * r()).toFixed(2)})`}"/>`;
+        spec += `<polygon points="${pts}" fill="${lit ? `rgba(220,242,255,${(0.05 + 0.09 * g).toFixed(2)})` : `rgba(255,226,170,${(0.05 + 0.06 * r()).toFixed(2)})`}"/>`;
       }
       const pl = p.map((q) => q);
       for (let k = 0; k < pl.length; k++) {
@@ -298,9 +332,9 @@ export function quartzSVG({
     }
   });
 
-  let u = `<rect width="${W}" height="${H}" fill="${lit ? "#071a27" : "#050302"}"/>`;
+  let u = `<rect width="${W}" height="${H}" fill="${lit ? "#06141c" : "#050302"}"/>`;
   if (lit) {
-    defs += `<radialGradient id="${id}core"><stop offset="0" stop-color="rgb(209,236,250)" stop-opacity="1"/><stop offset=".18" stop-color="rgb(${hex(ICE)})" stop-opacity=".95"/><stop offset=".5" stop-color="rgb(${hex(ICE2)})" stop-opacity=".62"/><stop offset="1" stop-color="rgb(34,131,191)" stop-opacity="0"/></radialGradient>`;
+    defs += `<radialGradient id="${id}core"><stop offset="0" stop-color="rgb(238,251,255)" stop-opacity="1"/><stop offset=".18" stop-color="rgb(${hex(ICE)})" stop-opacity=".95"/><stop offset=".5" stop-color="rgb(${hex(ICE2)})" stop-opacity=".62"/><stop offset="1" stop-color="rgb(40,110,180)" stop-opacity="0"/></radialGradient>`;
     cores.forEach((c) => {
       u += `<ellipse cx="${c.x}" cy="${c.y}" rx="${c.r}" ry="${c.r * 0.62}" fill="url(#${id}core)" opacity="${c.k * (soft ? 0.93 : 0.95)}"/>`;
     });
@@ -308,6 +342,7 @@ export function quartzSVG({
     defs += `<radialGradient id="${id}warm"><stop offset="0" stop-color="rgb(120,84,44)" stop-opacity=".30"/><stop offset="1" stop-color="rgb(60,40,20)" stop-opacity="0"/></radialGradient>`;
     u += `<ellipse cx="210" cy="14" rx="150" ry="30" fill="url(#${id}warm)"/><ellipse cx="60" cy="40" rx="90" ry="22" fill="url(#${id}warm)" opacity=".6"/>`;
   }
+  under = u;
 
   if (soft) {
     const vr = rng(seed * 29 + 3);
@@ -358,17 +393,37 @@ export function quartzSVG({
     });
   }
 
+  if (gears) {
+    const G: [number, number, number, number, number, number, number][] = [
+      [78, 26, 23, 14, 4.2, 5, 5],
+      [132, 12, 15, 10, 3.4, 3.6, 4],
+      [196, 36, 19, 12, 3.8, 4.4, 5],
+      [252, 14, 13, 9, 3.2, 3.2, 4],
+      [306, 34, 22, 13, 4.2, 5, 6],
+      [24, -6, 16, 10, 3.4, 3.6, 4],
+    ];
+    defs += `<radialGradient id="${id}gear" gradientUnits="userSpaceOnUse" cx="190" cy="24" r="190"><stop offset="0" stop-color="rgb(150,214,238)"/><stop offset=".22" stop-color="rgb(176,150,92)"/><stop offset=".6" stop-color="rgb(112,82,40)"/><stop offset="1" stop-color="rgb(58,40,18)"/></radialGradient>
+    <filter id="${id}blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation=".4"/></filter>`;
+    let gs = "";
+    G.forEach(([cx, cy, R, t, th, hub, sp], i) => {
+      const rot = i * 11;
+      gs += `<g transform="rotate(${rot} ${cx} ${cy})"><path d="${gearPath(cx, cy, R, t, th, hub)}" fill="url(#${id}gear)" fill-rule="evenodd" stroke="rgba(20,12,4,.7)" stroke-width=".7"/><path d="${spokesPath(cx, cy, R, hub + 1, sp, 2.4)}" fill="url(#${id}gear)" stroke="rgba(20,12,4,.6)" stroke-width=".5"/><circle cx="${cx}" cy="${cy}" r="${hub * 0.5}" fill="rgb(40,28,12)"/></g>`;
+    });
+    gs += `<path d="M0,44 C40,34 70,50 120,40 S210,30 250,44 S320,36 340,40" fill="none" stroke="rgba(210,170,96,.55)" stroke-width=".8" stroke-dasharray="2 2.4"/><path d="M110,0 C120,16 150,22 170,8" fill="none" stroke="rgba(210,170,96,.5)" stroke-width=".7"/>`;
+    under += `<g filter="url(#${id}blur)" opacity="${lit ? 0.95 : 0}">${gs}</g>`;
+  }
+
   if (!soft) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" width="100%" height="100%"><defs>${defs}</defs>${u}${over}${spec}${edges}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%"><defs>${defs}<filter id="${id}eb" x="-5%" y="-10%" width="110%" height="120%"><feGaussianBlur stdDeviation="1.1"/></filter></defs>${under}${over}${spec}${lit ? `<g filter="url(#${id}eb)" opacity=".9">${edges}</g>` : ""}${edges}</svg>`;
   }
   defs += `<filter id="${id}plane" x="-4%" y="-16%" width="108%" height="132%"><feGaussianBlur stdDeviation="0.34"/></filter>`;
   defs += `<filter id="${id}ridge" x="-6%" y="-20%" width="112%" height="140%"><feGaussianBlur stdDeviation="0.85"/></filter>`;
   defs += `<filter id="${id}vblur" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="0.9"/></filter>`;
   defs += `<filter id="${id}fblur" x="-8%" y="-24%" width="116%" height="148%"><feGaussianBlur stdDeviation="0.35"/></filter>`;
   defs += `<filter id="${id}gblur" x="-8%" y="-24%" width="116%" height="148%"><feGaussianBlur stdDeviation="0.45"/></filter>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%"><defs>${defs}</defs>${u}<g filter="url(#${id}plane)">${over}${spec}</g><g filter="url(#${id}vblur)" opacity=".7">${veils}</g><g filter="url(#${id}ridge)">${edges}</g><g filter="url(#${id}fblur)">${fracs}</g><g filter="url(#${id}gblur)">${glints}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%"><defs>${defs}</defs>${under}<g filter="url(#${id}plane)">${over}${spec}</g><g filter="url(#${id}vblur)" opacity=".7">${veils}</g><g filter="url(#${id}ridge)">${edges}</g><g filter="url(#${id}fblur)">${fracs}</g><g filter="url(#${id}gblur)">${glints}</g></svg>`;
 }
 
 export function wellMarkup(id: string, lit: boolean): string {
-  return quartzSVG({ lit, gears: false, seed: 7, id, soft: false });
+  return quartzSVG({ lit, soft: true, seed: 7, gears: false, id });
 }

@@ -1063,6 +1063,25 @@ export function StackTable({
       const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
       if (node instanceof HTMLElement) node.style.setProperty("--slot-shift", `${shift}px`);
     }
+    paintVacatedWell(session);
+  }
+
+  function paintVacatedWell(session: { id: string; from: number; hole: number }) {
+    const rows = linesRef.current;
+    for (let index = 0; index < rows.length; index += 1) {
+      const line = rows[index];
+      if (!line) continue;
+      const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
+      if (!(node instanceof HTMLElement)) continue;
+      const vacated = index === session.hole && line.id !== session.id;
+      node.classList.toggle("is-hole", vacated);
+      if (vacated) {
+        node.classList.add("qz-on", "qz-lit");
+        node.classList.remove("qz-rest");
+      } else if (line.id !== session.id) {
+        node.classList.remove("is-hole", "qz-on", "qz-lit", "qz-rest");
+      }
+    }
   }
 
   function onReorderMove(id: string, clientY: number, clientX = 0) {
@@ -1084,6 +1103,7 @@ export function StackTable({
     if (session.windowNode) session.windowNode.style.transform = `translate(${dragX}px, ${dragY}px) scale(1.04)`;
     if (holeChanged) {
       paintNeighbors(session);
+      setReorder((current) => (current && current.id === id ? { ...current, hole, dragY, dragX } : current));
       hapticClick();
     }
   }
@@ -1099,7 +1119,10 @@ export function StackTable({
     const rows = linesRef.current;
     for (const line of rows) {
       const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
-      if (node instanceof HTMLElement) node.style.setProperty("--slot-shift", "0px");
+      if (node instanceof HTMLElement) {
+        node.style.setProperty("--slot-shift", "0px");
+        node.classList.remove("is-hole", "qz-on", "qz-lit", "qz-rest");
+      }
     }
     reorderRef.current = null;
     reorderPin.current?.();
@@ -1279,6 +1302,7 @@ export function StackTable({
           const coverRole = above ? "front" : "row";
           const liveReorder = reorderRef.current;
           const moving = reorder != null && line != null && reorder.id === line.id ? reorder : null;
+          const holeCard = reorder != null && line != null && reorder.id !== line.id && index === reorder.hole;
           const neighborShift =
             liveReorder && line != null && liveReorder.id !== line.id
               ? restingTranslate(index, liveReorder.from, liveReorder.hole, liveReorder.slots)
@@ -1293,7 +1317,7 @@ export function StackTable({
               canReorder={line != null && shift == null && cover == null && reorder == null}
               reordering={reorder != null}
               reorderShift={neighborShift}
-              reorderRole={moving == null ? "idle" : moving.settling ? "settling" : "lifted"}
+              reorderRole={moving == null ? (holeCard ? "hole" : "idle") : moving.settling ? "settling" : "lifted"}
               reorderDrag={moving == null ? 0 : moving.dragY}
               reorderDragX={moving == null ? 0 : moving.dragX}
               layoutIndex={index}

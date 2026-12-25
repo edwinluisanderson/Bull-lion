@@ -15,11 +15,11 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 3", () => {
+test("v8.14 preview badge uses round 4", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 3);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-3");
-  assert.equal(appVersionBadge("preview"), "v8.14-3");
+  assert.equal(PREVIEW_ROUND, 4);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-4");
+  assert.equal(appVersionBadge("preview"), "v8.14-4");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });
@@ -42,7 +42,7 @@ test("Option B split-flap geometry sits on 46.5% with centered rings and trimmed
   assert.match(css, /\.split-total \{[^}]*--amount-font:\s*calc\(var\(--amount-h\) \* 0\.89 \* 0\.945\)/);
 });
 
-test("EM2 crystal well stays sharp and lights Pack-Ice on Edit and drag", () => {
+test("EM2 crystal well uses Dee's soft generator and lights Pack-Ice on Edit and drag", () => {
   assert.match(css, /\.stack-swipe\.qz-on \.mock-slot/);
   assert.match(css, /\.stack-swipe\.qz-on \.mock-slot,[\s\S]*?border:\s*0/);
   assert.match(css, /\.stack-swipe\.qz-lit \.mock-slot/);
@@ -61,13 +61,15 @@ test("EM2 crystal well stays sharp and lights Pack-Ice on Edit and drag", () => 
   const dark = wellMarkup("tD", false);
   const lit = wellMarkup("tL", true);
   assert.match(dark, /#050302/);
-  assert.match(lit, /#071a27/);
+  assert.match(lit, /#06141c/);
   assert.equal(dark.includes("gear"), false);
-  assert.equal(dark.includes("feGaussianBlur"), false);
-  assert.equal(dark.includes("feTurbulence"), false);
-  assert.match(dark, /preserveAspectRatio="xMidYMid slice"/);
+  assert.equal(dark.includes("feGaussianBlur"), true);
+  assert.equal(dark.includes("feTurbulence"), true);
+  assert.match(dark, /preserveAspectRatio="none"/);
+  assert.match(wellMarkup("cardA", true), /id="cardAf0"/);
+  assert.match(wellMarkup("cardB", true), /id="cardBf0"/);
   assert.ok(facets(7).length > 8);
-  assert.match(quartzSVG({ lit: false, soft: false, seed: 7, id: "u" }), /<polygon /);
+  assert.match(quartzSVG({ lit: true, soft: true, seed: 7, gears: false, id: "u" }), /<polygon /);
 });
 
 test("Q4 two-tone bullion quill sits flush behind the EM2-v3 V-cut divider", () => {
@@ -88,9 +90,10 @@ test("Q4 two-tone bullion quill sits flush behind the EM2-v3 V-cut divider", () 
 
 test("MY HOARD total board uses brushed pale brass polarity", () => {
   assert.match(css, /\.split-total \.flap-tile \{[^}]*color:\s*#1a120c/);
-  assert.match(css, /\.split-total \.flap-top,\s*\.split-total \.flap-leaf \{[^}]*#ead49a/);
-  assert.match(css, /\.split-total \.flap-bottom \{[^}]*#c9a45a/);
-  assert.match(css, /inset 0 6px 5px rgba\(70, 35, 8, 0\.22\)/);
+  assert.match(css, /\.split-total \.flap-top,\s*\.split-total \.flap-leaf \{[^}]*#d6b870/);
+  assert.match(css, /\.split-total \.flap-bottom \{[^}]*#cca95d/);
+  assert.match(css, /\.stack-swipe\.is-hole \.mock-slot/);
+  assert.match(table, /paintVacatedWell/);
 });
 
 test("bubble-push drag reads the whole list and keeps a short sideways drift", () => {

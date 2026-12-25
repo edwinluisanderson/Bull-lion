@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 3", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 4", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(3);
+  expect(PREVIEW_ROUND).toBe(4);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -129,19 +129,30 @@ test("Edit swipe lights the Pack-Ice well and keeps the quill inside a closed ca
       well: well instanceof HTMLElement ? getComputedStyle(well).display : "none",
       glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
       quill: !!node.querySelector(".qb-quill svg"),
-      cut: !!node.querySelector(".qb-cut-seam"),
+      cut: (() => {
+        const cut = node.querySelector(".qb-cut");
+        return cut instanceof HTMLElement ? getComputedStyle(cut).display : "none";
+      })(),
     };
   });
   expect(lit.well).toBe("block");
   expect(lit.glow).toBe("block");
   expect(lit.quill).toBe(true);
-  expect(lit.cut).toBe(true);
+  expect(lit.cut).toBe("none");
 
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(card).toHaveClass(/is-edit-mode/);
+  const popped = await card.evaluate((node) => {
+    const cut = node.querySelector(".qb-cut");
+    return cut instanceof HTMLElement ? getComputedStyle(cut).display : "none";
+  });
+  expect(popped).toBe("block");
   await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
   await expect(card).not.toHaveClass(/qz-lit/);
   await page.waitForTimeout(700);
   await expect(card).not.toHaveClass(/qz-lit/);
   await expect(card).not.toHaveClass(/is-edit/);
+  await expect(card).not.toHaveClass(/is-edit-mode/);
   const cleared = await card.evaluate((node) => {
     const glow = node.querySelector(".mock-glow");
     const well = node.querySelector(".mock-slot");
@@ -217,7 +228,8 @@ test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", 
     return {
       svg: !!svg,
       polygons: slot?.querySelectorAll("polygon").length ?? 0,
-      blur: svg?.innerHTML.includes("feGaussianBlur") ?? true,
+      blur: svg?.innerHTML.includes("feGaussianBlur") ?? false,
+      aspect: svg?.getAttribute("preserveAspectRatio") ?? "",
       quill: !!node.querySelector(".qb-quill"),
       cut: !!node.querySelector(".qb-cut"),
       fill: wellBox && svgBox ? Math.abs(wellBox.width - svgBox.width) < 2 && Math.abs(wellBox.height - svgBox.height) < 2 : false,
@@ -225,10 +237,67 @@ test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", 
   });
   expect(vacated.svg).toBe(true);
   expect(vacated.polygons).toBeGreaterThan(8);
-  expect(vacated.blur).toBe(false);
+  expect(vacated.blur).toBe(true);
+  expect(vacated.aspect).toBe("none");
   expect(vacated.quill).toBe(false);
   expect(vacated.cut).toBe(false);
   expect(vacated.fill).toBe(true);
+  await page.mouse.up();
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+});
+
+test("dragging two slots away paints the visible target gap with lit Pack-Ice crystal", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const target = page.locator(".stack-swipe").nth(2);
+  await card.scrollIntoViewIfNeeded();
+  const from = await card.boundingBox();
+  const to = await target.boundingBox();
+  if (!from || !to) throw new Error("missing cards");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(card).toHaveClass(/is-lifted/);
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+  await page.waitForTimeout(220);
+  const gap = await page.evaluate(() => {
+    const hole = document.querySelector(".stack-swipe.is-hole");
+    const slot = hole?.querySelector(".mock-slot");
+    const svg = slot?.querySelector("svg");
+    const box = slot instanceof HTMLElement ? slot.getBoundingClientRect() : null;
+    const plate = hole?.querySelector(".mock-plate");
+    const slotZ = slot instanceof HTMLElement ? Number.parseInt(getComputedStyle(slot).zIndex, 10) : -9;
+    const plateZ = plate instanceof HTMLElement ? Number.parseInt(getComputedStyle(plate).zIndex, 10) : 9;
+    return {
+      hole: hole instanceof HTMLElement,
+      holeId: hole?.getAttribute("data-swipe-id") ?? "",
+      lit: hole instanceof HTMLElement && hole.classList.contains("qz-lit"),
+      svg: !!svg,
+      polygons: slot?.querySelectorAll("polygon").length ?? 0,
+      soft: svg?.innerHTML.includes("feGaussianBlur") ?? false,
+      quill: !!hole?.querySelector(".qb-quill"),
+      cut: hole?.querySelector(".qb-cut") instanceof HTMLElement ? getComputedStyle(hole.querySelector(".qb-cut") as HTMLElement).display : "none",
+      del: hole?.querySelector(".stack-swipe-delete") instanceof HTMLElement ? getComputedStyle(hole.querySelector(".stack-swipe-delete") as HTMLElement).display : "none",
+      slotAbovePlate: slot instanceof HTMLElement && getComputedStyle(slot).display === "block" && slotZ > plateZ,
+      slotTop: box?.top ?? 0,
+      fill: box && svg instanceof SVGElement ? Math.abs(box.width - svg.getBoundingClientRect().width) < 2 && Math.abs(box.height - svg.getBoundingClientRect().height) < 2 : false,
+    };
+  });
+  expect(gap.hole).toBe(true);
+  expect(gap.lit).toBe(true);
+  expect(gap.svg).toBe(true);
+  expect(gap.polygons).toBeGreaterThan(8);
+  expect(gap.soft).toBe(true);
+  expect(gap.quill).toBe(false);
+  expect(gap.cut).toBe("none");
+  expect(gap.del).toBe("none");
+  expect(gap.holeId).toBe("line-plat-1");
+  expect(gap.slotAbovePlate).toBe(true);
+  expect(gap.fill).toBe(true);
+  expect(Math.abs(gap.slotTop - (to.y + 6))).toBeLessThan(8);
+  const holeShot = await page.locator(".stack-swipe.is-hole .mock-slot").screenshot();
+  expect(holeShot.byteLength).toBeGreaterThan(800);
   await page.mouse.up();
   await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
 });
