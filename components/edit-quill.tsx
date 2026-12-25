@@ -1,19 +1,21 @@
 "use client";
 
-import { quillSVG, scoredLeftEdge } from "@/lib/edit-quill";
-import { wellMarkup } from "@/lib/quartz-well";
+import { quillSVG } from "@/lib/edit-quill";
 
-/** Q4 quill sitting flush in the W3 well, scored on the inside (left) crystal edge. */
+/** Q4 quill flush in the crystal cavity, with the EM2-v3 vertical V-cut divider. */
 export function EditQuill({ id }: { id: string }) {
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, "");
   return (
-    <span className="qb" aria-hidden="true">
-      <span className="qb-shade" />
-      <span className="qb-stone" dangerouslySetInnerHTML={{ __html: wellMarkup(`${safe}Q`, true) }} />
-      <span className="qb-vig" />
-      <span className="qb-score" dangerouslySetInnerHTML={{ __html: scoredLeftEdge(`${safe}S`) }} />
+    <span className="qb-flush" aria-hidden="true">
+      <span className="qb-tile" />
+      <span className="qb-cut">
+        <span className="qb-cut-approach" />
+        <span className="qb-cut-facet-l" />
+        <span className="qb-cut-seam" />
+        <span className="qb-cut-facet-r" />
+        <span className="qb-cut-inset" />
+      </span>
       <span className="qb-quill" dangerouslySetInnerHTML={{ __html: quillSVG(`${safe}F`) }} />
-      <span className="qb-lip" />
     </span>
   );
 }

@@ -44,10 +44,18 @@ export function syncPageFloor(push = pendingPush, trayFloor = pendingTrayFloor):
   const headTop = head.getBoundingClientRect().top + root.scrollTop;
   const settingsTop = settings.getBoundingClientRect().top + root.scrollTop;
   const settingsBottom = settings.getBoundingClientRect().bottom + root.scrollTop;
+  const scrap = document.querySelector(".scrap-dock");
+  const scrapBottom =
+    scrap instanceof HTMLElement ? scrap.getBoundingClientRect().bottom + root.scrollTop : settingsBottom;
+  const contentBottom = Math.max(settingsBottom, scrapBottom);
+  const breath = 40;
   const view = root.clientHeight;
   const stackTop = headTop - pendingPush;
-  const floor = Math.max(floorScroll({ stackTop, settingsBottom, viewHeight: view }), pendingTrayFloor);
-  const long = settingsBottom - stackTop > view;
+  const floor = Math.max(
+    floorScroll({ stackTop, settingsBottom: contentBottom + breath, viewHeight: view }),
+    pendingTrayFloor,
+  );
+  const long = contentBottom - stackTop > view;
   const workshop = document.querySelector(".workshop");
   // The 1.5rem padding is inside .workshop, so the spacer's negative margin cannot cancel it.
   if (workshop instanceof HTMLElement) workshop.style.paddingBottom = long ? "0px" : "";
@@ -63,7 +71,7 @@ export function PageFloor() {
     const apply = () => syncPageFloor();
     apply();
     const observer = new ResizeObserver(apply);
-    for (const selector of [".stack-plate", ".gear-panel"]) {
+    for (const selector of [".stack-plate", ".gear-panel", ".scrap-dock"]) {
       const node = document.querySelector(selector);
       if (node) observer.observe(node);
     }

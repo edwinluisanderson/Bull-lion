@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 1", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 2", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(1);
+  expect(PREVIEW_ROUND).toBe(2);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -129,14 +129,24 @@ test("Edit swipe lights the Pack-Ice well and keeps the quill inside a closed ca
       well: well instanceof HTMLElement ? getComputedStyle(well).display : "none",
       glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
       quill: !!node.querySelector(".qb-quill svg"),
+      cut: !!node.querySelector(".qb-cut-seam"),
     };
   });
   expect(lit.well).toBe("block");
   expect(lit.glow).toBe("block");
   expect(lit.quill).toBe(true);
+  expect(lit.cut).toBe(true);
+
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(card).not.toHaveClass(/qz-lit/);
+  const cleared = await card.evaluate((node) => {
+    const glow = node.querySelector(".mock-glow");
+    return glow instanceof HTMLElement ? getComputedStyle(glow).display : "none";
+  });
+  expect(cleared).toBe("none");
 });
 
-test("Delete swipe and drag-reorder expose the unlit smoky quartz well", async ({ page }) => {
+test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", async ({ page }) => {
   await seedStack(page);
   await openStack(page);
   const card = page.locator(".stack-swipe").first();
@@ -167,19 +177,28 @@ test("Delete swipe and drag-reorder expose the unlit smoky quartz well", async (
   await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
   await page.mouse.down();
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(320);
   await expect(card).toHaveClass(/is-lifted/);
-  await expect(card).toHaveClass(/qz-rest/);
+  await expect(card).toHaveClass(/qz-lit/);
   const dragWell = await card.evaluate((node) => {
     const well = node.querySelector(".mock-slot");
     const glow = node.querySelector(".mock-glow");
+    const del = node.querySelector(".stack-swipe-delete");
+    const edit = node.querySelector(".stack-swipe-edit");
+    const cut = node.querySelector(".qb-cut");
     return {
       well: well instanceof HTMLElement ? getComputedStyle(well).display : "none",
       glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
+      del: del instanceof HTMLElement ? getComputedStyle(del).visibility : "hidden",
+      edit: edit instanceof HTMLElement ? getComputedStyle(edit).display : "none",
+      cut: cut instanceof HTMLElement ? getComputedStyle(cut).display : "none",
     };
   });
   expect(dragWell.well).toBe("block");
-  expect(dragWell.glow).toBe("none");
+  expect(dragWell.glow).toBe("block");
+  expect(dragWell.del).toBe("hidden");
+  expect(dragWell.edit).toBe("none");
+  expect(dragWell.cut).toBe("none");
   await page.mouse.up();
   await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
 });
@@ -211,7 +230,7 @@ test("fast drag across several cards lands in the far slot", async ({ page }) =>
   if (!from || !to) throw new Error("missing cards");
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(320);
   await expect(first).toHaveClass(/is-lifted/);
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 3 });
   await page.mouse.up();
@@ -221,6 +240,60 @@ test("fast drag across several cards lands in the far slot", async ({ page }) =>
   );
   expect(order[0]).toBe("line-silver-1");
   expect(order.at(-1)).toBe("line-gold-1");
+});
+
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`bottom scroll clears the Scrap Plate at ${view.width}x${view.height}`, async ({ page }) => {
+    await seedStack(page);
+    await page.setViewportSize(view);
+    await page.goto("/");
+    await page.locator(".scrap-same").scrollIntoViewIfNeeded();
+    const floor = await page.evaluate(() => {
+      const root = document.scrollingElement;
+      if (!root) return null;
+      root.scrollTop = root.scrollHeight;
+      const panel = document.querySelector(".gear-panel");
+      const same = document.querySelector(".scrap-same");
+      const panelBox = panel instanceof HTMLElement ? panel.getBoundingClientRect() : null;
+      const sameBox = same instanceof HTMLElement ? same.getBoundingClientRect() : null;
+      return {
+        panelBottom: panelBox?.bottom ?? 9999,
+        sameBottom: sameBox?.bottom ?? 9999,
+        view: window.innerHeight,
+      };
+    });
+    expect(floor).toBeTruthy();
+    expect(floor!.sameBottom).toBeLessThanOrEqual(floor!.view - 24);
+    expect(floor!.panelBottom).toBeLessThanOrEqual(floor!.view - 24);
+  });
+}
+
+test("pointercancel reverts a drag to the original slot and restores scroll", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const first = page.locator(".stack-swipe").first();
+  const box = await first.boundingBox();
+  if (!box) throw new Error("missing card");
+  const before = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(first).toHaveClass(/is-lifted/);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 90, { steps: 4 });
+  await first.dispatchEvent("pointercancel", { pointerId: 1, bubbles: true });
+  await page.mouse.up();
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+  const order = await page.evaluate(() =>
+    [...document.querySelectorAll(".stack-swipe")].map((node) => node.getAttribute("data-swipe-id")),
+  );
+  expect(order[0]).toBe("line-gold-1");
+  const after = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
+  expect(Math.abs(after - before)).toBeLessThan(2);
+  const overflow = await page.evaluate(() => getComputedStyle(document.documentElement).overflow);
+  expect(overflow === "hidden").toBe(false);
 });
 
 test("page floor springs back and Scrap Plate stays reachable", async ({ page }) => {
@@ -233,12 +306,12 @@ test("page floor springs back and Scrap Plate stays reachable", async ({ page })
     const root = document.scrollingElement;
     if (!root) return null;
     root.scrollTop = root.scrollHeight;
-    const scrap = document.querySelector(".scrap-plate-tag");
+    const scrap = document.querySelector(".gear-panel");
     const box = scrap instanceof HTMLElement ? scrap.getBoundingClientRect() : null;
     return {
       max: root.scrollHeight - root.clientHeight,
       top: root.scrollTop,
-      scrapVisible: !!box && box.bottom <= window.innerHeight + 2 && box.top >= 0,
+      scrapVisible: !!box && box.bottom <= window.innerHeight - 24 && box.top >= 0,
     };
   });
   expect(floor).toBeTruthy();

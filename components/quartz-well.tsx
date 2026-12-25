@@ -1,9 +1,11 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { wellMarkup } from "@/lib/quartz-well";
 
-/** Softened smoky-quartz cavity inside the antique-brass bezel. No hidden gears. */
-export function QuartzWell({ id, lit }: { id: string; lit: boolean }) {
+/** Sharp smoky-quartz cavity inside the antique-brass bezel. No hidden gears. */
+export function QuartzWell({ id, lit, children }: { id: string; lit: boolean; children?: ReactNode }) {
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, "");
   return (
     <>
@@ -14,6 +16,7 @@ export function QuartzWell({ id, lit }: { id: string; lit: boolean }) {
           dangerouslySetInnerHTML={{ __html: wellMarkup(`${safe}${lit ? "L" : "D"}`, lit) }}
         />
         <span className="qz-vig" aria-hidden="true" />
+        {children}
         <span className="qz-lip" aria-hidden="true" />
       </span>
     </>

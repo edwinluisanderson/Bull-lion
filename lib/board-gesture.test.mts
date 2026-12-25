@@ -80,7 +80,7 @@ test("touch zones split each gap in half and never claim the same point", () => 
 });
 
 test("a still hold lifts, a vertical move scrolls, and a sideways move swipes", () => {
-  assert.equal(BOARD_HOLD_MS, 450);
+  assert.equal(BOARD_HOLD_MS, 275);
   assert.equal(holdPhase(0, 0, 0), "pending");
   assert.equal(holdPhase(BOARD_HOLD_MS - 1, 2, 3), "pending");
   assert.equal(holdPhase(BOARD_HOLD_MS, 2, 3), "lift");

@@ -1088,6 +1088,24 @@ export function StackTable({
     }
   }
 
+  function onReorderCancel(id: string) {
+    const session = reorderRef.current;
+    if (!session || session.id !== id) return;
+    window.clearTimeout(dropTimer.current);
+    if (session.windowNode) {
+      session.windowNode.style.transition = "";
+      session.windowNode.style.transform = "";
+    }
+    const rows = linesRef.current;
+    for (const line of rows) {
+      const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
+      if (node instanceof HTMLElement) node.style.setProperty("--slot-shift", "0px");
+    }
+    reorderRef.current = null;
+    reorderPin.current?.();
+    setReorder(null);
+  }
+
   function onReorderEnd(id: string) {
     const session = reorderRef.current;
     if (!session || session.id !== id) return;
@@ -1283,6 +1301,7 @@ export function StackTable({
               onReorderStart={onReorderStart}
               onReorderMove={onReorderMove}
               onReorderEnd={onReorderEnd}
+              onReorderCancel={onReorderCancel}
               leaving={line != null && cover?.id === line.id}
               winch={cover?.phase === "slide" && index === cover.index - 1}
               paying={false}

@@ -359,7 +359,7 @@ export function quartzSVG({
   }
 
   if (!soft) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%"><defs>${defs}<filter id="${id}eb" x="-5%" y="-10%" width="110%" height="120%"><feGaussianBlur stdDeviation="1.1"/></filter></defs>${u}${over}${spec}${lit ? `<g filter="url(#${id}eb)" opacity=".9">${edges}</g>` : ""}${edges}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" width="100%" height="100%"><defs>${defs}</defs>${u}${over}${spec}${edges}</svg>`;
   }
   defs += `<filter id="${id}plane" x="-4%" y="-16%" width="108%" height="132%"><feGaussianBlur stdDeviation="0.34"/></filter>`;
   defs += `<filter id="${id}ridge" x="-6%" y="-20%" width="112%" height="140%"><feGaussianBlur stdDeviation="0.85"/></filter>`;
@@ -370,5 +370,5 @@ export function quartzSVG({
 }
 
 export function wellMarkup(id: string, lit: boolean): string {
-  return quartzSVG({ lit, gears: false, seed: 7, id, soft: true });
+  return quartzSVG({ lit, gears: false, seed: 7, id, soft: false });
 }

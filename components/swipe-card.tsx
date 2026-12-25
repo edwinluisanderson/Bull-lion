@@ -106,6 +106,7 @@ export function SwipeCard({
   onReorderStart,
   onReorderMove,
   onReorderEnd,
+  onReorderCancel,
   children,
 }: {
   id: string;
@@ -125,6 +126,7 @@ export function SwipeCard({
   onReorderStart?: (id: string, clientY: number) => void;
   onReorderMove?: (id: string, clientY: number, clientX?: number) => void;
   onReorderEnd?: (id: string) => void;
+  onReorderCancel?: (id: string) => void;
   /** "arm" readies the slot, "over" pulls the rows up across it, "front" paints a row above it. */
   cover?: "row" | "arm" | "over" | "front";
   coverShift?: number;
@@ -724,12 +726,28 @@ export function SwipeCard({
     pinchOff.current = onPinchRelease(abortForPinch);
     window.addEventListener("pointermove", move, { passive: true });
     window.addEventListener("pointerup", up, { passive: true });
-    window.addEventListener("pointercancel", up, { passive: true });
+    const cancel = (native: PointerEvent) => {
+      if (native.pointerId !== pointerId) return;
+      const state = drag.current;
+      if (state.pointer !== native.pointerId) return;
+      if (state.mode === "lift") {
+        pinchOff.current?.();
+        pinchOff.current = null;
+        clearHold();
+        stopListening();
+        state.pointer = -1;
+        state.mode = "idle";
+        onReorderCancel?.(id);
+        return;
+      }
+      gestureApi.current.up(native);
+    };
+    window.addEventListener("pointercancel", cancel, { passive: true });
     window.addEventListener("touchmove", blockTouch, { passive: false });
     unlisten.current = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("touchmove", blockTouch);
       unlisten.current = null;
     };
@@ -777,7 +795,8 @@ export function SwipeCard({
   const liveDragging = dragging || drag.current.mode === "swipe";
   const alarm = leaving ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
   const wellOn = Math.abs(shown) > 0.5 || dragging || editOpen || leaving || closing || reorderRole === "lifted" || reorderRole === "settling";
-  const wellLit = (editOpen || offset < -0.5) && reorderRole === "idle" && !leaving;
+  const reorderingWell = reorderRole === "lifted" || reorderRole === "settling";
+  const wellLit = reorderingWell || ((editOpen || offset < -0.5) && !leaving && !closing);
 
   useLayoutEffect(() => {
     if (alarm !== "open") {
@@ -906,8 +925,30 @@ export function SwipeCard({
         </>
       ) : null}
       <span className="mock-plate" aria-hidden="true" />
-      <span className="mock-slot" aria-hidden="true">
-        <QuartzWell id={id} lit={wellLit} />
+      <span className="mock-slot">
+        <QuartzWell id={id} lit={wellLit}>
+          {editing && !reorderingWell ? (
+            <button
+              type="button"
+              className="stack-swipe-edit qbtn is-flush"
+              aria-label={`Edit ${label}`}
+              tabIndex={-1}
+              onClick={(event) => {
+                event.preventDefault();
+                const host = cardRef.current;
+                if (host) {
+                  host.classList.remove("qz-lit", "is-edit", "is-raised", "qz-on");
+                  host.classList.add("qz-rest");
+                }
+                setEditOpen(false);
+                setClosing(false);
+                onClose();
+              }}
+            >
+              <EditQuill id={id} />
+            </button>
+          ) : null}
+        </QuartzWell>
       </span>
       <span className="mock-glow" aria-hidden="true" />
       <span className="mock-hole is-top is-left" aria-hidden="true" />
@@ -936,15 +977,17 @@ export function SwipeCard({
           </span>
         </span>
       </button>
-      <button
-        type="button"
-        className="stack-swipe-edit qbtn"
-        aria-label={`Edit ${label}`}
-        tabIndex={-1}
-        onClick={(event) => event.preventDefault()}
-      >
-        <EditQuill id={id} />
-      </button>
+      {!editing || reorderingWell ? (
+        <button
+          type="button"
+          className="stack-swipe-edit qbtn"
+          aria-label={`Edit ${label}`}
+          tabIndex={-1}
+          onClick={(event) => event.preventDefault()}
+        >
+          <EditQuill id={id} />
+        </button>
+      ) : null}
       <div className={`stack-swipe-window${paying || lowering ? " is-masked" : ""}`}>
         <div
           ref={faceRef}

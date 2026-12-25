@@ -3466,13 +3466,17 @@ html[data-ball="cobalt"] .pull-ball {
 
 .split-total .flap-top,
 .split-total .flap-leaf {
-  background: linear-gradient(180deg, #f0ddb0, #dcc48a);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 236, 190, 0.10) 0 1px, rgba(120, 86, 32, 0.05) 1px 3px),
+    linear-gradient(180deg, #ead49a, #d7b66c);
 }
 
 .split-total .flap-bottom {
-  background: linear-gradient(180deg, #d2b06a, #c49a52);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 236, 190, 0.06) 0 1px, rgba(120, 86, 32, 0.06) 1px 3px),
+    linear-gradient(180deg, #c9a45a, #b08946);
   border-top-color: #8a6830;
-  box-shadow: inset 0 7px 6px rgba(90, 58, 16, 0.28);
+  box-shadow: inset 0 6px 5px rgba(70, 35, 8, 0.22);
 }
 
 .split-total .flap-tile::before,
@@ -4494,7 +4498,7 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .stack-swipe .mock-slot .qz-lip {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 3;
   pointer-events: none;
   border-radius: 1.5px;
   box-shadow:
@@ -4514,12 +4518,14 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 .stack-swipe.qz-lit .mock-slot,
-.stack-swipe.is-edit .mock-slot {
+.stack-swipe.is-edit .mock-slot,
+.stack-swipe.is-lifted .mock-slot {
   border-color: #f2d996 #c0924a #86602a #d8b36e;
 }
 
 .stack-swipe.qz-lit .mock-slot .qz-lip,
-.stack-swipe.is-edit .mock-slot .qz-lip {
+.stack-swipe.is-edit .mock-slot .qz-lip,
+.stack-swipe.is-lifted .mock-slot .qz-lip {
   box-shadow:
     inset 0 2.5px 3px 0 rgba(0, 0, 0, 0.7),
     inset 0 0 0 1px rgba(7, 26, 39, 0.8),
@@ -4529,12 +4535,14 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 .stack-swipe.qz-lit .mock-slot .qz-vig,
-.stack-swipe.is-edit .mock-slot .qz-vig {
+.stack-swipe.is-edit .mock-slot .qz-vig,
+.stack-swipe.is-lifted .mock-slot .qz-vig {
   background: radial-gradient(ellipse 90% 140% at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(7, 26, 39, 0.62) 100%);
 }
 
 .stack-swipe.qz-lit .mock-glow,
-.stack-swipe.is-edit .mock-glow {
+.stack-swipe.is-edit .mock-glow,
+.stack-swipe.is-lifted .mock-glow {
   display: block;
   inset: var(--pw);
   z-index: -1;
@@ -4547,9 +4555,19 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 .stack-swipe.qz-rest .mock-glow,
-.stack-swipe.is-lifted:not(.is-edit) .mock-glow,
-.stack-swipe.is-raised:not(.is-edit) .mock-glow,
+.stack-swipe.is-raised:not(.is-edit):not(.is-lifted) .mock-glow,
 .stack-swipe.is-departing .mock-glow {
+  display: none;
+}
+
+.stack-swipe.is-lifted .stack-swipe-delete,
+.stack-swipe.is-lifted .stack-swipe-edit,
+.stack-swipe.is-lifted .qb-cut {
+  visibility: hidden !important;
+  display: none !important;
+}
+
+.stack-swipe:not(.qz-lit):not(.is-edit):not(.is-lifted) .mock-glow {
   display: none;
 }
 
@@ -7518,6 +7536,143 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 .mk-pane.is-decimal .mk-cell,
 .mk-pane.is-karat .mk-cell { transition: opacity 260ms ease-in-out; }
 .mk-pane.is-settling .mk-cell { opacity: 0.28; }
+
+/* EM2-v3 flush crystal-cut Edit quill. */
+.stack-swipe .mock-slot .qz > .stack-swipe-edit.is-flush {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 1.5px 1.5px 0;
+  background: transparent;
+  overflow: hidden;
+  z-index: 2;
+  visibility: visible !important;
+  display: block !important;
+  font-size: 0;
+  color: transparent;
+  box-shadow: none;
+  pointer-events: auto;
+}
+.qb-flush {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border: 0 !important;
+  border-radius: inherit;
+  background: none !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+.qb-flush .qb-tile {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 22%, transparent 48%, rgba(0, 0, 0, 0.16) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0%, rgba(0, 0, 0, 0.04) 22%, transparent 55%, rgba(255, 255, 255, 0.035) 100%);
+  box-shadow:
+    inset 3px 0 5px -1px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.06),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.22);
+}
+.qz-lit .qb-flush .qb-tile,
+.stack-swipe.is-edit .qb-flush .qb-tile {
+  background:
+    linear-gradient(180deg, rgba(190, 230, 255, 0.14) 0%, rgba(140, 210, 255, 0.04) 24%, transparent 50%, rgba(0, 18, 28, 0.22) 100%),
+    linear-gradient(90deg, rgba(0, 16, 28, 0.18) 0%, rgba(0, 16, 28, 0.05) 20%, rgba(130, 200, 230, 0.05) 70%, rgba(180, 230, 255, 0.08) 100%);
+  box-shadow:
+    inset 3px 0 5px -1px rgba(0, 10, 18, 0.32),
+    inset 0 1.5px 2px rgba(200, 238, 255, 0.12),
+    inset 0 -2px 3px rgba(0, 16, 28, 0.28);
+}
+.qb-flush .qb-cut {
+  --cut-hl: rgba(226, 234, 242, 0.92);
+  --cut-hl-hot: rgba(255, 255, 255, 1);
+  --cut-seam: #05070a;
+  --cut-hl2: rgba(210, 222, 232, 0.48);
+  --cut-glow: rgba(220, 230, 240, 0.18);
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 9.5px;
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+.qz-lit .qb-flush .qb-cut,
+.stack-swipe.is-edit .qb-flush .qb-cut {
+  --cut-hl: rgba(164, 224, 255, 0.92);
+  --cut-hl-hot: rgba(230, 248, 255, 1);
+  --cut-seam: #021018;
+  --cut-hl2: rgba(140, 210, 240, 0.50);
+  --cut-glow: rgba(120, 210, 255, 0.55);
+}
+.qb-flush .qb-cut-approach {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.35px;
+  background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.12) 50%, rgba(0, 0, 0, 0.34) 100%);
+}
+.qz-lit .qb-flush .qb-cut-approach,
+.stack-swipe.is-edit .qb-flush .qb-cut-approach {
+  background: linear-gradient(90deg, transparent 0%, rgba(0, 16, 28, 0.10) 50%, rgba(0, 20, 32, 0.30) 100%);
+}
+.qb-flush .qb-cut-facet-l {
+  position: absolute;
+  left: 3.05px;
+  top: 0;
+  bottom: 0;
+  width: 1.7px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.15) 0%, var(--cut-hl) 42%, var(--cut-hl-hot) 72%, var(--cut-hl) 100%);
+  box-shadow: 0 0 1.6px var(--cut-glow);
+}
+.qb-flush .qb-cut-seam {
+  position: absolute;
+  left: 4.7px;
+  top: 0;
+  bottom: 0;
+  width: 1.35px;
+  background: linear-gradient(90deg, #000 0%, var(--cut-seam) 35%, #000 100%);
+  box-shadow:
+    0 0 0 0.35px rgba(0, 0, 0, 0.65),
+    0 0 1.2px rgba(0, 0, 0, 0.45);
+}
+.qb-flush .qb-cut-facet-r {
+  position: absolute;
+  left: 6.0px;
+  top: 0;
+  bottom: 0;
+  width: 1.15px;
+  background: linear-gradient(90deg, var(--cut-hl2) 0%, rgba(255, 255, 255, 0.18) 40%, rgba(0, 0, 0, 0.12) 100%);
+}
+.qb-flush .qb-cut-inset {
+  position: absolute;
+  left: 7.1px;
+  top: 0;
+  bottom: 0;
+  width: 2.3px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.32) 0%, rgba(0, 0, 0, 0.10) 55%, transparent 100%);
+}
+.qb-flush .qb-quill {
+  position: absolute;
+  z-index: 2;
+  inset: 1px 1.5px 1.5px 8.5px;
+  transform: none;
+  pointer-events: none;
+}
 
 /* Q4 Two-Tone Bullion edit quill, flush inside the W3 well. */
 .qb {

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { holeFromLift, reorderDrift, REORDER_DRIFT_PX } from "@/lib/board-gesture";
-import { quillSVG, scoredLeftEdge } from "@/lib/edit-quill";
+import { BOARD_HOLD_MS, holeFromLift, reorderDrift, REORDER_DRIFT_PX } from "@/lib/board-gesture";
+import { quillSVG } from "@/lib/edit-quill";
 import { atPageFloor, floorGive, FLOOR_GIVE_MAX_PX } from "@/lib/floor-spring";
 import { facets, quartzSVG, wellMarkup } from "@/lib/quartz-well";
 import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
@@ -15,13 +15,17 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 1", () => {
+test("v8.14 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-1");
-  assert.equal(appVersionBadge("preview"), "v8.14-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-2");
+  assert.equal(appVersionBadge("preview"), "v8.14-2");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
+});
+
+test("drag hold pops the board after 275ms", () => {
+  assert.equal(BOARD_HOLD_MS, 275);
 });
 
 test("Option B split-flap geometry sits on 46.5% with centered rings and trimmed type", () => {
@@ -38,48 +42,55 @@ test("Option B split-flap geometry sits on 46.5% with centered rings and trimmed
   assert.match(css, /\.split-total \{[^}]*--amount-font:\s*calc\(var\(--amount-h\) \* 0\.89 \* 0\.945\)/);
 });
 
-test("W3 smoky quartz well lights Pack-Ice on Edit and stays unlit on Delete or drag", () => {
+test("EM2 crystal well stays sharp and lights Pack-Ice on Edit and drag", () => {
   assert.match(css, /\.stack-swipe\.qz-on \.mock-slot/);
   assert.match(css, /border-color:\s*#f0d58f #b88a40 #7d5722 #d4ad65/);
   assert.match(css, /\.stack-swipe\.qz-lit \.mock-slot/);
   assert.match(css, /\.stack-swipe\.is-edit \.mock-slot/);
+  assert.match(css, /\.stack-swipe\.is-lifted \.mock-slot/);
   assert.match(css, /--pack-ice-pale:\s*#d1ecfa/);
-  assert.match(css, /\.stack-swipe\.is-lifted:not\(\.is-edit\) \.mock-glow/);
+  assert.match(css, /\.stack-swipe\.is-lifted \.mock-glow/);
   assert.match(css, /\.stack-swipe\.qz-rest \.mock-glow/);
+  assert.match(css, /\.stack-swipe\.is-lifted \.stack-swipe-delete/);
   assert.match(card, /qz-lit/);
   assert.match(card, /qz-rest/);
   assert.match(card, /QuartzWell/);
+  assert.match(card, /onReorderCancel/);
+  assert.match(card, /pointercancel/);
   assert.match(well, /wellMarkup/);
   const dark = wellMarkup("tD", false);
   const lit = wellMarkup("tL", true);
   assert.match(dark, /#050302/);
   assert.match(lit, /#071a27/);
   assert.equal(dark.includes("gear"), false);
+  assert.equal(dark.includes("feGaussianBlur"), false);
+  assert.equal(dark.includes("feTurbulence"), false);
+  assert.match(dark, /preserveAspectRatio="xMidYMid slice"/);
   assert.ok(facets(7).length > 8);
-  assert.match(quartzSVG({ lit: false, soft: true, seed: 7, id: "u" }), /feTurbulence/);
+  assert.match(quartzSVG({ lit: false, soft: false, seed: 7, id: "u" }), /<polygon /);
 });
 
-test("Q4 two-tone bullion quill sits flush in the well with a scored left edge", () => {
+test("Q4 two-tone bullion quill sits flush behind the EM2-v3 V-cut divider", () => {
   assert.match(card, /stack-swipe-edit/);
   assert.match(card, /aria-label=\{`Edit \$\{label\}`\}/);
   assert.match(card, /EditQuill/);
+  assert.match(card, /is-flush/);
   assert.match(quill, /quillSVG/);
-  assert.match(quill, /scoredLeftEdge/);
-  assert.match(css, /\.stack-swipe-edit \{[^}]*overflow:\s*hidden/);
-  assert.match(css, /\.qb \{[^}]*inset:\s*0/);
-  assert.match(css, /\.qb-score/);
+  assert.match(quill, /qb-cut-facet-l/);
+  assert.match(quill, /qb-cut-seam/);
+  assert.match(css, /\.qb-flush \.qb-cut \{[^}]*width:\s*9\.5px/);
+  assert.match(css, /\.qb-flush \.qb-cut-seam/);
   const svg = quillSVG("q4");
   assert.match(svg, /url\(#q4pt\)/);
   assert.match(svg, /url\(#q4gold\)/);
   assert.equal((svg.match(/r="\.55"/g) ?? []).length, 5);
-  assert.match(scoredLeftEdge("sc"), /M3\.2,0\.4/);
 });
 
 test("MY HOARD total board uses brushed pale brass polarity", () => {
   assert.match(css, /\.split-total \.flap-tile \{[^}]*color:\s*#1a120c/);
-  assert.match(css, /\.split-total \.flap-top,\s*\.split-total \.flap-leaf \{[^}]*#f0ddb0/);
-  assert.match(css, /\.split-total \.flap-bottom \{[^}]*#d2b06a/);
-  assert.match(css, /repeating-linear-gradient\(90deg, rgba\(120, 86, 32, 0\.08\)/);
+  assert.match(css, /\.split-total \.flap-top,\s*\.split-total \.flap-leaf \{[^}]*#ead49a/);
+  assert.match(css, /\.split-total \.flap-bottom \{[^}]*#c9a45a/);
+  assert.match(css, /inset 0 6px 5px rgba\(70, 35, 8, 0\.22\)/);
 });
 
 test("bubble-push drag reads the whole list and keeps a short sideways drift", () => {
@@ -100,6 +111,7 @@ test("bubble-push drag reads the whole list and keeps a short sideways drift", (
   assert.match(table, /autoScrollReorder/);
   assert.match(table, /reorderDrift/);
   assert.match(table, /dataset\.reorderScroll/);
+  assert.match(table, /onReorderCancel/);
   assert.match(css, /scale\(1\.04\)/);
   assert.match(css, /lift-pop 280ms/);
   assert.match(card, /onReorderMove\?\.\(id, event\.clientY, event\.clientX\)/);
@@ -116,4 +128,7 @@ test("page floor gives and springs back without moving the interim stop", () => 
   assert.match(snap, /is-floor-spring/);
   assert.match(css, /\.workshop\.is-floor-give/);
   assert.match(css, /\.workshop\.is-floor-spring/);
+  const floor = readFileSync(new URL("../components/page-floor.tsx", import.meta.url), "utf8");
+  assert.match(floor, /scrap-dock/);
+  assert.match(floor, /breath = 40/);
 });

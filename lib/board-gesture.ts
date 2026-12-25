@@ -4,7 +4,7 @@ import { SWIPE_AXIS_SLOP } from "@/lib/swipe-delete";
  * How long a finger must hold still before a flop board lifts.
  * Long enough that a slow scroll or a swipe is not a lift.
  */
-export const BOARD_HOLD_MS = 450;
+export const BOARD_HOLD_MS = 275;
 
 /**
  * Sideways intent commits as soon as horizontal travel leads.
