@@ -20,11 +20,15 @@ import { unlockAppAudio } from "@/lib/sound-preload";
 import { QuartzWell } from "@/components/quartz-well";
 import { EditQuill } from "@/components/edit-quill";
 
-let closeActiveEditMode: (() => void) | null = null;
+let closeOpenStackCard: (() => void) | null = null;
 
-function editingCard(): HTMLElement | null {
-  const node = document.querySelector(".stack-swipe.is-edit-mode");
+function openStackCard(): HTMLElement | null {
+  const node = document.querySelector(".stack-swipe.is-edit-mode, .stack-swipe.is-edit, .stack-swipe[data-open='true']");
   return node instanceof HTMLElement ? node : null;
+}
+
+function cardIsOpen(node: HTMLElement | null): boolean {
+  return !!node && (node.classList.contains("is-edit-mode") || node.classList.contains("is-edit") || node.dataset.open === "true");
 }
 import { isDeleteIntent } from "@/lib/editor-keys";
 import {
@@ -687,8 +691,8 @@ export function SwipeCard({
     if (fromEditor(target)) return;
     if (locked || leaving || reordering) return;
     if (drag.current.pointer !== -1) return;
-    const editing = editingCard();
-    if (editing && editing !== event.currentTarget) closeActiveEditMode?.();
+    const opened = openStackCard();
+    if (opened && opened !== event.currentTarget) closeOpenStackCard?.();
     window.setTimeout(() => unlockAppAudio(), 0);
     const side = revealRef.current;
     replaySettle.current = true;
@@ -769,12 +773,12 @@ export function SwipeCard({
       unlisten.current = null;
     };
     clearHold();
-    if (!canReorder || open || reorderRole !== "idle") return;
-    if (editModeRef.current || event.currentTarget.classList.contains("is-edit-mode")) return;
+    if (!canReorder || open || editOpen || editModeRef.current || reorderRole !== "idle") return;
+    if (cardIsOpen(event.currentTarget)) return;
     holdTimer.current = window.setTimeout(() => {
       const state = drag.current;
       if (state.mode !== "pending" || state.pointer !== pointerId) return;
-      if (editModeRef.current || cardRef.current?.classList.contains("is-edit-mode")) return;
+      if (editModeRef.current || cardIsOpen(cardRef.current)) return;
       const held = holdPhase(
         BOARD_HOLD_MS,
         lastPoint.current.x - state.startX,
@@ -805,14 +809,15 @@ export function SwipeCard({
   }
 
   const closeEditWellRef = useRef<() => void>(() => {});
+  const closeOpenCardRef = useRef<() => void>(() => {});
   useEffect(() => {
-    if (!editMode) return;
-    const close = () => closeEditWellRef.current();
-    closeActiveEditMode = close;
+    if (!open && !editOpen && !editMode) return;
+    const close = () => closeOpenCardRef.current();
+    closeOpenStackCard = close;
     return () => {
-      if (closeActiveEditMode === close) closeActiveEditMode = null;
+      if (closeOpenStackCard === close) closeOpenStackCard = null;
     };
-  }, [editMode]);
+  }, [open, editOpen, editMode]);
 
   function closeEditWell() {
     const host = cardRef.current;
@@ -838,6 +843,27 @@ export function SwipeCard({
   }
   useEffect(() => {
     closeEditWellRef.current = closeEditWell;
+    closeOpenCardRef.current = () => {
+      if (editModeRef.current || editOpen) {
+        closeEditWell();
+        return;
+      }
+      const host = cardRef.current;
+      const face = faceRef.current;
+      drag.current.offset = 0;
+      drag.current.mode = "idle";
+      setOffset(0);
+      setClosing(false);
+      if (host) {
+        host.style.setProperty("--swipe", "0px");
+        host.classList.remove("is-raised", "qz-on", "qz-rest", "qz-lit");
+      }
+      if (face) {
+        face.style.transition = "";
+        face.style.transform = "";
+      }
+      onClose();
+    };
   });
 
   function onLeverClick() {

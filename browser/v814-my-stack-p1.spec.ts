@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 7", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 8", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(7);
+  expect(PREVIEW_ROUND).toBe(8);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -549,6 +549,144 @@ test("touch long-press follows the same Edit Mode reorder rule", async ({ browse
   await expect(other).toHaveClass(/is-lifted/);
   await otherHold.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await context.close();
+});
+
+async function watchVibrate(page: Page) {
+  await page.addInitScript(() => {
+    const calls: number[] = [];
+    (window as unknown as { __vibrateCalls: number[] }).__vibrateCalls = calls;
+    navigator.vibrate = ((pattern: number | number[]) => {
+      calls.push(Array.isArray(pattern) ? pattern.length : pattern);
+      return true;
+    }) as typeof navigator.vibrate;
+  });
+}
+
+async function swipeCard(page: Page, card: ReturnType<Page["locator"]>, dx: number) {
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const y = box.y + box.height / 2;
+  const x = box.x + box.width * (dx < 0 ? 0.7 : 0.35);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 8 });
+  await page.mouse.up();
+}
+
+test("long-press on an open Edit or Delete card stays silent and does not reorder", async ({ page }) => {
+  await watchVibrate(page);
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  await swipeCard(page, card, -80);
+  await expect(card).toHaveClass(/is-edit/);
+  await page.evaluate(() => {
+    (window as unknown as { __vibrateCalls: number[] }).__vibrateCalls.length = 0;
+  });
+  let box = await card.boundingBox();
+  if (!box) throw new Error("missing edit card");
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(520);
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height / 2 + 40, { steps: 3 });
+  await expect(card).not.toHaveClass(/is-lifted/);
+  await expect(card).toHaveClass(/is-edit/);
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+  expect(await page.evaluate(() => (window as unknown as { __vibrateCalls: number[] }).__vibrateCalls.length)).toBe(0);
+  await page.mouse.up();
+
+  await page.mouse.click(20, 20);
+  await expect(card).not.toHaveClass(/is-edit/);
+  await swipeCard(page, card, 80);
+  await expect(card).toHaveClass(/is-raised/);
+  box = await card.boundingBox();
+  if (!box) throw new Error("missing delete card");
+  await page.evaluate(() => {
+    (window as unknown as { __vibrateCalls: number[] }).__vibrateCalls.length = 0;
+  });
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(520);
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2 + 40, { steps: 3 });
+  await expect(card).not.toHaveClass(/is-lifted/);
+  await expect(card).toHaveAttribute("data-open", "true");
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+  expect(await page.evaluate(() => (window as unknown as { __vibrateCalls: number[] }).__vibrateCalls.length)).toBe(0);
+  await page.mouse.up();
+});
+
+test("touch long-press on an open swipe stays put and another card can still lift", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await watchVibrate(page);
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const cdp = await context.newCDPSession(page);
+  const y = box.y + box.height / 2;
+  const x0 = box.x + box.width * 0.7;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
+  for (let step = 1; step <= 8; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 - step * 10, y }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(card).toHaveClass(/is-edit/);
+  await page.evaluate(() => {
+    (window as unknown as { __vibrateCalls: number[] }).__vibrateCalls.length = 0;
+  });
+  const openBox = await card.boundingBox();
+  if (!openBox) throw new Error("missing open card");
+  const hold = await holdTouch(page, openBox.x + openBox.width * 0.35, openBox.y + openBox.height / 2);
+  await hold.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: openBox.x + openBox.width * 0.35, y: openBox.y + openBox.height / 2 + 36 }],
+  });
+  await expect(card).not.toHaveClass(/is-lifted/);
+  await expect(card).toHaveClass(/is-edit/);
+  expect(await page.evaluate(() => (window as unknown as { __vibrateCalls: number[] }).__vibrateCalls.length)).toBe(0);
+  await hold.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  const other = page.locator(".stack-swipe").nth(1);
+  const otherBox = await other.boundingBox();
+  if (!otherBox) throw new Error("missing other card");
+  const otherHold = await holdTouch(page, otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
+  await expect(card).not.toHaveClass(/is-edit/);
+  await expect(other).toHaveClass(/is-lifted/);
+  await otherHold.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await context.close();
+});
+
+test("long-press on another card closes an open swipe and lifts that card", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const other = page.locator(".stack-swipe").nth(1);
+  await swipeCard(page, card, -80);
+  await expect(card).toHaveClass(/is-edit/);
+  await other.scrollIntoViewIfNeeded();
+  let otherBox = await other.boundingBox();
+  if (!otherBox) throw new Error("missing other card");
+  await page.mouse.move(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(520);
+  await expect(card).not.toHaveClass(/is-edit/);
+  await expect(other).toHaveClass(/is-lifted/);
+  await page.mouse.up();
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+
+  await swipeCard(page, card, 80);
+  await expect(card).toHaveAttribute("data-open", "true");
+  await other.scrollIntoViewIfNeeded();
+  otherBox = await other.boundingBox();
+  if (!otherBox) throw new Error("missing other card");
+  await page.mouse.move(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(520);
+  await expect(card).not.toHaveAttribute("data-open", "true");
+  await expect(other).toHaveClass(/is-lifted/);
+  await page.mouse.up();
 });
 
 for (const view of [

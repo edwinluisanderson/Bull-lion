@@ -54,9 +54,9 @@ function unzipStored(bytes: Uint8Array): Map<string, string> {
 
 test("v8.11 preview badge uses round 4", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 7);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-7");
-  assert.equal(appVersionBadge("preview"), "v8.14-7");
+  assert.equal(PREVIEW_ROUND, 8);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-8");
+  assert.equal(appVersionBadge("preview"), "v8.14-8");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });
