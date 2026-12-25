@@ -4485,6 +4485,11 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
     linear-gradient(#000 0 0) right / 4.5px 100% no-repeat;
 }
 
+.stack-swipe .mock-slot,
+.stack-swipe .mock-slot .qz {
+  isolation: isolate;
+}
+
 .stack-swipe .mock-slot .qz {
   position: absolute;
   inset: 0;
@@ -4492,6 +4497,21 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   overflow: hidden;
   background: #06141c;
   box-shadow: none;
+}
+
+.stack-swipe-window {
+  position: relative;
+  z-index: 5;
+  isolation: isolate;
+}
+
+.stack-swipe .stack-swipe-face {
+  z-index: 5;
+  background: #140e0a;
+}
+
+.stack-swipe .stack-card {
+  background: #140e0a;
 }
 
 .stack-swipe .mock-slot .qz svg,
