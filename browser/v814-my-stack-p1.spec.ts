@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 9", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 10", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(9);
+  expect(PREVIEW_ROUND).toBe(10);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -240,8 +240,14 @@ test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", 
       polygons: slot?.querySelectorAll("polygon").length ?? 0,
       blur: svg?.innerHTML.includes("feGaussianBlur") ?? false,
       aspect: svg?.getAttribute("preserveAspectRatio") ?? "",
-      quill: !!node.querySelector(".qb-quill"),
-      cut: !!node.querySelector(".qb-cut"),
+      quill: (() => {
+        const edit = node.querySelector(".stack-swipe-edit");
+        return edit instanceof HTMLElement && getComputedStyle(edit).display !== "none" && getComputedStyle(edit).visibility !== "hidden";
+      })(),
+      cut: (() => {
+        const cut = node.querySelector(".qb-cut");
+        return cut instanceof HTMLElement && getComputedStyle(cut).display !== "none" && getComputedStyle(cut).visibility !== "hidden";
+      })(),
       fill: wellBox && svgBox ? Math.abs(wellBox.width - svgBox.width) < 2 && Math.abs(wellBox.height - svgBox.height) < 2 : false,
     };
   });
@@ -286,7 +292,10 @@ test("dragging two slots away paints the visible target gap with lit Pack-Ice cr
       svg: !!svg,
       polygons: slot?.querySelectorAll("polygon").length ?? 0,
       soft: svg?.innerHTML.includes("feGaussianBlur") ?? false,
-      quill: !!hole?.querySelector(".qb-quill"),
+      quill: (() => {
+        const edit = hole?.querySelector(".stack-swipe-edit");
+        return edit instanceof HTMLElement && getComputedStyle(edit).display !== "none" && getComputedStyle(edit).visibility !== "hidden";
+      })(),
       cut: hole?.querySelector(".qb-cut") instanceof HTMLElement ? getComputedStyle(hole.querySelector(".qb-cut") as HTMLElement).display : "none",
       del: hole?.querySelector(".stack-swipe-delete") instanceof HTMLElement ? getComputedStyle(hole.querySelector(".stack-swipe-delete") as HTMLElement).display : "none",
       slotAbovePlate: slot instanceof HTMLElement && getComputedStyle(slot).display === "block" && slotZ > plateZ,
@@ -750,6 +759,53 @@ test("Pack-Ice well lights on frame 0 and a short press stays unlit", async ({ p
   expect(popped.lit).toBe(true);
   expect(popped.ice).toBe(true);
   expect(popped.transition === "0s" || popped.transition === "0ms").toBe(true);
+});
+
+test("Edit quill stays on one flush button with no shift from swipe through Edit Mode", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const counts = await page.locator(".stack-swipe").evaluateAll((cards) =>
+    cards.map((card) => card.querySelectorAll(".stack-swipe-edit").length),
+  );
+  expect(counts.length).toBeGreaterThan(0);
+  expect(counts.every((count) => count === 1)).toBe(true);
+
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const readQuill = () =>
+    card.evaluate((node) => {
+      const buttons = node.querySelectorAll(".stack-swipe-edit");
+      const button = buttons[0];
+      const rect = button instanceof HTMLElement ? button.getBoundingClientRect() : null;
+      return {
+        count: buttons.length,
+        flush: button instanceof HTMLElement && button.classList.contains("is-flush"),
+        x: rect?.x ?? NaN,
+        y: rect?.y ?? NaN,
+      };
+    });
+
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 24, box.y + box.height / 2, { steps: 4 });
+  const partial = await readQuill();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  const opened = await readQuill();
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(card).toHaveClass(/is-edit-mode/);
+  const popped = await readQuill();
+
+  for (const sample of [partial, opened, popped]) {
+    expect(sample.count).toBe(1);
+    expect(sample.flush).toBe(true);
+  }
+  expect(opened.x - partial.x).toBe(0);
+  expect(opened.y - partial.y).toBe(0);
+  expect(popped.x - partial.x).toBe(0);
+  expect(popped.y - partial.y).toBe(0);
 });
 
 for (const view of [

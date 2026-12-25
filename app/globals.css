@@ -7592,12 +7592,24 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   background: transparent;
   overflow: hidden;
   z-index: 2;
-  visibility: visible !important;
-  display: block !important;
+  visibility: hidden;
+  display: none;
   font-size: 0;
   color: transparent;
   box-shadow: none;
+  pointer-events: none;
+}
+.stack-swipe.is-edit .mock-slot .qz > .stack-swipe-edit.is-flush,
+.stack-swipe.is-edit-mode .mock-slot .qz > .stack-swipe-edit.is-flush {
+  visibility: visible !important;
+  display: block !important;
   pointer-events: auto;
+}
+.stack-swipe.is-lifted .mock-slot .qz > .stack-swipe-edit.is-flush,
+.stack-swipe.is-hole .mock-slot .qz > .stack-swipe-edit.is-flush {
+  visibility: hidden !important;
+  display: none !important;
+  pointer-events: none;
 }
 .qb-flush {
   position: absolute;

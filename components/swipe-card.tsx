@@ -1014,39 +1014,37 @@ export function SwipeCard({
       <span className="mock-plate" aria-hidden="true" />
       <span className="mock-slot" data-base-well="crystal">
         <QuartzWell id={id} lit={wellLit}>
-          {(editing || editMode) && !reorderingWell ? (
-            <button
-              type="button"
-              className="stack-swipe-edit qbtn is-flush"
-              aria-label={`Edit ${label}`}
-              tabIndex={-1}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                if (editModeRef.current || editMode) {
-                  closeEditWell();
-                  return;
-                }
-                editModeRef.current = true;
-                setEditMode(true);
-                setEditOpen(true);
-                setOffset(0);
-                drag.current.offset = 0;
-                const host = cardRef.current;
-                const face = faceRef.current;
-                if (host) {
-                  host.classList.add("is-edit-mode", "qz-on", "qz-lit");
-                  host.style.setProperty("--swipe", "0px");
-                }
-                if (face) {
-                  face.style.transition = "";
-                  face.style.transform = "translateX(0px)";
-                }
-              }}
-            >
-              <EditQuill id={id} />
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="stack-swipe-edit qbtn is-flush"
+            aria-label={`Edit ${label}`}
+            tabIndex={-1}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (editModeRef.current || editMode) {
+                closeEditWell();
+                return;
+              }
+              editModeRef.current = true;
+              setEditMode(true);
+              setEditOpen(true);
+              setOffset(0);
+              drag.current.offset = 0;
+              const host = cardRef.current;
+              const face = faceRef.current;
+              if (host) {
+                host.classList.add("is-edit-mode", "qz-on", "qz-lit");
+                host.style.setProperty("--swipe", "0px");
+              }
+              if (face) {
+                face.style.transition = "";
+                face.style.transform = "translateX(0px)";
+              }
+            }}
+          >
+            <EditQuill id={id} />
+          </button>
         </QuartzWell>
       </span>
       <span className="mock-glow" aria-hidden="true" />
@@ -1076,17 +1074,6 @@ export function SwipeCard({
           </span>
         </span>
       </button>
-      {!editing && !reorderingWell ? (
-        <button
-          type="button"
-          className="stack-swipe-edit qbtn"
-          aria-label={`Edit ${label}`}
-          tabIndex={-1}
-          onClick={(event) => event.preventDefault()}
-        >
-          <EditQuill id={id} />
-        </button>
-      ) : null}
       <div className={`stack-swipe-window${paying || lowering ? " is-masked" : ""}`}>
         <div
           ref={faceRef}
