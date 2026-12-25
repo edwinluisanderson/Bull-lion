@@ -1,4 +1,5 @@
 import { formatWholeDollars } from "@/lib/format";
+import { finePurityStop, linePurityFactor } from "@/lib/purity-haggle";
 import { meltValue } from "@/lib/value";
 
 export const STACK_STORAGE_KEY = "bull-lion-stack";
@@ -13,6 +14,8 @@ export type StackLine = {
   grams: number;
   qty: number;
   description: string;
+  /** Stored purity factor. Missing on legacy cards, which read as the metal's fine stop. */
+  purity?: number;
 };
 
 export type StackDraft = {
@@ -22,6 +25,7 @@ export type StackDraft = {
   grams: number;
   qty: number;
   description: string;
+  purity?: number;
 };
 
 export type AddProposal =
@@ -53,6 +57,9 @@ function lineFrom(draft: StackDraft, id: string): StackLine {
     grams: draft.grams,
     qty: Math.max(1, Math.round(draft.qty)),
     description: draft.description.trim() || defaultLineDescription(draft.mark, draft.weightLabel),
+    purity: typeof draft.purity === "number" && Number.isFinite(draft.purity) && draft.purity > 0
+      ? draft.purity
+      : finePurityStop(draft.symbol).factor,
   };
 }
 
@@ -124,9 +131,21 @@ export function renameLine(lines: readonly StackLine[], id: string, description:
   return lines.map((line) => (line.id === id ? { ...line, description: next } : line));
 }
 
-export function rowMelt(usdPerTroyOz: number | null, grams: number, qty: number): number | null {
+export function rowMelt(
+  usdPerTroyOz: number | null,
+  grams: number,
+  qty: number,
+  purity = 1,
+): number | null {
   if (usdPerTroyOz == null || !Number.isFinite(usdPerTroyOz)) return null;
-  return meltValue(usdPerTroyOz, grams, qty);
+  return meltValue(usdPerTroyOz, grams, qty, purity);
+}
+
+export function lineMelt(
+  usdPerTroyOz: number | null,
+  line: Pick<StackLine, "symbol" | "grams" | "qty" | "purity">,
+): number | null {
+  return rowMelt(usdPerTroyOz, line.grams, line.qty, linePurityFactor(line));
 }
 
 /** Sum of the rows that have a live price. Null when the board is empty. */
@@ -161,7 +180,8 @@ function isLine(value: unknown): value is StackLine {
     typeof line.qty === "number" &&
     Number.isFinite(line.qty) &&
     line.qty > 0 &&
-    typeof line.description === "string"
+    typeof line.description === "string" &&
+    (line.purity === undefined || (typeof line.purity === "number" && Number.isFinite(line.purity) && line.purity > 0))
   );
 }
 
@@ -170,7 +190,11 @@ export function parseStack(raw: string | null): StackLine[] {
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isLine).map((line) => ({ ...line, qty: Math.round(line.qty) }));
+    return parsed.filter(isLine).map((line) => ({
+      ...line,
+      qty: Math.round(line.qty),
+      purity: linePurityFactor(line),
+    }));
   } catch {
     return [];
   }

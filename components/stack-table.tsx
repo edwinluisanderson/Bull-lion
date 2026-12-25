@@ -45,6 +45,7 @@ import { spinSoundEnabled } from "@/lib/spin-overlay";
 import { pausePageScroll, resumePageScroll, touchTargetCanScroll } from "@/lib/page-scroll-lock";
 import { playBoardLiftPop } from "@/lib/stretch-pop";
 import { emptyPullAdd, finishPullCascade, notePullAdd, type PullAddResult } from "@/lib/pull-stack";
+import { linePurityFactor, linePurityLabel } from "@/lib/purity-haggle";
 import { DescriptionFlaps } from "@/components/description-flaps";
 import { SwipeCard } from "@/components/swipe-card";
 import { unlockReelClick } from "@/lib/reel-click";
@@ -97,6 +98,7 @@ export type StackSelection = {
   grams: number;
   weightLabel: string;
   qty: number;
+  purity?: number;
 };
 
 export type StackQuote = {
@@ -308,11 +310,11 @@ export function StackTable({
     const priced = quotesRef.current;
     const next: CascadeBoard[] = rows.map((line) => ({
       id: line.id,
-      live: cardMoneyRow(line.qty, rowMelt(priceFor(priced, line.symbol), line.grams, line.qty)).text,
+      live: cardMoneyRow(line.qty, rowMelt(priceFor(priced, line.symbol), line.grams, line.qty, linePurityFactor(line))).text,
       visible: measureVisible(line.id),
     }));
     const sum = rows.reduce((total, line) => {
-      const melt = rowMelt(priceFor(priced, line.symbol), line.grams, line.qty);
+      const melt = rowMelt(priceFor(priced, line.symbol), line.grams, line.qty, linePurityFactor(line));
       return total + (melt ?? 0);
     }, 0);
     const copy = totalBoardCopy(rows.length, formatTotalAmount(rows.length === 0 ? null : sum));
@@ -1099,7 +1101,7 @@ export function StackTable({
 
   const shown: StackFace[] = shift ? (shift[shiftStep] ?? shift[0] ?? []) : lines;
   const stackSum = lines.reduce((sum, line) => {
-    const melt = rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty);
+    const melt = rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty, linePurityFactor(line));
     return sum + (melt ?? 0);
   }, 0);
   const totalCopy = totalBoardCopy(lines.length, formatTotalAmount(lines.length === 0 ? null : stackSum));
@@ -1161,7 +1163,7 @@ export function StackTable({
       <ul className="split-rows">{shown.map((line, index) => {
           const blank = line == null;
           const dropping = line != null && (payingId === line.id || loweringId === line.id);
-          const melt = blank ? null : rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty);
+          const melt = blank ? null : rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty, linePurityFactor(line));
           const money = blank || !line ? null : cardMoneyRow(line.qty, melt);
           const meltFace = blank || !line || !money ? null : faceFor(line.id, money.text);
           const boardInstant = line
@@ -1174,7 +1176,7 @@ export function StackTable({
                   : (meltFace?.instant ?? false)
             : false;
           void introVersion;
-          const layout = line && !dropping ? detailLayout(line.weightLabel, line.description) : null;
+          const layout = line && !dropping ? detailLayout(line.weightLabel, line.description, undefined, linePurityLabel(line)) : null;
           const detailText = layout?.row ?? "";
           const bottomText = dropping ? "" : (meltFace?.text ?? "");
           const holdFixed = (event: { preventDefault: () => void; stopPropagation: () => void }) => {

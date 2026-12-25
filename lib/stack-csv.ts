@@ -1,12 +1,14 @@
+import { linePurityFactor, linePurityLabel } from "@/lib/purity-haggle";
 import { rowMelt, type StackLine } from "@/lib/stack-board";
 
-/** Columns follow the card: metal, item, quantity, weight, the spot used, and the melt. */
+/** Columns follow the card: metal, item, quantity, weight, purity, the spot used, and the melt. */
 export const STACK_CSV_COLUMNS = [
   "Metal",
   "Item",
   "Quantity",
   "Weight",
   "Grams",
+  "Purity",
   "Spot USD per troy oz",
   "Melt USD",
 ] as const;
@@ -40,6 +42,10 @@ function quoteFor(quotes: readonly StackCsvQuote[], symbol: string): number | nu
   return quote && Number.isFinite(quote.usdPerTroyOz) ? quote.usdPerTroyOz : null;
 }
 
+function lineMeltUsd(spot: number | null, line: StackLine): number | null {
+  return rowMelt(spot, line.grams, line.qty, linePurityFactor(line));
+}
+
 /**
  * UTF-8 with a BOM and CRLF, so Excel and Google Sheets open the columns cleanly.
  * An empty stack is still a valid sheet: the header and a zero Total, and nothing else.
@@ -47,13 +53,14 @@ function quoteFor(quotes: readonly StackCsvQuote[], symbol: string): number | nu
 export function stackToCsv(lines: readonly StackLine[], quotes: readonly StackCsvQuote[]): string {
   const body = lines.map((line) => {
     const spot = quoteFor(quotes, line.symbol);
-    const melt = rowMelt(spot, line.grams, line.qty);
+    const melt = lineMeltUsd(spot, line);
     return [
       line.mark,
       line.description,
       String(Math.round(line.qty)),
       line.weightLabel,
       csvNumber(line.grams, 7),
+      linePurityLabel(line),
       spot == null ? "" : csvNumber(spot, 4),
       melt == null ? "" : csvNumber(melt, 2),
     ];
@@ -61,10 +68,10 @@ export function stackToCsv(lines: readonly StackLine[], quotes: readonly StackCs
   const quantity = lines.reduce((sum, line) => sum + Math.round(line.qty), 0);
   const meltTotal = lines.reduce((sum, line) => {
     const spot = quoteFor(quotes, line.symbol);
-    const melt = rowMelt(spot, line.grams, line.qty);
+    const melt = lineMeltUsd(spot, line);
     return sum + (melt == null ? 0 : Math.round(melt * 100) / 100);
   }, 0);
-  const total = ["Total", "", String(quantity), "", "", "", String(meltTotal)];
+  const total = ["Total", "", String(quantity), "", "", "", "", String(meltTotal)];
   const rows = [STACK_CSV_COLUMNS, ...body, total].map((row) => row.map(csvField).join(","));
   return `\uFEFF${rows.join("\r\n")}\r\n`;
 }

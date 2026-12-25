@@ -128,9 +128,16 @@ export function commitDescription(original: string, typed: string, cap: number):
   return composeDescription(next, purity, cap);
 }
 
-export function detailLayout(weightLabel: string, description: string, width = FLAP_DETAIL): DetailLayout {
+export function detailLayout(
+  weightLabel: string,
+  description: string,
+  width = FLAP_DETAIL,
+  purityMark = "",
+): DetailLayout {
   const weight = fittedWeight(weightLabel, description, width);
-  const { words, purity } = splitDetailWords(description);
+  const split = splitDetailWords(description);
+  const words = split.words;
+  const purity = purityMark || split.purity;
   const cap = nameRoom(weight, purity, width);
   const shown = [...words].slice(0, cap).join("");
   const col = { at: 1 };

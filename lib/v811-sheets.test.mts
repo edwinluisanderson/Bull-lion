@@ -53,12 +53,12 @@ function unzipStored(bytes: Uint8Array): Map<string, string> {
 }
 
 test("v8.11 preview badge uses round 4", () => {
-  assert.equal(APP_VERSION, "v8.12");
-  assert.equal(PREVIEW_ROUND, 3);
-  assert.equal(APP_PREVIEW_VERSION, "v8.12-3");
-  assert.equal(appVersionBadge("preview"), "v8.12-3");
-  assert.equal(appVersionBadge("production"), "v8.12");
-  assert.equal(appVersionBadge(""), "v8.12");
+  assert.equal(APP_VERSION, "v8.13");
+  assert.equal(PREVIEW_ROUND, 4);
+  assert.equal(APP_PREVIEW_VERSION, "v8.13-4");
+  assert.equal(appVersionBadge("preview"), "v8.13-4");
+  assert.equal(appVersionBadge("production"), "v8.13");
+  assert.equal(appVersionBadge(""), "v8.13");
 });
 
 test("the public spot CSV lists all five metals in troy-ounce USD", () => {
@@ -171,9 +171,9 @@ test("Google Sheets workbooks import live spots without an _xlfn prefix", () => 
   assert.equal(live.includes("_xlfn."), false);
   assert.equal(stack.includes("_xlfn."), false);
   assert.match(stack, /INDEX\('Live Spot Prices'!\$B\$2:\$B\$6,MATCH\(&quot;Gold&quot;/);
-  assert.match(stack, /<c r="F3"><f>[^<]+<\/f><v>3760\.55<\/v><\/c>/);
-  assert.match(stack, /<c r="G3"><f>IF\(F3=&quot;&quot;,&quot;&quot;,F3\*E3\/31\.1034768\*C3\)<\/f><v>3760\.55<\/v><\/c>/);
-  assert.match(stack, /<c r="G4"><f>SUM\(G3:G3\)<\/f><v>3760\.55<\/v><\/c>/);
+  assert.match(stack, /<c r="G3"><f>[^<]+<\/f><v>3760\.55<\/v><\/c>/);
+  assert.match(stack, /<c r="H3"><f>IF\(G3=&quot;&quot;,&quot;&quot;,G3\*E3\/31\.1034768\*C3\*1\)<\/f><v>3760\.55<\/v><\/c>/);
+  assert.match(stack, /<c r="H4"><f>SUM\(H3:H3\)<\/f><v>3760\.55<\/v><\/c>/);
 });
 
 test("Google Sheets falls back to bull-lion.app when origin is missing", () => {

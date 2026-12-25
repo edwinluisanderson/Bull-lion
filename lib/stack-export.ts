@@ -1,3 +1,4 @@
+import { linePurityFactor, linePurityLabel } from "@/lib/purity-haggle";
 import { rowMelt, type StackLine } from "@/lib/stack-board";
 import { STACK_CSV_COLUMNS, stackToCsv, type StackCsvQuote } from "@/lib/stack-csv";
 import { exportFilename } from "@/lib/export-name";
@@ -61,6 +62,10 @@ function quoteFor(quotes: readonly StackCsvQuote[], symbol: string): number | nu
   return quote && Number.isFinite(quote.usdPerTroyOz) ? quote.usdPerTroyOz : null;
 }
 
+function lineMeltUsd(spot: number | null, line: StackLine): number | null {
+  return rowMelt(spot, line.grams, line.qty, linePurityFactor(line));
+}
+
 function money(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return "";
   return String(Number(value.toFixed(2)));
@@ -94,23 +99,24 @@ export function spotCsvUrl(origin?: string | null): string {
 export function stackSheetRows(lines: readonly StackLine[], quotes: readonly StackCsvQuote[]): string[][] {
   const body = lines.map((line) => {
     const spot = quoteFor(quotes, line.symbol);
-    const melt = rowMelt(spot, line.grams, line.qty);
+    const melt = lineMeltUsd(spot, line);
     return [
       line.mark,
       line.description,
       String(Math.round(line.qty)),
       line.weightLabel,
       String(line.grams),
+      linePurityLabel(line),
       spot == null ? "" : String(spot),
       money(melt),
     ];
   });
   const quantity = lines.reduce((sum, line) => sum + Math.round(line.qty), 0);
   const meltTotal = lines.reduce((sum, line) => {
-    const melt = rowMelt(quoteFor(quotes, line.symbol), line.grams, line.qty);
+    const melt = lineMeltUsd(quoteFor(quotes, line.symbol), line);
     return sum + (melt == null ? 0 : Math.round(melt * 100) / 100);
   }, 0);
-  return [[...STACK_CSV_COLUMNS], ...body, ["Total", "", String(quantity), "", "", "", money(meltTotal)]];
+  return [[...STACK_CSV_COLUMNS], ...body, ["Total", "", String(quantity), "", "", "", "", money(meltTotal)]];
 }
 
 function xml(value: string): string {
@@ -229,7 +235,8 @@ function sheetsStackRows(
   const body: SheetCell[][] = lines.map((line, index) => {
     const row = index + 3;
     const spot = quoteFor(quotes, line.symbol);
-    const melt = rowMelt(spot, line.grams, line.qty);
+    const melt = lineMeltUsd(spot, line);
+    const purity = linePurityFactor(line);
     const name = metalName(line.symbol);
     const spotCell: SheetCell =
       name == null
@@ -245,7 +252,7 @@ function sheetsStackRows(
         ? { kind: melt == null ? "text" : "number", value: money(melt) }
         : {
             kind: "formula",
-            formula: `IF(F${row}="","",F${row}*E${row}/${TROY_OUNCE_GRAMS}*C${row})`,
+            formula: `IF(G${row}="","",G${row}*E${row}/${TROY_OUNCE_GRAMS}*C${row}*${purity})`,
             cached: money(melt),
             cachedKind: melt == null ? "empty" : "number",
           };
@@ -255,21 +262,23 @@ function sheetsStackRows(
       { kind: "number", value: String(Math.round(line.qty)) },
       { kind: "text", value: line.weightLabel },
       { kind: "number", value: String(line.grams) },
+      { kind: "text", value: linePurityLabel(line) },
       spotCell,
       meltCell,
     ];
   });
   const quantity = lines.reduce((sum, line) => sum + Math.round(line.qty), 0);
   const meltTotal = lines.reduce((sum, line) => {
-    const melt = rowMelt(quoteFor(quotes, line.symbol), line.grams, line.qty);
+    const melt = lineMeltUsd(quoteFor(quotes, line.symbol), line);
     return sum + (melt == null ? 0 : Math.round(melt * 100) / 100);
   }, 0);
   const lastDataRow = Math.max(3, lines.length + 2);
-  const totalFormula = lines.length === 0 ? "0" : `SUM(G3:G${lastDataRow})`;
+  const totalFormula = lines.length === 0 ? "0" : `SUM(H3:H${lastDataRow})`;
   const total: SheetCell[] = [
     { kind: "text", value: "Total" },
     { kind: "text", value: "" },
     { kind: "number", value: String(quantity) },
+    { kind: "text", value: "" },
     { kind: "text", value: "" },
     { kind: "text", value: "" },
     { kind: "text", value: "" },

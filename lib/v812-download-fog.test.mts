@@ -67,12 +67,12 @@ afterEach(() => {
 });
 
 test("v8.12 preview badge uses round 3", () => {
-  assert.equal(APP_VERSION, "v8.12");
-  assert.equal(PREVIEW_ROUND, 3);
-  assert.equal(APP_PREVIEW_VERSION, "v8.12-3");
-  assert.equal(appVersionBadge("preview"), "v8.12-3");
-  assert.equal(appVersionBadge("production"), "v8.12");
-  assert.equal(appVersionBadge(""), "v8.12");
+  assert.equal(APP_VERSION, "v8.13");
+  assert.equal(PREVIEW_ROUND, 4);
+  assert.equal(APP_PREVIEW_VERSION, "v8.13-4");
+  assert.equal(appVersionBadge("preview"), "v8.13-4");
+  assert.equal(appVersionBadge("production"), "v8.13");
+  assert.equal(appVersionBadge(""), "v8.13");
 });
 
 test("the download clip and CC0 credit file are in public/sounds", () => {

@@ -135,9 +135,9 @@ test("downloads keep one card row and a full-precision total", () => {
   const rows = stackSheetRows([line], [{ symbol: "XAU", usdPerTroyOz: 3760.55 }]);
   assert.equal(rows.length, 3);
   assert.equal(rows[1]?.[1], "Maple");
-  assert.equal(rows[1]?.[6], "3760.55");
+  assert.equal(rows[1]?.[7], "3760.55");
   assert.equal(rows[2]?.[0], "Total");
-  assert.equal(rows[2]?.[6], "3760.55");
+  assert.equal(rows[2]?.[7], "3760.55");
   const labels = stackExportChoices().map((choice) => choice.label);
   assert.deepEqual(labels, [
     "CSV",
