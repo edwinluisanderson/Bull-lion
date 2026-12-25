@@ -15,11 +15,11 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 11", () => {
+test("v8.14 preview badge uses round 12", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 11);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-11");
-  assert.equal(appVersionBadge("preview"), "v8.14-11");
+  assert.equal(PREVIEW_ROUND, 12);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-12");
+  assert.equal(appVersionBadge("preview"), "v8.14-12");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });
@@ -120,6 +120,19 @@ test("bubble-push drag reads the whole list and keeps a short sideways drift", (
   assert.match(css, /scale\(1\.04\)/);
   assert.match(css, /lift-pop 280ms/);
   assert.match(card, /onReorderMove\?\.\(id, event\.clientY, event\.clientX\)/);
+});
+
+test("locked Edit swipe lights the Option A white-ice core above the crystal and below the quill", () => {
+  assert.match(well, /qz-edit-lock-core/);
+  assert.match(well, /qz-edit-lock-rim/);
+  assert.match(card, /is-edit-locked/);
+  assert.match(css, /\.stack-swipe \.mock-slot \.qz > \.qz-edit-lock-core,[\s\S]*?z-index:\s*1/);
+  assert.match(css, /mix-blend-mode:\s*screen/);
+  assert.match(css, /rgba\(255, 255, 255, 1\) 0%/);
+  assert.match(css, /rgba\(240, 250, 255, 0\.78\)/);
+  assert.match(css, /\.stack-swipe \.mock-slot \.qz > \.stack-swipe-edit\.is-flush \{[\s\S]*?z-index:\s*2/);
+  assert.match(card, /hideEditQuillIfShut/);
+  assert.match(card, /280/);
 });
 
 test("page floor gives and springs back without moving the interim stop", () => {

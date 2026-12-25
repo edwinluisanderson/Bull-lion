@@ -10,6 +10,8 @@ export function QuartzWell({ id, children }: { id: string; lit?: boolean; childr
   return (
     <span className="qz" data-lit="true">
       <span className="qz-svg is-lit" dangerouslySetInnerHTML={{ __html: wellMarkup(`${safe}L`, true) }} />
+      <span className="qz-edit-lock-core" aria-hidden="true" />
+      <span className="qz-edit-lock-rim" aria-hidden="true" />
       {children}
     </span>
   );

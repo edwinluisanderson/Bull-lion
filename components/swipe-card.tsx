@@ -458,11 +458,12 @@ export function SwipeCard({
     const face = faceRef.current;
     if (card) {
       card.classList.toggle("is-raised", Math.abs(px) > 0.5);
-      card.classList.toggle("is-edit", px < -0.5);
+      card.classList.toggle("is-edit", px < 0);
       card.classList.add("qz-on", "qz-lit");
       card.classList.remove("qz-rest");
-      if (px > 0.5) card.classList.remove("is-edit-closing");
-      if (Math.abs(px) <= 0.5 && !card.classList.contains("is-edit-closing")) {
+      if (px < 0) card.classList.add("is-edit-closing");
+      if (px > 0.5) card.classList.remove("is-edit-closing", "is-edit", "is-edit-locked");
+      if (px >= 0 && px <= 0.5 && !card.classList.contains("is-edit-closing")) {
         card.classList.remove("qz-on", "is-edit");
         card.classList.add("qz-lit");
       }
@@ -566,7 +567,8 @@ export function SwipeCard({
         if (card && face && ease) {
           springing.current = true;
           card.classList.add("is-raised");
-          if (editOpen) card.classList.add("is-edit");
+          if (editOpen) card.classList.add("is-edit", "is-edit-closing");
+          card.classList.remove("is-edit-locked");
           face.style.transition = "transform 160ms ease-out";
           face.style.transform = "translateX(0px)";
           card.style.setProperty("--swipe", "0px");
@@ -592,6 +594,10 @@ export function SwipeCard({
     if (animate) springSide.current = sideNow === "edit" ? "edit" : "delete";
     const card = cardRef.current;
     const face = faceRef.current;
+    if (animate && card && sideNow === "edit") {
+      card.classList.add("is-edit", "is-edit-closing");
+      card.classList.remove("is-edit-locked");
+    }
     if (animate && face) {
       // The drag already painted this transform. Only retarget it. A class
       // change or a --swipe write here recalculates the whole card before paint.
@@ -708,8 +714,12 @@ export function SwipeCard({
     replaySettle.current = true;
     releaseGestureClick();
     if (closing) {
-      setClosing(false);
-      event.currentTarget.classList.remove("is-edit-closing");
+      const face = faceRef.current;
+      const tx = face ? new DOMMatrix(getComputedStyle(face).transform).m41 : 0;
+      if (tx >= 0) {
+        setClosing(false);
+        event.currentTarget.classList.remove("is-edit-closing");
+      }
     }
     phase.current = freshLockDrag(open ? side : editOpen ? -side : 0);
     const node = event.currentTarget;
@@ -801,7 +811,7 @@ export function SwipeCard({
       const host = cardRef.current;
       if (host) {
         host.classList.add("qz-on", "qz-lit");
-        host.classList.remove("qz-rest", "is-edit-closing", "is-edit");
+        host.classList.remove("qz-rest", "is-edit-closing", "is-edit", "is-edit-locked");
       }
       state.mode = "lift";
       state.axis = "undecided";
@@ -837,6 +847,17 @@ export function SwipeCard({
     };
   }, [open, editOpen, editMode]);
 
+  function hideEditQuillIfShut(host: HTMLElement | null) {
+    const face = faceRef.current;
+    const tx = face ? new DOMMatrix(getComputedStyle(face).transform).m41 : 0;
+    if (Math.abs(tx) > 0.5) {
+      window.clearTimeout(editCloseTimer.current);
+      editCloseTimer.current = window.setTimeout(() => hideEditQuillIfShut(cardRef.current), 40);
+      return;
+    }
+    hideEditQuill(host);
+  }
+
   function hideEditQuill(host: HTMLElement | null) {
     window.clearTimeout(editCloseTimer.current);
     editCloseTimer.current = 0;
@@ -846,7 +867,7 @@ export function SwipeCard({
     setEditOpen(false);
     setEditMode(false);
     if (host) {
-      host.classList.remove("is-edit", "is-edit-closing", "is-edit-mode", "is-raised", "qz-on");
+      host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-raised", "qz-on");
       host.classList.add("qz-lit");
       host.style.setProperty("--swipe", "0px");
     }
@@ -865,7 +886,7 @@ export function SwipeCard({
     springSide.current = "edit";
     if (host) {
       host.classList.add("is-edit", "is-edit-closing", "is-raised", "qz-on", "qz-lit");
-      host.classList.remove("is-edit-mode", "qz-rest");
+      host.classList.remove("is-edit-mode", "is-edit-locked", "qz-rest");
     }
     if (ease && face) {
       springing.current = true;
@@ -874,7 +895,7 @@ export function SwipeCard({
       face.style.transform = "translateX(0px)";
       host?.style.setProperty("--swipe", "0px");
       window.clearTimeout(editCloseTimer.current);
-      editCloseTimer.current = window.setTimeout(() => hideEditQuill(cardRef.current), 180);
+      editCloseTimer.current = window.setTimeout(() => hideEditQuillIfShut(cardRef.current), 280);
     } else {
       hideEditQuill(host);
       if (face) {
@@ -916,7 +937,7 @@ export function SwipeCard({
   }
 
   const liveSwipe = drag.current.mode === "swipe" ? drag.current.offset : shown;
-  const editing = !editMode && (liveSwipe < -0.5 || editOpen || (closing && springSide.current === "edit"));
+  const editing = !editMode && (liveSwipe < 0 || editOpen || (closing && springSide.current === "edit"));
   const liveDragging = dragging || drag.current.mode === "swipe";
   const alarm = leaving ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
   const holeWell = reorderRole === "hole";
@@ -1008,7 +1029,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${Math.abs(liveSwipe) > 0.5 || editOpen || editMode || leaving || closing ? " is-raised" : ""}${editing ? " is-edit" : ""}${editMode ? " is-edit-mode" : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}`}
+      className={`stack-swipe${Math.abs(liveSwipe) > 0.5 || editOpen || editMode || leaving || closing ? " is-raised" : ""}${editing ? " is-edit" : ""}${editMode ? " is-edit-mode" : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
@@ -1122,6 +1143,8 @@ export function SwipeCard({
             if (editModeRef.current) return;
             const face = faceRef.current;
             const host = cardRef.current;
+            const tx = face ? new DOMMatrix(getComputedStyle(face).transform).m41 : 0;
+            if (Math.abs(tx) > 0.5) return;
             if (host && !open) host.style.setProperty("--swipe", "0px");
             if (face) {
               face.style.transition = "";

@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 11", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 12", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(11);
+  expect(PREVIEW_ROUND).toBe(12);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -925,9 +925,10 @@ test("Edit quill stays visible until a closing card finishes sliding shut", asyn
   if (!otherBox) throw new Error("missing other card");
   await page.mouse.move(otherBox.x + otherBox.width * 0.45, otherBox.y + otherBox.height / 2);
   await page.mouse.down();
-  await page.mouse.move(otherBox.x + otherBox.width * 0.45 - 24, otherBox.y + otherBox.height / 2, { steps: 3 });
   const handoffA = await quillShown(card);
   expect(Math.abs(handoffA.swipe)).toBeGreaterThan(1);
+  expect(handoffA.visible).toBe(true);
+  await page.mouse.move(otherBox.x + otherBox.width * 0.45 - 24, otherBox.y + otherBox.height / 2, { steps: 3 });
   await page.mouse.move(otherBox.x + otherBox.width * 0.45 - 80, otherBox.y + otherBox.height / 2, { steps: 4 });
   const handoffB = await quillShown(other);
   expect(handoffA.visible).toBe(true);
@@ -958,6 +959,150 @@ test("Edit quill stays visible until a closing card finishes sliding shut", asyn
   await page.mouse.up();
   await page.waitForTimeout(240);
   expect((await quillShown(card)).visible).toBe(false);
+});
+
+async function lockGlow(card: ReturnType<Page["locator"]>) {
+  return card.evaluate((node) => {
+    const core = node.querySelector(".qz-edit-lock-core");
+    const rim = node.querySelector(".qz-edit-lock-rim");
+    const edit = node.querySelector(".stack-swipe-edit");
+    const coreStyle = core instanceof HTMLElement ? getComputedStyle(core) : null;
+    const rimStyle = rim instanceof HTMLElement ? getComputedStyle(rim) : null;
+    const editStyle = edit instanceof HTMLElement ? getComputedStyle(edit) : null;
+    const editBox = edit instanceof HTMLElement ? edit.getBoundingClientRect() : null;
+    return {
+      locked: node.classList.contains("is-edit-locked"),
+      core: coreStyle?.display ?? "none",
+      rim: rimStyle?.display ?? "none",
+      blend: coreStyle?.mixBlendMode ?? "",
+      coreZ: coreStyle ? Number.parseInt(coreStyle.zIndex, 10) : -1,
+      editZ: editStyle ? Number.parseInt(editStyle.zIndex, 10) : -1,
+      rimShadow: rimStyle?.boxShadow ?? "",
+      editX: editBox?.x ?? 0,
+      editY: editBox?.y ?? 0,
+    };
+  });
+}
+
+test("Option A white-ice glow turns on only after the Edit swipe locks open", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const rest = await lockGlow(card);
+  expect(rest.core).toBe("none");
+  expect(rest.rim).toBe("none");
+
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 24, box.y + box.height / 2, { steps: 4 });
+  const partial = await lockGlow(card);
+  expect(partial.locked).toBe(false);
+  expect(partial.core).toBe("none");
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  await page.waitForTimeout(220);
+  await expect(card).toHaveClass(/is-edit-locked/);
+  const locked = await lockGlow(card);
+  expect(locked.core).toBe("block");
+  expect(locked.rim).toBe("block");
+  expect(locked.blend).toBe("screen");
+  expect(locked.coreZ).toBe(1);
+  expect(locked.editZ).toBeGreaterThan(1);
+  expect(locked.rimShadow).toContain("240, 250, 255");
+
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(40);
+  const closing = await lockGlow(card);
+  expect(closing.core).toBe("none");
+  await page.waitForTimeout(320);
+  const shut = await lockGlow(card);
+  expect(shut.core).toBe("none");
+  expect(shut.locked).toBe(false);
+
+  const again = await card.boundingBox();
+  if (!again) throw new Error("missing card");
+  await page.mouse.move(again.x + again.width * 0.5, again.y + again.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(again.x + again.width * 0.5 + 80, again.y + again.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-raised/);
+  expect((await lockGlow(card)).core).toBe("none");
+});
+
+test("Edit quill stays visible through swipe-shut, mid-close press, Delete swipe, and reorder lift", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  await page.waitForTimeout(220);
+  const openBox = await card.boundingBox();
+  if (!openBox) throw new Error("missing open card");
+  await page.mouse.move(openBox.x + openBox.width * 0.35, openBox.y + openBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(openBox.x + openBox.width * 0.35 + 36, openBox.y + openBox.height / 2, { steps: 4 });
+  const draggingShut = await quillShown(card);
+  expect(draggingShut.swipe).toBeLessThan(0);
+  expect(draggingShut.visible).toBe(true);
+  await page.mouse.up();
+  await page.waitForTimeout(40);
+  const released = await quillShown(card);
+  if (released.swipe < -0.5) expect(released.visible).toBe(true);
+  await page.waitForTimeout(320);
+  expect((await quillShown(card)).visible).toBe(false);
+
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  await page.waitForTimeout(220);
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(40);
+  const mid = await quillShown(card);
+  expect(mid.swipe).toBeLessThan(-1);
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height / 2);
+  await page.mouse.down();
+  const pressed = await quillShown(card);
+  expect(pressed.swipe).toBeLessThan(0);
+  expect(pressed.visible).toBe(true);
+  await page.mouse.up();
+  await page.waitForTimeout(320);
+  expect((await quillShown(card)).visible).toBe(false);
+
+  const rest = await card.boundingBox();
+  if (!rest) throw new Error("missing card");
+  await page.mouse.move(rest.x + rest.width * 0.5, rest.y + rest.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rest.x + rest.width * 0.5 + 80, rest.y + rest.height / 2, { steps: 8 });
+  expect((await quillShown(card)).visible).toBe(false);
+  await page.mouse.up();
+  await expect(card).toHaveAttribute("data-open", "true");
+  await page.waitForTimeout(220);
+  await page.mouse.click(20, 20);
+  await expect(card).not.toHaveAttribute("data-open", "true");
+  await expect(card).not.toHaveClass(/is-raised/);
+
+  const liftBox = await card.boundingBox();
+  if (!liftBox) throw new Error("missing card");
+  await page.mouse.move(liftBox.x + liftBox.width / 2, liftBox.y + liftBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(card).toHaveClass(/is-lifted/);
+  expect((await quillShown(card)).visible).toBe(false);
+  await page.mouse.up();
 });
 
 for (const view of [
