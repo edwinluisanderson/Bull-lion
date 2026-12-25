@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 6", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 7", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(6);
+  expect(PREVIEW_ROUND).toBe(7);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -105,12 +105,14 @@ test("Edit swipe lights the Pack-Ice well and keeps the quill inside a closed ca
     return {
       editHidden: edit instanceof HTMLElement ? getComputedStyle(edit).visibility === "hidden" : true,
       wellHidden: well instanceof HTMLElement ? getComputedStyle(well).display === "none" : true,
+      crystal: !!node.querySelector(".mock-slot svg"),
       editRight: editBox ? editBox.right : 0,
       cardRight: cardBox.right,
     };
   });
   expect(closed.editHidden).toBe(true);
-  expect(closed.wellHidden).toBe(true);
+  expect(closed.wellHidden).toBe(false);
+  expect(closed.crystal).toBe(true);
   expect(closed.editRight).toBeLessThanOrEqual(closed.cardRight + 1);
 
   const box = await card.boundingBox();
@@ -455,39 +457,98 @@ async function enterEditMode(page: Page) {
   return card;
 }
 
-test("Edit Mode blocks drag-to-reorder until the quill closes it", async ({ page }) => {
+test("crystal well is the base well on first load", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const wells = await page.evaluate(() =>
+    [...document.querySelectorAll(".stack-swipe")].map((node) => {
+      const slot = node.querySelector(".mock-slot");
+      const svg = slot?.querySelector("svg");
+      return {
+        display: slot instanceof HTMLElement ? getComputedStyle(slot).display : "none",
+        crystal: !!svg,
+        unlit: svg?.innerHTML.includes("#050302") ?? false,
+        metalWell: !!node.querySelector("[data-metal-well], .metal-well"),
+      };
+    }),
+  );
+  expect(wells.length).toBeGreaterThan(1);
+  expect(wells.every((well) => well.display === "block" && well.crystal && well.unlit && !well.metalWell)).toBe(true);
+});
+
+async function holdPointer(page: Page, x: number, y: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(460);
+}
+
+async function holdTouch(page: Page, x: number, y: number) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await page.waitForTimeout(460);
+  return cdp;
+}
+
+test("Edit Mode blocks the editing card and lets another card reorder", async ({ page }) => {
   await seedStack(page);
   await openStack(page);
   const card = await enterEditMode(page);
-  const other = page.locator(".stack-swipe").nth(1);
-  const otherBox = await other.boundingBox();
-  const cardBox = await card.boundingBox();
-  if (!otherBox || !cardBox) throw new Error("missing cards");
-  await page.mouse.move(cardBox.x + cardBox.width * 0.35, cardBox.y + cardBox.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(460);
+  const face = page.locator(".stack-swipe.is-edit-mode .stack-swipe-window");
+  const faceBox = await face.boundingBox();
+  if (!faceBox) throw new Error("missing popped face");
+  await holdPointer(page, faceBox.x + faceBox.width * 0.4, faceBox.y + faceBox.height / 2);
   await expect(card).not.toHaveClass(/is-lifted/);
   await expect(card).toHaveClass(/is-edit-mode/);
-  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
   await page.mouse.up();
   await expect(card).toHaveClass(/is-edit-mode/);
-  await page.mouse.move(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(460);
-  await expect(other).not.toHaveClass(/is-lifted/);
-  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
-  await page.mouse.up();
-  if (await card.evaluate((node) => node.classList.contains("is-edit-mode"))) {
-    await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
-  }
+
+  const other = page.locator(".stack-swipe").nth(1);
+  const otherBox = await other.boundingBox();
+  if (!otherBox) throw new Error("missing other card");
+  await holdPointer(page, otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
   await expect(card).not.toHaveClass(/is-edit-mode/);
-  const again = await card.boundingBox();
-  if (!again) throw new Error("missing card after edit close");
-  await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(320);
-  await expect(card).toHaveClass(/is-lifted/);
+  await expect(other).toHaveClass(/is-lifted/);
   await page.mouse.up();
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+});
+
+test("touch long-press follows the same Edit Mode reorder rule", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const cdp = await context.newCDPSession(page);
+  const y = box.y + box.height / 2;
+  const x0 = box.x + box.width * 0.7;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
+  for (let step = 1; step <= 8; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 - step * 10, y }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(250);
+  const edit = page.getByRole("button", { name: "Edit Gold 1 oz" });
+  const editBox = await edit.boundingBox();
+  if (!editBox) throw new Error("missing edit button");
+  await page.touchscreen.tap(editBox.x + editBox.width / 2, editBox.y + editBox.height / 2);
+  await expect(card).toHaveClass(/is-edit-mode/);
+  const faceBox = await page.locator(".stack-swipe.is-edit-mode .stack-swipe-window").boundingBox();
+  if (!faceBox) throw new Error("missing popped face");
+  const hold = await holdTouch(page, faceBox.x + faceBox.width * 0.4, faceBox.y + faceBox.height / 2);
+  await expect(card).not.toHaveClass(/is-lifted/);
+  await expect(card).toHaveClass(/is-edit-mode/);
+  await hold.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  const other = page.locator(".stack-swipe").nth(1);
+  const otherBox = await other.boundingBox();
+  if (!otherBox) throw new Error("missing other card");
+  const otherHold = await holdTouch(page, otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2);
+  await expect(card).not.toHaveClass(/is-edit-mode/);
+  await expect(other).toHaveClass(/is-lifted/);
+  await otherHold.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await context.close();
 });
 
 for (const view of [

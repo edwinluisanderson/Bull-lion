@@ -4434,8 +4434,18 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   content: none;
 }
 
-.mock-slot,
 .mock-glow { display: none; }
+
+.stack-swipe .mock-slot {
+  display: block;
+  inset: var(--pw);
+  z-index: -1;
+  border-radius: 3px;
+  background: none;
+  box-sizing: border-box;
+  border: 0;
+  box-shadow: none;
+}
 
 .stack-swipe.mock-lifted { z-index: 6; }
 
@@ -4526,6 +4536,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .stack-swipe.is-hole .mock-slot,
 .stack-swipe.is-edit-mode .mock-slot {
   z-index: 2;
+}
+
+.stack-swipe.is-edit-mode {
+  z-index: 8;
 }
 
 .stack-swipe.is-edit-mode .stack-swipe-window {

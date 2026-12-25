@@ -19,6 +19,13 @@ import {
 import { unlockAppAudio } from "@/lib/sound-preload";
 import { QuartzWell } from "@/components/quartz-well";
 import { EditQuill } from "@/components/edit-quill";
+
+let closeActiveEditMode: (() => void) | null = null;
+
+function editingCard(): HTMLElement | null {
+  const node = document.querySelector(".stack-swipe.is-edit-mode");
+  return node instanceof HTMLElement ? node : null;
+}
 import { isDeleteIntent } from "@/lib/editor-keys";
 import {
   BOARD_HOLD_MS,
@@ -680,6 +687,8 @@ export function SwipeCard({
     if (fromEditor(target)) return;
     if (locked || leaving || reordering) return;
     if (drag.current.pointer !== -1) return;
+    const editing = editingCard();
+    if (editing && editing !== event.currentTarget) closeActiveEditMode?.();
     window.setTimeout(() => unlockAppAudio(), 0);
     const side = revealRef.current;
     replaySettle.current = true;
@@ -761,11 +770,11 @@ export function SwipeCard({
     };
     clearHold();
     if (!canReorder || open || reorderRole !== "idle") return;
-    if (document.querySelector(".stack-swipe.is-edit-mode")) return;
+    if (editModeRef.current || event.currentTarget.classList.contains("is-edit-mode")) return;
     holdTimer.current = window.setTimeout(() => {
       const state = drag.current;
       if (state.mode !== "pending" || state.pointer !== pointerId) return;
-      if (document.querySelector(".stack-swipe.is-edit-mode")) return;
+      if (editModeRef.current || cardRef.current?.classList.contains("is-edit-mode")) return;
       const held = holdPhase(
         BOARD_HOLD_MS,
         lastPoint.current.x - state.startX,
@@ -795,6 +804,16 @@ export function SwipeCard({
     onDepart();
   }
 
+  const closeEditWellRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!editMode) return;
+    const close = () => closeEditWellRef.current();
+    closeActiveEditMode = close;
+    return () => {
+      if (closeActiveEditMode === close) closeActiveEditMode = null;
+    };
+  }, [editMode]);
+
   function closeEditWell() {
     const host = cardRef.current;
     const face = faceRef.current;
@@ -817,6 +836,9 @@ export function SwipeCard({
     }
     onClose();
   }
+  useEffect(() => {
+    closeEditWellRef.current = closeEditWell;
+  });
 
   function onLeverClick() {
     if (!leverTapDeletes(performance.now() - drag.current.endedAt)) return;
@@ -828,7 +850,7 @@ export function SwipeCard({
   const liveDragging = dragging || drag.current.mode === "swipe";
   const alarm = leaving ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
   const holeWell = reorderRole === "hole";
-  const wellOn = Math.abs(shown) > 0.5 || dragging || editOpen || editMode || leaving || closing || reorderRole === "lifted" || reorderRole === "settling" || holeWell;
+  const wellOn = true;
   const reorderingWell = reorderRole === "lifted" || reorderRole === "settling" || holeWell;
   const wellLit = reorderingWell || ((editOpen || editMode) && !leaving && !closing);
 
@@ -959,7 +981,7 @@ export function SwipeCard({
         </>
       ) : null}
       <span className="mock-plate" aria-hidden="true" />
-      <span className="mock-slot">
+      <span className="mock-slot" data-base-well="crystal">
         <QuartzWell id={id} lit={wellLit}>
           {(editing || editMode) && !reorderingWell ? (
             <button
