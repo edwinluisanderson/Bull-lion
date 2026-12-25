@@ -45,9 +45,9 @@ const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.
 
 test("v8.13 preview badge uses round 4", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 4);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-4");
-  assert.equal(appVersionBadge("preview"), "v8.14-4");
+  assert.equal(PREVIEW_ROUND, 5);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-5");
+  assert.equal(appVersionBadge("preview"), "v8.14-5");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });

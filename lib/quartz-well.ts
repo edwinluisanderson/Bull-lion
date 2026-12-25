@@ -170,9 +170,10 @@ export function quartzSVG({
   const r = rng(seed * 13 + 1);
   const cores = lit
     ? [
-        { x: 98, y: 28, r: 50, k: 0.9 },
-        { x: 216, y: 18, r: 64, k: 1.1 },
-        { x: 303, y: 30, r: 44, k: 0.75 },
+        { x: 34, y: 24, r: 62, k: 1.05 },
+        { x: 128, y: 22, r: 64, k: 1.05 },
+        { x: 224, y: 22, r: 64, k: 1.05 },
+        { x: 308, y: 24, r: 62, k: 1.0 },
       ]
     : [];
   const glowAt = (x: number, y: number) =>

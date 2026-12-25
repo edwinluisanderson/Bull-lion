@@ -159,6 +159,7 @@ export function SwipeCard({
   const [closing, setClosing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const editModeRef = useRef(false);
   const springSide = useRef<"delete" | "edit" | null>(null);
   const breathStart = useRef<number | null>(null);
   const breathAligned = useRef(false);
@@ -377,6 +378,7 @@ export function SwipeCard({
       springSide.current = "edit";
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setClosing(true);
       setEditOpen(false);
+      editModeRef.current = false;
       setEditMode(false);
     };
     document.addEventListener("pointerdown", close);
@@ -798,6 +800,7 @@ export function SwipeCard({
     drag.current.mode = "idle";
     setOffset(0);
     setEditOpen(false);
+    editModeRef.current = false;
     setEditMode(false);
     setClosing(false);
     springSide.current = null;
@@ -965,10 +968,11 @@ export function SwipeCard({
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                if (editMode) {
+                if (editModeRef.current || editMode) {
                   closeEditWell();
                   return;
                 }
+                editModeRef.current = true;
                 setEditMode(true);
                 setEditOpen(true);
                 setOffset(0);
@@ -1035,6 +1039,7 @@ export function SwipeCard({
           onTransitionEnd={(event) => {
             if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
             if (drag.current.mode === "swipe" || drag.current.mode === "pending" || drag.current.mode === "lift") return;
+            if (editModeRef.current) return;
             const face = faceRef.current;
             const host = cardRef.current;
             if (host && !open) host.style.setProperty("--swipe", "0px");

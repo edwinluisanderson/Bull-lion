@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 4", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 5", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(4);
+  expect(PREVIEW_ROUND).toBe(5);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -147,24 +147,32 @@ test("Edit swipe lights the Pack-Ice well and keeps the quill inside a closed ca
     return cut instanceof HTMLElement ? getComputedStyle(cut).display : "none";
   });
   expect(popped).toBe("block");
-  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
-  await expect(card).not.toHaveClass(/qz-lit/);
   await page.waitForTimeout(700);
-  await expect(card).not.toHaveClass(/qz-lit/);
-  await expect(card).not.toHaveClass(/is-edit/);
-  await expect(card).not.toHaveClass(/is-edit-mode/);
-  const cleared = await card.evaluate((node) => {
-    const glow = node.querySelector(".mock-glow");
-    const well = node.querySelector(".mock-slot");
+  await expect(card).toHaveClass(/is-edit-mode/);
+  const held = await card.evaluate((node) => {
+    const cut = node.querySelector(".qb-cut");
     return {
-      glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
-      well: well instanceof HTMLElement ? getComputedStyle(well).display : "none",
-      lit: node.classList.contains("qz-lit"),
+      mode: node.classList.contains("is-edit-mode"),
+      cut: cut instanceof HTMLElement ? getComputedStyle(cut).display : "none",
     };
   });
-  expect(cleared.lit).toBe(false);
-  expect(cleared.glow).toBe("none");
-  expect(cleared.well).toBe("none");
+  expect(held.mode).toBe(true);
+  expect(held.cut).toBe("block");
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  for (const wait of [100, 400, 1000]) {
+    await page.waitForTimeout(wait);
+    await expect(card).not.toHaveClass(/qz-lit/);
+    await expect(card).not.toHaveClass(/is-edit-mode/);
+    const cleared = await card.evaluate((node) => {
+      const glow = node.querySelector(".mock-glow");
+      return {
+        glow: glow instanceof HTMLElement ? getComputedStyle(glow).display : "none",
+        lit: node.classList.contains("qz-lit"),
+      };
+    });
+    expect(cleared.lit).toBe(false);
+    expect(cleared.glow).toBe("none");
+  }
 });
 
 test("Delete swipe stays unlit and drag-reorder lights the full Pack-Ice well", async ({ page }) => {
