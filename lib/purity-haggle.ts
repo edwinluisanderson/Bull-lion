@@ -20,6 +20,8 @@ export const HAGGLE_SHUTTLE_FAR_PX = 130;
 export const GOLD_SETTLE_MS = 1300;
 export const PURITY_CROSSFADE_MS = 1000;
 export const PURITY_FACE_HOLD_MS = 6000;
+/** Hold the turning nickname steady after release before the first crossfade. */
+export const PURITY_RELEASE_BEAT_MS = 750;
 
 export type PurityStop = {
   label: string;
@@ -256,6 +258,11 @@ export function purityPercentLabel(symbol: string, factor: number): string | nul
 export function purityFaceAlternates(symbol: string, factor: number): boolean {
   if (symbol === "XAU") return true;
   return purityPercentLabel(symbol, factor) != null;
+}
+
+/** While the Purity dial is popped, silver and copper show the percent nickname. Gold stays on karat. */
+export function purityTurnShowsPercent(symbol: string, factor: number): boolean {
+  return symbol !== "XAU" && purityPercentLabel(symbol, factor) != null;
 }
 
 export function purityLed(symbol: string, factor: number): "emerald" | "amber" | "ember" {

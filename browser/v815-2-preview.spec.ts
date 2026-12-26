@@ -4,6 +4,8 @@ test("gold purity crossfades to fineness without a dark blink", async ({ page })
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "karat");
+  await page.waitForTimeout(400);
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "karat");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
   const overlap = await page.locator('[data-unit="purity"] .mk-pane').count();
   expect(overlap).toBeGreaterThanOrEqual(1);

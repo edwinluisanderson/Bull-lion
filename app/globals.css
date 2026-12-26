@@ -500,6 +500,7 @@ button,
   cursor: pointer;
   place-items: center;
   touch-action: pan-y;
+  scroll-margin: 0;
 }
 
 /* The drawn coin scales with the notch and stays centered in the 44px button.
@@ -2494,6 +2495,7 @@ html[data-ball="cobalt"] .pull-ball {
   cursor: pointer;
   place-items: center;
   touch-action: pan-y;
+  scroll-margin: 0;
 }
 
 .stack-download:active {
@@ -7560,6 +7562,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     radial-gradient(circle at 40% 35%, #3a3128 0%, #241c14 55%, #120c07 100%);
 }
 .mk-led[data-pos="tl"] { left: 3px; top: 3px; }
+.mk-bezel > .mk-led[data-pos="tl"] { left: 6.5px; top: 6.5px; }
 
 /* tighter plate bottom */
 .nameplate.melt-plate { padding-bottom: 26px; }

@@ -12,6 +12,7 @@ import {
   LONG_PRESS_MS,
   PURITY_CROSSFADE_MS,
   PURITY_FACE_HOLD_MS,
+  PURITY_RELEASE_BEAT_MS,
   TAP_TRAVEL_PX,
   finePurityStop,
   formatHaggle,
@@ -28,6 +29,7 @@ import {
   purityFaceAlternates,
   purityLed,
   purityPercentLabel,
+  purityTurnShowsPercent,
   purityStopAt,
   purityStops,
   stepHaggle,
@@ -131,13 +133,23 @@ export function NixieWindow({
         data-face={face}
         style={crossfade ? { opacity: crossfade.outOpacity } : undefined}
       >
-        <PaneBody cells={cells} leds={crossfade ? [] : leds} />
+        <PaneBody cells={cells} />
       </span>
       {crossfade ? (
         <span className={incomingClass} data-face={crossfade.face} style={{ opacity: crossfade.inOpacity }}>
-          <PaneBody cells={crossfade.cells} leds={leds} />
+          <PaneBody cells={crossfade.cells} />
         </span>
       ) : null}
+      {leds.map((l) => (
+        <i
+          key={l.pos}
+          className="mk-led"
+          data-pos={l.pos}
+          data-lit={l.lit}
+          style={{ "--lvl": l.level ?? 1 } as CSSProperties}
+          aria-hidden="true"
+        />
+      ))}
     </span>
   );
 }
@@ -283,6 +295,7 @@ export function MeltControls({
   }
   const goldVisit = `${symbol}:${purity}:${goldEpoch}:${popped === "purity" ? "pop" : "idle"}`;
   const alternates = purityFaceAlternates(symbol, stop.factor);
+  const turnPercent = purityTurnShowsPercent(symbol, stop.factor);
   void GOLD_SETTLE_MS;
   const [faceVisit, setFaceVisit] = useState(goldVisit);
   const [altFace, setAltFace] = useState(false);
@@ -290,7 +303,7 @@ export function MeltControls({
   const [fadeToAlt, setFadeToAlt] = useState(false);
   if (faceVisit !== goldVisit) {
     setFaceVisit(goldVisit);
-    setAltFace(false);
+    setAltFace(turnPercent);
     setFadeT(null);
     setFadeToAlt(false);
   }
@@ -322,6 +335,7 @@ export function MeltControls({
   const symbolRef = useRef(symbol);
   const stopsRef = useRef(stops);
   const purityLiveRef = useRef(purity);
+  const purityReleased = useRef(false);
   useEffect(() => {
     indexRef.current = liveIndex;
     haggleRef.current = haggle;
@@ -393,7 +407,13 @@ export function MeltControls({
   }, []);
 
   useEffect(() => {
-    if (!alternates || popped === "purity") return;
+    if (popped === "purity") {
+      purityReleased.current = true;
+      return;
+    }
+    if (!alternates) return;
+    const delay = purityReleased.current ? PURITY_RELEASE_BEAT_MS : 0;
+    purityReleased.current = false;
     let holdTimer = 0;
     let frame = 0;
     let fadeStart = 0;
@@ -417,7 +437,6 @@ export function MeltControls({
       frame = window.requestAnimationFrame(tick);
     };
     const firstToAlt = symbol === "XAU";
-    const delay = symbol === "XAU" ? 0 : PURITY_FACE_HOLD_MS;
     holdTimer = window.setTimeout(() => startFade(firstToAlt), delay);
     return () => {
       cancelled = true;
@@ -605,7 +624,15 @@ export function MeltControls({
   const altLabel = symbol === "XAU" ? goldDecimalLabel(stop.factor) : (percentLabel ?? stop.label);
   const visibleAlt = fadeT == null ? altFace : fadeToAlt;
   const purityLabelText =
-    symbol === "XAU" ? (showingGoldDecimal ? altLabel : primaryLabel) : visibleAlt ? altLabel : primaryLabel;
+    fadeT != null
+      ? symbol === "XAU"
+        ? primaryLabel
+        : altFace
+          ? altLabel
+          : primaryLabel
+      : visibleAlt
+        ? altLabel
+        : primaryLabel;
   const primaryCells = purityCells(symbol, stop.label, false, false);
   const altCells = purityCells(symbol, stop.label, symbol === "XAU", percentLabel != null);
   const baseAlt = fadeT == null ? altFace : !fadeToAlt;

@@ -2,11 +2,20 @@
 
 import { useEffect } from "react";
 
-import { floorGap, floorScroll, slideInflation, stackReachFloor } from "@/lib/page-floor";
+import { floorGap, floorScroll, pageReachHeight, slideInflation, stackReachFloor } from "@/lib/page-floor";
 
 let pendingPush = 0;
 /** Extra floor while the Download tray is open, so a short screen can still show the whole tray. */
 let pendingTrayFloor = 0;
+
+function largeViewportPx(): number {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;left:0;top:0;width:0;height:100lvh;visibility:hidden;pointer-events:none";
+  document.documentElement.appendChild(probe);
+  const height = probe.getBoundingClientRect().height;
+  probe.remove();
+  return height;
+}
 
 function layoutBottom(node: HTMLElement): number {
   let y = 0;
@@ -59,7 +68,17 @@ export function syncPageFloor(push = pendingPush, trayFloor = pendingTrayFloor):
   const workshop = document.querySelector(".workshop");
   // The 1.5rem padding is inside .workshop, so the spacer's negative margin cannot cancel it.
   if (workshop instanceof HTMLElement) workshop.style.paddingBottom = long ? "0px" : "";
-  const extra = floorGap(root.scrollHeight - inflation, floor, view);
+  const reachView = pageReachHeight([
+    view,
+    window.innerHeight,
+    document.documentElement.clientHeight,
+    window.visualViewport?.height ?? 0,
+    largeViewportPx(),
+  ]);
+  // Short stacks rest on My Stack's top. Size that tail to the tallest viewport so
+  // the plate can still reach the top stop after the address bar collapses.
+  const gapView = pendingTrayFloor <= 0 && floor <= stackTop + 1 ? Math.max(view, reachView) : view;
+  const extra = floorGap(root.scrollHeight - inflation, floor, gapView);
   if (extra >= 0) spacer.style.height = `${extra}px`;
   else spacer.style.marginBottom = `${extra}px`;
   stackSnap.style.top = `${-pendingPush}px`;
@@ -77,10 +96,12 @@ export function PageFloor() {
     }
     window.addEventListener("resize", apply);
     window.visualViewport?.addEventListener("resize", apply);
+    window.visualViewport?.addEventListener("scroll", apply);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", apply);
       window.visualViewport?.removeEventListener("resize", apply);
+      window.visualViewport?.removeEventListener("scroll", apply);
     };
   }, []);
 

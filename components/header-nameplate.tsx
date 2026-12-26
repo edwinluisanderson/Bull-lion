@@ -101,7 +101,7 @@ export function HeaderNameplate() {
   const [gearPressed, setGearPressed] = useState(false);
   /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
   const [infoPointer, setInfoPointer] = useState(false);
-  const coinScroll = useRef({ x: 0, y: 0, dragged: false });
+  const coinScroll = useRef({ x: 0, y: 0, dragged: false, touch: false, handled: false });
   /** Wide spill, ring, shadow, gap, and rim tint. On from the open tap until the press bottoms out. */
   const [infoRaised, setInfoRaised] = useState(false);
   /** Near-rim ring and spill. Separate from aria-expanded, so they leave with the press, not the plate. */
@@ -205,11 +205,13 @@ export function HeaderNameplate() {
     }, COIN_PRESS_BOTTOM_MS);
   }
   function sinkInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "touch" || event.pointerType === "pen") return;
     infoPress.onPointerDown(event);
     if (event.button !== 0) return;
     armInfoSnap();
   }
   function rejoinInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    if (coinScroll.current.dragged || coinScroll.current.touch) return;
     infoPress.onPointerEnter(event);
     if ((event.buttons & 1) === 0) return;
     armInfoSnap();
@@ -229,6 +231,7 @@ export function HeaderNameplate() {
   function releaseInfoRaised(event: PointerEvent<HTMLButtonElement>) {
     infoPress.onPointerUp(event);
     endInfoSnap();
+    finishCoinTouchTap(event, toggleInfo);
     if (!openRef.current || infoBusy.current || event.button !== 0) return;
     hideInfoLook();
   }
@@ -241,23 +244,35 @@ export function HeaderNameplate() {
    * for its own slide. Reduced motion snaps the plate.
    */
   function noteCoinScrollStart(event: PointerEvent<HTMLButtonElement>) {
-    coinScroll.current = { x: event.clientX, y: event.clientY, dragged: false };
+    const touch = event.pointerType === "touch" || event.pointerType === "pen";
+    coinScroll.current = { x: event.clientX, y: event.clientY, dragged: false, touch, handled: false };
+    // Firefox focuses the coin on touch-down and scrolls it into view, which jumps the page.
+    if (touch) event.preventDefault();
   }
 
   function noteCoinScrollMove(event: PointerEvent<HTMLButtonElement>) {
     if (Math.hypot(event.clientX - coinScroll.current.x, event.clientY - coinScroll.current.y) > 8) {
       coinScroll.current.dragged = true;
+      setInfoPointer(false);
+      setSettingsPointer(false);
+      endInfoSnap();
     }
   }
 
   function coinScrollBlocked() {
-    return coinScroll.current.dragged;
+    return coinScroll.current.dragged || coinScroll.current.handled;
   }
 
   function blockCoinScrollClick(event: { preventDefault: () => void; stopPropagation: () => void }) {
     if (!coinScrollBlocked()) return;
     event.preventDefault();
     event.stopPropagation();
+  }
+
+  function finishCoinTouchTap(event: PointerEvent<HTMLButtonElement>, activate: () => void) {
+    if (!coinScroll.current.touch || coinScroll.current.dragged || event.button !== 0) return;
+    coinScroll.current.handled = true;
+    activate();
   }
 
   function toggleInfo() {
@@ -391,8 +406,17 @@ export function HeaderNameplate() {
               disabled={infoOpen}
               aria-pressed={gearOpen}
               {...coinPressProps(setSettingsPointer)}
-              onPointerDown={noteCoinScrollStart}
+              onPointerDown={(event) => {
+                noteCoinScrollStart(event);
+                if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+                  coinPressProps(setSettingsPointer).onPointerDown(event);
+                }
+              }}
               onPointerMove={noteCoinScrollMove}
+              onPointerUp={(event) => {
+                coinPressProps(setSettingsPointer).onPointerUp(event);
+                finishCoinTouchTap(event, () => setGearOpen((open) => !open));
+              }}
               onClickCapture={blockCoinScrollClick}
               onClick={() => setGearOpen((open) => !open)}
               style={{
