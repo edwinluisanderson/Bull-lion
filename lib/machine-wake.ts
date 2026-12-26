@@ -69,10 +69,10 @@ export function hydrateMachineWake(): void {
 export function wakeMachine(): void {
   if (phase !== "closed") return;
   rememberAwake();
-  markDocumentAwake(true);
   playShutterOpen();
   if (typeof window !== "undefined" && prefersReducedMotion()) {
     phase = "open";
+    markDocumentAwake(true);
     emit();
     return;
   }
@@ -80,6 +80,7 @@ export function wakeMachine(): void {
   emit();
   window.setTimeout(() => {
     phase = "open";
+    markDocumentAwake(true);
     emit();
   }, SHUTTER_ROLL_MS);
 }

@@ -8085,8 +8085,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   filter: none;
 }
 
-html[data-shutter-awake="1"] .brass-shutter.is-closed,
-html[data-shutter-awake="1"] .brass-shutter.is-rolling {
+html[data-shutter-awake="1"] .brass-shutter.is-closed {
   visibility: hidden;
 }
 

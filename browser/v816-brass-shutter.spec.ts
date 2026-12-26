@@ -156,6 +156,66 @@ test("a reel spin also wakes the shutter and the clip respects mute", async ({ p
   expect(audio.bytes).toBe(9661);
 });
 
+test("the first wake keeps the rolling shutter visible while it rolls up", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.waitForSelector(".brass-shutter");
+  await page.evaluate(() => {
+    const host = window as typeof window & {
+      __rollSamples?: { visibility: string; height: number; railTop: number; awake: string | null }[];
+    };
+    host.__rollSamples = [];
+    const tick = () => {
+      const shutter = document.querySelector(".brass-shutter");
+      const rail = document.querySelector(".brass-shutter-rail");
+      if (shutter instanceof HTMLElement && rail instanceof HTMLElement && shutter.getAttribute("data-shutter") === "rolling") {
+        host.__rollSamples!.push({
+          visibility: getComputedStyle(shutter).visibility,
+          height: shutter.getBoundingClientRect().height,
+          railTop: rail.getBoundingClientRect().top,
+          awake: document.documentElement.getAttribute("data-shutter-awake"),
+        });
+      }
+      if (shutter?.getAttribute("data-shutter") !== "open") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await pullLever(page);
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+  const samples = await page.evaluate(() => {
+    const host = window as typeof window & {
+      __rollSamples?: { visibility: string; height: number; railTop: number; awake: string | null }[];
+    };
+    return host.__rollSamples ?? null;
+  });
+  expect(samples).toBeTruthy();
+  expect(samples!.length).toBeGreaterThan(2);
+  expect(samples!.every((frame) => frame.visibility === "visible")).toBe(true);
+  expect(samples!.every((frame) => frame.awake !== "1")).toBe(true);
+  expect(samples![0]!.height).toBeGreaterThan(samples!.at(-1)!.height + 8);
+  expect(samples![0]!.railTop).toBeGreaterThan(samples!.at(-1)!.railTop + 8);
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+
+  await page.reload();
+  const flash = await page.evaluate(() => {
+    const shutter = document.querySelector(".brass-shutter");
+    const lids = document.querySelector(".hp-logo-lids");
+    return {
+      shutter: shutter?.getAttribute("data-shutter") ?? null,
+      shutterVisibility: shutter instanceof HTMLElement ? getComputedStyle(shutter).visibility : null,
+      lids: lids?.getAttribute("data-awake") ?? null,
+      lidsOpacity: lids instanceof HTMLElement ? getComputedStyle(lids).opacity : null,
+      awake: document.documentElement.getAttribute("data-shutter-awake"),
+    };
+  });
+  expect(flash.awake).toBe("1");
+  expect(flash.shutter === "closed" && flash.shutterVisibility === "visible").toBe(false);
+  expect(flash.lids === "0" && flash.lidsOpacity === "1").toBe(false);
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open");
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
+});
+
 test("a woken shutter stays open and awake after reload, and fog reset sleeps it again", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
