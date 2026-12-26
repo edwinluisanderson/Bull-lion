@@ -32,6 +32,30 @@ export function floorGap(contentHeight: number, floor: number, viewHeight: numbe
 }
 
 /**
+ * Tallest viewport the page may occupy after a mobile browser chrome collapses.
+ * A short stack sized only to the current, smaller viewport can lose the
+ * My Stack top stop once the address bar hides and the layout grows.
+ */
+export function pageReachHeight(heights: readonly number[]): number {
+  let tallest = 0;
+  for (const height of heights) {
+    if (Number.isFinite(height) && height > tallest) tallest = height;
+  }
+  return tallest;
+}
+
+/**
+ * Lowest floor that still lets My Stack's top reach the top of the screen.
+ * A short stack needs that extra tail. A stack that already fills the screen
+ * keeps the normal floor and does not grow a second dead tail.
+ */
+export function stackReachFloor(stackTop: number, floor: number): number {
+  const top = Math.max(0, stackTop);
+  const rest = Math.max(0, floor);
+  return Math.max(top, rest);
+}
+
+/**
  * Workshop padding-bottom is already in flow. A spacer after it cannot cancel that
  * padding, so the long floor measures the page without it. The short floor keeps it.
  */

@@ -192,6 +192,7 @@ export function StackTable({
   const [downloadPointer, setDownloadPointer] = useState(false);
   const [downloadGlint, setDownloadGlint] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
+  const downloadScroll = useRef({ x: 0, y: 0, dragged: false, touch: false, handled: false });
   const glintTimer = useRef(0);
   const savedScroll = useRef(0);
   const downloadBusy = useRef(false);
@@ -872,11 +873,26 @@ export function StackTable({
     }, COIN_PRESS_BOTTOM_MS);
   }
   function sinkDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    const touch = event.pointerType === "touch" || event.pointerType === "pen";
+    downloadScroll.current = { x: event.clientX, y: event.clientY, dragged: false, touch, handled: false };
+    if (touch) {
+      event.preventDefault();
+      return;
+    }
     downloadPress.onPointerDown(event);
     if (event.button !== 0) return;
     armDownloadSnap();
   }
+
+  function noteDownloadScroll(event: PointerEvent<HTMLButtonElement>) {
+    if (Math.hypot(event.clientX - downloadScroll.current.x, event.clientY - downloadScroll.current.y) > 8) {
+      downloadScroll.current.dragged = true;
+      setDownloadPointer(false);
+      endDownloadSnap();
+    }
+  }
   function rejoinDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    if (downloadScroll.current.dragged || downloadScroll.current.touch) return;
     downloadPress.onPointerEnter(event);
     if ((event.buttons & 1) === 0) return;
     armDownloadSnap();
@@ -896,6 +912,10 @@ export function StackTable({
   function releaseDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
     downloadPress.onPointerUp(event);
     endDownloadSnap();
+    if (downloadScroll.current.touch && !downloadScroll.current.dragged && event.button === 0) {
+      downloadScroll.current.handled = true;
+      toggleDownload();
+    }
     if (!downloadOpen.current || downloadBusy.current || event.button !== 0) return;
     hideDownloadLook();
   }
@@ -1223,6 +1243,12 @@ export function StackTable({
           disabled={downloadLines.length === 0}
           {...downloadPress}
           onPointerDown={sinkDownloadRaised}
+          onPointerMove={noteDownloadScroll}
+          onClickCapture={(event) => {
+            if (!downloadScroll.current.dragged && !downloadScroll.current.handled) return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
           onPointerEnter={rejoinDownloadRaised}
           onPointerUp={releaseDownloadRaised}
           onPointerLeave={restoreDownloadRaised}
