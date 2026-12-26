@@ -110,13 +110,18 @@ function glide(
       stopped = true;
       return;
     }
-    hold(y);
     // Chrome stores an integer scrollTop. Write the next pixel only when it
     // changes, so a sub-pixel step does not round one way and get written back.
+    // Hold the pixel the engine actually stored, not the fractional glide y:
+    // pinning a fraction after rest is what made Chrome and Firefox jump.
     const next = Math.round(y);
-    if (next === placed) return;
+    if (next === placed) {
+      hold(root.scrollTop);
+      return;
+    }
     placed = next;
     root.scrollTop = next;
+    hold(root.scrollTop);
   };
   const finishOnce = () => {
     if (stopped) return;
@@ -237,7 +242,7 @@ export function bindPageSnap(): () => void {
     let cancelGlide = () => {};
     let gliding = false;
     let held: number | null = null;
-    let holdTimer = 0;
+    let buttonTouchScroll: number | null = null;
     let gesture: PageGesture | null = null;
     let fingers = 0;
     let chainY = 0;
@@ -276,8 +281,10 @@ export function bindPageSnap(): () => void {
     };
 
     const pinScroll = (y: number) => {
-      held = y;
       root.scrollTop = y;
+      // Keep the stored pixel. Chrome rounds, Firefox may keep a fraction, and
+      // the rest pin has to match whichever value the engine kept.
+      held = root.scrollTop;
     };
     let scrollFrame = 0;
     scrollPageDriver = (to, ms) => {
@@ -316,7 +323,6 @@ export function bindPageSnap(): () => void {
     const stop = () => {
       gliding = false;
       held = null;
-      window.clearTimeout(holdTimer);
       cancelGlide();
       cancelGlide = () => {};
     };
@@ -355,7 +361,6 @@ export function bindPageSnap(): () => void {
         freeze();
         return;
       }
-      window.clearTimeout(holdTimer);
       held = null;
       setOverscroll();
     };
@@ -398,8 +403,13 @@ export function bindPageSnap(): () => void {
       }
       const pinned = held ?? root.scrollTop;
       const wasPinned = held != null;
+      const fromButton = target instanceof Element && target.closest("button") != null;
       stop();
-      if (wasPinned) pinScroll(pinned);
+      // A touch that starts on a button must drop the rest pin without rewriting
+      // scrollTop. Firefox focuses the button on that touch and a pin rewrite
+      // fights the focus scroll, which jumps the page.
+      if (wasPinned && !fromButton) pinScroll(pinned);
+      if (fromButton) buttonTouchScroll = pinned;
       fingers = event.touches.length;
       originX = touch.clientX;
       originY = touch.clientY;
@@ -527,7 +537,16 @@ export function bindPageSnap(): () => void {
       gesture = notePageScroll(gesture, performance.now(), y);
       noteDrag(y);
     };
+    const onButtonFocus = (event: FocusEvent) => {
+      if (buttonTouchScroll == null) return;
+      if (!(event.target instanceof HTMLButtonElement)) return;
+      // Firefox Android focuses the button on touch and scrolls it into view.
+      // Put the page back and drop that touch focus so the drag can start cleanly.
+      if (Math.abs(root.scrollTop - buttonTouchScroll) > 0.5) root.scrollTop = buttonTouchScroll;
+      event.target.blur();
+    };
     const onLift = (event: TouchEvent) => {
+      buttonTouchScroll = null;
       if (claim(event.target) !== "page") {
         releaseOverlay();
         return;
@@ -574,11 +593,8 @@ export function bindPageSnap(): () => void {
       if (target == null) {
         pinScroll(origin);
         rememberRest(origin);
-        const parked = origin;
-        window.clearTimeout(holdTimer);
-        holdTimer = window.setTimeout(() => {
-          if (held === parked) held = null;
-        }, 180);
+        // Stay pinned until the next finger, wheel, or key. A 180ms release
+        // let leftover Chrome/Firefox momentum jump the page off the stop.
         return;
       }
       const speed = aimedSpeed(velocity, origin, target);
@@ -590,11 +606,7 @@ export function bindPageSnap(): () => void {
         gliding = false;
         cancelGlide = () => {};
         rememberRest(at);
-        const parked = held;
-        window.clearTimeout(holdTimer);
-        holdTimer = window.setTimeout(() => {
-          if (held === parked) held = null;
-        }, 180);
+        pinScroll(root.scrollTop);
       });
     };
     const onWheel = (event: WheelEvent) => {
@@ -637,6 +649,10 @@ export function bindPageSnap(): () => void {
     const onSettled = () => {
       if (gliding || gesture || pageScrollPaused()) return;
       if (documentHasOpenOverlay(document)) return;
+      // Chrome fires scrollend after each programmatic write; Firefox often
+      // fires it later. A resting pin absorbs those echoes instead of letting
+      // them re-arm a settle that would yank the page.
+      if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
       rememberRest(root.scrollTop);
     };
     document.addEventListener("scroll", onScroll, { passive: true });
@@ -644,6 +660,7 @@ export function bindPageSnap(): () => void {
     window.addEventListener("touchstart", releasePinch, { capture: true, passive: true });
     window.addEventListener("touchmove", releasePinch, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: false });
+    window.addEventListener("focusin", onButtonFocus);
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("gesturestart", onGestureStart, { passive: false });
     window.addEventListener("touchend", onLift, { passive: false });
@@ -662,6 +679,7 @@ export function bindPageSnap(): () => void {
       window.removeEventListener("touchstart", releasePinch, true);
       window.removeEventListener("touchmove", releasePinch, true);
       window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("focusin", onButtonFocus);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("gesturestart", onGestureStart);
       window.removeEventListener("touchend", onLift);

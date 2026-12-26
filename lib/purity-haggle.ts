@@ -14,10 +14,14 @@ export const DOUBLE_TAP_MS = 320;
 export const SLIDE_PX_PER_STOP = 34;
 export const TAP_TRAVEL_PX = 8;
 export const HAGGLE_DEAD_ZONE_PX = 20;
-export const HAGGLE_SHUTTLE_NEAR_MS = 300;
+export const HAGGLE_SHUTTLE_NEAR_MS = 550;
 export const HAGGLE_SHUTTLE_FAR_MS = 52;
 export const HAGGLE_SHUTTLE_FAR_PX = 130;
 export const GOLD_SETTLE_MS = 1300;
+export const PURITY_CROSSFADE_MS = 1000;
+export const PURITY_FACE_HOLD_MS = 6000;
+/** Hold the turning nickname steady after release before the first crossfade. */
+export const PURITY_RELEASE_BEAT_MS = 750;
 
 export type PurityStop = {
   label: string;
@@ -216,6 +220,51 @@ export function goldDecimalLabel(factor: number): string {
   return factor.toFixed(3).replace(/^0/, "");
 }
 
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+export function easeOutCubic(x: number): number {
+  return 1 - (1 - clamp01(x)) ** 3;
+}
+
+export function easeInCubic(x: number): number {
+  const t = clamp01(x);
+  return t * t * t;
+}
+
+/** Warm-overlap opacities for a 1s purity crossfade. `t` is 0..1 across the fade. */
+export function purityCrossfadeOpacities(t: number): { inOpacity: number; outOpacity: number } {
+  const u = clamp01(t);
+  return {
+    inOpacity: Math.min(1, easeOutCubic(u * 1.18)),
+    outOpacity: 1 - easeInCubic(Math.max(0, (u - 0.12) / 0.88)),
+  };
+}
+
+/** Silver and copper stops that alternate with a percent face. Fine stops stay steady. */
+export function purityPercentLabel(symbol: string, factor: number): string | null {
+  if (symbol === "XAG") {
+    if (Math.abs(factor - 0.9) < 1e-9) return "90%";
+    if (Math.abs(factor - 0.8) < 1e-9) return "80%";
+    if (Math.abs(factor - 0.4) < 1e-9) return "40%";
+    return null;
+  }
+  if (symbol === "HG" && Math.abs(factor - 0.95) < 1e-9) return "95%";
+  return null;
+}
+
+export function purityFaceAlternates(symbol: string, factor: number): boolean {
+  if (symbol === "XAU") return true;
+  return purityPercentLabel(symbol, factor) != null;
+}
+
+/** While the Purity dial is popped, silver and copper show the percent nickname. Gold stays on karat. */
+export function purityTurnShowsPercent(symbol: string, factor: number): boolean {
+  return symbol !== "XAU" && purityPercentLabel(symbol, factor) != null;
+}
+
 export function purityLed(symbol: string, factor: number): "emerald" | "amber" | "ember" {
   if (isFinePurity(symbol, factor)) return "emerald";
   return factor >= 0.75 - 1e-9 ? "amber" : "ember";
@@ -229,11 +278,42 @@ export function haggleLed(value: number): { lit: "zero" | "plus" | "plus-hi" | "
   return { lit: Math.abs(current) >= 10 - 1e-9 ? "plus-hi" : "plus", level };
 }
 
-/** null inside the dead zone; otherwise ms per shuttle tick, slower near the edge. */
-export function haggleShuttleMs(dy: number): number | null {
+/** Geometric vertical center of the Haggle dial control. */
+export function haggleDialCenterY(top: number, height: number): number {
+  return top + height / 2;
+}
+
+/** Half the dial control's height: the whole face is the dead stop. */
+export function haggleDialDeadStopPx(height: number): number {
+  if (!Number.isFinite(height) || height <= 0) return HAGGLE_DEAD_ZONE_PX;
+  return height / 2;
+}
+
+/** Pointer offset from the dial's vertical center. `dy = 0` is that center, not the landing point. */
+export function haggleDialDy(pointerY: number, top: number, height: number): number {
+  return pointerY - haggleDialCenterY(top, height);
+}
+
+/**
+ * Purity stays on the current stop while the finger is on the dial face.
+ * Past the edge, the first stop lands immediately and each further
+ * {@link SLIDE_PX_PER_STOP} adds one more stop. Sliding back onto the face returns 0.
+ */
+export function purityDialSteps(dy: number, dialRadius: number, slidePx = SLIDE_PX_PER_STOP): number {
+  if (!Number.isFinite(dy) || !Number.isFinite(dialRadius) || !Number.isFinite(slidePx) || slidePx <= 0) return 0;
+  const radius = Math.max(0, dialRadius);
   const distance = Math.abs(dy);
-  if (distance <= HAGGLE_DEAD_ZONE_PX) return null;
-  const span = Math.max(1, HAGGLE_SHUTTLE_FAR_PX - HAGGLE_DEAD_ZONE_PX);
-  const t = Math.min(1, (distance - HAGGLE_DEAD_ZONE_PX) / span);
+  if (distance <= radius) return 0;
+  return Math.sign(-dy) * (Math.floor((distance - radius) / slidePx) + 1);
+}
+
+/** null inside the dead zone; otherwise ms per shuttle tick, slower near the edge. */
+export function haggleShuttleMs(dy: number, deadZonePx = HAGGLE_DEAD_ZONE_PX): number | null {
+  const distance = Math.abs(dy);
+  const dead = Number.isFinite(deadZonePx) && deadZonePx > 0 ? deadZonePx : HAGGLE_DEAD_ZONE_PX;
+  if (distance <= dead) return null;
+  const far = Math.max(dead + 1, HAGGLE_SHUTTLE_FAR_PX);
+  const span = Math.max(1, far - dead);
+  const t = Math.min(1, (distance - dead) / span);
   return Math.round(HAGGLE_SHUTTLE_NEAR_MS + (HAGGLE_SHUTTLE_FAR_MS - HAGGLE_SHUTTLE_NEAR_MS) * t);
 }
