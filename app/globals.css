@@ -4592,7 +4592,6 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
     drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
 }
 
-.stack-swipe.qz-lit .mock-glow,
 .stack-swipe.is-edit .mock-glow,
 .stack-swipe.is-edit-mode .mock-glow,
 .stack-swipe.is-hole .mock-glow,
@@ -4609,7 +4608,7 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 .stack-swipe.qz-rest .mock-glow,
-.stack-swipe.is-raised:not(.is-edit):not(.is-lifted) .mock-glow,
+.stack-swipe.is-raised:not(.is-edit):not(.is-edit-mode):not(.is-hole):not(.is-lifted) .mock-glow,
 .stack-swipe.is-departing .mock-glow {
   display: none;
 }
@@ -4625,7 +4624,7 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   display: none !important;
 }
 
-.stack-swipe:not(.qz-lit):not(.is-edit):not(.is-lifted) .mock-glow {
+.stack-swipe:not(.is-edit):not(.is-edit-mode):not(.is-hole):not(.is-lifted) .mock-glow {
   display: none;
 }
 

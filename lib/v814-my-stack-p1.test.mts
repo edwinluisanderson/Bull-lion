@@ -15,11 +15,11 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 15", () => {
+test("v8.14 preview badge uses round 16", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 15);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-15");
-  assert.equal(appVersionBadge("preview"), "v8.14-15");
+  assert.equal(PREVIEW_ROUND, 16);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-16");
+  assert.equal(appVersionBadge("preview"), "v8.14-16");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });
@@ -151,6 +151,14 @@ test("Delete swipe covers the crystal well so Pack-Ice cannot peek around the bu
   assert.match(css, /\.stack-swipe\.is-raised:not\(\.is-edit\):not\(\.is-edit-mode\):not\(\.is-edit-closing\):not\(\.is-lifted\):not\(\.is-hole\) \.mock-slot \.qz \{[^}]*visibility:\s*hidden/);
   assert.match(css, /\.stack-swipe-plate \{[^}]*inset:\s*0/);
   assert.match(css, /\.stack-swipe-delete \{[^}]*left:\s*var\(--open-x\)/);
+});
+
+test("mock-glow stays off at rest and on Delete, and lights only when the crystal well is open", () => {
+  assert.equal(css.includes(".stack-swipe.qz-lit .mock-glow"), false);
+  assert.match(css, /\.stack-swipe\.is-edit \.mock-glow,[\s\S]*?\.stack-swipe\.is-edit-mode \.mock-glow,[\s\S]*?\.stack-swipe\.is-hole \.mock-glow,[\s\S]*?\.stack-swipe\.is-lifted \.mock-glow \{[\s\S]*?display:\s*block/);
+  assert.match(css, /\.stack-swipe:not\(\.is-edit\):not\(\.is-edit-mode\):not\(\.is-hole\):not\(\.is-lifted\) \.mock-glow \{[^}]*display:\s*none/);
+  assert.match(css, /\.stack-swipe\.is-raised:not\(\.is-edit\):not\(\.is-edit-mode\):not\(\.is-hole\):not\(\.is-lifted\) \.mock-glow/);
+  assert.match(css, /\.mock-glow \{ display:\s*none; \}/);
 });
 
 test("page floor gives and springs back without moving the interim stop", () => {

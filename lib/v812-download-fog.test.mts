@@ -68,9 +68,9 @@ afterEach(() => {
 
 test("v8.12 preview badge uses round 3", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 15);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-15");
-  assert.equal(appVersionBadge("preview"), "v8.14-15");
+  assert.equal(PREVIEW_ROUND, 16);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-16");
+  assert.equal(appVersionBadge("preview"), "v8.14-16");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });

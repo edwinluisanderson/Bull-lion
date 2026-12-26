@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 15", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 16", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(15);
+  expect(PREVIEW_ROUND).toBe(16);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -1484,6 +1484,65 @@ test("Delete swipe covers Pack-Ice around the button while opening, locked, and 
   await page.mouse.move(openBox.x + openBox.width * 0.7 - 28, openBox.y + openBox.height / 2, { steps: 4 });
   const closing = await deleteBlueLeaks(page, card);
   expect(closing.count).toBe(0);
+  await page.mouse.up();
+});
+
+async function glowDisplay(card: ReturnType<Page["locator"]>) {
+  return card.evaluate((node) => {
+    const glow = node.querySelector(".mock-glow");
+    return glow instanceof HTMLElement ? getComputedStyle(glow).display : "missing";
+  });
+}
+
+test("mock-glow stays hidden at rest and on Delete, and shows when the crystal well is open", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  expect(await glowDisplay(card)).toBe("none");
+
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45 + 80, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveAttribute("data-open", "true");
+  expect(await glowDisplay(card)).toBe("none");
+  await page.mouse.click(20, 20);
+  await expect(card).not.toHaveClass(/is-raised/);
+  expect(await glowDisplay(card)).toBe("none");
+
+  const editBox = await card.boundingBox();
+  if (!editBox) throw new Error("missing card after delete close");
+  await page.mouse.move(editBox.x + editBox.width * 0.7, editBox.y + editBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(editBox.x + editBox.width * 0.7 - 80, editBox.y + editBox.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/);
+  expect(await glowDisplay(card)).toBe("block");
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(card).toHaveClass(/is-edit-mode/);
+  expect(await glowDisplay(card)).toBe("block");
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await page.waitForTimeout(240);
+  await expect(card).not.toHaveClass(/is-edit-mode/);
+  expect(await glowDisplay(card)).toBe("none");
+
+  const rest = await card.boundingBox();
+  if (!rest) throw new Error("missing card after edit");
+  await page.mouse.move(rest.x + rest.width / 2, rest.y + rest.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(card).toHaveClass(/is-lifted/);
+  expect(await glowDisplay(card)).toBe("block");
+  const target = page.locator(".stack-swipe").nth(2);
+  const targetBox = await target.boundingBox();
+  if (!targetBox) throw new Error("missing target");
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(40);
+  const hole = page.locator(".stack-swipe.is-hole");
+  await expect(hole).toHaveCount(1);
+  expect(await glowDisplay(hole)).toBe("block");
   await page.mouse.up();
 });
 
