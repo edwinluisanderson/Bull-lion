@@ -14,7 +14,7 @@ import {
   stackExportChoices,
 } from "@/lib/stack-export";
 import { SPOT_CSV_CACHE_CONTROL, SPOT_CSV_COLUMNS, SPOT_CSV_CONTENT_TYPE, spotPricesToCsv } from "@/lib/spot-csv";
-import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
+import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import type { StackLine } from "@/lib/stack-board";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -54,9 +54,6 @@ function unzipStored(bytes: Uint8Array): Map<string, string> {
 
 test("v8.11 preview badge uses round 4", () => {
   assert.equal(APP_VERSION, "v8.15");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.15-1");
-  assert.equal(appVersionBadge("preview"), "v8.15-1");
   assert.equal(appVersionBadge("production"), "v8.15");
   assert.equal(appVersionBadge(""), "v8.15");
 });

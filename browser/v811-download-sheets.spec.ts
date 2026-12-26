@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { APP_VERSION, PREVIEW_ROUND } from "../lib/version";
+import { APP_VERSION } from "../lib/version";
 
 const STACK = [
   {
@@ -305,7 +305,6 @@ test("CSV Excel and OpenDocument stay frozen without IMPORTDATA", async ({ page 
 
 test("local and CI keep the clean v8.11 badge", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(1);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.15");
 });

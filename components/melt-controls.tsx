@@ -10,7 +10,8 @@ import { NIXIE_DIGITS, NIXIE_GLYPH } from "@/lib/nixie";
 import {
   GOLD_SETTLE_MS,
   LONG_PRESS_MS,
-  SLIDE_PX_PER_STOP,
+  PURITY_CROSSFADE_MS,
+  PURITY_FACE_HOLD_MS,
   TAP_TRAVEL_PX,
   finePurityStop,
   formatHaggle,
@@ -22,7 +23,11 @@ import {
   haggleShuttleMs,
   HAGGLE_DEAD_ZONE_PX,
   purityAngle,
+  purityCrossfadeOpacities,
+  purityDialSteps,
+  purityFaceAlternates,
   purityLed,
+  purityPercentLabel,
   purityStopAt,
   purityStops,
   stepHaggle,
@@ -76,36 +81,63 @@ function Dot({ lit }: { lit: boolean }) {
   );
 }
 
+function PaneBody({
+  cells,
+  leds = [],
+}: {
+  cells: CellSpec[];
+  leds?: { pos: "tl"; lit: string; level?: number }[];
+}) {
+  return (
+    <>
+      {cells.map((c, i) => ("dot" in c ? <Dot key={i} lit={c.dot} /> : <Cell key={i} stack={c.stack} lit={c.lit} narrow={c.narrow} />))}
+      {leds.map((l) => (
+        <i
+          key={l.pos}
+          className="mk-led"
+          data-pos={l.pos}
+          data-lit={l.lit}
+          style={{ "--lvl": l.level ?? 1 } as CSSProperties}
+          aria-hidden="true"
+        />
+      ))}
+      <span className="mk-glare" />
+    </>
+  );
+}
+
 export function NixieWindow({
   cells,
   leds = [],
   face,
   settling = false,
   label,
+  crossfade,
 }: {
   cells: CellSpec[];
   leds?: { pos: "tl"; lit: string; level?: number }[];
   face?: "karat" | "decimal";
   settling?: boolean;
   label: string;
+  crossfade?: { cells: CellSpec[]; face?: "karat" | "decimal"; inOpacity: number; outOpacity: number };
 }) {
   const faceClass = face === "decimal" ? "mk-pane is-decimal" : face === "karat" ? "mk-pane is-karat" : "mk-pane";
+  const incomingClass =
+    crossfade?.face === "decimal" ? "mk-pane is-decimal is-crossfade" : crossfade?.face === "karat" ? "mk-pane is-karat is-crossfade" : "mk-pane is-crossfade";
   return (
     <span className="mk-bezel" aria-label={label}>
-      <span className={settling ? `${faceClass} is-settling` : faceClass} data-face={face}>
-        {cells.map((c, i) => ("dot" in c ? <Dot key={i} lit={c.dot} /> : <Cell key={i} stack={c.stack} lit={c.lit} narrow={c.narrow} />))}
-        {leds.map((l) => (
-          <i
-            key={l.pos}
-            className="mk-led"
-            data-pos={l.pos}
-            data-lit={l.lit}
-            style={{ "--lvl": l.level ?? 1 } as CSSProperties}
-            aria-hidden="true"
-          />
-        ))}
-        <span className="mk-glare" />
+      <span
+        className={settling ? `${faceClass} is-settling` : faceClass}
+        data-face={face}
+        style={crossfade ? { opacity: crossfade.outOpacity } : undefined}
+      >
+        <PaneBody cells={cells} leds={crossfade ? [] : leds} />
       </span>
+      {crossfade ? (
+        <span className={incomingClass} data-face={crossfade.face} style={{ opacity: crossfade.inOpacity }}>
+          <PaneBody cells={crossfade.cells} leds={leds} />
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -179,7 +211,7 @@ export function MeltKnob({
 const DIGITS = NIXIE_DIGITS as readonly Glyph[];
 const DIGITS_K = [...NIXIE_DIGITS, "k"] as readonly Glyph[];
 
-function purityCells(symbol: string, label: string, goldDecimal: boolean): CellSpec[] {
+function purityCells(symbol: string, label: string, goldDecimal: boolean, percent = false): CellSpec[] {
   if (symbol === "XAU" && !goldDecimal) {
     const digits = label.replace(/k$/i, "").padStart(2, "0");
     return [
@@ -187,6 +219,14 @@ function purityCells(symbol: string, label: string, goldDecimal: boolean): CellS
       { stack: DIGITS, lit: Number(digits[0]) },
       { stack: DIGITS, lit: Number(digits[1]) },
       { stack: DIGITS_K, lit: "k" },
+    ];
+  }
+  if (percent) {
+    const digits = label.replace("%", "").padStart(2, "0");
+    return [
+      { stack: DIGITS, lit: Number(digits[0]) },
+      { stack: DIGITS, lit: Number(digits[1]) },
+      { stack: ["%"], lit: "%", narrow: true },
     ];
   }
   const face = symbol === "XAU" && goldDecimal ? goldDecimalLabel(purityStops(symbol).find((s) => s.label === label)?.factor ?? 1) : label;
@@ -242,12 +282,19 @@ export function MeltControls({
     setGoldTrack({ symbol, purity, epoch: goldEpoch });
   }
   const goldVisit = `${symbol}:${purity}:${goldEpoch}:${popped === "purity" ? "pop" : "idle"}`;
-  const [goldFace, setGoldFace] = useState({ visit: goldVisit, decimal: false, settling: false });
-  if (goldFace.visit !== goldVisit) {
-    setGoldFace({ visit: goldVisit, decimal: false, settling: false });
+  const alternates = purityFaceAlternates(symbol, stop.factor);
+  void GOLD_SETTLE_MS;
+  const [faceVisit, setFaceVisit] = useState(goldVisit);
+  const [altFace, setAltFace] = useState(false);
+  const [fadeT, setFadeT] = useState<number | null>(null);
+  const [fadeToAlt, setFadeToAlt] = useState(false);
+  if (faceVisit !== goldVisit) {
+    setFaceVisit(goldVisit);
+    setAltFace(false);
+    setFadeT(null);
+    setFadeToAlt(false);
   }
-  const goldDecimal = goldFace.visit === goldVisit && goldFace.decimal;
-  const settling = goldFace.visit === goldVisit && goldFace.settling;
+  const settling = false;
   const hold = useRef<{
     kind: KnobKind;
     pointerId: number;
@@ -265,6 +312,7 @@ export function MeltControls({
     dy: number;
     deadZone: number;
     lastY: number;
+    node: HTMLButtonElement | null;
   } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const indexRef = useRef(liveIndex);
@@ -296,12 +344,15 @@ export function MeltControls({
     state.shuttle = 0;
   };
 
-  const haggleDialMetrics = () => {
-    const node = rootRef.current?.querySelector('[data-arc="haggle"]');
+  const dialMetrics = (selector: string) => {
+    const node = rootRef.current?.querySelector(selector);
     if (!(node instanceof HTMLElement)) return null;
     const box = node.getBoundingClientRect();
     return { top: box.top, height: box.height, deadZone: haggleDialDeadStopPx(box.height) };
   };
+
+  const haggleDialMetrics = () => dialMetrics('[data-arc="haggle"]');
+  const purityDialMetrics = () => dialMetrics('[data-arc="purity"]');
 
   const syncHaggleShuttle = (state: NonNullable<typeof hold.current>, pointerY: number) => {
     const metrics = haggleDialMetrics();
@@ -342,26 +393,52 @@ export function MeltControls({
   }, []);
 
   useEffect(() => {
-    if (symbol !== "XAU" || popped === "purity") return;
-    const fade = window.setTimeout(() => {
-      setGoldFace({ visit: goldVisit, decimal: false, settling: true });
-    }, Math.max(0, GOLD_SETTLE_MS - 260));
-    const done = window.setTimeout(() => {
-      setGoldFace({ visit: goldVisit, decimal: true, settling: false });
-    }, GOLD_SETTLE_MS);
-    return () => {
-      window.clearTimeout(fade);
-      window.clearTimeout(done);
+    if (!alternates || popped === "purity") return;
+    let holdTimer = 0;
+    let frame = 0;
+    let fadeStart = 0;
+    let cancelled = false;
+    const startFade = (toAlt: boolean) => {
+      fadeStart = performance.now();
+      setFadeToAlt(toAlt);
+      setFadeT(0);
+      const tick = (now: number) => {
+        if (cancelled) return;
+        const t = Math.min(1, (now - fadeStart) / PURITY_CROSSFADE_MS);
+        setFadeT(t);
+        if (t < 1) {
+          frame = window.requestAnimationFrame(tick);
+          return;
+        }
+        setAltFace(toAlt);
+        setFadeT(null);
+        holdTimer = window.setTimeout(() => startFade(!toAlt), PURITY_FACE_HOLD_MS);
+      };
+      frame = window.requestAnimationFrame(tick);
     };
-  }, [symbol, popped, goldVisit]);
+    const firstToAlt = symbol === "XAU";
+    const delay = symbol === "XAU" ? 0 : PURITY_FACE_HOLD_MS;
+    holdTimer = window.setTimeout(() => startFade(firstToAlt), delay);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(holdTimer);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [alternates, popped, goldVisit, symbol]);
 
   const lift = (kind: KnobKind) => {
     setPopped(kind);
     playKnobPop();
     hapticPressTick();
+    lockDialPageScroll();
     if (hold.current) {
       hold.current.popped = true;
       hold.current.popY = hold.current.startY + (hold.current.dy || 0);
+      try {
+        hold.current.node?.setPointerCapture(hold.current.pointerId);
+      } catch {
+        /* The pointer may already be gone. */
+      }
       if (kind === "haggle") {
         syncHaggleShuttle(hold.current, hold.current.lastY);
         stopShuttle();
@@ -378,12 +455,23 @@ export function MeltControls({
     state.lastY = event.clientY;
     state.dy = event.clientY - (state.popped ? state.popY : state.startY);
     if (state.kind === "haggle") syncHaggleShuttle(state, event.clientY);
+    if (state.kind === "purity") {
+      const metrics = purityDialMetrics();
+      if (metrics) {
+        state.dy = haggleDialDy(event.clientY, metrics.top, metrics.height);
+        state.deadZone = metrics.deadZone;
+      }
+    }
     state.travel = Math.hypot(dx, dy);
     if (state.travel > TAP_TRAVEL_PX) state.moved = true;
     if (!state.popped) {
       if (event.pointerType === "mouse" && Math.abs(dy) > 4) {
         window.clearTimeout(state.timer);
         lift(state.kind);
+      } else if (event.pointerType !== "mouse" && state.travel > TAP_TRAVEL_PX) {
+        window.clearTimeout(state.timer);
+        finishHold();
+        return;
       } else {
         return;
       }
@@ -398,7 +486,7 @@ export function MeltControls({
       if (!state.shuttle) state.shuttle = window.setTimeout(runShuttle, interval);
       return;
     }
-    const steps = Math.round(-dy / SLIDE_PX_PER_STOP);
+    const steps = purityDialSteps(state.dy, state.deadZone);
     if (steps === state.lastStep) return;
     state.lastStep = steps;
     const next = Math.max(0, Math.min(stopsRef.current.length - 1, state.originIndex + steps));
@@ -457,14 +545,11 @@ export function MeltControls({
 
   const beginHold = (kind: KnobKind, event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
     const current = hold.current;
     if (current) {
       window.clearTimeout(current.timer);
       if (current.shuttle) window.clearTimeout(current.shuttle);
     }
-    lockDialPageScroll();
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", onCancel);
@@ -490,6 +575,7 @@ export function MeltControls({
       dy: 0,
       deadZone: HAGGLE_DEAD_ZONE_PX,
       lastY: event.clientY,
+      node: event.currentTarget,
     };
   };
 
@@ -512,7 +598,17 @@ export function MeltControls({
     }
   };
 
-  const showingGoldDecimal = symbol === "XAU" && goldDecimal;
+  const showingGoldDecimal = symbol === "XAU" && fadeT == null && altFace;
+  const percentLabel = purityPercentLabel(symbol, stop.factor);
+  const fade = fadeT == null ? null : purityCrossfadeOpacities(fadeT);
+  const primaryLabel = stop.label;
+  const altLabel = symbol === "XAU" ? goldDecimalLabel(stop.factor) : (percentLabel ?? stop.label);
+  const visibleAlt = fadeT == null ? altFace : fadeToAlt;
+  const purityLabelText =
+    symbol === "XAU" ? (showingGoldDecimal ? altLabel : primaryLabel) : visibleAlt ? altLabel : primaryLabel;
+  const primaryCells = purityCells(symbol, stop.label, false, false);
+  const altCells = purityCells(symbol, stop.label, symbol === "XAU", percentLabel != null);
+  const baseAlt = fadeT == null ? altFace : !fadeToAlt;
   const haggleLamp = haggleLed(haggle);
 
   return (
@@ -521,15 +617,25 @@ export function MeltControls({
       className="melt-controls"
       data-purity={stop.label}
       data-haggle={formatHaggle(haggle)}
-      data-purity-face={symbol === "XAU" ? (showingGoldDecimal ? "decimal" : "karat") : "fineness"}
+      data-purity-face={symbol === "XAU" ? (showingGoldDecimal && fadeT == null ? "decimal" : "karat") : "fineness"}
     >
       <div className="mk-unit" data-unit="purity">
         <NixieWindow
-          cells={purityCells(symbol, stop.label, showingGoldDecimal)}
+          cells={baseAlt ? altCells : primaryCells}
           leds={[{ pos: "tl", lit: purityLed(symbol, stop.factor) }]}
-          face={symbol === "XAU" ? (showingGoldDecimal ? "decimal" : "karat") : undefined}
+          face={symbol === "XAU" ? (baseAlt ? "decimal" : "karat") : undefined}
           settling={symbol === "XAU" && settling}
-          label={`Purity ${showingGoldDecimal ? goldDecimalLabel(stop.factor) : stop.label}`}
+          label={`Purity ${purityLabelText}`}
+          crossfade={
+            fade
+              ? {
+                  cells: fadeToAlt ? altCells : primaryCells,
+                  face: symbol === "XAU" ? (fadeToAlt ? "decimal" : "karat") : undefined,
+                  inOpacity: fade.inOpacity,
+                  outOpacity: fade.outOpacity,
+                }
+              : undefined
+          }
         />
         <MeltKnob
           arc="purity"

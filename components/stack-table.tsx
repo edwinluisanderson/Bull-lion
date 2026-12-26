@@ -192,6 +192,7 @@ export function StackTable({
   const [downloadPointer, setDownloadPointer] = useState(false);
   const [downloadGlint, setDownloadGlint] = useState(false);
   const downloadCoin = useRef<HTMLButtonElement | null>(null);
+  const downloadScroll = useRef({ x: 0, y: 0, dragged: false });
   const glintTimer = useRef(0);
   const savedScroll = useRef(0);
   const downloadBusy = useRef(false);
@@ -872,9 +873,16 @@ export function StackTable({
     }, COIN_PRESS_BOTTOM_MS);
   }
   function sinkDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    downloadScroll.current = { x: event.clientX, y: event.clientY, dragged: false };
     downloadPress.onPointerDown(event);
     if (event.button !== 0) return;
     armDownloadSnap();
+  }
+
+  function noteDownloadScroll(event: PointerEvent<HTMLButtonElement>) {
+    if (Math.hypot(event.clientX - downloadScroll.current.x, event.clientY - downloadScroll.current.y) > 8) {
+      downloadScroll.current.dragged = true;
+    }
   }
   function rejoinDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
     downloadPress.onPointerEnter(event);
@@ -1223,6 +1231,12 @@ export function StackTable({
           disabled={downloadLines.length === 0}
           {...downloadPress}
           onPointerDown={sinkDownloadRaised}
+          onPointerMove={noteDownloadScroll}
+          onClickCapture={(event) => {
+            if (!downloadScroll.current.dragged) return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
           onPointerEnter={rejoinDownloadRaised}
           onPointerUp={releaseDownloadRaised}
           onPointerLeave={restoreDownloadRaised}

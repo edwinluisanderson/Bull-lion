@@ -101,6 +101,7 @@ export function HeaderNameplate() {
   const [gearPressed, setGearPressed] = useState(false);
   /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
   const [infoPointer, setInfoPointer] = useState(false);
+  const coinScroll = useRef({ x: 0, y: 0, dragged: false });
   /** Wide spill, ring, shadow, gap, and rim tint. On from the open tap until the press bottoms out. */
   const [infoRaised, setInfoRaised] = useState(false);
   /** Near-rim ring and spill. Separate from aria-expanded, so they leave with the press, not the plate. */
@@ -239,6 +240,26 @@ export function HeaderNameplate() {
    * resting coin. Taps stay ignored until both slides finish. The gear coin stays sunk only
    * for its own slide. Reduced motion snaps the plate.
    */
+  function noteCoinScrollStart(event: PointerEvent<HTMLButtonElement>) {
+    coinScroll.current = { x: event.clientX, y: event.clientY, dragged: false };
+  }
+
+  function noteCoinScrollMove(event: PointerEvent<HTMLButtonElement>) {
+    if (Math.hypot(event.clientX - coinScroll.current.x, event.clientY - coinScroll.current.y) > 8) {
+      coinScroll.current.dragged = true;
+    }
+  }
+
+  function coinScrollBlocked() {
+    return coinScroll.current.dragged;
+  }
+
+  function blockCoinScrollClick(event: { preventDefault: () => void; stopPropagation: () => void }) {
+    if (!coinScrollBlocked()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function toggleInfo() {
     if (infoBusy.current) return;
     infoBusy.current = true;
@@ -337,7 +358,12 @@ export function HeaderNameplate() {
               aria-expanded={infoOpen}
               aria-controls={infoOpen ? infoId : undefined}
               {...infoPress}
-              onPointerDown={sinkInfoRaised}
+              onPointerDown={(event) => {
+                noteCoinScrollStart(event);
+                sinkInfoRaised(event);
+              }}
+              onPointerMove={noteCoinScrollMove}
+              onClickCapture={blockCoinScrollClick}
               onPointerEnter={rejoinInfoRaised}
               onPointerUp={releaseInfoRaised}
               onPointerLeave={restoreInfoRaised}
@@ -365,6 +391,9 @@ export function HeaderNameplate() {
               disabled={infoOpen}
               aria-pressed={gearOpen}
               {...coinPressProps(setSettingsPointer)}
+              onPointerDown={noteCoinScrollStart}
+              onPointerMove={noteCoinScrollMove}
+              onClickCapture={blockCoinScrollClick}
               onClick={() => setGearOpen((open) => !open)}
               style={{
                 right: GEAR_COIN.right,

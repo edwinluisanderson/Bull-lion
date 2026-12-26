@@ -32,6 +32,17 @@ export function floorGap(contentHeight: number, floor: number, viewHeight: numbe
 }
 
 /**
+ * Lowest floor that still lets My Stack's top reach the top of the screen.
+ * A short stack needs that extra tail. A stack that already fills the screen
+ * keeps the normal floor and does not grow a second dead tail.
+ */
+export function stackReachFloor(stackTop: number, floor: number): number {
+  const top = Math.max(0, stackTop);
+  const rest = Math.max(0, floor);
+  return Math.max(top, rest);
+}
+
+/**
  * Workshop padding-bottom is already in flow. A spacer after it cannot cancel that
  * padding, so the long floor measures the page without it. The short floor keeps it.
  */

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { floorGap, floorScroll, slideInflation } from "@/lib/page-floor";
+import { floorGap, floorScroll, slideInflation, stackReachFloor } from "@/lib/page-floor";
 
 let pendingPush = 0;
 /** Extra floor while the Download tray is open, so a short screen can still show the whole tray. */
@@ -52,7 +52,7 @@ export function syncPageFloor(push = pendingPush, trayFloor = pendingTrayFloor):
   const view = root.clientHeight;
   const stackTop = headTop - pendingPush;
   const floor = Math.max(
-    floorScroll({ stackTop, settingsBottom: contentBottom + breath, viewHeight: view }),
+    stackReachFloor(stackTop, floorScroll({ stackTop, settingsBottom: contentBottom + breath, viewHeight: view })),
     pendingTrayFloor,
   );
   const long = contentBottom - stackTop > view;
@@ -76,9 +76,11 @@ export function PageFloor() {
       if (node) observer.observe(node);
     }
     window.addEventListener("resize", apply);
+    window.visualViewport?.addEventListener("resize", apply);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", apply);
+      window.visualViewport?.removeEventListener("resize", apply);
     };
   }, []);
 

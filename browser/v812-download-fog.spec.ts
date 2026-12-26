@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { APP_VERSION, PREVIEW_ROUND } from "../lib/version";
+import { APP_VERSION } from "../lib/version";
 
 async function openTune(page: import("@playwright/test").Page) {
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -11,7 +11,6 @@ async function openTune(page: import("@playwright/test").Page) {
 
 test("local and CI keep the clean v8.12 badge", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(1);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.15");
 });

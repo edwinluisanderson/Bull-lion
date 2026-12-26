@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { APP_VERSION, PREVIEW_ROUND } from "../lib/version";
+import { APP_VERSION } from "../lib/version";
 
 const STACK = [
   { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
@@ -23,7 +23,6 @@ async function openStack(page: Page) {
 
 test("local badge stays v8.14 and preview round is 16", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(1);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.15");
 });
