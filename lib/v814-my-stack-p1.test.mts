@@ -15,11 +15,11 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 14", () => {
+test("v8.14 preview badge uses round 15", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 14);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-14");
-  assert.equal(appVersionBadge("preview"), "v8.14-14");
+  assert.equal(PREVIEW_ROUND, 15);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-15");
+  assert.equal(appVersionBadge("preview"), "v8.14-15");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });
@@ -134,6 +134,23 @@ test("locked Edit swipe lights the Option A white-ice core above the crystal and
   assert.match(css, /\.stack-swipe \.mock-slot \.qz > \.stack-swipe-edit\.is-flush \{[\s\S]*?z-index:\s*2/);
   assert.match(card, /hideEditQuillIfShut/);
   assert.match(card, /280/);
+});
+
+test("resting cards tuck the crystal past the face clip and open states restore the full well", () => {
+  assert.match(css, /\.stack-swipe:not\(\.is-raised\):not\(\.is-lifted\):not\(\.is-edit\):not\(\.is-edit-mode\):not\(\.is-hole\):not\(\.is-edit-closing\) \.mock-slot \{[^}]*inset:\s*9px 11px/);
+  assert.match(css, /\.stack-swipe:not\(\.is-raised\):not\(\.is-lifted\):not\(\.is-edit\):not\(\.is-edit-mode\):not\(\.is-hole\):not\(\.is-edit-closing\) \.mock-slot \{[^}]*border-radius:\s*5px/);
+  assert.match(css, /\.stack-swipe\.is-raised \.mock-slot,[\s\S]*?inset:\s*var\(--pw\)/);
+  assert.match(css, /\.stack-swipe\.is-raised \.mock-slot,[\s\S]*?border-radius:\s*3px/);
+  assert.match(css, /\.stack-swipe\.is-hole \.mock-slot,[\s\S]*?inset:\s*var\(--pw\)/);
+  assert.match(css, /\.stack-swipe\.is-edit-mode \.mock-slot,[\s\S]*?inset:\s*var\(--pw\)/);
+  assert.match(css, /\.stack-swipe\.is-lifted \.mock-slot,[\s\S]*?inset:\s*var\(--pw\)/);
+});
+
+test("Delete swipe covers the crystal well so Pack-Ice cannot peek around the button", () => {
+  assert.match(css, /\.stack-swipe\.is-raised:not\(\.is-edit\):not\(\.is-edit-mode\):not\(\.is-edit-closing\):not\(\.is-lifted\):not\(\.is-hole\) \.stack-swipe-plate \{[^}]*left:\s*calc\(var\(--pw\) - var\(--open-x\) - 1px\)/);
+  assert.match(css, /\.stack-swipe\.is-raised:not\(\.is-edit\):not\(\.is-edit-mode\):not\(\.is-edit-closing\):not\(\.is-lifted\):not\(\.is-hole\) \.mock-slot \.qz \{[^}]*visibility:\s*hidden/);
+  assert.match(css, /\.stack-swipe-plate \{[^}]*inset:\s*0/);
+  assert.match(css, /\.stack-swipe-delete \{[^}]*left:\s*var\(--open-x\)/);
 });
 
 test("page floor gives and springs back without moving the interim stop", () => {

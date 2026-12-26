@@ -2965,6 +2965,19 @@ html[data-ball="cobalt"] .pull-ball {
     0 calc(1px * var(--del-k)) 0 rgba(0, 0, 0, 0.45);
 }
 
+/* Cover the crystal well's left lip. The Delete square starts at 8px; the well starts at 6px. */
+.stack-swipe.is-raised:not(.is-edit):not(.is-edit-mode):not(.is-edit-closing):not(.is-lifted):not(.is-hole) .stack-swipe-plate {
+  top: -1px;
+  right: -1px;
+  bottom: -1px;
+  left: calc(var(--pw) - var(--open-x) - 1px);
+}
+
+/* Hide Pack-Ice while the Delete square is showing. Edit, lift, and hole keep the lit well. */
+.stack-swipe.is-raised:not(.is-edit):not(.is-edit-mode):not(.is-edit-closing):not(.is-lifted):not(.is-hole) .mock-slot .qz {
+  visibility: hidden;
+}
+
 .delete-amber {
   position: absolute;
   z-index: 1;
@@ -4444,7 +4457,8 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 .stack-swipe:not(.is-raised):not(.is-lifted):not(.is-edit):not(.is-edit-mode):not(.is-hole):not(.is-edit-closing) .mock-slot {
-  inset: calc(var(--pw) + 1.5px);
+  /* Face clip is 6px 8px. Tuck past that on every side so resting Pack-Ice cannot leak. */
+  inset: 9px 11px;
   border-radius: 5px;
   overflow: hidden;
 }

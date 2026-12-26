@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 14", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 15", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(14);
+  expect(PREVIEW_ROUND).toBe(15);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -1274,26 +1274,217 @@ test("Delete glow and ahooga stop during a held close and restart after pull-bac
   expect(firstStarts).toBeGreaterThan(0);
 });
 
+async function decodeShot(page: Page, buf: Buffer) {
+  return page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + data;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return { w: 0, h: 0, data: [] as number[] };
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return { w: canvas.width, h: canvas.height, data: Array.from(pixels.data) };
+  }, buf.toString("base64"));
+}
+
+function isPackIce(r: number, g: number, b: number) {
+  // Pack-Ice crystal is a mid blue. Silver flap metal is near-white and must not count.
+  return r <= 90 && g <= 140 && b >= 85 && b <= 190 && b > r + 20 && b >= g;
+}
+
+async function restingBlueLeaks(page: Page) {
+  const cards = page.locator(".stack-swipe");
+  const count = await cards.count();
+  const leaks: { i: number; count: number; samples: { x: number; y: number; rgb: number[] }[] }[] = [];
+  for (let i = 0; i < count; i++) {
+    const card = cards.nth(i);
+    await card.scrollIntoViewIfNeeded();
+    const box = await card.boundingBox();
+    if (!box) throw new Error("missing resting card");
+    const shot = await decodeShot(page, await card.screenshot());
+    const dpr = shot.w / box.width;
+    const band = Math.round(12 * dpr);
+    const samples: { x: number; y: number; rgb: number[] }[] = [];
+    for (let y = 0; y < shot.h; y++) {
+      for (let x = 0; x < shot.w; x++) {
+        const near = x < band || x >= shot.w - band || y < band || y >= shot.h - band;
+        if (!near) continue;
+        const p = (y * shot.w + x) * 4;
+        const r = shot.data[p] ?? 0;
+        const g = shot.data[p + 1] ?? 0;
+        const b = shot.data[p + 2] ?? 0;
+        if (isPackIce(r, g, b)) samples.push({ x: x / dpr, y: y / dpr, rgb: [r, g, b] });
+      }
+    }
+    leaks.push({ i, count: samples.length, samples: samples.slice(0, 6) });
+  }
+  return leaks;
+}
+
+async function deleteBlueLeaks(page: Page, card: ReturnType<Page["locator"]>) {
+  await card.scrollIntoViewIfNeeded();
+  const geom = await card.evaluate((node) => {
+    const del = node.querySelector(".stack-swipe-delete");
+    const face = node.querySelector(".stack-swipe-face");
+    const box = node.getBoundingClientRect();
+    if (!(del instanceof HTMLElement) || !(face instanceof HTMLElement)) return null;
+    const d = del.getBoundingClientRect();
+    const swipe = new DOMMatrix(getComputedStyle(face).transform).m41;
+    return {
+      swipe,
+      del: { l: d.left - box.left, t: d.top - box.top, r: d.right - box.left, b: d.bottom - box.top },
+    };
+  });
+  if (!geom) throw new Error("missing delete geometry");
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing delete card");
+  const shot = await decodeShot(page, await card.screenshot());
+  const dpr = shot.w / box.width;
+  const samples: { x: number; y: number; rgb: number[] }[] = [];
+  const left = Math.max(0, Math.floor((geom.del.l - 3) * dpr));
+  const right = Math.min(shot.w - 1, Math.ceil((Math.max(geom.del.r, geom.swipe + 8) + 2) * dpr));
+  const top = Math.max(0, Math.floor((geom.del.t - 3) * dpr));
+  const bottom = Math.min(shot.h - 1, Math.ceil((geom.del.b + 3) * dpr));
+  for (let y = top; y <= bottom; y++) {
+    for (let x = left; x <= right; x++) {
+      const p = (y * shot.w + x) * 4;
+      const r = shot.data[p] ?? 0;
+      const g = shot.data[p + 1] ?? 0;
+      const b = shot.data[p + 2] ?? 0;
+      if (isPackIce(r, g, b)) samples.push({ x: x / dpr, y: y / dpr, rgb: [r, g, b] });
+    }
+  }
+  return { swipe: geom.swipe, count: samples.length, samples: samples.slice(0, 8) };
+}
+
 test("resting cards hide Pack-Ice slivers and MY HOARD brass has no vertical stripes", async ({ page }) => {
   await seedStack(page);
   await openStack(page);
   const peek = await page.locator(".stack-swipe").first().evaluate((node) => {
     const slot = node.querySelector(".mock-slot");
-    const card = node.querySelector(".stack-card");
-    if (!(slot instanceof HTMLElement) || !(card instanceof HTMLElement)) return null;
+    const host = node.getBoundingClientRect();
+    if (!(slot instanceof HTMLElement)) return null;
     const slotBox = slot.getBoundingClientRect();
-    const cardBox = card.getBoundingClientRect();
     return {
-      inset: slotBox.left - cardBox.left,
+      left: slotBox.left - host.left,
+      right: host.right - slotBox.right,
+      top: slotBox.top - host.top,
+      bottom: host.bottom - slotBox.bottom,
       radius: getComputedStyle(slot).borderRadius,
       overflow: getComputedStyle(slot).overflow,
     };
   });
   expect(peek).toBeTruthy();
-  expect(peek!.inset).toBeGreaterThan(6);
+  expect(peek!.left).toBeGreaterThanOrEqual(10);
+  expect(peek!.right).toBeGreaterThanOrEqual(10);
+  expect(peek!.top).toBeGreaterThanOrEqual(8);
+  expect(peek!.bottom).toBeGreaterThanOrEqual(8);
   expect(peek!.overflow).toBe("hidden");
   const brass = await page.locator(".split-total .flap-top").first().evaluate((node) => getComputedStyle(node).backgroundImage);
   expect(brass).not.toContain("repeating-linear-gradient");
+});
+
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`resting cards show zero Pack-Ice on every edge at ${view.width}x${view.height}`, async ({ page }) => {
+    await seedStack(page, [
+      ...STACK,
+      { id: "line-extra-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold extra" },
+    ]);
+    await page.setViewportSize(view);
+    await openStack(page);
+    await expect(page.locator(".stack-swipe")).toHaveCount(5);
+    const leaks = await restingBlueLeaks(page);
+    expect(leaks.map((row) => row.count)).toEqual([0, 0, 0, 0, 0]);
+  });
+}
+
+test("open states restore the full crystal well on frame 0", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const wellInset = async (selector: string) => page.locator(selector).evaluate((node) => {
+    const slot = node.querySelector(".mock-slot");
+    const host = node.getBoundingClientRect();
+    if (!(slot instanceof HTMLElement)) return null;
+    const slotBox = slot.getBoundingClientRect();
+    return {
+      left: slotBox.left - host.left,
+      top: slotBox.top - host.top,
+      radius: getComputedStyle(slot).borderRadius,
+    };
+  });
+
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7 - 12, box.y + box.height / 2);
+  await expect(card).toHaveClass(/is-edit/);
+  const editFrame = await wellInset(".stack-swipe:first-child");
+  expect(editFrame!.left).toBeLessThan(7);
+  expect(editFrame!.top).toBeLessThan(7);
+  expect(editFrame!.radius).toBe("3px");
+  await page.mouse.move(box.x + box.width * 0.7 - 80, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(card).toHaveClass(/is-edit-mode/);
+  const modeWell = await wellInset(".stack-swipe.is-edit-mode");
+  expect(modeWell!.left).toBeLessThan(7);
+  expect(modeWell!.radius).toBe("3px");
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await page.waitForTimeout(240);
+
+  const rest = await card.boundingBox();
+  if (!rest) throw new Error("missing card after edit");
+  await page.mouse.move(rest.x + rest.width / 2, rest.y + rest.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await expect(card).toHaveClass(/is-lifted/);
+  const lifted = await wellInset(".stack-swipe.is-lifted");
+  expect(lifted!.left).toBeLessThan(7);
+  expect(lifted!.radius).toBe("3px");
+  const target = page.locator(".stack-swipe").nth(2);
+  const targetBox = await target.boundingBox();
+  if (!targetBox) throw new Error("missing target");
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(40);
+  const hole = await wellInset(".stack-swipe.is-hole");
+  expect(hole!.left).toBeLessThan(7);
+  expect(hole!.radius).toBe("3px");
+  await page.mouse.up();
+});
+
+test("Delete swipe covers Pack-Ice around the button while opening, locked, and closing", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.45, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45 + 28, y, { steps: 4 });
+  const partial = await deleteBlueLeaks(page, card);
+  expect(partial.count).toBe(0);
+  await page.mouse.move(box.x + box.width * 0.45 + 90, y, { steps: 6 });
+  await page.mouse.up();
+  await expect(card).toHaveAttribute("data-open", "true");
+  const locked = await deleteBlueLeaks(page, card);
+  expect(locked.count).toBe(0);
+  const openBox = await card.boundingBox();
+  if (!openBox) throw new Error("missing open card");
+  await page.mouse.move(openBox.x + openBox.width * 0.7, openBox.y + openBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(openBox.x + openBox.width * 0.7 - 28, openBox.y + openBox.height / 2, { steps: 4 });
+  const closing = await deleteBlueLeaks(page, card);
+  expect(closing.count).toBe(0);
+  await page.mouse.up();
 });
 
 for (const view of [
