@@ -32,7 +32,7 @@ test("local badge, twin dials, and melt math stay live", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.13");
+  await expect(page.locator(".app-version")).toHaveText("v8.14");
   await expect(page.locator(".melt-controls")).toBeVisible();
   await expect(page.locator('[data-unit="purity"] .mk-unit-tag')).toContainText("Purity");
   await expect(page.locator('[data-unit="haggle"] .mk-unit-tag')).toContainText("Haggle");
