@@ -242,6 +242,7 @@ export function bindPageSnap(): () => void {
     let cancelGlide = () => {};
     let gliding = false;
     let held: number | null = null;
+    let buttonTouchScroll: number | null = null;
     let gesture: PageGesture | null = null;
     let fingers = 0;
     let chainY = 0;
@@ -402,8 +403,13 @@ export function bindPageSnap(): () => void {
       }
       const pinned = held ?? root.scrollTop;
       const wasPinned = held != null;
+      const fromButton = target instanceof Element && target.closest("button") != null;
       stop();
-      if (wasPinned) pinScroll(pinned);
+      // A touch that starts on a button must drop the rest pin without rewriting
+      // scrollTop. Firefox focuses the button on that touch and a pin rewrite
+      // fights the focus scroll, which jumps the page.
+      if (wasPinned && !fromButton) pinScroll(pinned);
+      if (fromButton) buttonTouchScroll = pinned;
       fingers = event.touches.length;
       originX = touch.clientX;
       originY = touch.clientY;
@@ -531,7 +537,16 @@ export function bindPageSnap(): () => void {
       gesture = notePageScroll(gesture, performance.now(), y);
       noteDrag(y);
     };
+    const onButtonFocus = (event: FocusEvent) => {
+      if (buttonTouchScroll == null) return;
+      if (!(event.target instanceof HTMLButtonElement)) return;
+      // Firefox Android focuses the button on touch and scrolls it into view.
+      // Put the page back and drop that touch focus so the drag can start cleanly.
+      if (Math.abs(root.scrollTop - buttonTouchScroll) > 0.5) root.scrollTop = buttonTouchScroll;
+      event.target.blur();
+    };
     const onLift = (event: TouchEvent) => {
+      buttonTouchScroll = null;
       if (claim(event.target) !== "page") {
         releaseOverlay();
         return;
@@ -645,6 +660,7 @@ export function bindPageSnap(): () => void {
     window.addEventListener("touchstart", releasePinch, { capture: true, passive: true });
     window.addEventListener("touchmove", releasePinch, { capture: true, passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: false });
+    window.addEventListener("focusin", onButtonFocus);
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("gesturestart", onGestureStart, { passive: false });
     window.addEventListener("touchend", onLift, { passive: false });
@@ -663,6 +679,7 @@ export function bindPageSnap(): () => void {
       window.removeEventListener("touchstart", releasePinch, true);
       window.removeEventListener("touchmove", releasePinch, true);
       window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("focusin", onButtonFocus);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("gesturestart", onGestureStart);
       window.removeEventListener("touchend", onLift);

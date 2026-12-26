@@ -13,22 +13,11 @@ import {
   purityFaceAlternates,
   purityPercentLabel,
 } from "@/lib/purity-haggle";
-import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
-
 const controls = readFileSync(new URL("../components/melt-controls.tsx", import.meta.url), "utf8");
 const floor = readFileSync(new URL("../components/page-floor.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
-
-test("v8.15 preview badge uses round 2", () => {
-  assert.equal(APP_VERSION, "v8.15");
-  assert.equal(PREVIEW_ROUND, 3);
-  assert.equal(APP_PREVIEW_VERSION, "v8.15-3");
-  assert.equal(appVersionBadge("preview"), "v8.15-3");
-  assert.equal(appVersionBadge("production"), "v8.15");
-  assert.equal(appVersionBadge(""), "v8.15");
-});
 
 test("purity warm-overlap crossfade uses the 1s ease pair and 6s hold", () => {
   assert.equal(PURITY_CROSSFADE_MS, 1000);

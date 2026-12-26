@@ -211,6 +211,7 @@ export function HeaderNameplate() {
     armInfoSnap();
   }
   function rejoinInfoRaised(event: PointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "touch" || event.pointerType === "pen") return;
     if (coinScroll.current.dragged || coinScroll.current.touch) return;
     infoPress.onPointerEnter(event);
     if ((event.buttons & 1) === 0) return;
@@ -413,6 +414,10 @@ export function HeaderNameplate() {
                 }
               }}
               onPointerMove={noteCoinScrollMove}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "touch" || event.pointerType === "pen") return;
+                coinPressProps(setSettingsPointer).onPointerEnter(event);
+              }}
               onPointerUp={(event) => {
                 coinPressProps(setSettingsPointer).onPointerUp(event);
                 finishCoinTouchTap(event, () => setGearOpen((open) => !open));

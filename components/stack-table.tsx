@@ -892,6 +892,7 @@ export function StackTable({
     }
   }
   function rejoinDownloadRaised(event: PointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "touch" || event.pointerType === "pen") return;
     if (downloadScroll.current.dragged || downloadScroll.current.touch) return;
     downloadPress.onPointerEnter(event);
     if ((event.buttons & 1) === 0) return;

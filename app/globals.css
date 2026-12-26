@@ -4377,6 +4377,8 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   background: radial-gradient(circle at 35% 35%, #ffe7a3, #e0a020 55%, #8a4e08);
   box-shadow: 0 0 6px rgba(224, 160, 32, 0.85);
   cursor: pointer;
+  touch-action: pan-y;
+  scroll-margin: 0;
 }
 
 .rounded-exact {
@@ -5434,6 +5436,8 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   border: 0;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y;
+  scroll-margin: 0;
 }
 
 .melt-overflow {
