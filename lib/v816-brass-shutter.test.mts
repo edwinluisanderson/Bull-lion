@@ -13,6 +13,7 @@ import {
   SHUTTER_SOUND_SHA256,
   SHUTTER_SOUND_URL,
   SHUTTER_STRIP_PX,
+  SHUTTER_BOTTOM_EXTEND_PX,
   shutterCoverHeight,
   shutterHandleWidth,
   shutterIsBlocking,
@@ -29,11 +30,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const sound = readFileSync(new URL("./shutter-sound.ts", import.meta.url), "utf8");
 const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.meta.url));
 
-test("v8.16 preview badge uses round 1", () => {
+test("v8.16 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.16");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.16-1");
-  assert.equal(appVersionBadge("preview"), "v8.16-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.16-2");
+  assert.equal(appVersionBadge("preview"), "v8.16-2");
   assert.equal(appVersionBadge("production"), "v8.16");
   assert.equal(appVersionBadge(""), "v8.16");
 });
@@ -48,7 +49,8 @@ test("the cold-load shutter covers the melt knobs until the first wake", () => {
   assert.equal(shutterSlotWidth(338.03125), 288.4);
   assert.equal(shutterHandleWidth(338.03125), 72);
   assert.ok(Math.abs(shutterSlotWidth(268.03125) - 288.4 * (268.03125 / 338.03125)) < 1e-9);
-  assert.equal(shutterCoverHeight(100, 320), 220);
+  assert.equal(SHUTTER_BOTTOM_EXTEND_PX, 6);
+  assert.equal(shutterCoverHeight(100, 320), 226);
   assert.equal(shutterIsBlocking("closed"), true);
   assert.equal(shutterIsBlocking("rolling"), true);
   assert.equal(shutterIsBlocking("open"), false);

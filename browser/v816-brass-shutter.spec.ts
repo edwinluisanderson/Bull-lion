@@ -71,11 +71,17 @@ test("cold load keeps the brass shutter closed over purity, haggle, gauges, and 
   expect(layout!.handle.width).toBeLessThan(76);
   expect(layout!.handle.height).toBeGreaterThan(5.8);
   expect(layout!.handle.height).toBeLessThan(6.8);
-  expect(layout!.shutter.bottom).toBeLessThanOrEqual(layout!.frame.top + 1);
+  expect(layout!.shutter.width).toBeGreaterThan(280);
+  expect(layout!.shutter.width).toBeLessThan(296);
+  expect(layout!.shutter.left).toBeGreaterThan(layout!.plate.left + 18);
+  expect(layout!.shutter.right).toBeLessThan(layout!.plate.right - 18);
+  expect(layout!.shutter.bottom).toBeGreaterThanOrEqual(layout!.frame.top + 4);
+  expect(layout!.shutter.bottom).toBeLessThanOrEqual(layout!.frame.top + 8);
+  expect(layout!.slot.top).toBeGreaterThan(layout!.glass.bottom + 8);
   expect(layout!.shutter.top).toBeGreaterThanOrEqual(layout!.glass.bottom - 1);
   expect(layout!.tag.top - layout!.glass.bottom).toBeGreaterThan(32);
   for (const name of layout!.names) {
-    expect(name.bottom).toBeLessThanOrEqual(layout!.shutter.bottom + 6);
+    expect(name.bottom).toBeLessThanOrEqual(layout!.shutter.bottom + 0.5);
     expect(name.top).toBeGreaterThanOrEqual(layout!.shutter.top - 1);
   }
   await expect(page.getByRole("button", { name: "Pull the ball to spin all three reels" })).toBeVisible();

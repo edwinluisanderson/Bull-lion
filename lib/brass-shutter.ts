@@ -32,8 +32,11 @@ export function shutterHandleWidth(plateWidth: number): number {
   return SHUTTER_HANDLE_WIDTH_AT_393 * shutterScale(plateWidth);
 }
 
+/** Closed shutter drops this far past the reel-bay top so the nameplate frames stay covered. */
+export const SHUTTER_BOTTOM_EXTEND_PX = 6;
+
 export function shutterCoverHeight(slotTop: number, reelBayTop: number): number {
-  return Math.max(0, reelBayTop - slotTop);
+  return Math.max(0, reelBayTop - slotTop + SHUTTER_BOTTOM_EXTEND_PX);
 }
 
 export function shutterIsBlocking(phase: ShutterPhase): boolean {

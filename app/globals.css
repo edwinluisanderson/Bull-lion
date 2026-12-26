@@ -7938,7 +7938,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   position: absolute;
   z-index: 4;
   left: 50%;
-  bottom: 108.4px;
+  bottom: 100.4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8117,7 +8117,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 @media (max-width: 359px) {
   .melt-shutter-band {
     width: min(228.6px, calc(100% - 42px));
-    bottom: 104px;
+    bottom: 96px;
   }
 }
 

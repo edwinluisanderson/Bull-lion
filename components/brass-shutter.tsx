@@ -69,9 +69,9 @@ export function BrassShutter() {
   const rolling = phase === "rolling";
   const visible = docked ? SHUTTER_SLOT_HEIGHT_PX : layout.cover;
   const style = {
-    left: docked ? layout.left + (layout.width - layout.slotWidth) / 2 : layout.left,
+    left: layout.left + (layout.width - layout.slotWidth) / 2,
     top: docked ? layout.dockTop : layout.top,
-    width: docked ? layout.slotWidth : layout.width,
+    width: layout.slotWidth,
     height: visible,
     "--shutter-slot-w": `${layout.slotWidth}px`,
     "--shutter-handle-w": `${layout.handleWidth}px`,
