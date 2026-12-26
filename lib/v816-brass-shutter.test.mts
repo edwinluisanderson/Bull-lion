@@ -30,11 +30,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const sound = readFileSync(new URL("./shutter-sound.ts", import.meta.url), "utf8");
 const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.meta.url));
 
-test("v8.16 preview badge uses round 7", () => {
+test("v8.16 preview badge uses round 8", () => {
   assert.equal(APP_VERSION, "v8.16");
-  assert.equal(PREVIEW_ROUND, 7);
-  assert.equal(APP_PREVIEW_VERSION, "v8.16-7");
-  assert.equal(appVersionBadge("preview"), "v8.16-7");
+  assert.equal(PREVIEW_ROUND, 8);
+  assert.equal(APP_PREVIEW_VERSION, "v8.16-8");
+  assert.equal(appVersionBadge("preview"), "v8.16-8");
   assert.equal(appVersionBadge("production"), "v8.16");
   assert.equal(appVersionBadge(""), "v8.16");
 });

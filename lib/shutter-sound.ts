@@ -47,7 +47,7 @@ function start(ctx: AudioContext): void {
   const gain = ctx.createGain();
   gain.gain.value = 0.72;
   source.connect(gain);
-  gain.connect(mixerBus(ctx, "leverSnap"));
+  gain.connect(mixerBus(ctx, "shutter"));
   source.start();
   voice = source;
   source.onended = () => {
@@ -55,13 +55,42 @@ function start(ctx: AudioContext): void {
   };
 }
 
-/** First wake-up only. Honors master mute, the lever-snap slider, and the test sound flag. */
+/** Replay the shutter clip for the Tune slider. Does not consume the one wake-up play. */
+export function playShutterPreview(): void {
+  if (!spinSoundEnabled()) return;
+  if (!(mixerControlGain("master") > 0)) return;
+  if (!(mixerControlGain("shutter") > 0)) return;
+  try {
+    const ctx = reelAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    if (!buffer) {
+      void load(ctx).then(() => {
+        if (!buffer) return;
+        if (!spinSoundEnabled()) return;
+        if (!(mixerControlGain("master") > 0)) return;
+        if (!(mixerControlGain("shutter") > 0)) return;
+        try {
+          start(reelAudioContext() ?? ctx);
+        } catch {
+          /* Audio is optional. */
+        }
+      });
+      return;
+    }
+    start(ctx);
+  } catch {
+    /* Audio is optional. */
+  }
+}
+
+/** First wake-up only. Honors master mute, the shutter slider, and the test sound flag. */
 export function playShutterOpen(): void {
   if (played) return;
   played = true;
   if (!spinSoundEnabled()) return;
   if (!(mixerControlGain("master") > 0)) return;
-  if (!(mixerControlGain("leverSnap") > 0)) return;
+  if (!(mixerControlGain("shutter") > 0)) return;
   try {
     const ctx = reelAudioContext();
     if (!ctx) return;

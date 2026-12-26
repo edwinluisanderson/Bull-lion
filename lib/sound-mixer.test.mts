@@ -103,6 +103,7 @@ test("every control defaults to 100%, which is unity gain", () => {
       "stretchPops",
       "leverTick",
       "leverSnap",
+      "shutter",
       "coins",
       "lockStart",
       "lockMiddle",
@@ -115,7 +116,7 @@ test("every control defaults to 100%, which is unity gain", () => {
       "pageScrollClicks",
     ],
   );
-  assert.equal(MIXER_CONTROLS.length, 20);
+  assert.equal(MIXER_CONTROLS.length, 21);
   assert.equal(levels.master, 100);
   assert.equal(levels.ratchet, 46);
   assert.equal(levels.freewheel, 13);
@@ -259,7 +260,7 @@ test("the seven channel gains feed one master gain into the destination", () => 
     MIXER_CHANNELS.map((channel) => [channel, mixerBus(ctx, channel) as unknown as Gain]),
   ) as Record<(typeof MIXER_CHANNELS)[number], Gain>;
   const master = channels.ratchet.links[0] as Gain;
-  assert.equal(MIXER_CHANNELS.length, 17);
+  assert.equal(MIXER_CHANNELS.length, 18);
   for (const channel of MIXER_CHANNELS) {
     assert.equal(channels[channel].links.length, 1);
     assert.equal(channels[channel].links[0], master);

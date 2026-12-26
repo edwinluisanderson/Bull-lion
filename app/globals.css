@@ -8056,6 +8056,18 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   box-shadow:
     0 1.6px 2.2px rgba(30, 16, 4, 0.55),
     inset 0 1px 0 rgba(255, 248, 220, 0.85);
+  transition: box-shadow 600ms ease-out;
+}
+
+.brass-shutter-handle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, #c4a15a 0%, #a88848 40%, #81632f 74%, #7e5f29 100%);
+  opacity: 0;
+  transition: opacity 600ms ease-out;
 }
 
 .brass-shutter-plate {
@@ -8069,10 +8081,24 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   box-shadow:
     inset 0 0.6px 0 rgba(255, 240, 196, 0.55),
     0 1.4px 1.8px rgba(30, 16, 4, 0.4);
+  transition: box-shadow 600ms ease-out;
+}
+
+.brass-shutter-plate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, #a88848 0%, #896b37 46%, #6e5224 100%);
+  opacity: 0;
+  transition: opacity 600ms ease-out;
 }
 
 .brass-shutter-plate i {
   position: absolute;
+  z-index: 1;
   left: 50%;
   bottom: 2.1px;
   width: 3.1px;
@@ -8102,12 +8128,30 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   box-shadow: inset 0 0 0 0.6px rgba(36, 22, 6, 0.92);
 }
 
-.brass-shutter.is-docked .brass-shutter-rail::before {
+.brass-shutter.is-docked .brass-shutter-rail::before,
+.brass-shutter.is-docked .brass-shutter-handle::before,
+.brass-shutter.is-docked .brass-shutter-plate::before {
   opacity: 1;
 }
 
+.brass-shutter.is-docked .brass-shutter-handle {
+  box-shadow:
+    inset 0 0.6px 0 rgba(255, 230, 170, 0.28),
+    0 0.6px 1px rgba(30, 16, 4, 0.28);
+}
+
+.brass-shutter.is-docked .brass-shutter-plate {
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 230, 170, 0.22),
+    0 0.5px 0.8px rgba(30, 16, 4, 0.24);
+}
+
 html[data-shutter-awake="1"] .brass-shutter-rail,
-html[data-shutter-awake="1"] .brass-shutter-rail::before {
+html[data-shutter-awake="1"] .brass-shutter-rail::before,
+html[data-shutter-awake="1"] .brass-shutter-handle,
+html[data-shutter-awake="1"] .brass-shutter-handle::before,
+html[data-shutter-awake="1"] .brass-shutter-plate,
+html[data-shutter-awake="1"] .brass-shutter-plate::before {
   transition: none;
 }
 
@@ -8167,7 +8211,11 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   }
 
   .brass-shutter-rail,
-  .brass-shutter-rail::before {
+  .brass-shutter-rail::before,
+  .brass-shutter-handle,
+  .brass-shutter-handle::before,
+  .brass-shutter-plate,
+  .brass-shutter-plate::before {
     transition: none;
   }
 }

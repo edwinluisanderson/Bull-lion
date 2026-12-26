@@ -23,6 +23,7 @@ export const MIXER_CHANNELS = [
   "stretchPops",
   "leverTick",
   "leverSnap",
+  "shutter",
   "coins",
   "lockStart",
   "lockMiddle",
@@ -66,6 +67,7 @@ export const MIXER_DEFAULTS: MixerPercents = Object.freeze({
   stretchPops: 70,
   leverTick: 32,
   leverSnap: 64,
+  shutter: 64,
   coins: 59,
   lockStart: 53,
   lockMiddle: 48,
@@ -98,6 +100,7 @@ export const MIXER_GROUPS = [
     rows: [
       { id: "leverTick", label: "Lever tick" },
       { id: "leverSnap", label: "Lever snap & thunk" },
+      { id: "shutter", label: "Shutter" },
       { id: "coins", label: "Coins" },
     ],
   },
