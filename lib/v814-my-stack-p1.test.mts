@@ -15,11 +15,11 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
 
-test("v8.14 preview badge uses round 13", () => {
+test("v8.14 preview badge uses round 14", () => {
   assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 13);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-13");
-  assert.equal(appVersionBadge("preview"), "v8.14-13");
+  assert.equal(PREVIEW_ROUND, 14);
+  assert.equal(APP_PREVIEW_VERSION, "v8.14-14");
+  assert.equal(appVersionBadge("preview"), "v8.14-14");
   assert.equal(appVersionBadge("production"), "v8.14");
   assert.equal(appVersionBadge(""), "v8.14");
 });
@@ -90,8 +90,9 @@ test("Q4 two-tone bullion quill sits flush behind the EM2-v3 V-cut divider", () 
 
 test("MY HOARD total board uses brushed pale brass polarity", () => {
   assert.match(css, /\.split-total \.flap-tile \{[^}]*color:\s*#1a120c/);
-  assert.match(css, /\.split-total \.flap-top,\s*\.split-total \.flap-leaf \{[^}]*#c09f56/);
+  assert.match(css, /\.split-total \.flap-top,\s*\.split-total \.flap-leaf \{[^}]*#b8964e/);
   assert.match(css, /\.split-total \.flap-bottom \{[^}]*#b8964e/);
+  assert.equal(/\.split-total \.flap-top,[\s\S]*?repeating-linear-gradient\(90deg/.test(css), false);
   assert.match(wellMarkup("glow", true), /cx="34"/);
   assert.match(css, /drop-shadow\(0 1\.5px 2px rgba\(0, 8, 16, 0\.85\)\)/);
   assert.match(css, /\.stack-swipe\.is-hole \.mock-slot/);

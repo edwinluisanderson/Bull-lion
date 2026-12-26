@@ -290,7 +290,8 @@ export function SwipeCard({
     };
   }, [id, layoutIndex, layoutCount]);
 
-  const alarmLive = cardAlarmLive(open, dragging, leaving) && !closing;
+  const [alarmDisarmed, setAlarmDisarmed] = useState(false);
+  const alarmLive = cardAlarmLive(open, dragging, leaving) && !closing && !alarmDisarmed;
 
   useEffect(() => {
     if (!leaving) return;
@@ -463,7 +464,13 @@ export function SwipeCard({
       card.classList.remove("qz-rest");
       if (px < 0) card.classList.add("is-edit-closing");
       if (px > 0.5) card.classList.remove("is-edit-closing", "is-edit", "is-edit-locked");
-      if (open && px < revealRef.current - 0.5) card.dataset.alarm = "off";
+      if (open && px < revealRef.current - 0.5) {
+        card.dataset.alarm = "off";
+        setAlarmDisarmed(true);
+        stopDeleteAhooga();
+        const glow = document.querySelector(".delete-screen-glow");
+        if (glow instanceof HTMLElement) glow.style.display = "none";
+      }
       if (editOpen && px > -revealRef.current + 0.5) card.classList.remove("is-edit-locked");
       if (editOpen && px <= -revealRef.current + 0.5 && !closing) {
         card.classList.add("is-edit-locked");
@@ -644,6 +651,7 @@ export function SwipeCard({
         });
       } else if (end === "open") {
         if (cardRef.current) cardRef.current.dataset.alarm = "open";
+        setAlarmDisarmed(false);
         setEditOpen(false);
         setClosing(false);
         onOpen();
@@ -661,6 +669,7 @@ export function SwipeCard({
           springSide.current = null;
           setClosing(false);
         }
+        setAlarmDisarmed(false);
         onClose();
       }
     }, 0);
@@ -980,7 +989,7 @@ export function SwipeCard({
   const liveSwipe = drag.current.mode === "swipe" ? drag.current.offset : shown;
   const editing = !editMode && (liveSwipe < 0 || editOpen || (closing && springSide.current === "edit"));
   const liveDragging = dragging || drag.current.mode === "swipe";
-  const alarm = leaving || closing ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
+  const alarm = leaving || closing || alarmDisarmed ? "off" : dragging && offset > 0 ? "drag" : open && !dragging ? "open" : "off";
   const holeWell = reorderRole === "hole";
   const wellOn = true;
   const wellLit = true;

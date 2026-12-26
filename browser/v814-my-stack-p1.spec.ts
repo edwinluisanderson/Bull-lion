@@ -21,9 +21,9 @@ async function openStack(page: Page) {
   await page.locator(".split-stack").scrollIntoViewIfNeeded();
 }
 
-test("local badge stays v8.14 and preview round is 13", async ({ page }) => {
+test("local badge stays v8.14 and preview round is 14", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(13);
+  expect(PREVIEW_ROUND).toBe(14);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
   await expect(page.locator(".app-version")).toHaveText("v8.14");
 });
@@ -1232,6 +1232,68 @@ test("touch mid-slide press keeps the quill until the card settles at 0px", asyn
   expect(Math.abs(shut.swipe)).toBeLessThan(1);
   expect(shut.closing).toBe(false);
   expect(shut.visible).toBe(false);
+});
+
+test("Delete glow and ahooga stop during a held close and restart after pull-back", async ({ page }) => {
+  await seedStack(page);
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    (window as unknown as { __ahoogaStarts: number }).__ahoogaStarts = 0;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<AudioBufferSourceNode["start"]>) {
+      (window as unknown as { __ahoogaStarts: number }).__ahoogaStarts += 1;
+      return start.apply(this, args);
+    };
+  });
+  await openStack(page);
+  const card = page.locator(".stack-swipe").first();
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.35, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.35 + 80, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(card).toHaveAttribute("data-alarm", "open");
+  await expect(page.locator(".delete-screen-glow")).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __ahoogaStarts: number }).__ahoogaStarts)).toBeGreaterThan(0);
+  const firstStarts = await page.evaluate(() => (window as unknown as { __ahoogaStarts: number }).__ahoogaStarts);
+
+  const openBox = await card.boundingBox();
+  if (!openBox) throw new Error("missing open card");
+  await page.mouse.move(openBox.x + openBox.width * 0.7, openBox.y + openBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(openBox.x + openBox.width * 0.7 - 28, openBox.y + openBox.height / 2, { steps: 4 });
+  await expect(card).toHaveAttribute("data-alarm", "off");
+  await expect(page.locator(".delete-screen-glow")).toHaveCount(0);
+  await page.mouse.move(openBox.x + openBox.width * 0.7 + 36, openBox.y + openBox.height / 2, { steps: 4 });
+  const beforeRelease = await page.evaluate(() => (window as unknown as { __ahoogaStarts: number }).__ahoogaStarts);
+  await page.mouse.up();
+  await expect(card).toHaveAttribute("data-alarm", "open");
+  await expect(page.locator(".delete-screen-glow")).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __ahoogaStarts: number }).__ahoogaStarts)).toBeGreaterThan(beforeRelease);
+  expect(firstStarts).toBeGreaterThan(0);
+});
+
+test("resting cards hide Pack-Ice slivers and MY HOARD brass has no vertical stripes", async ({ page }) => {
+  await seedStack(page);
+  await openStack(page);
+  const peek = await page.locator(".stack-swipe").first().evaluate((node) => {
+    const slot = node.querySelector(".mock-slot");
+    const card = node.querySelector(".stack-card");
+    if (!(slot instanceof HTMLElement) || !(card instanceof HTMLElement)) return null;
+    const slotBox = slot.getBoundingClientRect();
+    const cardBox = card.getBoundingClientRect();
+    return {
+      inset: slotBox.left - cardBox.left,
+      radius: getComputedStyle(slot).borderRadius,
+      overflow: getComputedStyle(slot).overflow,
+    };
+  });
+  expect(peek).toBeTruthy();
+  expect(peek!.inset).toBeGreaterThan(6);
+  expect(peek!.overflow).toBe("hidden");
+  const brass = await page.locator(".split-total .flap-top").first().evaluate((node) => getComputedStyle(node).backgroundImage);
+  expect(brass).not.toContain("repeating-linear-gradient");
 });
 
 for (const view of [
