@@ -4,7 +4,9 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEve
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
+import { BullLionLids } from "@/components/bull-lion-lids";
 import { CoinFace } from "@/components/coin-face";
+import { useShutterPhase } from "@/lib/machine-wake";
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
@@ -89,6 +91,7 @@ function afterOpacity(el: Element | null, done: () => void): () => void {
 }
 
 export function HeaderNameplate() {
+  const awake = useShutterPhase() !== "closed";
   /** The plate is mounted (on screen, sliding up, or sliding down). */
   const [infoOpen, setInfoOpen] = useState(false);
   /** The plate has finished sliding up and is docked against the nameplate contour. */
@@ -362,6 +365,7 @@ export function HeaderNameplate() {
                 height={LOGO_ASSET.height}
                 draggable={false}
               />
+              <BullLionLids awake={awake} />
             </span>
             <span className="pack-ice-ring is-info" aria-hidden="true" />
             <span className="pack-ice-ring is-gear" aria-hidden="true" />

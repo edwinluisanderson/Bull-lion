@@ -13,12 +13,32 @@ async function knobBox(page: Page, name: string) {
 test("local badge stays v8.15", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.15");
 });
+
+async function wakeMachine(page: Page) {
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const node = document.querySelector(".pull-ball");
+    if (!(node instanceof HTMLElement)) return;
+    const top = node.getBoundingClientRect().top;
+    if (top > 160) window.scrollBy(0, top - 160);
+  });
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  const pullPx = Math.min(340, Math.max(220, (page.viewportSize()?.height ?? 915) - (box.y + box.height) - 8));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + pullPx, { steps: 14 });
+  await page.mouse.up();
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
 
 test("haggle dead stop covers the dial face from its vertical center", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  await wakeMachine(page);
   const { box, x, y } = await knobBox(page, "Haggle knob");
   await page.mouse.move(x, y);
   await page.mouse.down();

@@ -7288,7 +7288,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   align-items: flex-start;
   justify-content: space-evenly;
   width: 100%;
-  margin-top: 40.6px;
+  margin-top: 46.6px;
 }
 .mk-unit { position: relative; display: flex; align-items: flex-start; gap: 5px; }
 .mk-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -7930,5 +7930,199 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   }
   .workshop.is-floor-spring {
     transition: none;
+  }
+}
+
+/* ==== v8.16 cold-load roll-up brushed-brass shutter ==== */
+.melt-shutter-band {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 108.4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(288.4px, calc(100% - 49.6px));
+  height: 20px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.melt-shutter-slot {
+  width: 100%;
+  height: 12.2px;
+  border-radius: 3.6px;
+  background:
+    linear-gradient(180deg, #140c06 0%, #2c1c0c 46%, #0e0904 100%);
+  box-shadow:
+    inset 0 1.6px 2.4px rgba(0, 0, 0, 0.82),
+    inset 0 -0.7px 0 rgba(255, 226, 160, 0.22),
+    0 0.7px 0 rgba(255, 236, 186, 0.34),
+    0 0 0 0.6px rgba(70, 44, 12, 0.55);
+}
+
+.brass-shutter {
+  position: absolute;
+  z-index: 7;
+  overflow: visible;
+  pointer-events: none;
+  touch-action: pan-y;
+}
+
+.brass-shutter.is-closed,
+.brass-shutter.is-rolling {
+  pointer-events: auto;
+}
+
+.brass-shutter-clip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 0 0 3px 3px;
+  box-shadow:
+    0 8px 14px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 244, 206, 0.35);
+}
+
+.brass-shutter-slats {
+  position: absolute;
+  inset: 0 0 12.2px 0;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      #f3dc9a 0 0.7px,
+      #d4ae58 0.7px 2.1px,
+      #8d6824 2.1px 3.3px,
+      #c9a24a 3.3px 5.4px,
+      #6e4e18 5.4px 6.1px
+    ),
+    linear-gradient(90deg, #7a561c 0%, #e6c878 18%, #c4963e 50%, #e6c878 82%, #7a561c 100%);
+  box-shadow: inset 0 0 0 1px rgba(90, 58, 16, 0.35);
+}
+
+.brass-shutter-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12.2px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background:
+    linear-gradient(180deg, #e8cc7a 0%, #b88834 38%, #7a561c 72%, #d4ae58 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 206, 0.55),
+    0 2.4px 3.2px rgba(40, 22, 4, 0.45);
+}
+
+.brass-shutter-handle {
+  position: relative;
+  z-index: 2;
+  width: var(--shutter-handle-w, 72px);
+  height: 6.3px;
+  margin-bottom: 2.2px;
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, #f6e3a4 0%, #d4ae58 38%, #8a6420 78%, #c9a24a 100%);
+  box-shadow:
+    0 1.6px 2.2px rgba(30, 16, 4, 0.55),
+    inset 0 1px 0 rgba(255, 248, 220, 0.85);
+}
+
+.brass-shutter-plate {
+  position: relative;
+  z-index: 1;
+  width: 11.5px;
+  height: 10.6px;
+  margin: 0 -1.2px 0.8px;
+  border-radius: 1.4px;
+  background: linear-gradient(180deg, #e2c47a 0%, #a87e34 48%, #6e4e1c 100%);
+  box-shadow:
+    inset 0 0.6px 0 rgba(255, 240, 196, 0.55),
+    0 1.4px 1.8px rgba(30, 16, 4, 0.4);
+}
+
+.brass-shutter-plate i {
+  position: absolute;
+  left: 50%;
+  bottom: 2.1px;
+  width: 3.1px;
+  height: 3.1px;
+  margin-left: -1.55px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #5a3c14, #1a1008 70%);
+  box-shadow: inset 0 0.4px 0.5px rgba(0, 0, 0, 0.7);
+}
+
+.brass-shutter.is-rolling {
+  animation: brass-shutter-roll var(--shutter-roll-ms, 1180ms) cubic-bezier(0.22, 0.7, 0.2, 1) forwards;
+}
+
+.brass-shutter.is-docked {
+  pointer-events: none;
+  height: 12.2px !important;
+}
+
+.brass-shutter.is-docked .brass-shutter-clip,
+.brass-shutter.is-docked .brass-shutter-rail,
+.brass-shutter.is-docked .brass-shutter-handle,
+.brass-shutter.is-docked .brass-shutter-plate {
+  filter: brightness(0.7) saturate(0.82);
+}
+
+.brass-shutter.is-docked .brass-shutter-slats {
+  display: none;
+}
+
+.brass-shutter.is-docked .brass-shutter-clip {
+  overflow: visible;
+  box-shadow: none;
+  background: transparent;
+}
+
+@keyframes brass-shutter-roll {
+  from { height: var(--shutter-cover, 220px); }
+  to { height: var(--shutter-dock, 12.2px); }
+}
+
+.hp-logo-lids {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hp-logo-lid {
+  position: absolute;
+  top: 39.4%;
+  width: 13.6%;
+  height: 7.4%;
+  border-radius: 50% 50% 46% 46%;
+  background:
+    radial-gradient(ellipse at 50% 30%, #f0d48a 0%, #c4963e 46%, #8a6420 100%);
+  box-shadow:
+    inset 0 -1px 0 rgba(90, 54, 12, 0.55),
+    0 0.6px 0.8px rgba(60, 34, 8, 0.35);
+}
+
+.hp-logo-lid.is-left { left: 35.6%; }
+.hp-logo-lid.is-right { right: 35.6%; }
+
+.hp-logo-lids.is-awake {
+  opacity: 0;
+}
+
+@media (max-width: 359px) {
+  .melt-shutter-band {
+    width: min(228.6px, calc(100% - 42px));
+    bottom: 104px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brass-shutter.is-rolling {
+    animation: none;
   }
 }

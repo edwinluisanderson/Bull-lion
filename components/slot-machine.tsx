@@ -14,6 +14,7 @@ import { PullBall } from "@/components/lever";
 import { SilverNameTag } from "@/components/silver-name-tag";
 import { SteamHintBinder, SteamHintReset, SteamReelFog } from "@/components/steam-hint";
 import { ReelHardware } from "@/components/reel-hardware";
+import { BrassShutter } from "@/components/brass-shutter";
 import { HeaderNameplate } from "@/components/header-nameplate";
 import { Readout } from "@/components/readout";
 import { Reel, type ReelSymbol } from "@/components/reel";
@@ -46,6 +47,8 @@ import { LIVE_SPOT_NOTE, parsePriceBook, type PriceBook } from "@/lib/price-book
 import { installDirectTapHaptics, settleReels } from "@/lib/haptics";
 import { pullStartsSpin } from "@/lib/pull-stack";
 import { TEMP_PULL_SAME } from "@/lib/pull-spin";
+import { wakeMachine } from "@/lib/machine-wake";
+import { loadShutterSound } from "@/lib/shutter-sound";
 import { installAppAudioUnlock, preloadAppSounds, prewarmAppAudio } from "@/lib/sound-preload";
 import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
@@ -169,6 +172,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   }, [countGuardHold, metal, weight.grams]);
 
   const setReelMotion = useCallback((reel: number, moving: boolean) => {
+    if (moving) wakeMachine();
     const current = motionRef.current;
     if (current[reel] === moving) return;
     const next = [...current];
@@ -230,6 +234,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const onCountCruise = useCallback((cruising: boolean) => setReelCruise(2, cruising), [setReelCruise]);
 
   const setReelHandled = useCallback((reel: number, moving: boolean) => {
+    if (moving) wakeMachine();
     const current = handledRef.current;
     if (current[reel] === moving) return;
     const next = [...current];
@@ -253,6 +258,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     preloadAppSounds();
     prewarmAppAudio();
     installAppAudioUnlock();
+    void loadShutterSound();
     return installDirectTapHaptics();
   }, []);
 
@@ -312,6 +318,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     const now = performance.now();
     if (!pullStartsSpin(now, lastPull.current)) return;
     lastPull.current = now;
+    wakeMachine();
     setPullSerial((serial) => serial + 1);
     pullHold.current = holdForPull(pullHold.current);
     setCountGuardHold(true);
@@ -370,6 +377,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           <span className="rivet" data-corner="br" />
 
           <HeaderNameplate />
+          <BrassShutter />
 
           {metal ? (
             <Readout

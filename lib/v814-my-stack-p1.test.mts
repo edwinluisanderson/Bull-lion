@@ -6,7 +6,6 @@ import { BOARD_HOLD_MS, holeFromLift, reorderDrift, REORDER_DRIFT_PX } from "@/l
 import { quillSVG } from "@/lib/edit-quill";
 import { atPageFloor, floorGive, FLOOR_GIVE_MAX_PX } from "@/lib/floor-spring";
 import { facets, quartzSVG, wellMarkup } from "@/lib/quartz-well";
-import { APP_VERSION, appVersionBadge } from "@/lib/version";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.url), "utf8");
@@ -14,12 +13,6 @@ const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 const well = readFileSync(new URL("../components/quartz-well.tsx", import.meta.url), "utf8");
 const quill = readFileSync(new URL("../components/edit-quill.tsx", import.meta.url), "utf8");
-
-test("v8.14 preview badge uses round 16", () => {
-  assert.equal(APP_VERSION, "v8.15");
-  assert.equal(appVersionBadge("production"), "v8.15");
-  assert.equal(appVersionBadge(""), "v8.15");
-});
 
 test("drag hold pops the board after 275ms", () => {
   assert.equal(BOARD_HOLD_MS, 275);

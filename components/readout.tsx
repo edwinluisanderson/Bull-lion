@@ -137,6 +137,9 @@ export function Readout({
             </span>
           </p>
         </div>
+        <div className="melt-shutter-band" aria-hidden="true">
+          <div className="melt-shutter-slot" />
+        </div>
         <MeltControls symbol={metal.symbol} purity={purity} haggle={haggle} onPurity={onPurity} onHaggle={onHaggle} />
       </div>
     </div>

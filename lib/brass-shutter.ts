@@ -1,0 +1,41 @@
+/** Cold-load roll-up shutter. Lengths are CSS pixels at the 393px phone mockup. */
+
+export const SHUTTER_ROLL_MS = 1180;
+export const SHUTTER_SOUND_URL = "/audio/shutter-open.mp3";
+export const SHUTTER_SOUND_SHA256 = "f5c4ceb19ba998d9518a200aff1579d67067dd031288186df1966ec5fa4d9c8e";
+export const SHUTTER_SOUND_BYTES = 9661;
+export const SHUTTER_SOUND_SECONDS = 1.18;
+
+/** Extra brass so the machined slot and thicker pull handle are not cramped. */
+export const MELT_CONTROLS_MARGIN_TOP_PX = 46.6;
+export const SHUTTER_STRIP_PX = 20;
+export const SHUTTER_SLOT_HEIGHT_PX = 12.2;
+export const SHUTTER_SLOT_WIDTH_AT_393 = 288.4;
+export const SHUTTER_HANDLE_WIDTH_AT_393 = 72;
+export const SHUTTER_HANDLE_THICKNESS_PX = 6.3;
+export const SHUTTER_RAIL_HEIGHT_PX = 11.2;
+export const SHUTTER_PHONE_WIDTH = 393;
+export const SHUTTER_PLATE_WIDTH_AT_393 = 338.03125;
+
+export type ShutterPhase = "closed" | "rolling" | "open";
+
+export function shutterScale(plateWidth: number): number {
+  if (!(plateWidth > 0)) return 1;
+  return plateWidth / SHUTTER_PLATE_WIDTH_AT_393;
+}
+
+export function shutterSlotWidth(plateWidth: number): number {
+  return SHUTTER_SLOT_WIDTH_AT_393 * shutterScale(plateWidth);
+}
+
+export function shutterHandleWidth(plateWidth: number): number {
+  return SHUTTER_HANDLE_WIDTH_AT_393 * shutterScale(plateWidth);
+}
+
+export function shutterCoverHeight(slotTop: number, reelBayTop: number): number {
+  return Math.max(0, reelBayTop - slotTop);
+}
+
+export function shutterIsBlocking(phase: ShutterPhase): boolean {
+  return phase !== "open";
+}

@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import {
+  MELT_CONTROLS_MARGIN_TOP_PX,
+  SHUTTER_HANDLE_THICKNESS_PX,
+  SHUTTER_HANDLE_WIDTH_AT_393,
+  SHUTTER_ROLL_MS,
+  SHUTTER_SLOT_WIDTH_AT_393,
+  SHUTTER_SOUND_BYTES,
+  SHUTTER_SOUND_SHA256,
+  SHUTTER_SOUND_URL,
+  SHUTTER_STRIP_PX,
+  shutterCoverHeight,
+  shutterHandleWidth,
+  shutterIsBlocking,
+  shutterSlotWidth,
+} from "@/lib/brass-shutter";
+import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
+
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+const shutter = readFileSync(new URL("../components/brass-shutter.tsx", import.meta.url), "utf8");
+const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
+const wake = readFileSync(new URL("./machine-wake.ts", import.meta.url), "utf8");
+const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
+const sound = readFileSync(new URL("./shutter-sound.ts", import.meta.url), "utf8");
+const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.meta.url));
+
+test("v8.16 preview badge uses round 1", () => {
+  assert.equal(APP_VERSION, "v8.16");
+  assert.equal(PREVIEW_ROUND, 1);
+  assert.equal(APP_PREVIEW_VERSION, "v8.16-1");
+  assert.equal(appVersionBadge("preview"), "v8.16-1");
+  assert.equal(appVersionBadge("production"), "v8.16");
+  assert.equal(appVersionBadge(""), "v8.16");
+});
+
+test("the cold-load shutter covers the melt knobs until the first wake", () => {
+  assert.equal(SHUTTER_ROLL_MS, 1180);
+  assert.equal(SHUTTER_STRIP_PX, 20);
+  assert.equal(MELT_CONTROLS_MARGIN_TOP_PX, 46.6);
+  assert.equal(SHUTTER_SLOT_WIDTH_AT_393, 288.4);
+  assert.equal(SHUTTER_HANDLE_WIDTH_AT_393, 72);
+  assert.equal(SHUTTER_HANDLE_THICKNESS_PX, 6.3);
+  assert.equal(shutterSlotWidth(338.03125), 288.4);
+  assert.equal(shutterHandleWidth(338.03125), 72);
+  assert.ok(Math.abs(shutterSlotWidth(268.03125) - 288.4 * (268.03125 / 338.03125)) < 1e-9);
+  assert.equal(shutterCoverHeight(100, 320), 220);
+  assert.equal(shutterIsBlocking("closed"), true);
+  assert.equal(shutterIsBlocking("rolling"), true);
+  assert.equal(shutterIsBlocking("open"), false);
+  assert.match(css, /\.melt-controls \{[\s\S]*margin-top:\s*46\.6px;/);
+  assert.match(css, /\.melt-shutter-band \{[^}]*height:\s*20px;/);
+  assert.match(css, /\.brass-shutter \{[^}]*touch-action:\s*pan-y;/);
+  assert.match(css, /\.brass-shutter\.is-closed,[\s\S]*pointer-events:\s*auto;/);
+  assert.match(css, /\.brass-shutter\.is-docked[\s\S]*brightness\(0\.7\)/);
+  assert.match(machine, /wakeMachine\(\)/);
+  assert.match(machine, /<BrassShutter \/>/);
+  assert.match(machine, /<HeaderNameplate \/>/);
+  assert.match(wake, /useSyncExternalStore/);
+  assert.match(readout, /melt-shutter-slot/);
+  assert.match(shutter, /data-shutter=\{phase\}/);
+  assert.match(header, /useShutterPhase/);
+  assert.match(header, /<BullLionLids awake=\{awake\} \/>/);
+});
+
+test("the CC0 rolling-shutter clip is the approved 1.18s file and honors mute", () => {
+  assert.equal(SHUTTER_SOUND_URL, "/audio/shutter-open.mp3");
+  assert.equal(audio.byteLength, SHUTTER_SOUND_BYTES);
+  assert.equal(createHash("sha256").update(audio).digest("hex"), SHUTTER_SOUND_SHA256);
+  assert.match(sound, /mixerControlGain\("master"\)/);
+  assert.match(sound, /spinSoundEnabled\(\)/);
+  assert.match(sound, /playShutterOpen/);
+  assert.match(wake, /playShutterOpen\(\)/);
+  assert.match(machine, /loadShutterSound\(\)/);
+});

@@ -34,7 +34,6 @@ import {
 import { STACK_STORAGE_KEY, lineMelt, parseStack, proposeAdd, readStack, writeStack, type StackDraft } from "@/lib/stack-board";
 import { stackToCsv } from "@/lib/stack-csv";
 import { stackExport, stackSheetRows } from "@/lib/stack-export";
-import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { TROY_OUNCE_GRAMS, meltValue } from "@/lib/value";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -42,12 +41,6 @@ const controls = readFileSync(new URL("../components/melt-controls.tsx", import.
 const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
-
-test("v8.13 preview badge uses round 4", () => {
-  assert.equal(APP_VERSION, "v8.15");
-  assert.equal(appVersionBadge("production"), "v8.15");
-  assert.equal(appVersionBadge(""), "v8.15");
-});
 
 test("each metal has the locked purity stops, labels, and fine default", () => {
   assert.deepEqual(

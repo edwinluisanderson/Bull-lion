@@ -1,0 +1,154 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { APP_VERSION } from "../lib/version";
+
+async function pullLever(page: Page) {
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 180, { steps: 10 });
+  await page.mouse.up();
+}
+
+test("local badge stays v8.16", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
+  await expect(page.locator(".app-version")).toHaveText("v8.16");
+});
+
+test("cold load keeps the brass shutter closed over purity, haggle, gauges, and nameplates", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 900 });
+  await page.goto("/");
+  await page.waitForSelector(".brass-shutter");
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "0");
+  const layout = await page.evaluate(() => {
+    const shutter = document.querySelector(".brass-shutter");
+    const slot = document.querySelector(".melt-shutter-slot");
+    const plate = document.querySelector(".melt-plate");
+    const frame = document.querySelector(".window-frame");
+    const glass = document.querySelector(".melt-wheels-bezel");
+    const tag = document.querySelector('[data-unit="purity"] .mk-unit-tag');
+    const knob = document.querySelector('[aria-label="Purity knob 24k"]');
+    const handle = document.querySelector(".brass-shutter-handle");
+    if (
+      !(shutter instanceof HTMLElement) ||
+      !(slot instanceof HTMLElement) ||
+      !(plate instanceof HTMLElement) ||
+      !(frame instanceof HTMLElement) ||
+      !(glass instanceof HTMLElement) ||
+      !(tag instanceof HTMLElement) ||
+      !(knob instanceof HTMLElement) ||
+      !(handle instanceof HTMLElement)
+    ) {
+      return null;
+    }
+    const knobBox = knob.getBoundingClientRect();
+    const hit = document.elementFromPoint(knobBox.left + knobBox.width / 2, knobBox.top + knobBox.height / 2);
+    const names = [...document.querySelectorAll(".gauge-unit .gauge-nameplate")].map((node) => node.getBoundingClientRect());
+    return {
+      shutter: shutter.getBoundingClientRect(),
+      slot: slot.getBoundingClientRect(),
+      plate: plate.getBoundingClientRect(),
+      frame: frame.getBoundingClientRect(),
+      glass: glass.getBoundingClientRect(),
+      tag: tag.getBoundingClientRect(),
+      handle: handle.getBoundingClientRect(),
+      names,
+      blocked: hit instanceof Element && hit.closest(".brass-shutter") != null,
+      touchAction: getComputedStyle(shutter).touchAction,
+    };
+  });
+  expect(layout).toBeTruthy();
+  expect(layout!.blocked).toBe(true);
+  expect(layout!.touchAction).toBe("pan-y");
+  expect(layout!.slot.width).toBeGreaterThan(280);
+  expect(layout!.slot.width).toBeLessThan(296);
+  expect(layout!.handle.width).toBeGreaterThan(68);
+  expect(layout!.handle.width).toBeLessThan(76);
+  expect(layout!.handle.height).toBeGreaterThan(5.8);
+  expect(layout!.handle.height).toBeLessThan(6.8);
+  expect(layout!.shutter.bottom).toBeLessThanOrEqual(layout!.frame.top + 1);
+  expect(layout!.shutter.top).toBeGreaterThanOrEqual(layout!.glass.bottom - 1);
+  expect(layout!.tag.top - layout!.glass.bottom).toBeGreaterThan(32);
+  for (const name of layout!.names) {
+    expect(name.bottom).toBeLessThanOrEqual(layout!.shutter.bottom + 6);
+    expect(name.top).toBeGreaterThanOrEqual(layout!.shutter.top - 1);
+  }
+  await expect(page.getByRole("button", { name: "Pull the ball to spin all three reels" })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Metal reel" })).toBeVisible();
+});
+
+test("the first lever pull rolls the shutter up, wakes the medallion, and stays open", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 900 });
+  await page.goto("/");
+  await page.waitForSelector(".brass-shutter");
+  await pullLever(page);
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", /rolling|open/);
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-docked", "1");
+  const docked = await page.evaluate(() => {
+    const shutter = document.querySelector(".brass-shutter");
+    const handle = document.querySelector(".brass-shutter-handle");
+    const plate = document.querySelector(".brass-shutter-plate");
+    if (!(shutter instanceof HTMLElement) || !(handle instanceof HTMLElement) || !(plate instanceof HTMLElement)) return null;
+    return {
+      shutter: getComputedStyle(shutter).filter,
+      handle: getComputedStyle(handle).filter,
+      plate: getComputedStyle(plate).filter,
+      pointer: getComputedStyle(shutter).pointerEvents,
+    };
+  });
+  expect(docked?.handle).toContain("brightness(0.7)");
+  expect(docked?.plate).toContain("brightness(0.7)");
+  expect(docked?.pointer).toBe("none");
+  await pullLever(page);
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open");
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
+});
+
+test("a reel spin also wakes the shutter and the clip respects mute", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "bull-lion-sound-mixer-v89",
+      JSON.stringify({ v: 2, values: { master: 0 } }),
+    );
+  });
+  await page.setViewportSize({ width: 393, height: 900 });
+  await page.goto("/");
+  await page.waitForSelector(".brass-shutter");
+  const metal = page.getByRole("slider", { name: "Metal reel" });
+  await metal.focus();
+  await metal.press("ArrowDown");
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", /rolling|open/);
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
+  const audio = await page.evaluate(async () => {
+    const response = await fetch("/audio/shutter-open.mp3");
+    return { ok: response.ok, bytes: (await response.arrayBuffer()).byteLength };
+  });
+  expect(audio.ok).toBe(true);
+  expect(audio.bytes).toBe(9661);
+});
+
+test("the three reels stay on one row at 412px and 320px with the shutter closed", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".brass-shutter");
+  for (const width of [412, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+    const reelY = await page.evaluate(() =>
+      ["Metal reel", "Weight reel", "Count reel"].map((name) => {
+        const node = document.querySelector(`[aria-label="${name}"]`);
+        return node instanceof HTMLElement ? node.getBoundingClientRect().y : null;
+      }),
+    );
+    expect(reelY.every((y) => y != null)).toBe(true);
+    expect(Math.abs((reelY[0] ?? 0) - (reelY[2] ?? 99))).toBeLessThan(4);
+    expect(Math.abs((reelY[0] ?? 0) - (reelY[1] ?? 99))).toBeLessThan(4);
+    const slot = await page.locator(".melt-shutter-slot").boundingBox();
+    expect(slot?.width ?? 0).toBeGreaterThan(width === 320 ? 210 : 280);
+  }
+});

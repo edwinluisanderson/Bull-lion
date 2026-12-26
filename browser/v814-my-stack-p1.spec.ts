@@ -24,7 +24,6 @@ async function openStack(page: Page) {
 test("local badge stays v8.14 and preview round is 16", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.15");
 });
 
 for (const view of [
