@@ -118,6 +118,18 @@ export function shutterSoundPlayed(): boolean {
   return played;
 }
 
+/** Fog Reset closes the shutter again. Keep the decoded clip so the next wake can play at once. */
+export function resetShutterSound(): void {
+  played = false;
+  if (!voice) return;
+  try {
+    voice.stop();
+  } catch {
+    /* The wake clip already ended. */
+  }
+  voice = null;
+}
+
 export function resetShutterSoundForTests(): void {
   buffer = null;
   loading = null;

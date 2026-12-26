@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import { SHUTTER_ROLL_MS, type ShutterPhase } from "@/lib/brass-shutter";
 import { prefersReducedMotion } from "@/lib/coin-press";
-import { playShutterOpen } from "@/lib/shutter-sound";
+import { playShutterOpen, resetShutterSound } from "@/lib/shutter-sound";
 import { STEAM_HINT_KEY, subscribeSteamHint, steamHintPhase } from "@/lib/steam-hint";
 
 let phase: ShutterPhase = "closed";
@@ -56,6 +56,7 @@ export function hydrateMachineWake(): void {
     if (steamHintPhase() !== "fogged") return;
     if (phase === "closed") return;
     phase = "closed";
+    resetShutterSound();
     markDocumentAwake(false);
     emit();
   });

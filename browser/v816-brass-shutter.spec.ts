@@ -237,6 +237,32 @@ test("a woken shutter stays open and awake after reload, and fog reset sleeps it
   await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "0");
 });
 
+test("fog reset lets the next wake play the shutter sound again", async ({ page }) => {
+  await page.addInitScript(() => {
+    const host = window as typeof window & { __shutterStarts?: number };
+    host.__shutterStarts = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<AudioBufferSourceNode["start"]>) {
+      if (this.buffer && Math.abs(this.buffer.duration - 2.54) < 0.08) host.__shutterStarts = (host.__shutterStarts ?? 0) + 1;
+      return start.apply(this, args);
+    };
+  });
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.waitForSelector(".brass-shutter");
+  await pullLever(page);
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4500 });
+  await expect.poll(async () => page.evaluate(() => (window as typeof window & { __shutterStarts?: number }).__shutterStarts ?? 0)).toBe(1);
+
+  await page.getByRole("button", { name: "Reset fog hint" }).click();
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "0");
+
+  await pullLever(page);
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4500 });
+  await expect.poll(async () => page.evaluate(() => (window as typeof window & { __shutterStarts?: number }).__shutterStarts ?? 0)).toBe(2);
+});
+
 test("the three reels stay on one row at 412px and 320px with the shutter closed", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector(".brass-shutter");

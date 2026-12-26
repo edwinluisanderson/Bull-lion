@@ -30,11 +30,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const sound = readFileSync(new URL("./shutter-sound.ts", import.meta.url), "utf8");
 const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.meta.url));
 
-test("v8.16 preview badge uses round 8", () => {
+test("v8.16 preview badge uses round 9", () => {
   assert.equal(APP_VERSION, "v8.16");
-  assert.equal(PREVIEW_ROUND, 8);
-  assert.equal(APP_PREVIEW_VERSION, "v8.16-8");
-  assert.equal(appVersionBadge("preview"), "v8.16-8");
+  assert.equal(PREVIEW_ROUND, 9);
+  assert.equal(APP_PREVIEW_VERSION, "v8.16-9");
+  assert.equal(appVersionBadge("preview"), "v8.16-9");
   assert.equal(appVersionBadge("production"), "v8.16");
   assert.equal(appVersionBadge(""), "v8.16");
 });
@@ -84,4 +84,15 @@ test("the CC0 rolling-shutter clip is the approved 2.54s file and honors mute", 
   assert.match(sound, /playShutterOpen/);
   assert.match(wake, /playShutterOpen\(\)/);
   assert.match(machine, /loadShutterSound\(\)/);
+});
+
+test("fog reset clears the shutter sound latch and keeps the decoded clip", () => {
+  assert.match(sound, /export function resetShutterSound\(\)/);
+  assert.match(sound, /played = false/);
+  assert.match(sound, /voice\.stop\(\)/);
+  assert.equal(sound.includes("buffer = null"), true);
+  const reset = sound.slice(sound.indexOf("export function resetShutterSound"));
+  const resetBody = reset.slice(0, reset.indexOf("export function resetShutterSoundForTests"));
+  assert.equal(resetBody.includes("buffer = null"), false);
+  assert.match(wake, /resetShutterSound\(\)/);
 });
