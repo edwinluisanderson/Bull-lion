@@ -1,8 +1,8 @@
 /** Preview builds append `-r1`, `-r2`, and so on. Production releases omit that suffix. */
-export const APP_VERSION = "v8.14";
+export const APP_VERSION = "v8.15";
 
 /** Round shown on Vercel preview builds so the top-corner badge can be checked against this change. */
-export const PREVIEW_ROUND = 16;
+export const PREVIEW_ROUND = 1;
 
 /** Preview badge text. Production, local, and CI keep {@link APP_VERSION}. */
 export const APP_PREVIEW_VERSION = `${APP_VERSION}-${PREVIEW_ROUND}`;

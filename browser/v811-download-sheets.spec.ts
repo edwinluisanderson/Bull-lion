@@ -305,7 +305,7 @@ test("CSV Excel and OpenDocument stay frozen without IMPORTDATA", async ({ page 
 
 test("local and CI keep the clean v8.11 badge", async ({ page }) => {
   await page.goto("/");
-  expect(PREVIEW_ROUND).toBe(16);
+  expect(PREVIEW_ROUND).toBe(1);
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.14");
+  await expect(page.locator(".app-version")).toHaveText("v8.15");
 });

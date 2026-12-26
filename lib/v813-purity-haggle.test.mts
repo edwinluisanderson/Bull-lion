@@ -44,12 +44,12 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
 
 test("v8.13 preview badge uses round 4", () => {
-  assert.equal(APP_VERSION, "v8.14");
-  assert.equal(PREVIEW_ROUND, 16);
-  assert.equal(APP_PREVIEW_VERSION, "v8.14-16");
-  assert.equal(appVersionBadge("preview"), "v8.14-16");
-  assert.equal(appVersionBadge("production"), "v8.14");
-  assert.equal(appVersionBadge(""), "v8.14");
+  assert.equal(APP_VERSION, "v8.15");
+  assert.equal(PREVIEW_ROUND, 1);
+  assert.equal(APP_PREVIEW_VERSION, "v8.15-1");
+  assert.equal(appVersionBadge("preview"), "v8.15-1");
+  assert.equal(appVersionBadge("production"), "v8.15");
+  assert.equal(appVersionBadge(""), "v8.15");
 });
 
 test("each metal has the locked purity stops, labels, and fine default", () => {
@@ -271,9 +271,9 @@ test("v8.13-4 LEDs, gold decimal faces, tap travel, and haggle shuttle throttle"
   const near = haggleShuttleMs(-24);
   const far = haggleShuttleMs(-140);
   assert.ok(near != null && far != null);
-  assert.ok(near >= 260 && near <= 320);
+  assert.ok(near >= 520 && near <= 550);
   assert.ok(far >= 45 && far <= 60);
   assert.ok(far < near);
-  assert.equal(HAGGLE_SHUTTLE_NEAR_MS, 300);
+  assert.equal(HAGGLE_SHUTTLE_NEAR_MS, 550);
   assert.equal(HAGGLE_SHUTTLE_FAR_MS, 52);
 });

@@ -110,13 +110,18 @@ function glide(
       stopped = true;
       return;
     }
-    hold(y);
     // Chrome stores an integer scrollTop. Write the next pixel only when it
     // changes, so a sub-pixel step does not round one way and get written back.
+    // Hold the pixel the engine actually stored, not the fractional glide y:
+    // pinning a fraction after rest is what made Chrome and Firefox jump.
     const next = Math.round(y);
-    if (next === placed) return;
+    if (next === placed) {
+      hold(root.scrollTop);
+      return;
+    }
     placed = next;
     root.scrollTop = next;
+    hold(root.scrollTop);
   };
   const finishOnce = () => {
     if (stopped) return;
@@ -237,7 +242,6 @@ export function bindPageSnap(): () => void {
     let cancelGlide = () => {};
     let gliding = false;
     let held: number | null = null;
-    let holdTimer = 0;
     let gesture: PageGesture | null = null;
     let fingers = 0;
     let chainY = 0;
@@ -276,8 +280,10 @@ export function bindPageSnap(): () => void {
     };
 
     const pinScroll = (y: number) => {
-      held = y;
       root.scrollTop = y;
+      // Keep the stored pixel. Chrome rounds, Firefox may keep a fraction, and
+      // the rest pin has to match whichever value the engine kept.
+      held = root.scrollTop;
     };
     let scrollFrame = 0;
     scrollPageDriver = (to, ms) => {
@@ -316,7 +322,6 @@ export function bindPageSnap(): () => void {
     const stop = () => {
       gliding = false;
       held = null;
-      window.clearTimeout(holdTimer);
       cancelGlide();
       cancelGlide = () => {};
     };
@@ -355,7 +360,6 @@ export function bindPageSnap(): () => void {
         freeze();
         return;
       }
-      window.clearTimeout(holdTimer);
       held = null;
       setOverscroll();
     };
@@ -574,11 +578,8 @@ export function bindPageSnap(): () => void {
       if (target == null) {
         pinScroll(origin);
         rememberRest(origin);
-        const parked = origin;
-        window.clearTimeout(holdTimer);
-        holdTimer = window.setTimeout(() => {
-          if (held === parked) held = null;
-        }, 180);
+        // Stay pinned until the next finger, wheel, or key. A 180ms release
+        // let leftover Chrome/Firefox momentum jump the page off the stop.
         return;
       }
       const speed = aimedSpeed(velocity, origin, target);
@@ -590,11 +591,7 @@ export function bindPageSnap(): () => void {
         gliding = false;
         cancelGlide = () => {};
         rememberRest(at);
-        const parked = held;
-        window.clearTimeout(holdTimer);
-        holdTimer = window.setTimeout(() => {
-          if (held === parked) held = null;
-        }, 180);
+        pinScroll(root.scrollTop);
       });
     };
     const onWheel = (event: WheelEvent) => {
@@ -637,6 +634,10 @@ export function bindPageSnap(): () => void {
     const onSettled = () => {
       if (gliding || gesture || pageScrollPaused()) return;
       if (documentHasOpenOverlay(document)) return;
+      // Chrome fires scrollend after each programmatic write; Firefox often
+      // fires it later. A resting pin absorbs those echoes instead of letting
+      // them re-arm a settle that would yank the page.
+      if (held != null && Math.abs(root.scrollTop - held) > 0.5) root.scrollTop = held;
       rememberRest(root.scrollTop);
     };
     document.addEventListener("scroll", onScroll, { passive: true });

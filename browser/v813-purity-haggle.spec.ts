@@ -32,7 +32,7 @@ test("local badge, twin dials, and melt math stay live", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.14");
+  await expect(page.locator(".app-version")).toHaveText("v8.15");
   await expect(page.locator(".melt-controls")).toBeVisible();
   await expect(page.locator('[data-unit="purity"] .mk-unit-tag')).toContainText("Purity");
   await expect(page.locator('[data-unit="haggle"] .mk-unit-tag')).toContainText("Haggle");
@@ -58,7 +58,7 @@ test("local badge, twin dials, and melt math stay live", async ({ page }) => {
 test("haggle long-press shuttle, ruby bulb, and stationary tap reset", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
-  await longPressSlide(page, "Haggle knob", -36, 420);
+  await longPressSlide(page, "Haggle knob", -36, 700);
   await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-haggle", "+0.0%");
   const haggle = await page.locator(".melt-controls").getAttribute("data-haggle");
   expect(haggle?.startsWith("+")).toBe(true);
@@ -83,7 +83,7 @@ test("purity long-press slides off fine, then a stationary tap restores 24k", as
 test("haggle survives a lever pull and resets on reload", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
-  await longPressSlide(page, "Haggle knob", -54, 420);
+  await longPressSlide(page, "Haggle knob", -54, 700);
   const held = await page.locator(".melt-controls").getAttribute("data-haggle");
   expect(held).not.toBe("+0.0%");
   const ball = page.locator(".pull-ball");
@@ -285,7 +285,7 @@ test("a swipe on a dial does not reset, and the haggle dead zone holds still", a
   await page.mouse.up();
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
 
-  await longPressSlide(page, "Haggle knob", -40, 420);
+  await longPressSlide(page, "Haggle knob", -40, 700);
   const held = await page.locator(".melt-controls").getAttribute("data-haggle");
   expect(held).not.toBe("+0.0%");
   const haggle = await knobBox(page, "Haggle knob");

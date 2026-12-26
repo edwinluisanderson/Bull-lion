@@ -16,8 +16,11 @@ import {
   formatHaggle,
   goldDecimalLabel,
   haggleAngle,
+  haggleDialDeadStopPx,
+  haggleDialDy,
   haggleLed,
   haggleShuttleMs,
+  HAGGLE_DEAD_ZONE_PX,
   purityAngle,
   purityLed,
   purityStopAt,
@@ -260,7 +263,10 @@ export function MeltControls({
     timer: number;
     shuttle: number;
     dy: number;
+    deadZone: number;
+    lastY: number;
   } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const indexRef = useRef(liveIndex);
   const haggleRef = useRef(haggle);
   const purityRef = useRef(onPurity);
@@ -290,10 +296,27 @@ export function MeltControls({
     state.shuttle = 0;
   };
 
+  const haggleDialMetrics = () => {
+    const node = rootRef.current?.querySelector('[data-arc="haggle"]');
+    if (!(node instanceof HTMLElement)) return null;
+    const box = node.getBoundingClientRect();
+    return { top: box.top, height: box.height, deadZone: haggleDialDeadStopPx(box.height) };
+  };
+
+  const syncHaggleShuttle = (state: NonNullable<typeof hold.current>, pointerY: number) => {
+    const metrics = haggleDialMetrics();
+    if (metrics) {
+      state.dy = haggleDialDy(pointerY, metrics.top, metrics.height);
+      state.deadZone = metrics.deadZone;
+    } else {
+      state.deadZone = HAGGLE_DEAD_ZONE_PX;
+    }
+  };
+
   const runShuttle = () => {
     const state = hold.current;
     if (!state || state.kind !== "haggle" || !state.popped) return;
-    const interval = haggleShuttleMs(state.dy);
+    const interval = haggleShuttleMs(state.dy, state.deadZone);
     if (interval == null) {
       state.shuttle = 0;
       return;
@@ -340,8 +363,9 @@ export function MeltControls({
       hold.current.popped = true;
       hold.current.popY = hold.current.startY + (hold.current.dy || 0);
       if (kind === "haggle") {
+        syncHaggleShuttle(hold.current, hold.current.lastY);
         stopShuttle();
-        hold.current.shuttle = window.setTimeout(runShuttle, haggleShuttleMs(hold.current.dy) ?? 0);
+        hold.current.shuttle = window.setTimeout(runShuttle, haggleShuttleMs(hold.current.dy, hold.current.deadZone) ?? 0);
       }
     }
   };
@@ -351,7 +375,9 @@ export function MeltControls({
     if (!state || state.pointerId !== event.pointerId) return;
     const dy = event.clientY - state.startY;
     const dx = event.clientX - state.startX;
+    state.lastY = event.clientY;
     state.dy = event.clientY - (state.popped ? state.popY : state.startY);
+    if (state.kind === "haggle") syncHaggleShuttle(state, event.clientY);
     state.travel = Math.hypot(dx, dy);
     if (state.travel > TAP_TRAVEL_PX) state.moved = true;
     if (!state.popped) {
@@ -364,7 +390,7 @@ export function MeltControls({
     }
     event.preventDefault();
     if (state.kind === "haggle") {
-      const interval = haggleShuttleMs(state.dy);
+      const interval = haggleShuttleMs(state.dy, state.deadZone);
       if (interval == null) {
         stopShuttle();
         return;
@@ -462,6 +488,8 @@ export function MeltControls({
       timer,
       shuttle: 0,
       dy: 0,
+      deadZone: HAGGLE_DEAD_ZONE_PX,
+      lastY: event.clientY,
     };
   };
 
@@ -489,6 +517,7 @@ export function MeltControls({
 
   return (
     <div
+      ref={rootRef}
       className="melt-controls"
       data-purity={stop.label}
       data-haggle={formatHaggle(haggle)}

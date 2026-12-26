@@ -14,7 +14,7 @@ export const DOUBLE_TAP_MS = 320;
 export const SLIDE_PX_PER_STOP = 34;
 export const TAP_TRAVEL_PX = 8;
 export const HAGGLE_DEAD_ZONE_PX = 20;
-export const HAGGLE_SHUTTLE_NEAR_MS = 300;
+export const HAGGLE_SHUTTLE_NEAR_MS = 550;
 export const HAGGLE_SHUTTLE_FAR_MS = 52;
 export const HAGGLE_SHUTTLE_FAR_PX = 130;
 export const GOLD_SETTLE_MS = 1300;
@@ -229,11 +229,29 @@ export function haggleLed(value: number): { lit: "zero" | "plus" | "plus-hi" | "
   return { lit: Math.abs(current) >= 10 - 1e-9 ? "plus-hi" : "plus", level };
 }
 
+/** Geometric vertical center of the Haggle dial control. */
+export function haggleDialCenterY(top: number, height: number): number {
+  return top + height / 2;
+}
+
+/** Half the dial control's height: the whole face is the dead stop. */
+export function haggleDialDeadStopPx(height: number): number {
+  if (!Number.isFinite(height) || height <= 0) return HAGGLE_DEAD_ZONE_PX;
+  return height / 2;
+}
+
+/** Pointer offset from the dial's vertical center. `dy = 0` is that center, not the landing point. */
+export function haggleDialDy(pointerY: number, top: number, height: number): number {
+  return pointerY - haggleDialCenterY(top, height);
+}
+
 /** null inside the dead zone; otherwise ms per shuttle tick, slower near the edge. */
-export function haggleShuttleMs(dy: number): number | null {
+export function haggleShuttleMs(dy: number, deadZonePx = HAGGLE_DEAD_ZONE_PX): number | null {
   const distance = Math.abs(dy);
-  if (distance <= HAGGLE_DEAD_ZONE_PX) return null;
-  const span = Math.max(1, HAGGLE_SHUTTLE_FAR_PX - HAGGLE_DEAD_ZONE_PX);
-  const t = Math.min(1, (distance - HAGGLE_DEAD_ZONE_PX) / span);
+  const dead = Number.isFinite(deadZonePx) && deadZonePx > 0 ? deadZonePx : HAGGLE_DEAD_ZONE_PX;
+  if (distance <= dead) return null;
+  const far = Math.max(dead + 1, HAGGLE_SHUTTLE_FAR_PX);
+  const span = Math.max(1, far - dead);
+  const t = Math.min(1, (distance - dead) / span);
   return Math.round(HAGGLE_SHUTTLE_NEAR_MS + (HAGGLE_SHUTTLE_FAR_MS - HAGGLE_SHUTTLE_NEAR_MS) * t);
 }
