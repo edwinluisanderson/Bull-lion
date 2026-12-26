@@ -2505,6 +2505,7 @@ html[data-ball="cobalt"] .pull-ball {
 .stack-download:disabled {
   opacity: 1;
   cursor: default;
+  pointer-events: none;
 }
 
 .split-head,
