@@ -8085,6 +8085,11 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   filter: none;
 }
 
+.brass-shutter.is-docked .brass-shutter-rail {
+  background: linear-gradient(180deg, #896b37 0%, #81632f 48%, #7e5f29 100%);
+  box-shadow: inset 0 0 0 0.6px rgba(36, 22, 6, 0.92);
+}
+
 html[data-shutter-awake="1"] .brass-shutter.is-closed {
   visibility: hidden;
 }
@@ -8115,21 +8120,13 @@ html[data-shutter-awake="1"] .hp-logo-lids:not(.is-awake) {
   pointer-events: none;
 }
 
-.hp-logo-lid {
+.hp-logo-lids-svg {
   position: absolute;
-  top: 39.4%;
-  width: 13.6%;
-  height: 7.4%;
-  border-radius: 50% 50% 46% 46%;
-  background:
-    radial-gradient(ellipse at 50% 30%, #f0d48a 0%, #c4963e 46%, #8a6420 100%);
-  box-shadow:
-    inset 0 -1px 0 rgba(90, 54, 12, 0.55),
-    0 0.6px 0.8px rgba(60, 34, 8, 0.35);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
-
-.hp-logo-lid.is-left { left: 35.6%; }
-.hp-logo-lid.is-right { right: 35.6%; }
 
 .hp-logo-lids.is-awake {
   opacity: 0;
