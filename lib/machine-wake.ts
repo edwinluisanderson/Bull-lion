@@ -80,8 +80,11 @@ export function wakeMachine(): void {
   emit();
   window.setTimeout(() => {
     phase = "open";
-    markDocumentAwake(true);
     emit();
+    window.setTimeout(() => {
+      if (phase !== "open") return;
+      markDocumentAwake(true);
+    }, 600);
   }, SHUTTER_ROLL_MS);
 }
 

@@ -1,10 +1,10 @@
 /** Cold-load roll-up shutter. Lengths are CSS pixels at the 393px phone mockup. */
 
-export const SHUTTER_ROLL_MS = 1180;
+export const SHUTTER_ROLL_MS = 2500;
 export const SHUTTER_SOUND_URL = "/audio/shutter-open.mp3";
-export const SHUTTER_SOUND_SHA256 = "f5c4ceb19ba998d9518a200aff1579d67067dd031288186df1966ec5fa4d9c8e";
-export const SHUTTER_SOUND_BYTES = 9661;
-export const SHUTTER_SOUND_SECONDS = 1.18;
+export const SHUTTER_SOUND_SHA256 = "1415ddf899c93b0f46342011d39d29fff03fe517df591da1b4479b4b8045bcf9";
+export const SHUTTER_SOUND_BYTES = 20643;
+export const SHUTTER_SOUND_SECONDS = 2.54;
 
 /** Extra brass so the machined slot and thicker pull handle are not cramped. */
 export const MELT_CONTROLS_MARGIN_TOP_PX = 46.6;

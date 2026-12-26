@@ -8029,6 +8029,19 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
     inset 0 1px 0 rgba(255, 244, 206, 0.62),
     inset 0 -1.2px 1.6px rgba(72, 42, 10, 0.38),
     0 1.6px 2.4px rgba(40, 22, 4, 0.34);
+  transition: box-shadow 600ms ease-out;
+}
+
+.brass-shutter-rail::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, #896b37 0%, #81632f 48%, #7e5f29 100%);
+  opacity: 0;
+  transition: opacity 600ms ease-out;
 }
 
 .brass-shutter-handle {
@@ -8071,7 +8084,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 .brass-shutter.is-rolling {
-  animation: brass-shutter-roll var(--shutter-roll-ms, 1180ms) cubic-bezier(0.22, 0.7, 0.2, 1) forwards;
+  animation: brass-shutter-roll var(--shutter-roll-ms, 2500ms) cubic-bezier(0.22, 0.7, 0.2, 1) forwards;
 }
 
 .brass-shutter.is-docked {
@@ -8086,8 +8099,16 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 }
 
 .brass-shutter.is-docked .brass-shutter-rail {
-  background: linear-gradient(180deg, #896b37 0%, #81632f 48%, #7e5f29 100%);
   box-shadow: inset 0 0 0 0.6px rgba(36, 22, 6, 0.92);
+}
+
+.brass-shutter.is-docked .brass-shutter-rail::before {
+  opacity: 1;
+}
+
+html[data-shutter-awake="1"] .brass-shutter-rail,
+html[data-shutter-awake="1"] .brass-shutter-rail::before {
+  transition: none;
 }
 
 html[data-shutter-awake="1"] .brass-shutter.is-closed {
@@ -8143,5 +8164,10 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 @media (prefers-reduced-motion: reduce) {
   .brass-shutter.is-rolling {
     animation: none;
+  }
+
+  .brass-shutter-rail,
+  .brass-shutter-rail::before {
+    transition: none;
   }
 }

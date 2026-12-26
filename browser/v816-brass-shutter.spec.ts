@@ -95,7 +95,7 @@ test("the first lever pull rolls the shutter up, wakes the medallion, and stays 
   await pullLever(page);
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", /rolling|open/);
   await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
-  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4500 });
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-docked", "1");
   const docked = await page.evaluate(() => {
     const shutter = document.querySelector(".brass-shutter");
@@ -153,7 +153,7 @@ test("a reel spin also wakes the shutter and the clip respects mute", async ({ p
     return { ok: response.ok, bytes: (await response.arrayBuffer()).byteLength };
   });
   expect(audio.ok).toBe(true);
-  expect(audio.bytes).toBe(9661);
+  expect(audio.bytes).toBe(20643);
 });
 
 test("the first wake keeps the rolling shutter visible while it rolls up", async ({ page }) => {
@@ -181,7 +181,7 @@ test("the first wake keeps the rolling shutter visible while it rolls up", async
     requestAnimationFrame(tick);
   });
   await pullLever(page);
-  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4500 });
   const samples = await page.evaluate(() => {
     const host = window as typeof window & {
       __rollSamples?: { visibility: string; height: number; railTop: number; awake: string | null }[];
@@ -195,7 +195,7 @@ test("the first wake keeps the rolling shutter visible while it rolls up", async
   expect(samples![0]!.height).toBeGreaterThan(samples!.at(-1)!.height + 8);
   expect(samples![0]!.railTop).toBeGreaterThan(samples!.at(-1)!.railTop + 8);
   await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
-  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4500 });
 
   await page.reload();
   const flash = await page.evaluate(() => {
@@ -221,7 +221,7 @@ test("a woken shutter stays open and awake after reload, and fog reset sleeps it
   await page.goto("/");
   await page.waitForSelector(".brass-shutter");
   await pullLever(page);
-  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4500 });
   await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
   expect(await page.evaluate(() => localStorage.getItem("bull-lion:steam-hint-dismissed"))).toBe("1");
 
