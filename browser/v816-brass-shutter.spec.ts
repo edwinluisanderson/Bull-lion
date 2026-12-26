@@ -109,9 +109,25 @@ test("the first lever pull rolls the shutter up, wakes the medallion, and stays 
       pointer: getComputedStyle(shutter).pointerEvents,
     };
   });
-  expect(docked?.handle).toContain("brightness(0.7)");
-  expect(docked?.plate).toContain("brightness(0.7)");
+  expect(docked?.handle).toBe("none");
+  expect(docked?.plate).toBe("none");
   expect(docked?.pointer).toBe("none");
+  const dockFit = await page.evaluate(() => {
+    const slot = document.querySelector(".melt-shutter-slot");
+    const rail = document.querySelector(".brass-shutter-rail");
+    if (!(slot instanceof HTMLElement) || !(rail instanceof HTMLElement)) return null;
+    const slotBox = slot.getBoundingClientRect();
+    const railBox = rail.getBoundingClientRect();
+    return {
+      slotRadius: getComputedStyle(slot).borderRadius,
+      railRadius: getComputedStyle(rail).borderRadius,
+      heightDelta: Math.abs(slotBox.height - railBox.height),
+      topDelta: Math.abs(slotBox.top - railBox.top),
+    };
+  });
+  expect(dockFit?.slotRadius).toBe(dockFit?.railRadius);
+  expect(dockFit?.heightDelta ?? 9).toBeLessThan(1);
+  expect(dockFit?.topDelta ?? 9).toBeLessThan(1.5);
   await pullLever(page);
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open");
   await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
@@ -138,6 +154,27 @@ test("a reel spin also wakes the shutter and the clip respects mute", async ({ p
   });
   expect(audio.ok).toBe(true);
   expect(audio.bytes).toBe(9661);
+});
+
+test("a woken shutter stays open and awake after reload, and fog reset sleeps it again", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.waitForSelector(".brass-shutter");
+  await pullLever(page);
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 2500 });
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
+  expect(await page.evaluate(() => localStorage.getItem("bull-lion:steam-hint-dismissed"))).toBe("1");
+
+  await page.reload();
+  await page.waitForSelector(".brass-shutter");
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open");
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "1");
+
+  await page.evaluate(() => localStorage.removeItem("bull-lion:steam-hint-dismissed"));
+  await page.reload();
+  await page.waitForSelector(".brass-shutter");
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
+  await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "0");
 });
 
 test("the three reels stay on one row at 412px and 320px with the shutter closed", async ({ page }) => {

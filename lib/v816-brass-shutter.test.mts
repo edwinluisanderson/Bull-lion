@@ -30,11 +30,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const sound = readFileSync(new URL("./shutter-sound.ts", import.meta.url), "utf8");
 const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.meta.url));
 
-test("v8.16 preview badge uses round 2", () => {
+test("v8.16 preview badge uses round 3", () => {
   assert.equal(APP_VERSION, "v8.16");
-  assert.equal(PREVIEW_ROUND, 2);
-  assert.equal(APP_PREVIEW_VERSION, "v8.16-2");
-  assert.equal(appVersionBadge("preview"), "v8.16-2");
+  assert.equal(PREVIEW_ROUND, 3);
+  assert.equal(APP_PREVIEW_VERSION, "v8.16-3");
+  assert.equal(appVersionBadge("preview"), "v8.16-3");
   assert.equal(appVersionBadge("production"), "v8.16");
   assert.equal(appVersionBadge(""), "v8.16");
 });
@@ -58,7 +58,13 @@ test("the cold-load shutter covers the melt knobs until the first wake", () => {
   assert.match(css, /\.melt-shutter-band \{[^}]*height:\s*20px;/);
   assert.match(css, /\.brass-shutter \{[^}]*touch-action:\s*pan-y;/);
   assert.match(css, /\.brass-shutter\.is-closed,[\s\S]*pointer-events:\s*auto;/);
-  assert.match(css, /\.brass-shutter\.is-docked[\s\S]*brightness\(0\.7\)/);
+  assert.match(css, /\.brass-shutter-slats::after/);
+  assert.match(css, /\.brass-shutter-rail \{[^}]*border-radius:\s*3\.6px;/);
+  assert.match(css, /\.melt-shutter-slot \{[^}]*border-radius:\s*3\.6px;/);
+  assert.equal(css.includes("brightness(0.7)"), false);
+  assert.match(css, /html\[data-shutter-awake="1"\]/);
+  assert.match(wake, /STEAM_HINT_KEY/);
+  assert.match(wake, /hydrateMachineWake/);
   assert.match(machine, /wakeMachine\(\)/);
   assert.match(machine, /<BrassShutter \/>/);
   assert.match(machine, /<HeaderNameplate \/>/);

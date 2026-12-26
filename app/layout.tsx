@@ -83,6 +83,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-ball="ruby"
       className={`${display.variable} ${nameplate.variable} ${reel.variable} ${readout.variable} ${body.variable} ${flap.variable} ${fingerPaint.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{if(localStorage.getItem("bull-lion:steam-hint-dismissed")==="1")document.documentElement.setAttribute("data-shutter-awake","1")}catch(e){}',
+          }}
+        />
+      </head>
       <body className="min-h-full">
         <PageSnap />
         <div className="page-snap" data-snap="top" />

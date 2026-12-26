@@ -9,7 +9,7 @@ import {
   shutterHandleWidth,
   shutterSlotWidth,
 } from "@/lib/brass-shutter";
-import { useShutterPhase } from "@/lib/machine-wake";
+import { hydrateMachineWake, useShutterPhase } from "@/lib/machine-wake";
 
 type Layout = {
   left: number;
@@ -35,10 +35,10 @@ function readLayout(): Layout | null {
   const cabinetBox = cabinet.getBoundingClientRect();
   return {
     left: plateBox.left - cabinetBox.left,
-    top: slotBox.bottom - cabinetBox.top,
+    top: slotBox.top - cabinetBox.top,
     dockTop: slotBox.top - cabinetBox.top,
     width: plateBox.width,
-    cover: shutterCoverHeight(slotBox.bottom, frameBox.top),
+    cover: shutterCoverHeight(slotBox.top, frameBox.top),
     slotWidth: shutterSlotWidth(plateBox.width),
     handleWidth: shutterHandleWidth(plateBox.width),
   };
@@ -47,6 +47,10 @@ function readLayout(): Layout | null {
 export function BrassShutter() {
   const phase = useShutterPhase();
   const [layout, setLayout] = useState<Layout | null>(null);
+
+  useLayoutEffect(() => {
+    hydrateMachineWake();
+  }, []);
 
   useLayoutEffect(() => {
     const update = () => setLayout(readLayout());
@@ -70,7 +74,7 @@ export function BrassShutter() {
   const visible = docked ? SHUTTER_SLOT_HEIGHT_PX : layout.cover;
   const style = {
     left: layout.left + (layout.width - layout.slotWidth) / 2,
-    top: docked ? layout.dockTop : layout.top,
+    top: layout.top,
     width: layout.slotWidth,
     height: visible,
     "--shutter-slot-w": `${layout.slotWidth}px`,
