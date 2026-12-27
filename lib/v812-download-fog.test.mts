@@ -138,24 +138,27 @@ test("steam-hint loads Finger Paint by primary family and rebakes on loadingdone
 
 test("scrap-plate actions stack in order with the v8.12-2 wording", () => {
   const dock = machine.slice(machine.indexOf('className="scrap-dock"'), machine.indexOf("</div>", machine.indexOf('className="scrap-dock"')));
-  assert.ok(dock.indexOf("<SteamHintReset />") < dock.indexOf('className="scrap-clear"'));
-  assert.ok(dock.indexOf('className="scrap-clear"') < dock.indexOf('className="scrap-same"'));
+  const tray = readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8");
+  assert.equal(dock.includes("<SteamHintReset />"), false);
+  assert.equal(dock.includes('className="scrap-clear"'), false);
+  assert.equal(dock.includes('className="scrap-same"'), false);
   assert.match(hint, /Reset fog hint/);
-  assert.match(dock, /Delete all cards/);
-  assert.match(dock, /pullSame \? "Pull lever: Keep same" : "Pull lever: Random"/);
-  assert.match(dock, /window\.dispatchEvent\(new Event\(CLEAR_STACK_EVENT\)\)/);
-  assert.match(dock, /setPullSame\(\(same\) => !same\)/);
+  assert.match(tray, /FOG RESET/);
+  assert.match(tray, /DELETE ALL/);
+  assert.match(tray, /"RANDOM"/);
+  assert.match(tray, /CLEAR_STACK_EVENT/);
+  assert.ok(tray.indexOf("FOG RESET") < tray.indexOf("DELETE ALL"));
   assert.match(css, /\.scrap-dock \{[^}]*flex-direction:\s*column/);
   assert.match(css, /\.scrap-dock \{[^}]*align-items:\s*stretch/);
-  assert.match(css, /\.scrap-clear,\s*\.scrap-same \{[^}]*width:\s*100%/);
-  assert.match(css, /\.scrap-reset \{[^}]*width:\s*100%/);
-  assert.match(css, /\.scrap-reset \{[^}]*min-height:\s*44px/);
+  assert.match(css, /\.settings-fog \{/);
+  assert.match(css, /\.settings-fog \{[^}]*height:\s*78px/);
 });
 
 test("scrap plate carries a silver nameplate and temporary-workspace subtitle", () => {
   const dock = machine.slice(machine.indexOf('className="scrap-dock"'), machine.indexOf("</div>", machine.indexOf('className="scrap-dock"')));
   assert.ok(dock.indexOf('label="Scrap Plate"') < dock.indexOf("Temporary workspace."));
-  assert.ok(dock.indexOf("Temporary workspace.") < dock.indexOf("<SteamHintReset />"));
+  assert.equal(dock.includes("<SteamHintReset />"), false);
+  assert.match(readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8"), /FOG RESET/);
   assert.match(dock, /<SilverNameTag className="scrap-plate-tag" label="Scrap Plate" \/>/);
   assert.match(dock, /className="scrap-plate-note"/);
   assert.match(css, /\.scrap-plate-tag \{[^}]*height:\s*20px/);

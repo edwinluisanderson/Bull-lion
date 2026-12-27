@@ -86,10 +86,14 @@ test("the hint is first-visit only, touch-transparent, and restored from the scr
   assert.equal(STEAM_HINT_KEY, "bull-lion:steam-hint-dismissed");
   assert.equal(STEAM_HINT_CLEAR_MS, 2500);
   assert.equal(machine.includes("localStorage"), false);
-  assert.match(machine, /<SteamHintReset \/>/);
+  assert.equal(machine.includes("<SteamHintReset />"), false);
+  const tray = readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8");
+  assert.match(tray, /FOG RESET/);
+  assert.match(tray, /resetSteamHint/);
+  assert.match(tray, /scrollPageTo\(0, 480\)/);
   assert.match(hint, /scrollPageTo\(0, 480\)/);
-  assert.match(css, /\.scrap-reset \{[^}]*min-height:\s*44px/);
-  assert.match(css, /\.scrap-reset \{[^}]*min-width:\s*44px/);
+  assert.match(css, /\.settings-fog \{[^}]*height:\s*78px/);
+  assert.match(css, /\.settings-fog \{[^}]*width:\s*118px/);
   assert.match(css, /\.steam-fog-canvas/);
   assert.match(css, /\.steam-fog-art/);
   assert.equal(css.includes("@property --steam-t"), false);

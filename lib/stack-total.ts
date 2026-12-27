@@ -1,4 +1,4 @@
-import { formatWholeDollars } from "@/lib/format";
+import { formatDisplayMoney } from "@/lib/format";
 import { presentMoney } from "@/lib/melt-abbrev";
 import {
   FLAP_TOTAL_COLUMNS,
@@ -31,7 +31,7 @@ function centerFlap(text: string, width: number): string {
 /** Whole dollars. Cents never reach a flap. */
 export function formatTotalAmount(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return "-";
-  return formatWholeDollars(value);
+  return formatDisplayMoney(value);
 }
 
 /**

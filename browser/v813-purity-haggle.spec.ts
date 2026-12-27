@@ -206,7 +206,11 @@ test("twin displays shrink on 320px screens and the three reels stay on one row"
 test("Keep same pull preserves Gold 14k, and a metal switch resets to fine", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?debug=1");
-  await expect(page.getByRole("button", { name: "Same" })).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await expect(page.getByRole("switch", { name: "RANDOM" })).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0);
   await wakeMachine(page);
   const purity = page.getByRole("button", { name: /Purity knob/ });
   await purity.focus();

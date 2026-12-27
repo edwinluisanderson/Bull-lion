@@ -23,7 +23,7 @@ import { moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar } from "@/lib/
 import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
 import { SilverNameTag } from "@/components/silver-name-tag";
-import { SteamHintBinder, SteamHintReset, SteamReelFog } from "@/components/steam-hint";
+import { SteamHintBinder, SteamReelFog } from "@/components/steam-hint";
 import { ReelHardware } from "@/components/reel-hardware";
 import { BrassShutter } from "@/components/brass-shutter";
 import { HeaderNameplate } from "@/components/header-nameplate";
@@ -38,7 +38,14 @@ import {
   IDLE_COUNT_GUARD,
   notePullStarted,
 } from "@/lib/count-guard";
-import { formatUsd } from "@/lib/format";
+import { formatDisplayUsd } from "@/lib/format";
+import {
+  hydrateAppSettings,
+  pullKeepsSame,
+  readAppSettings,
+  subscribeAppSettings,
+} from "@/lib/app-settings";
+import { hydrateFxRates } from "@/lib/fx-rates";
 import {
   COUNTS,
   DEFAULT_COUNT_INDEX,
@@ -63,7 +70,6 @@ import { loadShutterSound } from "@/lib/shutter-sound";
 import { installAppAudioUnlock, preloadAppSounds, prewarmAppAudio } from "@/lib/sound-preload";
 import { playSpinOverlay, spinOverlayFor } from "@/lib/spin-overlay";
 import { DIVIDER_BRIGHT, dividerLevels, outerDividerLevels } from "@/lib/reel-dividers";
-import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
@@ -286,7 +292,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const announcement = spinning
     ? "Reels in motion"
     : metal
-      ? `${formatUsd(total)} melt value for ${pieces} ${noun} of ${weight.face} ${metal.name}`
+      ? `${formatDisplayUsd(total)} melt value for ${pieces} ${noun} of ${weight.face} ${metal.name}`
       : "";
 
   useEffect(() => {
@@ -294,7 +300,15 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     prewarmAppAudio();
     installAppAudioUnlock();
     void loadShutterSound();
-    return installDirectTapHaptics();
+    hydrateAppSettings();
+    void hydrateFxRates();
+    const stopSettings = subscribeAppSettings(() => setPullSame(pullKeepsSame(readAppSettings())));
+    queueMicrotask(() => setPullSame(pullKeepsSame(readAppSettings())));
+    const stopHaptics = installDirectTapHaptics();
+    return () => {
+      stopSettings();
+      stopHaptics();
+    };
   }, []);
 
   useEffect(() => {
@@ -866,23 +880,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           <div className="scrap-dock">
             <SilverNameTag className="scrap-plate-tag" label="Scrap Plate" />
             <p className="scrap-plate-note">Temporary workspace.</p>
-            <SteamHintReset />
-            {/* TEMP_CLEAR_ALL: testing control on the scrap plate. Remove with the flag. */}
-            {TEMP_CLEAR_ALL ? (
-              <button
-                type="button"
-                className="scrap-clear"
-                onClick={() => window.dispatchEvent(new Event(CLEAR_STACK_EVENT))}
-              >
-                Delete all cards
-              </button>
-            ) : null}
-            {/* TEMP_PULL_SAME: lever landing. Remove with the flag. Starts on Same every full load. */}
-            {TEMP_PULL_SAME ? (
-              <button type="button" className="scrap-same" onClick={() => setPullSame((same) => !same)}>
-                {pullSame ? "Pull lever: Keep same" : "Pull lever: Random"}
-              </button>
-            ) : null}
           </div>
         </div>
         {lampCompare ? (

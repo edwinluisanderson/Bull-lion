@@ -1,3 +1,5 @@
+import { readAppSettings, type DisplayCurrency } from "@/lib/app-settings";
+import { convertUsd, fxIsUsdFallback, readFxBook } from "@/lib/fx-rates";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 
 const NICE_TROY_OUNCES = [0.1, 0.25, 0.5, 1, 5, 10];
@@ -23,6 +25,46 @@ export function formatWholeDollars(value: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(Math.round(value));
+}
+
+const ZERO_DECIMAL: ReadonlySet<DisplayCurrency> = new Set(["JPY", "COP"]);
+
+function displayCurrency(): DisplayCurrency {
+  if (typeof window === "undefined") return "USD";
+  const settings = readAppSettings();
+  if (settings.currency !== "USD" && fxIsUsdFallback(readFxBook())) return "USD";
+  return settings.currency;
+}
+
+/** Whole units in the Settings currency, with local grouping. USD keeps the locked dollar face. */
+export function formatDisplayMoney(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  const currency = displayCurrency();
+  if (currency === "USD") return formatWholeDollars(value);
+  const converted = convertUsd(value, currency);
+  const digits = 0;
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(Math.round(converted));
+}
+
+/** Melt announcement with cents when the figure is under a unit. */
+export function formatDisplayUsd(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  const currency = displayCurrency();
+  if (currency === "USD") return formatUsd(value);
+  const converted = convertUsd(value, currency);
+  const absolute = Math.abs(converted);
+  const digits = ZERO_DECIMAL.has(currency) ? 0 : absolute > 0 && absolute < 1 ? 4 : 2;
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(converted);
 }
 
 export function formatTroyOunces(grams: number): string {

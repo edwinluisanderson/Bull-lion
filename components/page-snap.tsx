@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { hapticPageTick, hapticSoftStop } from "@/lib/haptics";
+import { pageZoomEnabled } from "@/lib/app-settings";
 import { preventGestureZoom, preventMultiTouchZoom, releaseForPinch, secondFinger } from "@/lib/pinch-zoom";
 import { pageLandClick, pagePassClick } from "@/lib/lever-sound";
 import {
@@ -378,13 +379,14 @@ export function bindPageSnap(): () => void {
     rememberRest(root.scrollTop);
 
     const onGestureStart = (event: Event) => {
+      if (pageZoomEnabled()) return;
       preventGestureZoom(event);
     };
     const onTouchStart = (event: TouchEvent) => {
       const began = event.changedTouches[0] ?? event.touches[0];
       if (began) chainY = began.clientY;
       if (secondFinger(event.touches.length)) {
-        preventMultiTouchZoom(event);
+        if (!pageZoomEnabled()) preventMultiTouchZoom(event);
         releasePinch(event);
         return;
       }
@@ -436,7 +438,7 @@ export function bindPageSnap(): () => void {
     };
     const onTouchMove = (event: TouchEvent) => {
       if (secondFinger(event.touches.length)) {
-        preventMultiTouchZoom(event);
+        if (!pageZoomEnabled()) preventMultiTouchZoom(event);
         releasePinch(event);
         return;
       }

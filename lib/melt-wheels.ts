@@ -1,4 +1,4 @@
-import { formatWholeDollars } from "@/lib/format";
+import { formatDisplayMoney } from "@/lib/format";
 import { presentMoney } from "@/lib/melt-abbrev";
 
 /** Fixed odometer. The ones place is always the last wheel. */
@@ -193,7 +193,7 @@ export function meltWheelFace(value: number): MeltWheelFace {
     return { text, wheels: layoutWheels(text), rounded: false, exact: text, bulb: false };
   }
   const dollars = Math.max(0, Math.round(value));
-  const exact = formatWholeDollars(dollars);
+  const exact = formatDisplayMoney(dollars);
   if (dollars <= MELT_WHEEL_MAX) {
     return { text: exact, wheels: layoutWheels(exact), rounded: false, exact, bulb: false };
   }

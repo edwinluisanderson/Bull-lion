@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
+import { SettingsTray } from "@/components/settings-tray";
 import { BullLionLids } from "@/components/bull-lion-lids";
 import { CoinFace } from "@/components/coin-face";
 import { hydrateMachineWake, useShutterPhase } from "@/lib/machine-wake";
@@ -116,6 +117,10 @@ export function HeaderNameplate() {
   const [settingsPointer, setSettingsPointer] = useState(false);
   /** Visual toggle only. No Settings tray yet. The face stays put; is-raised is the floating rim. */
   const [gearOpen, setGearOpen] = useState(false);
+  /** The Settings tray is mounted (sliding up, docked, or sliding down). */
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The tray has finished the 350ms slide and notched into the gear coin. */
+  const [settingsDocked, setSettingsDocked] = useState(false);
   /** Stays through the underglow fade so the rim and the glow leave together. */
   const [settingsRaised, setSettingsRaised] = useState(false);
   const infoBusy = useRef(false);
@@ -126,7 +131,11 @@ export function HeaderNameplate() {
   const savedScroll = useRef(0);
   const [infoGlint, setInfoGlint] = useState(false);
   const plateRef = useRef<HTMLDivElement | null>(null);
+  const settingsRef = useRef<HTMLDivElement | null>(null);
   const infoId = useId();
+  const settingsId = useId();
+  const settingsBusy = useRef(false);
+  const settingsOpenRef = useRef(false);
   const infoRaiseGen = useRef(0);
   const infoSnap = useRef(0);
   const infoSnapGen = useRef(0);
@@ -160,6 +169,23 @@ export function HeaderNameplate() {
     pausePageScroll();
     return () => resumePageScroll();
   }, [infoOpen]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    document.documentElement.dataset.settingsOpen = "1";
+    pausePageScroll();
+    return () => {
+      delete document.documentElement.dataset.settingsOpen;
+      resumePageScroll();
+    };
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    if (gearOpen === settingsOpenRef.current) return;
+    toggleSettings();
+    // toggleSettings reads the latest refs; gearOpen is the tap that should open or close the tray.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gearOpen]);
 
   useEffect(
     () => () => {
@@ -223,6 +249,44 @@ export function HeaderNameplate() {
     if ((event.buttons & 1) === 0) return;
     armInfoSnap();
   }
+  function closeSettingsTray() {
+    setGearOpen(false);
+  }
+
+  function toggleSettings() {
+    if (infoOpen) return;
+    settingsBusy.current = true;
+    const reduce = prefersReducedMotion();
+    if (!settingsOpenRef.current) {
+      settingsOpenRef.current = true;
+      setSettingsOpen(true);
+      if (reduce) {
+        setSettingsDocked(true);
+        settingsBusy.current = false;
+        return;
+      }
+      afterPaint(() => {
+        setSettingsDocked(true);
+        afterPlateSlide(settingsRef.current, () => {
+          settingsBusy.current = false;
+        });
+      });
+      return;
+    }
+    settingsOpenRef.current = false;
+    setSettingsDocked(false);
+    if (reduce) {
+      setSettingsOpen(false);
+      settingsBusy.current = false;
+      return;
+    }
+    afterPlateSlide(settingsRef.current, () => {
+      if (settingsOpenRef.current) return;
+      setSettingsOpen(false);
+      settingsBusy.current = false;
+    });
+  }
+
   function restoreInfoRaised(event: PointerEvent<HTMLButtonElement>) {
     infoPress.onPointerLeave(event);
     endInfoSnap();
@@ -284,6 +348,7 @@ export function HeaderNameplate() {
 
   function toggleInfo() {
     if (infoBusy.current) return;
+    if (settingsOpenRef.current) closeSettingsTray();
     infoBusy.current = true;
     const reduce = prefersReducedMotion();
     const ms = reduce ? 0 : PLATE_SLIDE_MS;
@@ -347,6 +412,9 @@ export function HeaderNameplate() {
     <div ref={crestRef} className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}`}>
       {infoOpen ? (
         <BlurVeil open={plateDocked} onBlockedTap={pulseInfo} lift={[crestRef]} />
+      ) : null}
+      {settingsOpen ? (
+        <BlurVeil open={settingsDocked} onBlockedTap={() => undefined} lift={[crestRef, settingsRef]} />
       ) : null}
       <div
         className="hp-fit"
@@ -460,6 +528,9 @@ export function HeaderNameplate() {
         <span className="rivet" data-corner="bl" />
         <span className="rivet" data-corner="br" />
       </div>
+      {settingsOpen ? (
+        <SettingsTray id={settingsId} docked={settingsDocked} plateRef={settingsRef} onClose={closeSettingsTray} />
+      ) : null}
     </div>
   );
 }

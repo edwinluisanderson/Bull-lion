@@ -13,7 +13,7 @@ async function pullLever(page: Page) {
   await page.mouse.up();
 }
 
-test("local badge stays v8.17", async ({ page }) => {
+test("local badge stays v8.18", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
 });
@@ -253,7 +253,10 @@ test("fog reset lets the next wake play the shutter sound again", async ({ page 
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4500 });
   await expect.poll(async () => page.evaluate(() => (window as typeof window & { __shutterStarts?: number }).__shutterStarts ?? 0)).toBe(1);
 
-  await page.getByRole("button", { name: "Reset fog hint" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.getByRole("button", { name: "FOG RESET" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0);
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
   await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "0");
 
@@ -279,7 +282,10 @@ test("fog reset during the roll-up keeps the shutter closed and lets the next wa
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "rolling");
   await expect.poll(async () => page.evaluate(() => (window as typeof window & { __shutterStarts?: number }).__shutterStarts ?? 0)).toBe(1);
 
-  await page.getByRole("button", { name: "Reset fog hint" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.getByRole("button", { name: "FOG RESET" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0);
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
   await expect(page.locator(".hp-logo-lids")).toHaveAttribute("data-awake", "0");
   await page.waitForTimeout(3200);

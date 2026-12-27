@@ -1,0 +1,219 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { APP_VERSION } from "../lib/version";
+
+async function openSettings(page: Page) {
+  const gear = page.getByRole("button", { name: "Settings" });
+  await gear.click();
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.waitForTimeout(400);
+}
+
+test("gear coin opens the Settings tray on the 350ms slide", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
+  const rest = await page.evaluate(() => {
+    const enamel = document.querySelector(".hp-settings .coin-enamel");
+    const ring = document.querySelector(".pack-ice-ring.is-gear");
+    return {
+      enamel: enamel ? getComputedStyle(enamel).opacity : "1",
+      ring: ring ? getComputedStyle(ring).opacity : "1",
+    };
+  });
+  expect(Number(rest.enamel)).toBeLessThan(0.05);
+  expect(Number(rest.ring)).toBeLessThan(0.05);
+
+  await openSettings(page);
+  await expect(page.getByRole("dialog", { name: "SETTINGS" })).toBeVisible();
+  await expect(page.locator(".settings-title-plate")).toHaveText("SETTINGS");
+  await expect(page.locator(".settings-tray")).not.toContainText("WARNING");
+  await expect(page.locator(".settings-beacon")).toHaveCount(2);
+  const open = await page.evaluate(() => {
+    const enamel = document.querySelector(".hp-settings .coin-enamel");
+    const ring = document.querySelector(".pack-ice-ring.is-gear");
+    const tray = document.querySelector(".settings-tray");
+    return {
+      pressed: document.querySelector(".hp-settings")?.getAttribute("aria-pressed"),
+      enamel: enamel ? getComputedStyle(enamel).opacity : "0",
+      ring: ring ? getComputedStyle(ring).opacity : "0",
+      slide: tray ? getComputedStyle(tray).transitionDuration : "",
+    };
+  });
+  expect(open.pressed).toBe("true");
+  expect(Number(open.enamel)).toBeGreaterThan(0.9);
+  expect(Number(open.ring)).toBeGreaterThan(0.9);
+  expect(open.slide).toContain("0.35s");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
+});
+
+test("row 1 volume and currency persist and convert", async ({ page }) => {
+  await page.route("**/api/fx", async (route) => {
+    await route.fulfill({
+      json: {
+        day: "2026-12-27",
+        rates: { USD: 1, EUR: 0.5, GBP: 0.8, CAD: 1.3, AUD: 1.5, JPY: 150, CHF: 0.9, MXN: 17, COP: 4000 },
+      },
+    });
+  });
+  await page.goto("/");
+  await openSettings(page);
+  const volume = page.getByRole("slider", { name: "VOLUME" });
+  const boxes = await page.evaluate(() => {
+    const cells = [...document.querySelectorAll(".settings-row-1 .settings-cell")].map((node) =>
+      node.getBoundingClientRect(),
+    );
+    return cells.map((box) => ({ w: box.width, h: box.height }));
+  });
+  expect(boxes).toHaveLength(2);
+  expect(Math.abs((boxes[0]?.w ?? 0) - (boxes[1]?.w ?? 99))).toBeLessThan(2);
+  expect(Math.abs((boxes[0]?.h ?? 0) - (boxes[1]?.h ?? 99))).toBeLessThan(2);
+
+  await volume.focus();
+  await page.keyboard.press("Home");
+  await expect(volume).toHaveAttribute("aria-valuenow", "0");
+  await expect(volume).toHaveAttribute("aria-valuetext", "OFF");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").volume)).toBe(0);
+
+  await page.getByRole("button", { name: "Next currency" }).click({ force: true });
+  await expect(page.getByRole("option", { name: "EUR" })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").currency)).toBe(
+    "EUR",
+  );
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".melt-wheels-bezel")).toBeVisible();
+});
+
+test("offline currency falls back to USD", async ({ page }) => {
+  await page.route("**/api/fx", (route) => route.abort());
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "bull-lion:settings-v818",
+      JSON.stringify({ volume: 100, currency: "EUR", haptics: true, zoom: false, lefty: false, random: false }),
+    );
+  });
+  await page.goto("/");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await expect(page.locator('[aria-live="polite"]')).toContainText("$");
+});
+
+test("row 2 switches keep order, defaults, and persistence", async ({ page }) => {
+  await page.goto("/");
+  await openSettings(page);
+  const labels = await page.locator(".settings-row-2 .settings-switch").evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("aria-label")),
+  );
+  expect(labels).toEqual(["HAPTICS", "ZOOM", "LEFTY", "RANDOM"]);
+  await expect(page.getByRole("switch", { name: "HAPTICS" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("switch", { name: "ZOOM" })).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("switch", { name: "LEFTY" })).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("switch", { name: "RANDOM" })).toHaveAttribute("aria-checked", "false");
+
+  await page.getByRole("switch", { name: "HAPTICS" }).click({ force: true });
+  await page.getByRole("switch", { name: "ZOOM" }).click({ force: true });
+  await page.getByRole("switch", { name: "LEFTY" }).click({ force: true });
+  await page.getByRole("switch", { name: "RANDOM" }).click({ force: true });
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}"));
+  expect(stored).toMatchObject({ haptics: false, zoom: true, lefty: true, random: true });
+  expect(await page.evaluate(() => document.documentElement.dataset.lefty)).toBe("1");
+  expect(await page.evaluate(() => document.documentElement.dataset.zoom)).toBe("1");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  const order = await page.evaluate(() => {
+    const unit = document.querySelector('.mk-unit[data-unit="purity"]');
+    if (!(unit instanceof HTMLElement)) return null;
+    const kids = [...unit.children].map((node) => node.className);
+    return { dir: getComputedStyle(unit).flexDirection, kids };
+  });
+  expect(order?.dir).toBe("row-reverse");
+});
+
+test("row 3 reserved plate and row 4 fog reset plus guarded delete", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("bull-lion:steam-hint-dismissed", "1");
+    localStorage.setItem(
+      "bull-lion-stack",
+      JSON.stringify([
+        {
+          id: "line-gold-1",
+          symbol: "XAU",
+          mark: "Au",
+          weightLabel: "1 oz",
+          grams: 31.1034768,
+          qty: 1,
+          description: "Gold 1 oz",
+        },
+      ]),
+    );
+  });
+  await page.goto("/");
+  await openSettings(page);
+  await expect(page.locator(".settings-reserved")).toHaveText("MACHINE FINISH · RESERVED");
+
+  await expect(page.getByRole("button", { name: "DELETE ALL", exact: true })).toBeDisabled();
+  await expect(page.locator(".stack-swipe")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Lift DELETE ALL cover" }).click();
+  await expect(page.locator(".settings-delete-bay")).toHaveClass(/is-armed/);
+  await page.locator(".settings-title-plate").click();
+  await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
+  await expect(page.locator(".stack-swipe")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Lift DELETE ALL cover" }).click();
+  await page.getByRole("button", { name: "DELETE ALL", exact: true }).click();
+  await expect(page.locator(".stack-swipe")).toHaveCount(0);
+
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.getByRole("button", { name: "FOG RESET" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0);
+  await expect(page.locator("[data-steam-fog='melt']")).toBeVisible();
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
+});
+
+test("scrap plate no longer carries the user-facing temp controls", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".scrap-plate-tag").scrollIntoViewIfNeeded();
+  await expect(page.getByRole("button", { name: "Reset fog hint" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete all cards" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pull lever: Keep same" })).toHaveCount(0);
+  await expect(page.locator(".reel-tune-toggle")).toHaveCount(1);
+});
+
+for (const width of [412, 320]) {
+  test(`settings tray and reels stay usable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+    await page.goto("/");
+    const reelRow = await page.evaluate(() => {
+      const labels = ["Metal reel", "Weight reel", "Count reel"].map((name) => {
+        const node = document.querySelector(`[aria-label="${name}"]`);
+        return node instanceof HTMLElement ? node.getBoundingClientRect() : null;
+      });
+      if (labels.some((box) => box == null)) return null;
+      return {
+        sameRow:
+          Math.abs((labels[0]?.y ?? 0) - (labels[2]?.y ?? 99)) < 4 &&
+          Math.abs((labels[0]?.y ?? 0) - (labels[1]?.y ?? 99)) < 4,
+        overflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
+      };
+    });
+    expect(reelRow?.sameRow).toBe(true);
+    expect(reelRow?.overflow).toBe(false);
+
+    await openSettings(page);
+    const tray = await page.evaluate(() => {
+      const panel = document.querySelector(".settings-tray");
+      if (!(panel instanceof HTMLElement)) return null;
+      const box = panel.getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
+        left: box.left,
+        right: box.right,
+        width: window.innerWidth,
+      };
+    });
+    expect(tray?.overflow).toBe(false);
+    expect((tray?.left ?? -1) >= -1).toBe(true);
+    expect((tray?.right ?? 9999) <= (tray?.width ?? 0) + 1).toBe(true);
+  });
+}

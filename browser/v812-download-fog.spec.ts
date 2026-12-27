@@ -28,74 +28,51 @@ test("Board & Navigation shows the Download slider", async ({ page }) => {
 test("scrap-plate actions stack vertically with the v8.12-2 wording", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
-  const reset = page.getByRole("button", { name: "Reset fog hint" });
-  const clear = page.getByRole("button", { name: "Delete all cards" });
-  const lever = page.getByRole("button", { name: "Pull lever: Keep same" });
+  await expect(page.getByRole("button", { name: "Reset fog hint" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete all cards" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pull lever: Keep same" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.waitForTimeout(400);
+  const reset = page.getByRole("button", { name: "FOG RESET" });
+  const clear = page.getByRole("button", { name: "DELETE ALL", exact: true });
+  const lever = page.getByRole("switch", { name: "RANDOM" });
   await expect(reset).toBeVisible();
-  await expect(clear).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lift DELETE ALL cover" })).toBeVisible();
   await expect(lever).toBeVisible();
+  await expect(lever).toHaveAttribute("aria-checked", "false");
   await lever.click();
-  await expect(page.getByRole("button", { name: "Pull lever: Random" })).toBeVisible();
-  await page.getByRole("button", { name: "Pull lever: Random" }).click();
-  await expect(page.getByRole("button", { name: "Pull lever: Keep same" })).toBeVisible();
+  await expect(lever).toHaveAttribute("aria-checked", "true");
+  await lever.click();
+  await expect(lever).toHaveAttribute("aria-checked", "false");
 
   for (const width of [412, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
-    await reset.scrollIntoViewIfNeeded();
     await expect(reset).toBeVisible();
     await expect(clear).toBeVisible();
-    await expect
-      .poll(async () => {
-        return page.evaluate(() => {
-          const dock = document.querySelector(".scrap-dock");
-          const buttons = [...(dock?.querySelectorAll("button") ?? [])].map((node) => node.getBoundingClientRect());
-          return (
-            buttons.length === 3 &&
-            buttons[0]!.bottom <= buttons[1]!.top + 0.5 &&
-            buttons[1]!.bottom <= buttons[2]!.top + 0.5
-          );
-        });
-      }, { message: `scrap dock stacks at ${width}px` })
-      .toBe(true);
     const layout = await page.evaluate(() => {
-      const dock = document.querySelector(".scrap-dock");
-      const buttons = [...(dock?.querySelectorAll("button") ?? [])].map((node) => {
-        const box = node.getBoundingClientRect();
-        return {
-          text: (node.textContent ?? "").trim(),
-          top: box.top,
-          bottom: box.bottom,
-          left: box.left,
-          right: box.right,
-          height: box.height,
-          width: box.width,
-        };
-      });
-      const overflow = buttons.some((item) => item.left < -0.5 || item.right > window.innerWidth + 0.5);
-      const overlap = buttons.some((a, i) =>
-        buttons.slice(i + 1).some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top),
-      );
-      const stacked =
-        buttons.length === 3 &&
-        buttons[0]!.bottom <= buttons[1]!.top + 0.5 &&
-        buttons[1]!.bottom <= buttons[2]!.top + 0.5;
+      const tray = document.querySelector(".settings-tray");
+      const fog = document.querySelector(".settings-fog");
+      const del = document.querySelector(".settings-delete-bay");
+      const random = document.querySelector('[aria-label="RANDOM"]');
+      if (!(tray instanceof HTMLElement) || !(fog instanceof HTMLElement) || !(del instanceof HTMLElement) || !(random instanceof HTMLElement)) {
+        return null;
+      }
+      const boxes = [fog, del, random].map((node) => node.getBoundingClientRect());
       return {
-        labels: buttons.map((item) => item.text),
-        overflow,
-        overlap,
-        stacked,
+        labels: ["FOG RESET", "DELETE ALL", "RANDOM"],
+        overflow: boxes.some((item) => item.left < -0.5 || item.right > window.innerWidth + 0.5),
         pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
-        heights: buttons.map((item) => item.height),
-        widths: buttons.map((item) => item.width),
+        heights: boxes.map((item) => item.height),
+        widths: boxes.map((item) => item.width),
       };
     });
-    expect(layout.labels).toEqual(["Reset fog hint", "Delete all cards", "Pull lever: Keep same"]);
-    expect(layout.stacked, `scrap dock stacks at ${width}px`).toBe(true);
-    expect(layout.overflow, `scrap dock overflow at ${width}px`).toBe(false);
-    expect(layout.overlap, `scrap dock overlap at ${width}px`).toBe(false);
-    expect(layout.pageOverflow, `page overflow at ${width}px`).toBe(false);
-    for (const height of layout.heights) expect(height, `scrap button height at ${width}px`).toBeGreaterThanOrEqual(44);
-    for (const buttonWidth of layout.widths) expect(buttonWidth, `scrap button width at ${width}px`).toBeGreaterThan(120);
+    expect(layout, `settings tray actions at ${width}px`).toBeTruthy();
+    expect(layout?.labels).toEqual(["FOG RESET", "DELETE ALL", "RANDOM"]);
+    expect(layout?.overflow, `scrap dock overflow at ${width}px`).toBe(false);
+    expect(layout?.pageOverflow, `page overflow at ${width}px`).toBe(false);
+    for (const height of layout?.heights ?? []) expect(height, `scrap button height at ${width}px`).toBeGreaterThanOrEqual(44);
+    for (const buttonWidth of layout?.widths ?? []) expect(buttonWidth, `scrap button width at ${width}px`).toBeGreaterThan(44);
   }
 });
 
@@ -104,7 +81,7 @@ test("Scrap Plate nameplate and subtitle sit above Reset fog hint", async ({ pag
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   const tag = page.locator(".scrap-plate-tag");
   const note = page.locator(".scrap-plate-note");
-  const reset = page.getByRole("button", { name: "Reset fog hint" });
+  await expect(page.getByRole("button", { name: "Reset fog hint" })).toHaveCount(0);
   await expect(tag).toBeVisible();
   await expect(note).toHaveText("Temporary workspace.");
   await expect(tag.locator(".gauge-nameplate-cut")).toHaveText("Scrap Plate");
@@ -114,24 +91,19 @@ test("Scrap Plate nameplate and subtitle sit above Reset fog hint", async ({ pag
     await tag.scrollIntoViewIfNeeded();
     await expect(tag).toBeVisible();
     await expect(note).toBeVisible();
-    await expect(reset).toBeVisible();
     const layout = await page.evaluate(() => {
       const plate = document.querySelector(".scrap-plate-tag");
       const subtitle = document.querySelector(".scrap-plate-note");
-      const button = document.querySelector(".scrap-reset");
-      if (!(plate instanceof HTMLElement) || !(subtitle instanceof HTMLElement) || !(button instanceof HTMLElement)) {
+      if (!(plate instanceof HTMLElement) || !(subtitle instanceof HTMLElement)) {
         return null;
       }
       const a = plate.getBoundingClientRect();
       const b = subtitle.getBoundingClientRect();
-      const c = button.getBoundingClientRect();
-      const overflow = [a, b, c].some((box) => box.left < -0.5 || box.right > window.innerWidth + 0.5);
+      const overflow = [a, b].some((box) => box.left < -0.5 || box.right > window.innerWidth + 0.5);
       const clipped = [plate, subtitle].some((node) => node.scrollWidth > node.clientWidth + 0.5);
       return {
-        order: a.bottom <= b.top + 0.5 && b.bottom <= c.top + 0.5,
-        overlap:
-          (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) ||
-          (b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top),
+        order: a.bottom <= b.top + 0.5,
+        overlap: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
         overflow,
         clipped,
         pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,

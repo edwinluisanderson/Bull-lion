@@ -1,4 +1,4 @@
-import { formatWholeDollars } from "@/lib/format";
+import { formatDisplayMoney } from "@/lib/format";
 import { COUNTS } from "@/lib/metals";
 import { priceParts } from "@/lib/price-reels";
 import { meltValue } from "@/lib/value";
@@ -148,7 +148,7 @@ export function maxMeltAmount(): number {
 }
 
 export function maxMeltLabel(): string {
-  return formatWholeDollars(maxMeltAmount());
+  return formatDisplayMoney(maxMeltAmount());
 }
 
 /** Wide screens keep the 390px phone column. */

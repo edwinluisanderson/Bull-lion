@@ -1,4 +1,4 @@
-import { formatWholeDollars } from "@/lib/format";
+import { formatDisplayMoney } from "@/lib/format";
 
 /** Card melt row. The Total board does not use this width. */
 export const MELT_FLAP_COLUMNS = 7;
@@ -31,7 +31,7 @@ function suffixed(negative: boolean, tenthsOfUnit: number, mark: string): string
  */
 export function abbreviateMelt(value: number | null, width = MELT_FLAP_COLUMNS): string {
   if (value == null || !Number.isFinite(value) || width < 1) return "-";
-  const full = formatWholeDollars(value);
+  const full = formatDisplayMoney(value);
   if ([...full].length <= width) return full;
   const negative = value < 0;
   const dollars = Math.abs(Math.round(value));
@@ -68,7 +68,7 @@ export function presentMoney(value: number | null, width: number): MoneyFit {
   if (value == null || !Number.isFinite(value) || width < 1) {
     return { text: "-", rounded: false, exact: "-" };
   }
-  const exact = formatWholeDollars(value);
+  const exact = formatDisplayMoney(value);
   const short = abbreviateMelt(value, width);
   if ([...short].length <= width) {
     return { text: short, rounded: short !== exact, exact };

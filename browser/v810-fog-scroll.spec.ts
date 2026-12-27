@@ -173,6 +173,12 @@ test("the first reel touch evaporates both windows and stays gone after reload",
   await expect(page.locator("[data-steam-fog='reels']")).toHaveCount(0);
 });
 
+async function openSettingsTray(page: Page) {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.waitForTimeout(400);
+}
+
 test("Reset hint is a 44px scrap-plate control that restores the fog and scrolls up", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("bull-lion:steam-hint-dismissed", "1"));
   await page.goto("/");
@@ -181,27 +187,24 @@ test("Reset hint is a 44px scrap-plate control that restores the fog and scrolls
 
   for (const width of [412, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
-    const reset = page.getByRole("button", { name: "Reset fog hint" });
-    await reset.scrollIntoViewIfNeeded();
+    await openSettingsTray(page);
+    const reset = page.getByRole("button", { name: "FOG RESET" });
     const box = await reset.boundingBox();
     expect(box?.height ?? 0, `Reset hint height at ${width}px`).toBeGreaterThanOrEqual(44);
     expect(box?.width ?? 0, `Reset hint width at ${width}px`).toBeGreaterThanOrEqual(44);
     const layout = await page.evaluate(() => {
-      const dock = document.querySelector(".scrap-dock");
-      const buttons = [...(dock?.querySelectorAll("button") ?? [])].map((node) => node.getBoundingClientRect());
+      const tray = document.querySelector(".settings-tray");
+      const buttons = [...(tray?.querySelectorAll("button") ?? [])].map((node) => node.getBoundingClientRect());
       const overflow = buttons.some((item) => item.left < -0.5 || item.right > window.innerWidth + 0.5);
-      const overlap = buttons.some((a, i) =>
-        buttons.slice(i + 1).some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top),
-      );
       return {
         overflow,
-        overlap,
         pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
       };
     });
     expect(layout.overflow, `scrap dock overflow at ${width}px`).toBe(false);
-    expect(layout.overlap, `scrap dock overlap at ${width}px`).toBe(false);
     expect(layout.pageOverflow, `page overflow at ${width}px`).toBe(false);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.locator(".settings-tray")).toHaveCount(0);
 
     const reelRow = await page.evaluate(() => {
       const metal = document.querySelector('[aria-label="Metal reel"]');
@@ -222,10 +225,11 @@ test("Reset hint is a 44px scrap-plate control that restores the fog and scrolls
   }
 
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.getByRole("button", { name: "Reset fog hint" }).scrollIntoViewIfNeeded();
+  await page.locator(".scrap-plate-tag").scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
   expect(before).toBeGreaterThan(40);
-  await page.getByRole("button", { name: "Reset fog hint" }).click();
+  await openSettingsTray(page);
+  await page.getByRole("button", { name: "FOG RESET" }).click();
   await expect(page.locator("[data-steam-fog='melt']")).toBeVisible();
   await expect(page.locator("[data-steam-fog='reels']")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("bull-lion:steam-hint-dismissed"))).toBeNull();

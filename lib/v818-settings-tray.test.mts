@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import {
+  DISPLAY_CURRENCIES,
+  SETTINGS_DEFAULTS,
+  SETTINGS_STORAGE_KEY,
+  clampVolume,
+  isDisplayCurrency,
+  pullKeepsSame,
+} from "@/lib/app-settings";
+import { PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { convertUsd, fxIsUsdFallback, parseFxPayload, usdFallbackBook } from "@/lib/fx-rates";
+import {
+  SETTINGS_DELETE_RED,
+  SETTINGS_ORANGE,
+  SETTINGS_PACK_ICE,
+  SETTINGS_ROW_H,
+  SETTINGS_ROW_W,
+  settingsPlateOutline,
+} from "@/lib/settings-plate";
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
+const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
+const tray = readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8");
+const hint = readFileSync(new URL("../components/steam-hint.tsx", import.meta.url), "utf8");
+const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
+const tune = readFileSync(new URL("../components/reel-tune-panel.tsx", import.meta.url), "utf8");
+
+test("settings defaults, volume clamp, and currency list", () => {
+  assert.deepEqual(SETTINGS_DEFAULTS, {
+    volume: 100,
+    currency: "USD",
+    haptics: true,
+    zoom: false,
+    lefty: false,
+    random: false,
+  });
+  assert.equal(SETTINGS_STORAGE_KEY, "bull-lion:settings-v818");
+  assert.equal(clampVolume(-4), 0);
+  assert.equal(clampVolume(140), 100);
+  assert.equal(clampVolume(42.4), 42);
+  assert.equal(pullKeepsSame(SETTINGS_DEFAULTS), true);
+  assert.equal(pullKeepsSame({ ...SETTINGS_DEFAULTS, random: true }), false);
+  assert.deepEqual([...DISPLAY_CURRENCIES], ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"]);
+  assert.equal(isDisplayCurrency("EUR"), true);
+  assert.equal(isDisplayCurrency("BTC"), false);
+});
+
+test("fx payload parse, conversion, and USD fallback", () => {
+  const book = parseFxPayload({
+    result: "success",
+    rates: { USD: 1, EUR: 0.9, GBP: 0.8, CAD: 1.3, AUD: 1.5, JPY: 150, CHF: 0.88, MXN: 17, COP: 4000 },
+  });
+  assert.ok(book);
+  assert.equal(convertUsd(10, "EUR", book!), 9);
+  assert.equal(convertUsd(10, "USD", book!), 10);
+  const fallback = usdFallbackBook("2026-12-27");
+  assert.equal(fxIsUsdFallback(fallback), true);
+  assert.equal(convertUsd(25, "EUR", fallback), 25);
+  assert.equal(parseFxPayload({ result: "error", rates: {} }), null);
+});
+
+test("settings tray shell, rows, and scrap-plate cleanup", () => {
+  assert.equal(PLATE_SLIDE_MS, 350);
+  assert.equal(SETTINGS_ORANGE, "#FF8E25");
+  assert.equal(SETTINGS_PACK_ICE, "#6ebbe8");
+  assert.equal(SETTINGS_DELETE_RED, "#B5121B");
+  assert.equal(SETTINGS_ROW_W, 103.1);
+  assert.equal(SETTINGS_ROW_H, 88.25);
+  assert.match(settingsPlateOutline({ w: 320, h: 560, cx: 260 }), /A25\.5 25\.5/);
+  assert.match(header, /<SettingsTray /);
+  assert.match(header, /PLATE_SLIDE_MS/);
+  assert.match(header, /enamel="iron"/);
+  assert.match(tray, /SETTINGS/);
+  assert.equal(tray.includes("WARNING"), false);
+  assert.match(tray, /VOLUME/);
+  assert.match(tray, /CURRENCY/);
+  assert.match(tray, /HAPTICS/);
+  assert.match(tray, /ZOOM/);
+  assert.match(tray, /LEFTY/);
+  assert.match(tray, /RANDOM/);
+  assert.ok(tray.indexOf("HAPTICS") < tray.indexOf("ZOOM"));
+  assert.ok(tray.indexOf("ZOOM") < tray.indexOf("LEFTY"));
+  assert.ok(tray.indexOf("LEFTY") < tray.indexOf("RANDOM"));
+  assert.match(tray, /MACHINE FINISH · RESERVED/);
+  assert.match(tray, /FOG RESET/);
+  assert.match(tray, /DELETE ALL/);
+  assert.match(tray, /resetSteamHint/);
+  assert.match(tray, /CLEAR_STACK_EVENT/);
+  assert.match(css, /\.settings-tray \{[^}]*transform:\s*translateY\(110%\)/);
+  assert.match(css, /\.settings-tray\.is-docked \{[^}]*transform:\s*translateY\(0\)/);
+  assert.match(css, /#FF8E25/);
+  assert.match(css, /#B5121B/);
+  assert.match(css, /html\[data-lefty="1"\] \.mk-unit \{[^}]*flex-direction:\s*row-reverse/);
+  const dock = machine.slice(machine.indexOf('className="scrap-dock"'));
+  assert.equal(dock.includes("SteamHintReset"), false);
+  assert.equal(dock.includes("scrap-clear"), false);
+  assert.equal(dock.includes("scrap-same"), false);
+  assert.equal(dock.includes("Delete all cards"), false);
+  assert.match(dock, /Temporary workspace/);
+  assert.match(tune, /Master/);
+  assert.match(hint, /Reset fog hint/);
+  assert.match(snap, /pageZoomEnabled/);
+  assert.match(machine, /subscribeAppSettings/);
+  assert.match(machine, /pullKeepsSame/);
+});
