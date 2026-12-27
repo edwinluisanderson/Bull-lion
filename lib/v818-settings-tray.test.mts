@@ -76,6 +76,9 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(tray, /fog-flange\.png/);
   assert.match(tray, /delete-porthole\.png/);
   assert.match(tray, /settings-knob-ticks/);
+  assert.match(tray, /LONG_PRESS_MS/);
+  assert.match(tray, /liftVolumeKnob/);
+  assert.match(css, /\.settings-knob\.is-popped/);
   assert.equal(tray.includes("settings-knob-dimple"), false);
   assert.match(tray, /settings-delete-bezel/);
   assert.equal(tray.includes("settings-beacon"), false);

@@ -8619,6 +8619,10 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   height: 104px;
   touch-action: none;
 }
+.settings-knob.is-popped {
+  transform: translateY(-1.5px) scale(1.07);
+  filter: drop-shadow(0 0 6px rgba(255, 196, 92, 0.55));
+}
 .settings-knob-img {
   position: absolute;
   left: 18px;

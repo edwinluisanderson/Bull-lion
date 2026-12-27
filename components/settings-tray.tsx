@@ -27,6 +27,10 @@ import { CURRENCY_MARK } from "@/lib/format";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { armDisplayMoney } from "@/lib/format";
 import { hydrateFxRates, subscribeFxBook } from "@/lib/fx-rates";
+import { hapticDetent, hapticPressTick } from "@/lib/haptics";
+import { lockDialPageScroll, unlockDialPageScroll } from "@/lib/dial-scroll-lock";
+import { playKnobPop, playKnobTick } from "@/lib/knob-sound";
+import { LONG_PRESS_MS, TAP_TRAVEL_PX } from "@/lib/purity-haggle";
 import { mixerControlGain } from "@/lib/sound-mixer";
 import { resetSteamHint } from "@/lib/steam-hint";
 import { CLEAR_STACK_EVENT } from "@/lib/stack-board";
@@ -35,6 +39,8 @@ import { settingsPlateSvg } from "@/lib/settings-plate";
 
 const VOLUME_START = -135;
 const VOLUME_SWEEP = 270;
+/** Vertical pixels that move master volume by one percent after the knob pops. */
+const VOLUME_SLIDE_PX = 1.6;
 
 function volumeAngle(percent: number): number {
   return VOLUME_START + (Math.max(0, Math.min(100, percent)) / 100) * VOLUME_SWEEP;
@@ -119,8 +125,20 @@ export function SettingsTray({
   const [box, setBox] = useState({ w: 320, h: 560, cx: 260, top: 72 });
   const [coverOpen, setCoverOpen] = useState(false);
   const [armed, setArmed] = useState(false);
+  const [knobPopped, setKnobPopped] = useState(false);
   const knobRef = useRef<HTMLDivElement | null>(null);
-  const drag = useRef<{ pointer: number } | null>(null);
+  const volumeHold = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    popY: number;
+    origin: number;
+    last: number;
+    popped: boolean;
+    travel: number;
+    timer: number;
+    node: HTMLDivElement | null;
+  } | null>(null);
   const drumDrag = useRef<{ pointer: number; y: number } | null>(null);
 
   useEffect(() => subscribeAppSettings(() => setSettings(readAppSettings())), []);
@@ -164,18 +182,117 @@ export function SettingsTray({
     return () => window.removeEventListener("pointerdown", cancel, true);
   }, [armed]);
 
-  function setVolumeFromPointer(event: PointerEvent<HTMLDivElement>) {
-    const node = knobRef.current;
-    if (!node) return;
-    const rect = node.getBoundingClientRect();
-    const dx = event.clientX - (rect.left + rect.width / 2);
-    const dy = event.clientY - (rect.top + rect.height / 2);
-    let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-    if (deg > 180) deg -= 360;
-    const clamped = Math.max(VOLUME_START, Math.min(VOLUME_START + VOLUME_SWEEP, deg));
-    const percent = Math.round(((clamped - VOLUME_START) / VOLUME_SWEEP) * 100);
-    writeAppSettings({ volume: percent <= 2 ? 0 : percent });
+  function writeVolume(percent: number) {
+    const next = Math.max(0, Math.min(100, Math.round(percent)));
+    const snapped = next <= 2 ? 0 : next;
+    const previous = readAppSettings().volume;
+    if (snapped === previous) return;
+    writeAppSettings({ volume: snapped });
+    playKnobTick();
+    hapticDetent();
   }
+
+  function finishVolumeHold() {
+    const state = volumeHold.current;
+    if (!state) return;
+    window.clearTimeout(state.timer);
+    window.removeEventListener("pointermove", moveVolumeHold);
+    window.removeEventListener("pointerup", endVolumeHold);
+    window.removeEventListener("pointercancel", endVolumeHold);
+    window.removeEventListener("blur", finishVolumeHold);
+    unlockDialPageScroll();
+    volumeHold.current = null;
+    setKnobPopped(false);
+  }
+
+  function liftVolumeKnob() {
+    const state = volumeHold.current;
+    if (!state || state.popped) return;
+    state.popped = true;
+    state.popY = state.startY;
+    state.origin = readAppSettings().volume;
+    state.last = state.origin;
+    setKnobPopped(true);
+    playKnobPop();
+    hapticPressTick();
+    lockDialPageScroll();
+    try {
+      state.node?.setPointerCapture(state.pointerId);
+    } catch {
+      /* The pointer may already be gone. */
+    }
+  }
+
+  function moveVolumeHold(event: globalThis.PointerEvent) {
+    const state = volumeHold.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    const dy = event.clientY - state.startY;
+    const dx = event.clientX - state.startX;
+    state.travel = Math.hypot(dx, dy);
+    if (!state.popped) {
+      if (event.pointerType === "mouse" && Math.abs(dy) > 4) {
+        window.clearTimeout(state.timer);
+        liftVolumeKnob();
+      } else if (event.pointerType !== "mouse" && state.travel > TAP_TRAVEL_PX) {
+        window.clearTimeout(state.timer);
+        finishVolumeHold();
+        return;
+      } else {
+        return;
+      }
+    }
+    event.preventDefault();
+    const next = state.origin - (event.clientY - state.popY) / VOLUME_SLIDE_PX;
+    writeVolume(next);
+  }
+
+  function endVolumeHold(event: globalThis.PointerEvent) {
+    const state = volumeHold.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    finishVolumeHold();
+  }
+
+  function beginVolumeHold(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    finishVolumeHold();
+    window.addEventListener("pointermove", moveVolumeHold, { passive: false });
+    window.addEventListener("pointerup", endVolumeHold);
+    window.addEventListener("pointercancel", endVolumeHold);
+    window.addEventListener("blur", finishVolumeHold);
+    const timer = window.setTimeout(() => {
+      if (!volumeHold.current) return;
+      liftVolumeKnob();
+    }, LONG_PRESS_MS);
+    volumeHold.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      popY: event.clientY,
+      origin: readAppSettings().volume,
+      last: readAppSettings().volume,
+      popped: false,
+      travel: 0,
+      timer,
+      node: event.currentTarget,
+    };
+  }
+
+  useEffect(
+    () => () => {
+      const state = volumeHold.current;
+      if (!state) return;
+      window.clearTimeout(state.timer);
+      window.removeEventListener("pointermove", moveVolumeHold);
+      window.removeEventListener("pointerup", endVolumeHold);
+      window.removeEventListener("pointercancel", endVolumeHold);
+      window.removeEventListener("blur", finishVolumeHold);
+      unlockDialPageScroll();
+      volumeHold.current = null;
+    },
+    // The hold handlers close over refs only, and this cleanup runs once on unmount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   function cycleCurrency(step: number) {
     const index = DISPLAY_CURRENCIES.indexOf(settings.currency);
@@ -253,7 +370,7 @@ export function SettingsTray({
                 <SilverNameTag className="settings-nameplate" label="VOLUME" />
                 <div
                   ref={knobRef}
-                  className="settings-knob"
+                  className={`settings-knob${knobPopped ? " is-popped" : ""}`}
                   role="slider"
                   tabIndex={0}
                   aria-label="VOLUME"
@@ -261,18 +378,7 @@ export function SettingsTray({
                   aria-valuemax={100}
                   aria-valuenow={settings.volume}
                   aria-valuetext={settings.volume === 0 ? "OFF" : `${settings.volume}%`}
-                  onPointerDown={(event) => {
-                    drag.current = { pointer: event.pointerId };
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    setVolumeFromPointer(event);
-                  }}
-                  onPointerMove={(event) => {
-                    if (drag.current?.pointer !== event.pointerId) return;
-                    setVolumeFromPointer(event);
-                  }}
-                  onPointerUp={() => {
-                    drag.current = null;
-                  }}
+                  onPointerDown={beginVolumeHold}
                   onKeyDown={(event) => {
                     if (event.key === "ArrowRight" || event.key === "ArrowUp") {
                       event.preventDefault();

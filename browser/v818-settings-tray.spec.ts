@@ -13,6 +13,21 @@ async function meltDigits(page: Page): Promise<string> {
   return page.locator(".melt-wheels").getAttribute("data-value").then((value) => value ?? "");
 }
 
+async function longPressVolume(page: Page, dy: number) {
+  const knob = page.getByRole("slider", { name: "VOLUME" });
+  const box = await knob.boundingBox();
+  if (!box) throw new Error("missing VOLUME knob");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await expect(knob).toHaveClass(/is-popped/);
+  await page.mouse.move(x, y + dy, { steps: 10 });
+  await page.mouse.up();
+  await expect(knob).not.toHaveClass(/is-popped/);
+}
+
 test("gear coin opens the Settings tray on the 350ms slide", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
@@ -100,6 +115,21 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
   await page.keyboard.press("Home");
   await expect(volume).toHaveAttribute("aria-valuenow", "0");
   await expect(volume).toHaveAttribute("aria-valuetext", "OFF");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").volume)).toBe(0);
+
+  await longPressVolume(page, -72);
+  await expect(volume).not.toHaveAttribute("aria-valuenow", "0");
+  const raised = Number(await volume.getAttribute("aria-valuenow"));
+  expect(raised).toBeGreaterThan(0);
+  await longPressVolume(page, 220);
+  await expect(volume).toHaveAttribute("aria-valuenow", "0");
+  await expect(volume).toHaveAttribute("aria-valuetext", "OFF");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
+  await page.reload();
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await openSettings(page);
+  await expect(page.getByRole("slider", { name: "VOLUME" })).toHaveAttribute("aria-valuenow", "0");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").volume)).toBe(0);
 
   await expect(page.getByRole("button", { name: "Next currency" })).toHaveCount(0);
