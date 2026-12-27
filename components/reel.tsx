@@ -204,6 +204,8 @@ type Engine = {
    * newly gray count can be read, then the cylinder eases to the stop.
    */
   rollTo: (index: number) => void;
+  /** Spin backward to `index`, even when the forward hop is shorter. */
+  rollReverse: (index: number) => void;
   /** Drop a metal-switch roll. A finger already on the reel is left where it is. */
   cancelRoll: () => void;
   lever: (order: number) => void;
@@ -2548,6 +2550,31 @@ export function createReelEngine(options: {
       }
       rollTimer = setTimeout(begin, METAL_ROLL_GRAY_MS);
     },
+    rollReverse(index) {
+      if (pullSpin || pullClock) return;
+      releasePullLatch();
+      takeOverRoll();
+      const count = options.getCount();
+      if (!(count > 0)) return;
+      const picked = enabledIndex(index) ? index : nearestEnabledSlot(index);
+      const target = mod(Math.round(picked), count);
+      const from = mod(Math.round(position), count);
+      let delta = target - from;
+      if (delta > 0) delta -= count;
+      const dest = Math.round(position) + delta;
+      if (delta === 0 && Math.abs(position - dest) < 0.0001) return;
+      autoRolling = true;
+      const begin = () => {
+        rollTimer = undefined;
+        if (!autoRolling || phase === "drag" || pullClock) return;
+        animateTo(dest, options.isReduced() ? 0 : metalRollDurationMs(delta));
+      };
+      if (options.isReduced()) {
+        begin();
+        return;
+      }
+      rollTimer = setTimeout(begin, METAL_ROLL_GRAY_MS);
+    },
     cancelRoll() {
       const rolling = autoRolling || rollTimer !== undefined;
       const scripted = phase === "script" && autoRolling;
@@ -2677,6 +2704,8 @@ export function Reel({
   guardIndex = 0,
   rollToken = 0,
   rollIndex = -1,
+  reverseToken = 0,
+  reverseIndex = -1,
   bendDegrees = 0,
   onIndex,
   onMotion,
@@ -2703,6 +2732,9 @@ export function Reel({
   rollToken?: number;
   /** Count to roll to. Negative cancels a roll that is still running. */
   rollIndex?: number;
+  /** Bumps when Edit Mode should rewind this reel to a card face. */
+  reverseToken?: number;
+  reverseIndex?: number;
   bendDegrees?: number;
   onIndex: (index: number) => void;
   onMotion: (moving: boolean) => void;
@@ -2749,6 +2781,7 @@ export function Reel({
   }>({ pullClock: false, pullSettled: false, owner: "idle" });
   const appliedGuard = useRef(0);
   const appliedRoll = useRef(0);
+  const appliedReverse = useRef(0);
   const countRef = useRef(items.length);
   const itemsRef = useRef(items);
   const disabledRef = useRef<Set<number>>(new Set());
@@ -2934,6 +2967,16 @@ export function Reel({
     }
     engineRef.current?.rollTo(rollIndex);
   }, [rollToken, rollIndex]);
+
+  useEffect(() => {
+    if (!shouldApplyGuard(reverseToken, appliedReverse.current)) return;
+    appliedReverse.current = reverseToken;
+    if (reverseIndex < 0) {
+      engineRef.current?.cancelRoll();
+      return;
+    }
+    engineRef.current?.rollReverse(reverseIndex);
+  }, [reverseToken, reverseIndex]);
 
   const drawingGuest = Boolean(guestDraw) && !stretchFrame && stretch;
   const viewItems = drawingGuest && guestDraw ? insertGuest(items, guestDraw, stretch?.label) : items;

@@ -131,6 +131,28 @@ export function renameLine(lines: readonly StackLine[], id: string, description:
   return lines.map((line) => (line.id === id ? { ...line, description: next } : line));
 }
 
+/** SAVE writes live reel values and the flop-board description onto one card. */
+export function updateLine(
+  lines: readonly StackLine[],
+  id: string,
+  patch: Pick<StackLine, "symbol" | "mark" | "weightLabel" | "grams" | "qty" | "description"> & { purity?: number },
+): StackLine[] {
+  return lines.map((line) =>
+    line.id === id
+      ? {
+          ...line,
+          symbol: patch.symbol,
+          mark: patch.mark,
+          weightLabel: patch.weightLabel,
+          grams: patch.grams,
+          qty: Math.max(1, Math.round(patch.qty)),
+          description: patch.description.trim() || line.description,
+          purity: typeof patch.purity === "number" && Number.isFinite(patch.purity) && patch.purity > 0 ? patch.purity : line.purity,
+        }
+      : line,
+  );
+}
+
 export function rowMelt(
   usdPerTroyOz: number | null,
   grams: number,

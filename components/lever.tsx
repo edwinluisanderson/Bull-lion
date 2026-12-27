@@ -25,9 +25,11 @@ import { armSpinOverlay } from "@/lib/spin-overlay";
 export function PullBall({
   onCommit,
   onBend,
+  saveMode = false,
 }: {
   onCommit: () => void;
   onBend: (degrees: number) => void;
+  saveMode?: boolean;
 }) {
   /** Ball progress, 0 at rest to 1 at the bottom. Dips below 0 during the return bounce. */
   const [progress, setProgress] = useState(0);
@@ -214,7 +216,7 @@ export function PullBall({
   const drop = progress * throwPx;
   const gap = Math.max(1, midlineGap);
   const arm = armPose(gap, drop);
-  const roll = legendRoll(progress);
+  const roll = saveMode ? { phi: 0, shift: 0, scaleY: 1, opacity: 1 } : legendRoll(progress);
   const collarSide = arm.scaleY >= 0 ? 1 : -1;
   const collarReach = Math.abs(arm.scaleY);
 
@@ -249,8 +251,9 @@ export function PullBall({
         <button
           ref={ballRef}
           type="button"
-          className={`pull-ball is-${motion}`}
-          aria-label="Pull the ball to spin all three reels"
+          className={`pull-ball is-${motion}${saveMode ? " is-save" : ""}`}
+          aria-label={saveMode ? "Pull SAVE to update this card" : "Pull the ball to spin all three reels"}
+          data-save={saveMode ? "true" : "false"}
           data-stage={stageAttr}
           data-throw={Math.round(throwPx)}
           data-reel-cut={reelCut}
@@ -350,6 +353,25 @@ export function PullBall({
               </clipPath>
             </defs>
             <g clipPath="url(#pull-legend-clip)">
+              {saveMode ? (
+                <text
+                  className="save-word"
+                  x="50"
+                  y="54"
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fill="#e8f6ff"
+                  stroke="#154566"
+                  strokeWidth="2.4"
+                  paintOrder="stroke"
+                  fontFamily="Cinzel, Palatino, serif"
+                  fontWeight="700"
+                  fontSize="22"
+                  letterSpacing="1.2"
+                >
+                  SAVE
+                </text>
+              ) : (
               <g
                 opacity={roll.opacity.toFixed(3)}
                 transform={`translate(0 ${roll.shift.toFixed(2)}) translate(50 50) scale(1 ${roll.scaleY.toFixed(4)}) translate(-50 -50)`}
@@ -359,6 +381,7 @@ export function PullBall({
                   <path d={PULL_WORD_PATH} fill="url(#pull-legend-ink)" fillRule="nonzero" />
                 </g>
               </g>
+              )}
             </g>
           </svg>
         </button>

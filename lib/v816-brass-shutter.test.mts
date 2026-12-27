@@ -19,8 +19,6 @@ import {
   shutterIsBlocking,
   shutterSlotWidth,
 } from "@/lib/brass-shutter";
-import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
-
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const shutter = readFileSync(new URL("../components/brass-shutter.tsx", import.meta.url), "utf8");
@@ -29,15 +27,6 @@ const wake = readFileSync(new URL("./machine-wake.ts", import.meta.url), "utf8")
 const readout = readFileSync(new URL("../components/readout.tsx", import.meta.url), "utf8");
 const sound = readFileSync(new URL("./shutter-sound.ts", import.meta.url), "utf8");
 const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.meta.url));
-
-test("v8.16 preview badge uses round 10", () => {
-  assert.equal(APP_VERSION, "v8.16");
-  assert.equal(PREVIEW_ROUND, 10);
-  assert.equal(APP_PREVIEW_VERSION, "v8.16-10");
-  assert.equal(appVersionBadge("preview"), "v8.16-10");
-  assert.equal(appVersionBadge("production"), "v8.16");
-  assert.equal(appVersionBadge(""), "v8.16");
-});
 
 test("the cold-load shutter covers the melt knobs until the first wake", () => {
   assert.equal(SHUTTER_ROLL_MS, 2500);

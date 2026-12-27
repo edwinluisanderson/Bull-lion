@@ -1,0 +1,141 @@
+import { compactWeight } from "@/lib/stack-face";
+import { flapText, padFlap } from "@/lib/split-flap";
+
+/** Calculator flop board under the dyno tubes. */
+export const DESC_FLAP_COUNT = 14;
+/** ~3% narrower than a 20.3px tile, flush with the brass reel frame. */
+export const DESC_FLAP_W = 19.7;
+export const DESC_FLAP_H = 26;
+/** Lettering trim on the calculator board. */
+export const DESC_FLAP_TRIM = 0.945;
+
+export const PACK_ICE = "#6ebbe8";
+export const PACK_ICE_PALE = "#d1ecfa";
+export const PACK_ICE_DEEP = "#2283bf";
+export const PACK_ICE_DARK = "#154566";
+
+export const SAVE_WORD = "SAVE";
+/** Painted SAVE width as a fraction of the sphere, matching the locked PULL legend. */
+export const SAVE_WORD_SPHERE = 0.81;
+
+export type DescDraft = {
+  text: string;
+  custom: boolean;
+};
+
+export type DescBoardLayout = {
+  weight: string;
+  gap: string;
+  description: string;
+  descriptionCap: number;
+  row: string;
+};
+
+export type EditFeedPhase =
+  | "idle"
+  | "pop"
+  | "drift"
+  | "shuffle"
+  | "dock"
+  | "seat"
+  | "tuck"
+  | "editing"
+  | "saving"
+  | "canceling";
+
+export type EditSession = {
+  id: string;
+  fromIndex: number;
+  phase: EditFeedPhase;
+  originalDescription: string;
+};
+
+export const EDIT_FEED_MS: Record<Exclude<EditFeedPhase, "idle" | "editing">, number> = {
+  pop: 280,
+  drift: 320,
+  shuffle: 360,
+  dock: 420,
+  seat: 240,
+  tuck: 380,
+  saving: 520,
+  canceling: 520,
+};
+
+/** Autofill text from the metal reel. Weight stays on the locked brass slots. */
+export function autofillDescription(metalName: string): string {
+  return flapText(metalName).trim();
+}
+
+export function openDescDraft(metalName: string): DescDraft {
+  return { text: autofillDescription(metalName), custom: false };
+}
+
+/** Live reel changes rewrite the flaps until the user types. */
+export function syncDescDraft(draft: DescDraft, metalName: string): DescDraft {
+  if (draft.custom) return draft;
+  return { text: autofillDescription(metalName), custom: false };
+}
+
+export function typeDescDraft(draft: DescDraft, raw: string, cap: number): DescDraft {
+  const incoming = flapText(raw);
+  if (!incoming) return draft;
+  const next = `${flapText(draft.text)}${incoming}`.slice(0, Math.max(0, cap));
+  return { text: next.replace(/ +$/g, ""), custom: true };
+}
+
+export function replaceDescDraft(text: string, custom = true): DescDraft {
+  return { text: flapText(text).trim(), custom };
+}
+
+export function backspaceDescDraft(draft: DescDraft): DescDraft {
+  const chars = [...flapText(draft.text)];
+  chars.pop();
+  return { text: chars.join("").replace(/ +$/g, ""), custom: true };
+}
+
+/** Weight slots, a gap, then the editable description, on 14 flaps. */
+export function layoutDescBoard(weightLabel: string, description: string, width = DESC_FLAP_COUNT): DescBoardLayout {
+  const weight = compactWeight(weightLabel);
+  const gap = weight ? " " : "";
+  const descriptionCap = Math.max(0, width - [...weight].length - [...gap].length);
+  const shown = [...flapText(description)].slice(0, descriptionCap).join("");
+  const row = padFlap(`${weight}${gap}${shown}`, width);
+  return { weight, gap, description: shown, descriptionCap, row };
+}
+
+export function feedPlan(fromIndex: number): EditFeedPhase[] {
+  const phases: EditFeedPhase[] = ["pop", "drift"];
+  if (fromIndex > 0) phases.push("shuffle");
+  phases.push("dock", "seat", "tuck", "editing");
+  return phases;
+}
+
+/** Original-slot quill stays visible until the neighbor above covers that well. */
+export function quillHeldUntilCovered(fromIndex: number, phase: EditFeedPhase): boolean {
+  if (phase === "idle") return false;
+  if (fromIndex <= 0) {
+    return phase === "pop" || phase === "drift" || phase === "dock" || phase === "seat" || phase === "tuck" || phase === "editing";
+  }
+  return phase === "pop" || phase === "drift";
+}
+
+export function neighborCoversOriginal(fromIndex: number, phase: EditFeedPhase): boolean {
+  return fromIndex > 0 && (phase === "shuffle" || phase === "dock" || phase === "seat" || phase === "tuck" || phase === "editing");
+}
+
+export function chainsDocked(phase: EditFeedPhase): boolean {
+  return phase === "dock" || phase === "seat" || phase === "tuck" || phase === "editing" || phase === "saving" || phase === "canceling";
+}
+
+export function cardTucked(phase: EditFeedPhase): boolean {
+  return phase === "tuck" || phase === "editing";
+}
+
+export function isEditingPhase(phase: EditFeedPhase): boolean {
+  return phase === "editing";
+}
+
+export function saveDescription(boardText: string, fallback: string): string {
+  const next = flapText(boardText).trim();
+  return next || flapText(fallback).trim();
+}

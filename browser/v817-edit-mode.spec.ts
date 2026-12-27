@@ -1,0 +1,187 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { APP_VERSION } from "../lib/version";
+
+const STACK = [
+  { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+  { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz" },
+  { id: "line-plat-1", symbol: "XPT", mark: "Pt", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Plat 1 oz" },
+];
+
+async function seedStack(page: Page, lines = STACK) {
+  await page.addInitScript((rows) => {
+    localStorage.setItem("bull-lion-stack", JSON.stringify(rows));
+  }, lines);
+}
+
+async function swipeEdit(page: Page, card = page.locator(".stack-swipe").first()) {
+  await page.locator(".split-stack").scrollIntoViewIfNeeded();
+  await card.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  const point = await card.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const y = rect.top + rect.height / 2;
+    for (const frac of [0.92, 0.84, 0.7, 0.55, 0.38]) {
+      const x = rect.left + rect.width * frac;
+      const el = document.elementFromPoint(x, y);
+      if (
+        el &&
+        !el.closest("input, textarea, .stack-key, .stack-edit, .stack-lock, .stack-metal, .stack-swipe-delete, .stack-swipe-edit")
+      ) {
+        return { x, y };
+      }
+    }
+    return { x: rect.left + rect.width * 0.92, y };
+  });
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x - 96, point.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(card).toHaveClass(/is-edit/, { timeout: 4000 });
+}
+
+test("local badge stays v8.17", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
+  await expect(page.locator(".app-version")).toHaveText("v8.17");
+});
+
+test("the 14-flap description board sits under the dyno tubes and autofills until typed", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  const board = page.locator("[data-desc-board]");
+  await expect(board).toBeVisible();
+  await expect(page.locator(".desc-board-label")).toHaveText("CUSTOMIZABLE DESCRIPTION");
+  const order = await page.evaluate(() => {
+    const reels = document.querySelector(".playfield");
+    const tubes = document.querySelector(".cabinet-gears");
+    const flop = document.querySelector("[data-desc-board]");
+    if (!(reels instanceof HTMLElement) || !(tubes instanceof HTMLElement) || !(flop instanceof HTMLElement)) return null;
+    return {
+      reels: reels.getBoundingClientRect().top,
+      tubes: tubes.getBoundingClientRect().top,
+      flop: flop.getBoundingClientRect().top,
+      flaps: flop.querySelectorAll(".flap-tile").length,
+    };
+  });
+  expect(order).not.toBeNull();
+  expect(order!.tubes).toBeGreaterThan(order!.reels);
+  expect(order!.flop).toBeGreaterThan(order!.tubes);
+  expect(order!.flaps).toBe(14);
+
+  await expect(board).toHaveAttribute("data-custom", "false");
+  await board.locator(".desc-board-trough").click();
+  await board.locator(".desc-board-key").focus();
+  await page.keyboard.type("EAGLE");
+  await expect(board).toHaveAttribute("data-custom", "true");
+});
+
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`reels stay on one row with no horizontal overflow at ${view.width}x${view.height}`, async ({ page }) => {
+    await page.setViewportSize(view);
+    await page.goto("/");
+    await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+    const layout = await page.evaluate(() => {
+      const labels = ["Metal reel", "Weight reel", "Count reel"].map((name) => {
+        const node = document.querySelector(`[aria-label="${name}"]`);
+        if (!(node instanceof HTMLElement)) return null;
+        const box = node.getBoundingClientRect();
+        return { y: box.y, h: box.height };
+      });
+      return {
+        labels,
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      };
+    });
+    expect(layout.overflow).toBe(false);
+    expect(layout.labels.every(Boolean)).toBe(true);
+    const tops = layout.labels.map((entry) => entry!.y);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+  });
+}
+
+test("swipe-left reveals the Edit Quill and resting cards stay untappable", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const card = page.locator(".stack-swipe").first();
+  await expect(card.locator(".stack-swipe-edit")).toBeHidden();
+  await swipeEdit(page, card);
+  await expect(card).toHaveClass(/is-edit/);
+  await expect(page.getByRole("button", { name: "Edit Gold 1 oz" })).toBeVisible();
+});
+
+test("Edit reverse-feeds the card, holds the original quill, then docks Pack-Ice Edit Mode", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  const silverEdit = silver.getByRole("button", { name: "Edit Silver 1 oz" });
+  await expect(silverEdit).toBeVisible();
+  await silverEdit.click();
+  await expect(page.locator("html")).toHaveAttribute("data-quill-held", "1");
+  await expect(silver.locator(".stack-swipe-edit")).toBeVisible();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", /pop|drift|shuffle|dock|seat|tuck|editing/);
+  await expect(page.locator("html")).toHaveAttribute("data-edit-mode", "1");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  await expect(page.locator(".cabinet")).not.toHaveAttribute("data-edit-phase", "idle");
+  await expect(page.locator(".pull-ball")).toHaveAttribute("data-save", "true");
+  await expect(page.locator(".save-word")).toHaveText("SAVE");
+  await expect(page.locator("[data-desc-board]")).toHaveClass(/is-editing/);
+});
+
+test("SAVE updates the edited card and Cancel restores the original", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  await page.locator("[data-desc-board] .desc-board-trough").click();
+  await page.locator(".desc-board-key").focus();
+  await page.keyboard.type("EA");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await expect(ball).toHaveAttribute("data-save", "true");
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing save ball");
+  const pullPx = Math.min(340, Math.max(220, (page.viewportSize()?.height ?? 915) - (box.y + box.height) - 8));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + pullPx, { steps: 14 });
+  await page.mouse.up();
+  if ((await page.locator(".split-stack").getAttribute("data-edit-phase")) === "editing") {
+    await ball.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
+  expect(saved[0].description.toUpperCase()).not.toBe("GOLD 1 OZ");
+  expect(saved[0].description.toUpperCase()).toMatch(/E/);
+
+  await page.locator(".split-stack").scrollIntoViewIfNeeded();
+  const edited = page.locator(".stack-swipe").first();
+  await swipeEdit(page, edited);
+  await edited.locator(".stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  await page.locator(".stack-swipe.is-feed-editing .stack-swipe-edit, .stack-swipe.is-edit-mode .stack-swipe-edit").first().click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  const canceled = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
+  expect(canceled[0].description).toBe(saved[0].description);
+});
+
+test("mock-glow stays off at rest", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  const glow = await page.locator(".stack-swipe").first().evaluate((node) => {
+    const well = node.querySelector(".mock-glow");
+    return well instanceof HTMLElement ? getComputedStyle(well).display : "missing";
+  });
+  expect(glow).toBe("none");
+});

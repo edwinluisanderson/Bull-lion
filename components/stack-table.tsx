@@ -66,6 +66,7 @@ import {
   clearAllLines,
   removeLine,
   renameLine,
+  updateLine,
   rowMelt,
   STACK_CASCADE_MS,
   writeStack,
@@ -91,6 +92,17 @@ import { freshCardSnaps } from "@/lib/stack-flips";
 import { STACK_LOWER_MS } from "@/lib/stack-motion";
 import { stackExport, type StackExportKind } from "@/lib/stack-export";
 import { formatTotalAmount, totalBoardCopy } from "@/lib/stack-total";
+import {
+  EDIT_FEED_MS,
+  cardTucked,
+  chainsDocked,
+  feedPlan,
+  neighborCoversOriginal,
+  quillHeldUntilCovered,
+  saveDescription,
+  type EditSession,
+} from "@/lib/edit-mode";
+import { playSeatClick, stopPeacefulMusic } from "@/lib/edit-sound";
 
 export type StackSelection = {
   symbol: string;
@@ -138,15 +150,23 @@ export function StackTable({
   selection,
   quotes,
   pullSerial = 0,
+  descText = "",
 }: {
   selection: StackSelection | null;
   quotes: readonly StackQuote[];
   /** Increments once each time a full pull starts a spin. */
   pullSerial?: number;
+  descText?: string;
 }) {
   const [lines, setLines] = useState<StackLine[]>([]);
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [feed, setFeed] = useState<EditSession | null>(null);
+  const feedRef = useRef<EditSession | null>(null);
+  const feedTimers = useRef<number[]>([]);
+  const descTextRef = useRef(descText);
+  descTextRef.current = descText;
+  feedRef.current = feed;
   const [editDraft, setEditDraft] = useState("");
   const [editCursor, setEditCursor] = useState(0);
   const draftRef = useRef<{ id: string; text: string; cursor: number; cap: number } | null>(null);
@@ -718,9 +738,107 @@ export function StackTable({
     if (!result.playNow || !result.draft) return;
     const incoming = result.phase.lines[0];
     if (!incoming) return;
+    const custom = descTextRef.current.trim();
+    if (custom) {
+      incoming.description = custom;
+      result.phase.lines[0] = { ...incoming, description: custom };
+    }
     unlockReelClick();
     unlockFlapSamples();
     landNewest(result.phase.lines);
+  }
+
+  function clearFeedTimers() {
+    for (const timer of feedTimers.current) window.clearTimeout(timer);
+    feedTimers.current = [];
+  }
+
+  function publishFeed(next: EditSession | null) {
+    feedRef.current = next;
+    setFeed(next);
+    const root = document.documentElement;
+    if (!next) {
+      delete root.dataset.editMode;
+      delete root.dataset.editPhase;
+      delete root.dataset.quillHeld;
+      window.dispatchEvent(new CustomEvent("bull-lion-edit-session", { detail: null }));
+      return;
+    }
+    root.dataset.editMode = next.phase === "idle" ? "0" : "1";
+    root.dataset.editPhase = next.phase;
+    if (quillHeldUntilCovered(next.fromIndex, next.phase)) root.dataset.quillHeld = "1";
+    const line = linesRef.current.find((entry) => entry.id === next.id) ?? null;
+    window.dispatchEvent(new CustomEvent("bull-lion-edit-session", { detail: { ...next, line } }));
+  }
+
+  function beginEdit(id: string) {
+    const fromIndex = linesRef.current.findIndex((line) => line.id === id);
+    const line = linesRef.current[fromIndex];
+    if (!line || fromIndex < 0) return;
+    clearFeedTimers();
+    const start: EditSession = {
+      id,
+      fromIndex,
+      phase: "pop",
+      originalDescription: line.description,
+    };
+    publishFeed(start);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const plan = feedPlan(fromIndex).filter((phase) => phase !== "pop");
+    let wait = reduced ? 0 : EDIT_FEED_MS.pop;
+    for (const phase of plan) {
+      const timer = window.setTimeout(() => {
+        const current = feedRef.current;
+        if (!current || current.id !== id) return;
+        if (phase === "seat") playSeatClick();
+        if (phase === "tuck") {
+          const head = headRef.current;
+          if (head) scrollPageTo(Math.max(0, head.getBoundingClientRect().top + window.scrollY - 8), reduced ? 0 : 420);
+        }
+        publishFeed({ ...current, phase });
+      }, wait);
+      feedTimers.current.push(timer);
+      if (phase !== "editing" && phase !== "idle") wait += reduced ? 0 : EDIT_FEED_MS[phase];
+    }
+  }
+
+  function finishFeed() {
+    clearFeedTimers();
+    stopPeacefulMusic();
+    publishFeed(null);
+  }
+
+  function cancelEdit() {
+    const current = feedRef.current;
+    if (!current) return;
+    clearFeedTimers();
+    publishFeed({ ...current, phase: "canceling" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : EDIT_FEED_MS.canceling);
+    feedTimers.current.push(timer);
+  }
+
+  function saveEdit() {
+    const current = feedRef.current;
+    const shown = selectionRef.current;
+    if (!current || current.phase !== "editing" || !shown) return;
+    const description = saveDescription(descTextRef.current, current.originalDescription);
+    const next = updateLine(linesRef.current, current.id, {
+      symbol: shown.symbol,
+      mark: shown.mark,
+      weightLabel: shown.weightLabel,
+      grams: shown.grams,
+      qty: shown.qty,
+      description,
+      purity: shown.purity,
+    });
+    phaseRef.current = { ...phaseRef.current, lines: next };
+    setLines(next);
+    clearFeedTimers();
+    publishFeed({ ...current, phase: "saving" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : EDIT_FEED_MS.saving);
+    feedTimers.current.push(timer);
   }
 
   useEffect(() => {
@@ -733,6 +851,14 @@ export function StackTable({
     const result = notePullAdd(phaseRef.current, shown, price, FLAP_DESCRIPTION);
     applyPull(result);
   }, [pullSerial, ready]);
+
+  useEffect(() => {
+    const onSave = () => saveEdit();
+    window.addEventListener("bull-lion-save-edit", onSave);
+    return () => window.removeEventListener("bull-lion-save-edit", onSave);
+  });
+
+  useEffect(() => () => clearFeedTimers(), []);
 
   const downloadLines = phaseRef.current.cascading ? phaseRef.current.lines : lines;
 
@@ -1206,7 +1332,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}`} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
@@ -1343,7 +1469,7 @@ export function StackTable({
               label={line?.description ?? "entry"}
               open={line != null && openId === line.id}
               locked={deleteRowLocked(shift !== null, blank, cover?.id ?? null, line?.id ?? null)}
-              canReorder={line != null && shift == null && cover == null && reorder == null}
+              canReorder={line != null && shift == null && cover == null && reorder == null && feed == null}
               reordering={reorder != null}
               reorderShift={neighborShift}
               reorderRole={moving == null ? (holeCard ? "hole" : "idle") : moving.settling ? "settling" : "lifted"}
@@ -1355,6 +1481,17 @@ export function StackTable({
               onReorderMove={onReorderMove}
               onReorderEnd={onReorderEnd}
               onReorderCancel={onReorderCancel}
+              feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
+              holdQuill={!!feed && !!line && line.id === feed.id && quillHeldUntilCovered(feed.fromIndex, feed.phase)}
+              feedShift={
+                feed && line && feed.fromIndex > 0 && index < feed.fromIndex && neighborCoversOriginal(feed.fromIndex, feed.phase)
+                  ? 66
+                  : feed && line && line.id === feed.id && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock")
+                    ? -Math.max(0, feed.fromIndex) * 66
+                    : 0
+              }
+              onBeginEdit={beginEdit}
+              onCancelEdit={() => cancelEdit()}
               leaving={line != null && cover?.id === line.id}
               winch={cover?.phase === "slide" && index === cover.index - 1}
               paying={false}
@@ -1378,7 +1515,7 @@ export function StackTable({
               }}
             >
             <div
-              className={`stack-card${payingId === line?.id ? " is-paying" : ""}`}
+              className={`stack-card${payingId === line?.id ? " is-paying" : ""}${feed && line?.id === feed.id && cardTucked(feed.phase) ? " is-edit-tucked" : ""}`}
               data-rows={2}
               ref={(node) => {
                 if (!line) return;
