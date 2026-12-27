@@ -1,4 +1,5 @@
-import { formatDisplayMoney } from "@/lib/format";
+import { CURRENCY_MARK, displayCurrency, formatDisplayMoney } from "@/lib/format";
+import { convertUsd } from "@/lib/fx-rates";
 
 /** Card melt row. The Total board does not use this width. */
 export const MELT_FLAP_COLUMNS = 7;
@@ -19,9 +20,9 @@ function tenths(dollars: number, unit: number): number {
   return Math.round((dollars * 10) / unit);
 }
 
-function suffixed(negative: boolean, tenthsOfUnit: number, mark: string): string {
+function suffixed(negative: boolean, tenthsOfUnit: number, mark: string, symbol = "$"): string {
   const sign = negative ? "-" : "";
-  return `${sign}$${(tenthsOfUnit / 10).toFixed(1)}${mark}`;
+  return `${sign}${symbol}${(tenthsOfUnit / 10).toFixed(1)}${mark}`;
 }
 
 /**
@@ -34,17 +35,19 @@ export function abbreviateMelt(value: number | null, width = MELT_FLAP_COLUMNS):
   const full = formatDisplayMoney(value);
   if ([...full].length <= width) return full;
   const negative = value < 0;
-  const dollars = Math.abs(Math.round(value));
+  const currency = displayCurrency();
+  const symbol = CURRENCY_MARK[currency];
+  const dollars = Math.abs(Math.round(currency === "USD" ? value : convertUsd(value)));
   for (const unit of MELT_UNITS) {
     const scaled = tenths(dollars, unit.dollars);
     if (scaled >= 10_000) continue;
-    const text = suffixed(negative, scaled, unit.mark);
+    const text = suffixed(negative, scaled, unit.mark, symbol);
     if ([...text].length <= width) return text;
   }
   const last = MELT_UNITS[MELT_UNITS.length - 1];
   if (!last) return full.slice(0, width);
   const whole = Math.max(1, Math.round(dollars / last.dollars));
-  const text = `${negative ? "-" : ""}$${whole}${last.mark}`;
+  const text = `${negative ? "-" : ""}${symbol}${whole}${last.mark}`;
   return [...text].length <= width ? text : text;
 }
 

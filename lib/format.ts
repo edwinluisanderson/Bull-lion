@@ -2,6 +2,26 @@ import { readAppSettings, type DisplayCurrency } from "@/lib/app-settings";
 import { convertUsd, fxIsUsdFallback, readFxBook } from "@/lib/fx-rates";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 
+/** Compact marks the melt wheels and drum can paint. */
+export const CURRENCY_MARK: Record<DisplayCurrency, string> = {
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+  CAD: "$",
+  AUD: "$",
+  JPY: "¥",
+  CHF: "₣",
+  MXN: "$",
+  COP: "$",
+};
+
+let displayMoneyLive = false;
+
+/** Hold converted faces until after hydration so the first paint stays on USD. */
+export function armDisplayMoney(): void {
+  displayMoneyLive = true;
+}
+
 const NICE_TROY_OUNCES = [0.1, 0.25, 0.5, 1, 5, 10];
 
 export function formatUsd(value: number): string {
@@ -29,11 +49,21 @@ export function formatWholeDollars(value: number): string {
 
 const ZERO_DECIMAL: ReadonlySet<DisplayCurrency> = new Set(["JPY", "COP"]);
 
-function displayCurrency(): DisplayCurrency {
-  if (typeof window === "undefined") return "USD";
+export function displayCurrency(): DisplayCurrency {
+  if (!displayMoneyLive || typeof window === "undefined") return "USD";
   const settings = readAppSettings();
   if (settings.currency !== "USD" && fxIsUsdFallback(readFxBook())) return "USD";
   return settings.currency;
+}
+
+/** Wheel face: one mark plus grouped whole units, so the drums can show the symbol. */
+export function formatWheelMoney(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  const currency = displayCurrency();
+  if (currency === "USD") return formatWholeDollars(value);
+  const converted = Math.round(convertUsd(value, currency));
+  const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(converted);
+  return `${CURRENCY_MARK[currency]}${grouped}`;
 }
 
 /** Whole units in the Settings currency, with local grouping. USD keeps the locked dollar face. */

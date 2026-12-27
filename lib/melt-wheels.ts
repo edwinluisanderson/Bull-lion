@@ -1,5 +1,10 @@
-import { formatDisplayMoney } from "@/lib/format";
+import { displayCurrency, formatDisplayMoney, formatWheelMoney } from "@/lib/format";
+import { convertUsd } from "@/lib/fx-rates";
 import { presentMoney } from "@/lib/melt-abbrev";
+
+function convertUsdSafe(value: number): number {
+  return convertUsd(value);
+}
 
 /** Fixed odometer. The ones place is always the last wheel. */
 export const WHEEL_COUNT = 11;
@@ -43,6 +48,10 @@ export const ODOMETER_STRIP = [
   "9",
   "0",
   ...SUFFIX_GLYPHS,
+  "€",
+  "£",
+  "¥",
+  "₣",
 ] as const;
 
 /** First "0" on the digit run. Free-spin loops 0 through 9 from here. */
@@ -125,6 +134,10 @@ export type DominoLock = {
 export function odometerCell(char: string): number {
   if (char === "") return 2;
   if (char === "$") return 3;
+  if (char === "€" || char === "£" || char === "¥" || char === "₣") {
+    const at = ODOMETER_STRIP.indexOf(char);
+    return at >= 0 ? at : 2;
+  }
   if (char === ",") return 4;
   if (char >= "0" && char <= "9") return DIGIT_SPIN_START + Number(char);
   const suffix = SUFFIX_GLYPHS.indexOf(char as (typeof SUFFIX_GLYPHS)[number]);
@@ -164,7 +177,7 @@ export function isMeltDigit(glyph: string): boolean {
 
 /** Right-locked slots. Unused wheels on the left stay blank. The row never recentres. */
 export function layoutWheels(value: string, count = WHEEL_COUNT): string[] {
-  const chars = value === "—" ? [] : [...value].filter((char) => /[0-9$,.KMBVERO¢]/.test(char));
+  const chars = value === "—" ? [] : [...value].filter((char) => /[0-9$,.KMBVERO¢€£¥₣]/.test(char));
   const len = Math.min(chars.length, count);
   const shown = chars.slice(chars.length - len);
   const start = count - len;
@@ -186,6 +199,21 @@ export function nearestMeltCents(value: number): number {
 export function meltWheelFace(value: number): MeltWheelFace {
   if (!Number.isFinite(value)) {
     return { text: "—", wheels: layoutWheels("—"), rounded: false, exact: "—", bulb: false };
+  }
+  const currency = displayCurrency();
+  if (currency !== "USD") {
+    const converted = Math.max(0, Math.round(convertUsdSafe(value)));
+    const exact = formatDisplayMoney(value);
+    const text = formatWheelMoney(value);
+    if (converted <= MELT_WHEEL_MAX) {
+      return { text, wheels: layoutWheels(text), rounded: false, exact, bulb: false };
+    }
+    if (converted >= MELT_WHEEL_BILLION_CUTOFF) {
+      return { text: "OVER", wheels: layoutWheels("OVER"), rounded: true, exact, bulb: true };
+    }
+    const fit = presentMoney(value, WHEEL_COUNT);
+    const fitted = fit.text.includes("T") ? "OVER" : fit.text;
+    return { text: fitted, wheels: layoutWheels(fitted), rounded: true, exact: fit.exact, bulb: true };
   }
   const cents = nearestMeltCents(value);
   if (cents < 100) {

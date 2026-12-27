@@ -180,6 +180,27 @@ export function HeaderNameplate() {
     };
   }, [settingsOpen]);
 
+  useLayoutEffect(() => {
+    const gear = gearRef.current;
+    if (!gear) return;
+    if (!settingsOpen) return;
+    const pin = () => {
+      if (document.documentElement.style.getPropertyValue("--settings-gear-top")) return;
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+      const rect = gear.getBoundingClientRect();
+      if (rect.top < 8) return;
+      document.documentElement.style.setProperty("--settings-gear-left", `${rect.left}px`);
+      document.documentElement.style.setProperty("--settings-gear-top", `${rect.top}px`);
+    };
+    pin();
+    const frame = window.requestAnimationFrame(pin);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.documentElement.style.removeProperty("--settings-gear-left");
+      document.documentElement.style.removeProperty("--settings-gear-top");
+    };
+  }, [settingsOpen]);
+
   useEffect(() => {
     if (gearOpen === settingsOpenRef.current) return;
     toggleSettings();
@@ -258,6 +279,7 @@ export function HeaderNameplate() {
     settingsBusy.current = true;
     const reduce = prefersReducedMotion();
     if (!settingsOpenRef.current) {
+      window.scrollTo(0, 0);
       settingsOpenRef.current = true;
       setSettingsOpen(true);
       if (reduce) {

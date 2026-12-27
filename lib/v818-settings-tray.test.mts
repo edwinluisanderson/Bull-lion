@@ -70,6 +70,16 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.equal(SETTINGS_ROW_W, 103.1);
   assert.equal(SETTINGS_ROW_H, 88.25);
   assert.match(settingsPlateOutline({ w: 320, h: 560, cx: 260 }), /A25\.5 25\.5/);
+  assert.match(tray, /knob-champagne-collar\.png/);
+  assert.match(tray, /sw-on\.png/);
+  assert.match(tray, /sw-off\.png/);
+  assert.match(tray, /fog-flange\.png/);
+  assert.match(tray, /delete-porthole\.png/);
+  assert.equal(tray.includes("settings-beacon"), false);
+  assert.equal(tray.includes("Next currency"), false);
+  assert.equal(tray.includes("Previous currency"), false);
+  assert.match(css, /\.settings-porthole\.is-open \{[^}]*transform:/);
+  assert.equal(/\.settings-porthole\.is-open \{[^}]*pointer-events:\s*none/.test(css), false);
   assert.match(header, /<SettingsTray /);
   assert.match(header, /PLATE_SLIDE_MS/);
   assert.match(header, /enamel="iron"/);

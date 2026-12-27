@@ -6,7 +6,7 @@ export const FLAP_KG = "\uE001";
 export const FLAP_OZ = "\uE002";
 
 /** Train-board alphabet. Unknown marks fall back to a blank. */
-export const FLAP_ALPHABET = ` ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$.,/-+'!%${FLAP_G}${FLAP_KG}${FLAP_OZ}`;
+export const FLAP_ALPHABET = ` ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$€£¥₣.,/-+'!%${FLAP_G}${FLAP_KG}${FLAP_OZ}`;
 
 const FLAP_UNIT_LABEL: Record<string, string> = {
   [FLAP_G]: "g",
@@ -83,6 +83,10 @@ const FLAP_EM: Record<string, number> = {
   "8": 0.603,
   "9": 0.63,
   $: 0.558,
+  "€": 0.62,
+  "£": 0.58,
+  "¥": 0.58,
+  "₣": 0.62,
   ".": 0.222,
   ",": 0.23,
   "/": 0.426,

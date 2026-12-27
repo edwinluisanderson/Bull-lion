@@ -38,7 +38,8 @@ import {
   IDLE_COUNT_GUARD,
   notePullStarted,
 } from "@/lib/count-guard";
-import { formatDisplayUsd } from "@/lib/format";
+import { armDisplayMoney, formatDisplayUsd } from "@/lib/format";
+import { subscribeFxBook } from "@/lib/fx-rates";
 import {
   hydrateAppSettings,
   pullKeepsSame,
@@ -102,6 +103,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [metalIndex, setMetalIndex] = useState(DEFAULT_METAL_INDEX);
   const [purity, setPurity] = useState(() => finePurityStop("XAU").factor);
   const [haggle, setHaggle] = useState(0);
+  const [, setMoneyTick] = useState(0);
   const [weightIndex, setWeightIndex] = useState(DEFAULT_WEIGHT_INDEX);
   const [countIndex, setCountIndex] = useState(DEFAULT_COUNT_INDEX);
   const [customPieces, setCustomPieces] = useState<number | null>(null);
@@ -301,12 +303,18 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     installAppAudioUnlock();
     void loadShutterSound();
     hydrateAppSettings();
+    armDisplayMoney();
     void hydrateFxRates();
-    const stopSettings = subscribeAppSettings(() => setPullSame(pullKeepsSame(readAppSettings())));
+    const stopSettings = subscribeAppSettings(() => {
+      setPullSame(pullKeepsSame(readAppSettings()));
+      setMoneyTick((tick) => tick + 1);
+    });
+    const stopFx = subscribeFxBook(() => setMoneyTick((tick) => tick + 1));
     queueMicrotask(() => setPullSame(pullKeepsSame(readAppSettings())));
     const stopHaptics = installDirectTapHaptics();
     return () => {
       stopSettings();
+      stopFx();
       stopHaptics();
     };
   }, []);

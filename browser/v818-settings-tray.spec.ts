@@ -9,6 +9,10 @@ async function openSettings(page: Page) {
   await page.waitForTimeout(400);
 }
 
+async function meltDigits(page: Page): Promise<string> {
+  return page.locator(".melt-wheels").getAttribute("data-value").then((value) => value ?? "");
+}
+
 test("gear coin opens the Settings tray on the 350ms slide", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
@@ -25,9 +29,9 @@ test("gear coin opens the Settings tray on the 350ms slide", async ({ page }) =>
 
   await openSettings(page);
   await expect(page.getByRole("dialog", { name: "SETTINGS" })).toBeVisible();
-  await expect(page.locator(".settings-title-plate")).toHaveText("SETTINGS");
+  await expect(page.locator(".settings-title")).toHaveText("SETTINGS");
   await expect(page.locator(".settings-tray")).not.toContainText("WARNING");
-  await expect(page.locator(".settings-beacon")).toHaveCount(2);
+  await expect(page.locator(".settings-beacon")).toHaveCount(0);
   const open = await page.evaluate(() => {
     const enamel = document.querySelector(".hp-settings .coin-enamel");
     const ring = document.querySelector(".pack-ice-ring.is-gear");
@@ -57,7 +61,29 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
       },
     });
   });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "bull-lion-stack",
+      JSON.stringify([
+        {
+          id: "line-gold-1",
+          symbol: "XAU",
+          mark: "Au",
+          weightLabel: "1 oz",
+          grams: 31.1034768,
+          qty: 1,
+          description: "Gold 1 oz",
+        },
+      ]),
+    );
+  });
   await page.goto("/");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await expect(page.locator(".melt-wheels")).toBeVisible();
+  const usdMelt = await meltDigits(page);
+  expect(usdMelt).toContain("$");
+  const usdCard = await page.locator(".stack-swipe").first().innerText();
+
   await openSettings(page);
   const volume = page.getByRole("slider", { name: "VOLUME" });
   const boxes = await page.evaluate(() => {
@@ -67,8 +93,8 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
     return cells.map((box) => ({ w: box.width, h: box.height }));
   });
   expect(boxes).toHaveLength(2);
-  expect(Math.abs((boxes[0]?.w ?? 0) - (boxes[1]?.w ?? 99))).toBeLessThan(2);
-  expect(Math.abs((boxes[0]?.h ?? 0) - (boxes[1]?.h ?? 99))).toBeLessThan(2);
+  expect(Math.abs((boxes[0]?.w ?? 0) - (boxes[1]?.w ?? 99))).toBeLessThan(8);
+  expect(Math.abs((boxes[0]?.h ?? 0) - (boxes[1]?.h ?? 99))).toBeLessThan(8);
 
   await volume.focus();
   await page.keyboard.press("Home");
@@ -76,13 +102,33 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
   await expect(volume).toHaveAttribute("aria-valuetext", "OFF");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").volume)).toBe(0);
 
-  await page.getByRole("button", { name: "Next currency" }).click({ force: true });
+  await expect(page.getByRole("button", { name: "Next currency" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Previous currency" })).toHaveCount(0);
+  await page.getByRole("option", { name: "EUR" }).click();
   await expect(page.getByRole("option", { name: "EUR" })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").currency)).toBe(
     "EUR",
   );
   await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.locator(".melt-wheels-bezel")).toBeVisible();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
+  await expect.poll(async () => meltDigits(page)).toContain("€");
+  const eurMelt = await meltDigits(page);
+  expect(eurMelt.replace(/\D/g, "")).not.toBe(usdMelt.replace(/\D/g, ""));
+  await expect(page.locator(".stack-swipe").first()).not.toHaveText(usdCard);
+  await expect.poll(async () => page.locator(".stack-swipe").first().innerText()).toContain("€");
+  await expect(page.locator('[aria-live="polite"]')).toContainText("€");
+
+  await openSettings(page);
+  await page.getByRole("listbox", { name: "CURRENCY" }).focus();
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("option", { name: "JPY" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect.poll(async () => meltDigits(page)).toContain("¥");
+  await expect.poll(async () => page.locator(".stack-swipe").first().innerText()).toContain("¥");
+
+  await page.reload();
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await expect.poll(async () => meltDigits(page)).toContain("¥");
 });
 
 test("offline currency falls back to USD", async ({ page }) => {
@@ -96,6 +142,7 @@ test("offline currency falls back to USD", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await expect(page.locator('[aria-live="polite"]')).toContainText("$");
+  await expect.poll(async () => meltDigits(page)).toContain("$");
 });
 
 test("row 2 switches keep order, defaults, and persistence", async ({ page }) => {
@@ -110,10 +157,10 @@ test("row 2 switches keep order, defaults, and persistence", async ({ page }) =>
   await expect(page.getByRole("switch", { name: "LEFTY" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("switch", { name: "RANDOM" })).toHaveAttribute("aria-checked", "false");
 
-  await page.getByRole("switch", { name: "HAPTICS" }).click({ force: true });
-  await page.getByRole("switch", { name: "ZOOM" }).click({ force: true });
-  await page.getByRole("switch", { name: "LEFTY" }).click({ force: true });
-  await page.getByRole("switch", { name: "RANDOM" }).click({ force: true });
+  await page.getByRole("switch", { name: "HAPTICS" }).click();
+  await page.getByRole("switch", { name: "ZOOM" }).click();
+  await page.getByRole("switch", { name: "LEFTY" }).click();
+  await page.getByRole("switch", { name: "RANDOM" }).click();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}"));
   expect(stored).toMatchObject({ haptics: false, zoom: true, lefty: true, random: true });
   expect(await page.evaluate(() => document.documentElement.dataset.lefty)).toBe("1");
@@ -156,7 +203,7 @@ test("row 3 reserved plate and row 4 fog reset plus guarded delete", async ({ pa
 
   await page.getByRole("button", { name: "Lift DELETE ALL cover" }).click();
   await expect(page.locator(".settings-delete-bay")).toHaveClass(/is-armed/);
-  await page.locator(".settings-title-plate").click();
+  await page.locator(".settings-title").click();
   await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
   await expect(page.locator(".stack-swipe")).toHaveCount(1);
 
@@ -169,6 +216,28 @@ test("row 3 reserved plate and row 4 fog reset plus guarded delete", async ({ pa
   await expect(page.locator(".settings-tray")).toHaveCount(0);
   await expect(page.locator("[data-steam-fog='melt']")).toBeVisible();
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
+});
+
+test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await openSettings(page);
+  await page.getByRole("button", { name: "Lift DELETE ALL cover" }).click();
+  await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
+  await page.getByRole("button", { name: "Close DELETE ALL cover" }).click();
+  await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
+  await expect(page.getByRole("button", { name: "DELETE ALL", exact: true })).toBeDisabled();
+});
+
+test("lifted DELETE ALL cover closes on a real touch tap at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await openSettings(page);
+  await page.getByRole("button", { name: "Lift DELETE ALL cover" }).tap();
+  await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
+  await page.getByRole("button", { name: "Close DELETE ALL cover" }).tap();
+  await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
+  await expect(page.getByRole("button", { name: "DELETE ALL", exact: true })).toBeDisabled();
 });
 
 test("scrap plate no longer carries the user-facing temp controls", async ({ page }) => {

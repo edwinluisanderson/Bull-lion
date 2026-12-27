@@ -9,9 +9,11 @@ import {
   type CSSProperties,
   type PointerEvent,
   type RefObject,
+  type WheelEvent,
 } from "react";
 import { createPortal } from "react-dom";
 
+import { SilverNameTag } from "@/components/silver-name-tag";
 import {
   DISPLAY_CURRENCIES,
   hydrateAppSettings,
@@ -21,18 +23,15 @@ import {
   type AppSettings,
   type DisplayCurrency,
 } from "@/lib/app-settings";
+import { CURRENCY_MARK } from "@/lib/format";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { armDisplayMoney } from "@/lib/format";
 import { hydrateFxRates, subscribeFxBook } from "@/lib/fx-rates";
 import { mixerControlGain } from "@/lib/sound-mixer";
 import { resetSteamHint } from "@/lib/steam-hint";
 import { CLEAR_STACK_EVENT } from "@/lib/stack-board";
 import { scrollPageTo } from "@/components/page-snap";
-import {
-  SETTINGS_DELETE_RED,
-  SETTINGS_ROW_H,
-  SETTINGS_ROW_W,
-  settingsPlateSvg,
-} from "@/lib/settings-plate";
+import { settingsPlateSvg } from "@/lib/settings-plate";
 
 const VOLUME_START = -135;
 const VOLUME_SWEEP = 270;
@@ -61,14 +60,8 @@ function playArmBell(): void {
   }
 }
 
-function BrassPlate({ label }: { label: string }) {
-  return (
-    <span className="settings-tag">
-      <span className="settings-tag-screw is-left" aria-hidden="true" />
-      <span className="settings-tag-label">{label}</span>
-      <span className="settings-tag-screw is-right" aria-hidden="true" />
-    </span>
-  );
+function currencyFace(code: DisplayCurrency): string {
+  return `${code} ${CURRENCY_MARK[code]}`;
 }
 
 export function SettingsTray({
@@ -86,31 +79,35 @@ export function SettingsTray({
   const [settings, setSettings] = useState<AppSettings>(() =>
     typeof window === "undefined" ? hydrateAppSettings() : readAppSettings(),
   );
-  const [box, setBox] = useState({ w: 320, h: 560, cx: 260 });
+  const [box, setBox] = useState({ w: 320, h: 560, cx: 260, top: 72 });
   const [coverOpen, setCoverOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   const knobRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ pointer: number } | null>(null);
+  const drumDrag = useRef<{ pointer: number; y: number } | null>(null);
 
   useEffect(() => subscribeAppSettings(() => setSettings(readAppSettings())), []);
   useEffect(() => subscribeFxBook(() => setSettings(readAppSettings())), []);
   useEffect(() => {
     hydrateAppSettings();
+    armDisplayMoney();
     void hydrateFxRates();
   }, []);
 
   useLayoutEffect(() => {
     const measure = () => {
       const gear = document.querySelector(".hp-settings");
-      const width = Math.min(window.innerWidth - 16, 390);
-      const height = Math.min(window.innerHeight - 12, Math.max(520, window.innerHeight * 0.92));
-      let cx = width - 48;
+      const width = Math.min(window.innerWidth - 12, 390);
+      let top = 64;
+      let cx = width - 52;
       if (gear instanceof HTMLElement) {
         const rect = gear.getBoundingClientRect();
         const left = (window.innerWidth - width) / 2;
         cx = rect.left + rect.width / 2 - left;
+        top = Math.max(8, rect.top + rect.height / 2 - 8);
       }
-      setBox({ w: width, h: height, cx });
+      const height = Math.max(480, window.innerHeight - top - 8);
+      setBox({ w: width, h: height, cx, top });
     };
     measure();
     window.addEventListener("resize", measure);
@@ -149,6 +146,11 @@ export function SettingsTray({
     writeAppSettings({ currency: next });
   }
 
+  function onDrumWheel(event: WheelEvent<HTMLDivElement>) {
+    event.preventDefault();
+    cycleCurrency(event.deltaY > 0 ? 1 : -1);
+  }
+
   function fogReset() {
     resetSteamHint();
     scrollPageTo(0, 480);
@@ -176,6 +178,10 @@ export function SettingsTray({
   }
 
   const currencyIndex = DISPLAY_CURRENCIES.indexOf(settings.currency);
+  const drumRows = [-1, 0, 1].map((offset) => {
+    const code = DISPLAY_CURRENCIES[(currencyIndex + offset + DISPLAY_CURRENCIES.length) % DISPLAY_CURRENCIES.length] ?? "USD";
+    return { code, offset };
+  });
   if (typeof document === "undefined") return null;
   const host = document.body;
 
@@ -192,167 +198,189 @@ export function SettingsTray({
         {
           "--settings-w": `${box.w}px`,
           "--settings-h": `${box.h}px`,
+          "--settings-top": `${box.top}px`,
           "--settings-slide-ms": `${PLATE_SLIDE_MS}ms`,
         } as CSSProperties
       }
     >
-      <div
-        className="settings-tray-cast"
-        dangerouslySetInnerHTML={{ __html: settingsPlateSvg(box) }}
-      />
-      <span className="settings-beacon is-left" aria-hidden="true" />
-      <span className="settings-beacon is-right" aria-hidden="true" />
+      <div className="settings-tray-cast" dangerouslySetInnerHTML={{ __html: settingsPlateSvg(box) }} />
       <div className="settings-tray-body">
-        <div className="settings-title-plate" id={titleId}>
-          <span className="settings-rivet" data-corner="tl" />
-          <span className="settings-rivet" data-corner="tr" />
-          <span className="settings-rivet" data-corner="bl" />
-          <span className="settings-rivet" data-corner="br" />
+        <h2 className="settings-title settings-title-plate" id={titleId}>
           SETTINGS
-        </div>
+        </h2>
 
-        <div className="settings-row settings-row-1">
-          <div className="settings-cell" style={{ width: SETTINGS_ROW_W, height: SETTINGS_ROW_H }}>
-            <BrassPlate label="VOLUME" />
-            <div
-              ref={knobRef}
-              className="settings-knob"
-              role="slider"
-              tabIndex={0}
-              aria-label="VOLUME"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={settings.volume}
-              aria-valuetext={settings.volume === 0 ? "OFF" : `${settings.volume}%`}
-              onPointerDown={(event) => {
-                drag.current = { pointer: event.pointerId };
-                event.currentTarget.setPointerCapture(event.pointerId);
-                setVolumeFromPointer(event);
-              }}
-              onPointerMove={(event) => {
-                if (drag.current?.pointer !== event.pointerId) return;
-                setVolumeFromPointer(event);
-              }}
-              onPointerUp={() => {
-                drag.current = null;
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-                  event.preventDefault();
-                  writeAppSettings({ volume: settings.volume + 5 });
-                }
-                if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-                  event.preventDefault();
-                  writeAppSettings({ volume: settings.volume - 5 });
-                }
-                if (event.key === "Home") writeAppSettings({ volume: 0 });
-                if (event.key === "End") writeAppSettings({ volume: 100 });
-              }}
-            >
-              <span className="settings-knob-collar" aria-hidden="true" />
-              <span className="settings-knob-face" style={{ transform: `rotate(${volumeAngle(settings.volume)}deg)` }}>
-                <span className="settings-knob-dimple" />
-              </span>
-              <span className="settings-knob-ticks" aria-hidden="true" />
-              <span className="settings-knob-off">OFF</span>
-            </div>
-          </div>
-          <div className="settings-cell" style={{ width: SETTINGS_ROW_W, height: SETTINGS_ROW_H }}>
-            <BrassPlate label="CURRENCY" />
-            <div className="settings-drum" aria-label="CURRENCY">
-              <button type="button" className="settings-drum-step" aria-label="Previous currency" onClick={() => cycleCurrency(-1)}>
-                ▲
-              </button>
-              <div className="settings-drum-window" role="listbox" aria-label="Currency drum">
-                {DISPLAY_CURRENCIES.map((code, index) => {
-                  const offset = index - currencyIndex;
-                  if (Math.abs(offset) > 1) return null;
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      role="option"
-                      aria-selected={code === settings.currency}
-                      className={`settings-drum-cell${code === settings.currency ? " is-facing" : ""}`}
-                      style={{ transform: `translateY(${offset * 22}px)` }}
-                      onClick={() => writeAppSettings({ currency: code as DisplayCurrency })}
-                    >
-                      {code}
-                    </button>
-                  );
-                })}
+        <div className="settings-hazard">
+          <div className="settings-panel">
+            <div className="settings-row settings-row-1">
+              <div className="settings-cell">
+                <SilverNameTag className="settings-nameplate" label="VOLUME" />
+                <div
+                  ref={knobRef}
+                  className="settings-knob"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="VOLUME"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={settings.volume}
+                  aria-valuetext={settings.volume === 0 ? "OFF" : `${settings.volume}%`}
+                  onPointerDown={(event) => {
+                    drag.current = { pointer: event.pointerId };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    setVolumeFromPointer(event);
+                  }}
+                  onPointerMove={(event) => {
+                    if (drag.current?.pointer !== event.pointerId) return;
+                    setVolumeFromPointer(event);
+                  }}
+                  onPointerUp={() => {
+                    drag.current = null;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+                      event.preventDefault();
+                      writeAppSettings({ volume: settings.volume + 5 });
+                    }
+                    if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+                      event.preventDefault();
+                      writeAppSettings({ volume: settings.volume - 5 });
+                    }
+                    if (event.key === "Home") writeAppSettings({ volume: 0 });
+                    if (event.key === "End") writeAppSettings({ volume: 100 });
+                  }}
+                >
+                  <img className="settings-knob-img" src="/settings/knob-champagne-collar.png" alt="" draggable={false} />
+                  <span
+                    className="settings-knob-face"
+                    style={{ transform: `rotate(${volumeAngle(settings.volume)}deg)` }}
+                    aria-hidden="true"
+                  >
+                    <span className="settings-knob-dimple" />
+                  </span>
+                  <span className="settings-knob-off">OFF</span>
+                </div>
               </div>
-              <button type="button" className="settings-drum-step" aria-label="Next currency" onClick={() => cycleCurrency(1)}>
-                ▼
-              </button>
+              <div className="settings-cell">
+                <SilverNameTag className="settings-nameplate" label="CURRENCY" />
+                <div
+                  className="settings-drum"
+                  role="listbox"
+                  tabIndex={0}
+                  aria-label="CURRENCY"
+                  onWheel={onDrumWheel}
+                  onPointerDown={(event) => {
+                    drumDrag.current = { pointer: event.pointerId, y: event.clientY };
+                  }}
+                  onPointerMove={(event) => {
+                    const start = drumDrag.current;
+                    if (!start || start.pointer !== event.pointerId) return;
+                    const delta = event.clientY - start.y;
+                    if (Math.abs(delta) < 18) return;
+                    cycleCurrency(delta < 0 ? 1 : -1);
+                    drumDrag.current = { pointer: event.pointerId, y: event.clientY };
+                  }}
+                  onPointerUp={() => {
+                    drumDrag.current = null;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+                      event.preventDefault();
+                      cycleCurrency(1);
+                    }
+                    if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+                      event.preventDefault();
+                      cycleCurrency(-1);
+                    }
+                  }}
+                >
+                  <div className="settings-drum-window">
+                    {drumRows.map(({ code, offset }) => (
+                      <button
+                        key={`${code}-${offset}`}
+                        type="button"
+                        role="option"
+                        aria-label={code}
+                        aria-selected={offset === 0}
+                        className={`settings-drum-cell${offset === 0 ? " is-facing" : ""}`}
+                        style={{ transform: `translateY(${offset * 26}px)` }}
+                        onClick={() => writeAppSettings({ currency: code })}
+                      >
+                        {currencyFace(code)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <div className="settings-row settings-row-2">
-          {(
-            [
-              ["HAPTICS", "haptics", settings.haptics],
-              ["ZOOM", "zoom", settings.zoom],
-              ["LEFTY", "lefty", settings.lefty],
-              ["RANDOM", "random", settings.random],
-            ] as const
-          ).map(([label, key, on]) => (
-            <button
-              key={key}
-              type="button"
-              className={`settings-switch${on ? " is-on" : ""}`}
-              role="switch"
-              aria-checked={on}
-              aria-label={label}
-              onClick={() => writeAppSettings({ [key]: !on })}
-            >
-              <BrassPlate label={label} />
-              <span className="settings-switch-well" aria-hidden="true">
-                <span className="settings-switch-lever" />
-              </span>
-              <span className="settings-switch-state">{on ? "ON" : "OFF"}</span>
-            </button>
-          ))}
-        </div>
+            <div className="settings-row settings-row-2">
+              {(
+                [
+                  ["HAPTICS", "haptics", settings.haptics],
+                  ["ZOOM", "zoom", settings.zoom],
+                  ["LEFTY", "lefty", settings.lefty],
+                  ["RANDOM", "random", settings.random],
+                ] as const
+              ).map(([label, key, on]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`settings-switch${on ? " is-on" : ""}`}
+                  role="switch"
+                  aria-checked={on}
+                  aria-label={label}
+                  onClick={() => writeAppSettings({ [key]: !on })}
+                >
+                  <SilverNameTag className="settings-nameplate is-small" label={label} />
+                  <img
+                    className="settings-switch-img"
+                    src={on ? "/settings/sw-on.png" : "/settings/sw-off.png"}
+                    alt=""
+                    draggable={false}
+                  />
+                </button>
+              ))}
+            </div>
 
-        <div className="settings-row settings-row-3">
-          <div className="settings-reserved">
-            <span className="settings-rivet" data-corner="tl" />
-            <span className="settings-rivet" data-corner="tr" />
-            <span className="settings-rivet" data-corner="bl" />
-            <span className="settings-rivet" data-corner="br" />
-            MACHINE FINISH · RESERVED
-          </div>
-        </div>
+            <div className="settings-row settings-row-3">
+              <div className="settings-reserved">
+                <span className="settings-bar-screw is-left" aria-hidden="true" />
+                MACHINE FINISH · RESERVED
+                <span className="settings-bar-screw is-right" aria-hidden="true" />
+              </div>
+            </div>
 
-        <div className="settings-row settings-row-4">
-          <button type="button" className="settings-fog" aria-label="FOG RESET" onClick={fogReset}>
-            <span className="settings-fog-flange" aria-hidden="true" />
-            <span className="settings-fog-plunger">FOG RESET</span>
-          </button>
-          <div className={`settings-delete-bay${armed ? " is-armed" : ""}`}>
-            <button
-              type="button"
-              className={`settings-porthole${coverOpen ? " is-open" : ""}`}
-              aria-label={coverOpen ? "Close DELETE ALL cover" : "Lift DELETE ALL cover"}
-              aria-expanded={coverOpen}
-              onClick={() => (coverOpen ? closeCover() : liftCover())}
-            >
-              <span className="settings-porthole-hinge" aria-hidden="true" />
-              <span className="settings-porthole-glass" aria-hidden="true" />
-              <span className="settings-porthole-latch" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="settings-delete"
-              aria-label="DELETE ALL"
-              disabled={!armed}
-              onClick={pressDelete}
-              style={{ background: SETTINGS_DELETE_RED }}
-            >
-              DELETE ALL
-            </button>
+            <div className="settings-row settings-row-4">
+              <div className="settings-action">
+                <SilverNameTag className="settings-nameplate" label="FOG RESET" />
+                <button type="button" className="settings-fog" aria-label="FOG RESET" onClick={fogReset}>
+                  <img src="/settings/fog-flange.png" alt="" draggable={false} />
+                </button>
+              </div>
+              <div className="settings-action">
+                <SilverNameTag className="settings-nameplate" label="DELETE ALL" />
+                <div className={`settings-delete-bay${armed ? " is-armed" : ""}`}>
+                  <button
+                    type="button"
+                    className="settings-delete"
+                    aria-label="DELETE ALL"
+                    disabled={!armed}
+                    onClick={pressDelete}
+                  >
+                    DELETE ALL
+                  </button>
+                  <button
+                    type="button"
+                    className={`settings-porthole${coverOpen ? " is-open" : ""}`}
+                    aria-label={coverOpen ? "Close DELETE ALL cover" : "Lift DELETE ALL cover"}
+                    aria-expanded={coverOpen}
+                    onClick={() => (coverOpen ? closeCover() : liftCover())}
+                  >
+                    <img src="/settings/delete-porthole.png" alt="" draggable={false} />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
