@@ -167,10 +167,11 @@ export function CustomDescription({
           onPointerDown={tap}
         >
           <span className="desc-board-weight" data-locked="weight">
-            <SplitFlap text={layout.weight} width={[...layout.weight].length || 1} instant />
+            <SplitFlap key={`weight-${[...layout.weight].length}`} text={layout.weight} width={[...layout.weight].length || 1} instant />
           </span>
           <span className="desc-board-text" data-editable="description" data-cursor={cursor}>
             <SplitFlap
+              key={`desc-${layout.descriptionCap}`}
               text={layout.description}
               width={layout.descriptionCap}
               instant={false}
@@ -179,7 +180,7 @@ export function CustomDescription({
           </span>
           {layout.purity ? (
             <span className="desc-board-weight desc-board-purity" data-locked="purity">
-              <SplitFlap text={layout.purity} width={[...layout.purity].length} instant />
+              <SplitFlap key={`purity-${[...layout.purity].length}`} text={layout.purity} width={[...layout.purity].length} instant />
             </span>
           ) : null}
           <input

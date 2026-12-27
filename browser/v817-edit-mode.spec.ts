@@ -820,6 +820,64 @@ test("locked gold ends leave nine editable flaps for 1 oz and 24K", async ({ pag
   expect(ends!.purityLeft - ends!.textRight).toBeLessThan(4);
 });
 
+async function stepReel(page: Page, name: string, steps: number) {
+  const reel = page.getByRole("slider", { name });
+  await reel.focus();
+  for (let i = 0; i < steps; i += 1) await reel.press("ArrowDown");
+}
+
+async function boardFlaps(page: Page) {
+  return page.locator("[data-desc-board]").evaluate((board) => ({
+    total: board.querySelectorAll(".flap-tile").length,
+    weight: board.querySelectorAll('[data-locked="weight"] .flap-tile').length,
+    middle: board.querySelectorAll(".desc-board-text .flap-tile").length,
+    purity: board.querySelectorAll('[data-locked="purity"] .flap-tile').length,
+    cap: board.getAttribute("data-desc-cap"),
+    weightLabel: board.getAttribute("data-desc-weight"),
+    purityLabel: board.getAttribute("data-desc-purity"),
+    middleFaces: [...board.querySelectorAll(".desc-board-text .flap-top span")].map((node) => node.textContent || "").join(""),
+    purityFaces: [...board.querySelectorAll('[data-locked="purity"] .flap-top span')].map((node) => node.textContent || "").join(""),
+  }));
+}
+
+test("10 oz boards keep 14 flaps with no blank tile before purity", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.getByRole("slider", { name: "Weight reel" }).waitFor();
+  await stepReel(page, "Weight reel", 3);
+  await expect(page.locator("[data-desc-board]")).toHaveAttribute("data-desc-weight", /10/);
+  await expect(page.locator("[data-desc-board]")).toHaveAttribute("data-desc-cap", "8");
+  await expect.poll(async () => (await boardFlaps(page)).total).toBe(14);
+  let gold = await boardFlaps(page);
+  expect(gold.weight).toBe(3);
+  expect(gold.middle).toBe(8);
+  expect(gold.purity).toBe(3);
+  expect(gold.purityLabel).toBe("24K");
+
+  const board = page.locator("[data-desc-board]");
+  await board.locator(".desc-board-trough").click();
+  const key = board.locator(".desc-board-key");
+  await key.focus();
+  for (const ch of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]) await key.press(ch);
+  await expect(board).toHaveAttribute("data-desc-text", "ABCDEFGH");
+  await expect.poll(async () => (await boardFlaps(page)).middleFaces).toBe("ABCDEFGH");
+  gold = await boardFlaps(page);
+  expect(gold.total).toBe(14);
+  expect(gold.middle).toBe(8);
+  expect(gold.purityFaces).toBe("24K");
+
+  await stepReel(page, "Metal reel", 1);
+  await expect(board).toHaveAttribute("data-desc-purity", "999");
+  await expect(board).toHaveAttribute("data-desc-cap", "8");
+  await expect.poll(async () => (await boardFlaps(page)).total).toBe(14);
+  const silver = await boardFlaps(page);
+  expect(silver.weight).toBe(3);
+  expect(silver.middle).toBe(8);
+  expect(silver.purity).toBe(3);
+  expect(silver.purityLabel).toBe("999");
+  expect(silver.purityFaces).toBe("999");
+});
+
 test("SOVEREIGN stays intact on the new My Stack card and the board resets after the pull", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
