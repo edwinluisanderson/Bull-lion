@@ -8396,6 +8396,10 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   transform: translateY(var(--face-shift, 0px)) scale(1);
 }
 
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-tuck .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-saving .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-canceling .stack-swipe-window,
 .stack-swipe.is-feed-tuck .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window,
 .stack-card.is-edit-tucked {
@@ -8405,7 +8409,14 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 
 .stack-swipe.is-feed-tuck .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window,
-.stack-swipe.is-wait-well .stack-swipe-window {
+.stack-swipe.is-feed-saving .stack-swipe-window,
+.stack-swipe.is-feed-canceling .stack-swipe-window,
+.stack-swipe.is-wait-well .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-swipe-face,
+.stack-swipe.is-feed-editing .stack-swipe-face,
+.stack-swipe.is-feed-saving .stack-swipe-face,
+.stack-swipe.is-feed-canceling .stack-swipe-face,
+.stack-swipe.is-wait-well .stack-swipe-face {
   pointer-events: none;
 }
 

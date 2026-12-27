@@ -152,6 +152,12 @@ for (const view of [
         wait: first.classList.contains("is-wait-well"),
         well: firstWell instanceof HTMLElement ? getComputedStyle(firstWell).display : "none",
         quill: firstQuill instanceof HTMLElement ? getComputedStyle(firstQuill).display : "none",
+        tuck: (() => {
+          const feeding = document.querySelector(".stack-swipe.is-feed-editing .stack-swipe-window");
+          if (!(feeding instanceof HTMLElement) || !(head instanceof HTMLElement)) return null;
+          const face = feeding.getBoundingClientRect();
+          return face.bottom <= head.getBoundingClientRect().bottom + 4;
+        })(),
       };
     });
     expect(dock).not.toBeNull();
@@ -159,6 +165,7 @@ for (const view of [
     expect(dock!.wait).toBe(true);
     expect(dock!.well).toBe("block");
     expect(dock!.quill).toBe("block");
+    expect(dock!.tuck).toBe(true);
     await expect(page.locator(".cabinet")).not.toHaveAttribute("data-edit-phase", "idle");
     await expect(page.locator(".pull-ball")).toHaveAttribute("data-save", "true");
     await expect(page.locator(".save-word")).toHaveText("SAVE");
@@ -201,11 +208,55 @@ test("SAVE updates the edited card and Cancel restores the original", async ({ p
   await swipeEdit(page, edited);
   await edited.locator(".stack-swipe-edit").click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
-  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click({ force: true });
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
   const canceled = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
   expect(canceled[0].description).toBe(saved[0].description);
 });
+
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`Cancel quill tap exits Edit Mode at ${view.width}x${view.height}`, async ({ page }) => {
+    await page.setViewportSize(view);
+    await seedStack(page);
+    await page.goto("/");
+    await page.locator(".stack-swipe").first().waitFor();
+    const gold = page.locator('[data-swipe-id="line-gold-1"]');
+    await swipeEdit(page, gold);
+    await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+    const quill = page.locator(".stack-swipe.is-wait-well .stack-swipe-edit");
+    await expect(quill).toBeVisible();
+    const hit = await quill.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const el = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return el instanceof Element ? el.closest(".stack-swipe-edit") === node : false;
+    });
+    expect(hit).toBe(true);
+    await quill.click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  });
+
+  test(`Cancel quill touch exits Edit Mode at ${view.width}x${view.height}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: view, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await seedStack(page);
+    await page.goto("/");
+    await page.locator(".stack-swipe").first().waitFor();
+    const gold = page.locator('[data-swipe-id="line-gold-1"]');
+    await swipeEdit(page, gold);
+    await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+    const quill = page.locator(".stack-swipe.is-wait-well .stack-swipe-edit");
+    const box = await quill.boundingBox();
+    if (!box) throw new Error("missing cancel quill");
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+    await context.close();
+  });
+}
 
 test("mock-glow stays off at rest", async ({ page }) => {
   await seedStack(page);

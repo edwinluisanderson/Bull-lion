@@ -51,7 +51,7 @@ export type EditSession = {
 };
 
 export const EDIT_FEED_MS: Record<Exclude<EditFeedPhase, "idle" | "editing">, number> = {
-  pop: 2500,
+  pop: 280,
   drift: 320,
   shuffle: 360,
   dock: 420,

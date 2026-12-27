@@ -891,6 +891,9 @@ export function SwipeCard({
   useEffect(() => {
     const was = prevFeed.current;
     prevFeed.current = feedPhase;
+    if (feedPhase === "canceling" || feedPhase === "saving") {
+      editModeRef.current = false;
+    }
     if (was !== "idle" && feedPhase === "idle") {
       editModeRef.current = false;
       setEditMode(false);

@@ -1490,7 +1490,7 @@ export function StackTable({
               label={line?.description ?? "entry"}
               open={line != null && openId === line.id}
               locked={deleteRowLocked(shift !== null, blank, cover?.id ?? null, line?.id ?? null)}
-              canReorder={line != null && shift == null && cover == null && reorder == null && (feed == null || feed.id !== line.id)}
+              canReorder={line != null && shift == null && cover == null && reorder == null && (feed == null || feed.id !== line.id || feed.phase === "canceling" || feed.phase === "saving")}
               reordering={reorder != null}
               reorderShift={neighborShift}
               reorderRole={moving == null ? (holeCard ? "hole" : "idle") : moving.settling ? "settling" : "lifted"}
