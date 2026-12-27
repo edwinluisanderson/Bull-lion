@@ -8468,13 +8468,13 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   flex-direction: column;
   box-sizing: border-box;
   height: 100%;
-  padding: 28px 12px 14px;
+  padding: 58px 12px 14px;
 }
 .settings-title,
 .settings-title-plate {
   position: relative;
   z-index: 3;
-  margin: 8px 0 10px;
+  margin: 0 0 16px;
   color: #140c04;
   font-family: var(--font-nameplate), "Rye", serif;
   font-size: 34px;
@@ -8534,14 +8534,14 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .settings-panel {
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
+  justify-content: space-between;
   height: 100%;
-  padding: 12px 8px 10px;
+  padding: 14px 8px 12px;
   border-radius: 6px;
   background:
-    repeating-linear-gradient(92deg, rgba(255, 255, 255, 0.025) 0 1px, rgba(0, 0, 0, 0.05) 1px 2px, transparent 2px 4px),
-    radial-gradient(70% 55% at 50% 40%, rgba(150, 110, 60, 0.16), transparent 75%),
-    linear-gradient(160deg, #2b241d 0%, #1d1813 45%, #15110d 100%);
+    repeating-linear-gradient(92deg, rgba(255, 236, 190, 0.035) 0 1px, rgba(0, 0, 0, 0.22) 1px 2px, transparent 2px 3px),
+    radial-gradient(70% 55% at 50% 38%, rgba(120, 84, 42, 0.12), transparent 72%),
+    linear-gradient(180deg, #221c16 0%, #16120e 48%, #0e0c0a 100%);
   box-shadow:
     inset 0 3px 7px rgba(0, 0, 0, 0.85),
     inset 0 -1px 0 rgba(255, 220, 150, 0.16),
@@ -8592,9 +8592,13 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .settings-nameplate.is-small {
   min-height: 15px;
   height: 15px;
-  padding: 0 8px 0 9px;
+  padding: 0 14px 0 15px;
   font-size: 8.2px;
   letter-spacing: 0.04em;
+}
+.settings-nameplate .name-tag-screw {
+  top: 50%;
+  margin-top: -2px;
 }
 .settings-nameplate > .gauge-nameplate-shade,
 .settings-nameplate > .gauge-nameplate-light,
@@ -8645,7 +8649,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   justify-content: space-evenly;
 }
 .settings-row-1 { gap: 0; }
-.settings-row-2 { gap: 8px; }
+.settings-row-1 .settings-cell { min-height: 158px; }
+.settings-row-2 { gap: 4px; justify-content: space-between; }
 .settings-cell,
 .settings-action {
   display: flex;
@@ -8656,8 +8661,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 .settings-knob {
   position: relative;
-  width: 112px;
-  height: 112px;
+  width: 132px;
+  height: 132px;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -8670,10 +8675,10 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 .settings-knob-img {
   position: absolute;
-  left: 17px;
-  top: 16px;
-  width: 78px;
-  height: 79px;
+  left: 12.5%;
+  top: 11.1%;
+  width: 75.5%;
+  height: 76%;
   object-fit: contain;
   filter: drop-shadow(0 1.8px 1.8px rgba(0, 0, 0, 0.7));
   pointer-events: none;
@@ -8687,8 +8692,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .settings-knob-ticks {
   position: absolute;
   inset: 0;
-  width: 112px;
-  height: 112px;
+  width: 100%;
+  height: 100%;
   overflow: visible;
   pointer-events: none;
 }
@@ -8702,13 +8707,13 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   letter-spacing: 0.06em;
 }
 .settings-drum {
-  width: 112px;
-  height: 112px;
-  padding: 3px;
+  width: 128px;
+  height: 104px;
+  padding: 3.4px;
   border: 0;
   border-radius: 8px;
   background: linear-gradient(165deg, #fff6c8 0%, #e0b24a 38%, #8a5a16 78%, #5a3c10 100%);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 0.7px #fff8dc;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 0.7px #fff8dc, inset 0 -1px #fffae6;
   touch-action: none;
 }
 .settings-drum-window {
@@ -8720,15 +8725,33 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   background:
     linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.18) 20%, rgba(200, 180, 140, 0.1) 48%, rgba(0, 0, 0, 0.55) 100%),
     linear-gradient(#1c1814 0%, #14110e 16%, #3a2e22 36%, #6e5840 48%, #3a2e22 58%, #16120e 80%, #080706 100%);
-  box-shadow: inset 7px 0 8px rgba(0, 0, 0, 0.5), inset -7px 0 8px rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 7px 8px rgba(0, 0, 0, 0.5), inset 0 -3px 5px rgba(0, 0, 0, 0.28), inset 7px 0 8px rgba(0, 0, 0, 0.5), inset -7px 0 8px rgba(0, 0, 0, 0.5);
+}
+.settings-drum-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  pointer-events: none;
+  z-index: 1;
+}
+.settings-drum-rail.is-left {
+  left: 0;
+  background: linear-gradient(90deg, #e6cb82, #8a5a16 48%, #3a240c);
+  box-shadow: inset -1px 0 rgba(0, 0, 0, 0.5), inset 1px 0 rgba(255, 236, 180, 0.35);
+}
+.settings-drum-rail.is-right {
+  right: 0;
+  background: linear-gradient(270deg, #e6cb82, #8a5a16 48%, #3a240c);
+  box-shadow: inset 1px 0 rgba(0, 0, 0, 0.5), inset -1px 0 rgba(255, 236, 180, 0.35);
 }
 .settings-drum-cell {
   position: absolute;
-  left: 8px;
-  right: 8px;
+  left: 10px;
+  right: 10px;
   top: 50%;
-  height: 26px;
-  margin-top: -13px;
+  height: 22px;
+  margin-top: -11px;
   border: 0;
   background: transparent;
   color: rgba(236, 204, 130, 0.42);
@@ -8736,17 +8759,19 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   font-size: 11px;
   line-height: 1;
 }
+.settings-drum-cell.is-prev { top: 4px; margin-top: 0; }
+.settings-drum-cell.is-next { top: auto; bottom: 4px; margin-top: 0; }
 .settings-drum-cell.is-facing {
   color: #f3d27a;
-  font-size: 18px;
-  text-shadow: 0 1px 0 #5a3a10, 0 2px 2px rgba(0, 0, 0, 0.7);
+  font-size: 22px;
+  text-shadow: 0 1px 0 #5a3a10, 0 -1px 0 rgba(255, 240, 190, 0.4), 0 2px 2px rgba(0, 0, 0, 0.7);
 }
 .settings-switch {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  width: 68px;
+  width: 74px;
   min-width: 46px;
   padding: 0;
   border: 0;
@@ -8755,8 +8780,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 .settings-switch-img {
   display: block;
-  width: 57px;
-  height: 108px;
+  width: 66px;
+  height: 125px;
   object-fit: contain;
   filter: drop-shadow(0 1.6px 1.6px rgba(0, 0, 0, 0.72)) drop-shadow(0 0.4px 0.4px rgba(0, 0, 0, 0.55));
   pointer-events: none;
@@ -8771,8 +8796,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 .settings-fog img {
   display: block;
-  width: 78px;
-  height: 79px;
+  width: 92px;
+  height: 93px;
   margin: 2px auto 0;
   object-fit: contain;
   filter: drop-shadow(0 1.8px 2px rgba(0, 0, 0, 0.72));
@@ -8780,8 +8805,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 .settings-delete-bay {
   position: relative;
-  width: 92px;
-  height: 112px;
+  width: 108px;
+  height: 124px;
   margin-top: 4px;
   background: transparent;
   perspective: 220px;
@@ -8790,9 +8815,9 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   position: absolute;
   left: 50%;
   top: 54%;
-  width: 78px;
-  height: 78px;
-  margin: -39px 0 0 -39px;
+  width: 90px;
+  height: 90px;
+  margin: -45px 0 0 -45px;
   border-radius: 50%;
   background:
     radial-gradient(circle at 50% 46%, transparent 58%, #8a5a16 59%, #e6c27a 72%, #6a4010 86%, #3a240c 100%);
@@ -8817,9 +8842,9 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   left: 50%;
   top: 54%;
   z-index: 1;
-  width: 52px;
-  height: 52px;
-  margin: -26px 0 0 -26px;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
   border: 0;
   border-radius: 50%;
   background:
@@ -8843,8 +8868,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 .settings-porthole img {
   display: block;
-  width: 92px;
-  height: 90px;
+  width: 104px;
+  height: 102px;
   margin: 6px auto 0;
   object-fit: contain;
   filter: drop-shadow(0 1.8px 2px rgba(0, 0, 0, 0.72));
@@ -8860,7 +8885,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   pointer-events: auto;
 }
 .settings-porthole.is-open img {
-  width: 78px;
+  width: 92px;
   height: 36px;
   margin: 0 auto;
   transform: perspective(160px) rotateX(-48deg);
@@ -8881,27 +8906,31 @@ html[data-zoom="1"] {
 }
 
 @media (max-width: 360px) {
-  .settings-tray-body { padding: 22px 8px 10px; }
-  .settings-title, .settings-title-plate { font-size: 26px; letter-spacing: 2px; }
-  .settings-hazard { padding: 12px; }
-  .settings-row-1 { margin-bottom: 8px; }
-  .settings-row-2 { margin-top: 6px; }
+  .settings-tray-body { padding: 42px 6px 8px; }
+  .settings-title, .settings-title-plate { font-size: 26px; letter-spacing: 2px; margin-bottom: 8px; }
+  .settings-hazard { margin: 0 8px 8px; padding: 10px; }
+  .settings-panel { padding: 8px 4px 8px; }
+  .settings-row-1 { margin-bottom: 2px; }
+  .settings-row-1 .settings-cell { min-height: 112px; }
+  .settings-row-2 { margin-top: 2px; }
   .settings-knob,
   .settings-knob-ticks {
-    width: 96px;
-    height: 96px;
+    width: 88px;
+    height: 88px;
   }
-  .settings-knob-img {
-    left: 10px;
-    top: 10px;
-    width: 76px;
-    height: 76px;
-  }
-  .settings-drum { height: 96px; }
+  .settings-drum { width: 104px; height: 78px; padding: 2.6px; }
+  .settings-drum-cell.is-facing { font-size: 18px; }
   .settings-knob-off { left: 0; bottom: 0; }
-  .settings-switch { width: 62px; }
-  .settings-switch-img { width: 48px; height: 90px; }
-  .settings-nameplate.is-small { padding: 1px 10px; letter-spacing: 0.03em; }
+  .settings-switch { width: 58px; gap: 3px; }
+  .settings-switch-img { width: 44px; height: 78px; }
+  .settings-nameplate.is-small { padding: 0 13px 0 14px; letter-spacing: 0.02em; font-size: 7.4px; }
+  .settings-fog img { width: 68px; height: 69px; margin-top: 0; }
+  .settings-delete-bay { width: 84px; height: 92px; margin-top: 0; }
+  .settings-delete-bezel { width: 72px; height: 72px; margin: -36px 0 0 -36px; }
+  .settings-delete { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+  .settings-porthole img { width: 80px; height: 78px; margin-top: 2px; }
+  .settings-porthole.is-open { height: 40px; }
+  .settings-porthole.is-open img { width: 78px; height: 34px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

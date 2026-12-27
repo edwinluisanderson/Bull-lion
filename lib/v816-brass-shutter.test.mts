@@ -32,9 +32,9 @@ const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.me
 
 test("v8.18 preview badge uses round 1", () => {
   assert.equal(APP_VERSION, "v8.18");
-  assert.equal(PREVIEW_ROUND, 6);
-  assert.equal(APP_PREVIEW_VERSION, "v8.18-6");
-  assert.equal(appVersionBadge("preview"), "v8.18-6");
+  assert.equal(PREVIEW_ROUND, 7);
+  assert.equal(APP_PREVIEW_VERSION, "v8.18-7");
+  assert.equal(appVersionBadge("preview"), "v8.18-7");
   assert.equal(appVersionBadge("production"), "v8.18");
   assert.equal(appVersionBadge(""), "v8.18");
 });

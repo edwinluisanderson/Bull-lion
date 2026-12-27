@@ -462,6 +462,8 @@ export function SettingsTray({
                   }}
                 >
                   <div className="settings-drum-window">
+                    <span className="settings-drum-rail is-left" aria-hidden="true" />
+                    <span className="settings-drum-rail is-right" aria-hidden="true" />
                     {drumRows.map(({ code, offset }) => (
                       <button
                         key={`${code}-${offset}`}
@@ -469,8 +471,7 @@ export function SettingsTray({
                         role="option"
                         aria-label={code}
                         aria-selected={offset === 0}
-                        className={`settings-drum-cell${offset === 0 ? " is-facing" : ""}`}
-                        style={{ transform: `translateY(${offset * 26}px)` }}
+                        className={`settings-drum-cell${offset === 0 ? " is-facing" : ""}${offset < 0 ? " is-prev" : ""}${offset > 0 ? " is-next" : ""}`}
                         onClick={() => writeAppSettings({ currency: code })}
                       >
                         {currencyFace(code)}
