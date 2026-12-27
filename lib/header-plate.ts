@@ -1,3 +1,4 @@
+import { svgRadius } from "@/lib/svg-radius";
 // Notched Bull-lion.app nameplate. Lengths are plaque-local CSS pixels.
 // The plaque is 326×120 and its top-left sits 4px right and 138px down from the stage.
 
@@ -97,17 +98,17 @@ export function headerPlaqueSvg() {
     )
     .join("");
   const side = (n: HeaderNotch) => (n.id === "ni" || n.id === "ng" ? "hp-side" : "");
-  const holes = notches.map((n) => `<circle class="${side(n)} hp-hole" cx="${n.cx}" cy="${n.cy}" r="${n.r}" fill="#000"/>`).join("");
+  const holes = notches.map((n) => `<circle class="${side(n)} hp-hole" cx="${n.cx}" cy="${n.cy}" r="${svgRadius(n.r)}" fill="#000"/>`).join("");
   const chamfers = notches
     .map(
       (n) => `
-    <circle class="${side(n)} hp-chamfer" cx="${n.cx}" cy="${n.cy}" r="${n.r + 1.7}" fill="none" stroke="url(#hp-ch-${n.id})" stroke-width="${CHAMFER_PX}"/>
-    <circle class="${side(n)} hp-lip" cx="${n.cx}" cy="${n.cy}" r="${n.r + 3.5}" fill="none" stroke="#fff3c4" stroke-opacity=".35" stroke-width=".6"/>
-    <circle class="${side(n)} hp-groove" cx="${n.cx}" cy="${n.cy}" r="${n.r + 0.2}" fill="none" stroke="#1a0f04" stroke-opacity=".9" stroke-width=".7"/>`,
+    <circle class="${side(n)} hp-chamfer" cx="${n.cx}" cy="${n.cy}" r="${svgRadius(n.r + 1.7)}" fill="none" stroke="url(#hp-ch-${n.id})" stroke-width="${CHAMFER_PX}"/>
+    <circle class="${side(n)} hp-lip" cx="${n.cx}" cy="${n.cy}" r="${svgRadius(n.r + 3.5)}" fill="none" stroke="#fff3c4" stroke-opacity=".35" stroke-width=".6"/>
+    <circle class="${side(n)} hp-groove" cx="${n.cx}" cy="${n.cy}" r="${svgRadius(n.r + 0.2)}" fill="none" stroke="#1a0f04" stroke-opacity=".9" stroke-width=".7"/>`,
     )
     .join("");
   const walls = notches
-    .map((n) => `<circle class="${side(n)} hp-wall" cx="${n.cx}" cy="${n.cy}" r="${n.r - 1.1}" fill="none" stroke="url(#hp-wl-${n.id})" stroke-width="2.2"/>`)
+    .map((n) => `<circle class="${side(n)} hp-wall" cx="${n.cx}" cy="${n.cy}" r="${svgRadius(n.r - 1.1)}" fill="none" stroke="url(#hp-wl-${n.id})" stroke-width="2.2"/>`)
     .join("");
   return `<svg class="A-bg" width="${PLAQUE_W}" height="${PLAQUE_H}" viewBox="0 0 ${PLAQUE_W} ${PLAQUE_H}" style="overflow:visible" aria-hidden="true">
   <defs>${defs}

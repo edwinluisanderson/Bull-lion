@@ -1,3 +1,4 @@
+import { svgRadius } from "@/lib/svg-radius";
 /** Procedural smoky-quartz well: convex facets by BSP slicing, lit per facet.
  *  soft=true: mineral finish (soft plane transitions, smoky veils, fracture glints). */
 
@@ -408,7 +409,7 @@ export function quartzSVG({
     let gs = "";
     G.forEach(([cx, cy, R, t, th, hub, sp], i) => {
       const rot = i * 11;
-      gs += `<g transform="rotate(${rot} ${cx} ${cy})"><path d="${gearPath(cx, cy, R, t, th, hub)}" fill="url(#${id}gear)" fill-rule="evenodd" stroke="rgba(20,12,4,.7)" stroke-width=".7"/><path d="${spokesPath(cx, cy, R, hub + 1, sp, 2.4)}" fill="url(#${id}gear)" stroke="rgba(20,12,4,.6)" stroke-width=".5"/><circle cx="${cx}" cy="${cy}" r="${hub * 0.5}" fill="rgb(40,28,12)"/></g>`;
+      gs += `<g transform="rotate(${rot} ${cx} ${cy})"><path d="${gearPath(cx, cy, R, t, th, hub)}" fill="url(#${id}gear)" fill-rule="evenodd" stroke="rgba(20,12,4,.7)" stroke-width=".7"/><path d="${spokesPath(cx, cy, R, hub + 1, sp, 2.4)}" fill="url(#${id}gear)" stroke="rgba(20,12,4,.6)" stroke-width=".5"/><circle cx="${cx}" cy="${cy}" r="${svgRadius(hub * 0.5)}" fill="rgb(40,28,12)"/></g>`;
     });
     gs += `<path d="M0,44 C40,34 70,50 120,40 S210,30 250,44 S320,36 340,40" fill="none" stroke="rgba(210,170,96,.55)" stroke-width=".8" stroke-dasharray="2 2.4"/><path d="M110,0 C120,16 150,22 170,8" fill="none" stroke="rgba(210,170,96,.5)" stroke-width=".7"/>`;
     under += `<g filter="url(#${id}blur)" opacity="${lit ? 0.95 : 0}">${gs}</g>`;

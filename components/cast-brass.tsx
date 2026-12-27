@@ -5,6 +5,8 @@
  */
 import type { ReactNode } from "react";
 
+import { svgRadius } from "@/lib/svg-radius";
+
 export const f = (n: number) => n.toFixed(2);
 export const circ = (cx: number, cy: number, r: number) =>
   `M ${f(cx - r)} ${f(cy)} a ${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0 a ${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0 Z`;
@@ -163,8 +165,8 @@ export function CastPiece({ id, box, shapes: s, shadow = false, fine = false, to
       {children}
       {s.rivets.map(([rx, ry, r = 2.2], i) => (
         <g key={i}>
-          <circle cx={rx + 0.5} cy={ry + 0.8} r={r + 0.5} fill="#1c1005" opacity="0.45" />
-          <circle cx={rx} cy={ry} r={r} fill={`url(#${id}-hub)`} stroke="#3a2610" strokeWidth="0.45" />
+          <circle cx={rx + 0.5} cy={ry + 0.8} r={svgRadius(r + 0.5)} fill="#1c1005" opacity="0.45" />
+          <circle cx={rx} cy={ry} r={svgRadius(r)} fill={`url(#${id}-hub)`} stroke="#3a2610" strokeWidth="0.45" />
           <line x1={rx - r * 0.65} y1={ry - r * 0.3} x2={rx + r * 0.65} y2={ry + r * 0.3} stroke="#3a2610" strokeWidth="0.5" />
         </g>
       ))}

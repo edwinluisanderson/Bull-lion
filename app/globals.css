@@ -2286,18 +2286,43 @@ html[data-ball="cobalt"] .pull-ball {
     inset 0 0 12px color-mix(in srgb, var(--pack-ice-pale) 40%, transparent);
 }
 
+.split-edit-well .qz {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  overflow: visible;
+}
+
 .split-edit-well .stack-swipe-edit.qbtn.is-flush {
   display: block !important;
   visibility: visible !important;
   pointer-events: auto !important;
   position: absolute;
-  right: 10px;
-  top: 50%;
-  width: 44px !important;
-  height: 44px !important;
+  inset: 0;
+  right: 0;
+  top: 0;
+  width: 100% !important;
+  height: 100% !important;
   aspect-ratio: auto;
-  transform: translateY(-50%);
+  transform: none;
   overflow: visible;
+}
+
+.split-edit-well .qb-flush,
+.split-edit-well .qb-quill,
+.split-edit-well .qb-quill svg {
+  display: block;
+  visibility: visible;
+  opacity: 1;
+}
+
+.split-edit-well .qb-quill {
+  width: auto;
+  height: auto;
 }
 
 .split-stack-head {
@@ -2754,9 +2779,11 @@ html[data-ball="cobalt"] .pull-ball {
 
 .flap-tile.is-cursor {
   z-index: 2;
-  outline: 2px solid #f6e7c1;
-  outline-offset: 0;
-  box-shadow: inset 0 0 0 2px #f6e7c1;
+}
+
+.desc-board .flap-tile.is-cursor {
+  outline: none;
+  box-shadow: none;
 }
 
 

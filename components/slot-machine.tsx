@@ -367,7 +367,16 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     const clamp = (node: Element) => {
       if (!(node instanceof SVGCircleElement)) return;
       const radius = Number(node.getAttribute("r"));
-      if (Number.isFinite(radius) && radius < 0) node.setAttribute("r", "0");
+      if (!Number.isFinite(radius) || radius < 0) node.setAttribute("r", "0");
+    };
+    const proto = Element.prototype;
+    const original = proto.setAttribute;
+    proto.setAttribute = function (name: string, value: string) {
+      if ((name === "r" || name === "R") && this instanceof SVGCircleElement) {
+        const radius = Number(value);
+        if (!Number.isFinite(radius) || radius < 0) value = "0";
+      }
+      return original.call(this, name, value);
     };
     const scan = () => document.querySelectorAll("circle").forEach(clamp);
     scan();
@@ -383,7 +392,10 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
       }
     });
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["r"] });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      proto.setAttribute = original;
+    };
   }, []);
 
   useEffect(() => {

@@ -88,12 +88,12 @@ export function CustomDescription({
               <SplitFlap text=" " width={1} instant />
             </span>
           ) : null}
-          <span className="desc-board-text" data-editable="description">
+          <span className="desc-board-text" data-editable="description" data-cursor={cursor}>
             <SplitFlap
               text={layout.description}
               width={layout.descriptionCap}
               instant={false}
-              cursor={cursor}
+              cursor={null}
             />
           </span>
           <input

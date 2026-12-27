@@ -18,6 +18,8 @@ import { DownloadList } from "@/components/download-list";
 import { CoinFace } from "@/components/coin-face";
 import { RoundedLight } from "@/components/rounded-light";
 import { SplitFlap } from "@/components/split-flap";
+import { EditQuill } from "@/components/edit-quill";
+import { QuartzWell } from "@/components/quartz-well";
 import { DELETE_SHOOT_MS } from "@/lib/delete-alarm";
 import {
   COVER_FRAME_MS,
@@ -1413,11 +1415,13 @@ export function StackTable({
         </button>
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
-      {feed && feed.fromIndex > 0 && (feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling") ? (
+      {feed && feed.fromIndex > 0 && (feed.phase === "tuck" || feed.phase === "editing") ? (
         <div className="split-edit-well is-wait-well" data-base-well="crystal">
-          <button type="button" className="stack-swipe-edit qbtn is-flush" aria-label="Cancel edit" onClick={() => cancelEdit()}>
-            Cancel
-          </button>
+          <QuartzWell id="split-edit-cancel" lit>
+            <button type="button" className="stack-swipe-edit qbtn is-flush" aria-label="Cancel edit" onClick={() => cancelEdit()}>
+              <EditQuill id="split-edit-cancel" />
+            </button>
+          </QuartzWell>
         </div>
       ) : null}
       <ul className="split-rows">{shown.map((line, index) => {

@@ -9,6 +9,7 @@ import { CastPiece, circ, f, roundRect, bud, tendril, emptyShapes, type CastShap
 import { colombianOrnament, COLOMBIAN_GOLD } from "@/components/colombian-ornaments";
 import { spiralFigure, FIGURE_GOLD } from "@/components/spiral-figure";
 import { buildSheet, emptySheet, SheetPiece, type Sheet } from "@/components/sheet-gold";
+import { svgRadius } from "@/lib/svg-radius";
 
 type Dial = { cx: number; cy: number; r: number; pw: number; pt: number; pb: number };
 type Geo = { orn: string | null; bars: string | null; gearScale: number; plate: string | null; top: number; bottom: number; w: number; h: number; dials: Dial[]; rivL: number; rivR: number; frL: number; frR: number };
@@ -28,7 +29,7 @@ function measure(host: HTMLElement): Geo | null {
     return {
       cx: b.left - hb.left + 48 * s,
       cy: b.top - hb.top + 42 * s,
-      r: 36.5 * s,
+      r: svgRadius(36.5 * s),
       pw: p ? p.width : 80,
       pt: p ? p.top - hb.top : 0,
       pb: p ? p.bottom - hb.top : 0,
@@ -680,8 +681,8 @@ export function GaugeSurround() {
           {/* socket: the dial sits down in the casting, shadow upper-left lip, light catch lower-right */}
           {geo.dials.map((d, i) => (
             <g key={i} fill="none">
-              <circle cx={d.cx} cy={d.cy} r={d.r + 1.1} stroke="#1c1005" strokeOpacity="0.7" strokeWidth="1.6" />
-              <circle cx={d.cx} cy={d.cy} r={d.r + 2.6} stroke="#fff2c4" strokeOpacity="0.4" strokeWidth="0.7" strokeDasharray={`${d.r * 1.6} ${d.r * 20}`} strokeDashoffset={-d.r * 0.2} />
+              <circle cx={d.cx} cy={d.cy} r={svgRadius(d.r + 1.1)} stroke="#1c1005" strokeOpacity="0.7" strokeWidth="1.6" />
+              <circle cx={d.cx} cy={d.cy} r={svgRadius(d.r + 2.6)} stroke="#fff2c4" strokeOpacity="0.4" strokeWidth="0.7" strokeDasharray={`${svgRadius(d.r) * 1.6} ${svgRadius(d.r) * 20}`} strokeDashoffset={-svgRadius(d.r) * 0.2} />
             </g>
           ))}
         </CastPiece>
@@ -715,8 +716,8 @@ export function GaugeSurround() {
                 <path d={`${c.d} ${c.slot}`} stroke="#fff3cc" strokeOpacity="0.72" strokeWidth="1.1" transform="translate(0.5 0.6)" />
                 <path d={`${c.d} ${c.slot}`} stroke="#4a2c0c" strokeOpacity="0.75" strokeWidth="1.1" transform="translate(-0.5 -0.6)" />
               </g>
-              <circle cx={c.x} cy={c.y} r={c.ring} fill="none" stroke="#fff3cc" strokeOpacity="0.45" strokeWidth="0.5" transform="translate(0.35 0.4)" />
-              <circle cx={c.x} cy={c.y} r={c.ring} fill="none" stroke="#2a1a08" strokeOpacity="0.75" strokeWidth="0.6" />
+              <circle cx={c.x} cy={c.y} r={svgRadius(c.ring)} fill="none" stroke="#fff3cc" strokeOpacity="0.45" strokeWidth="0.5" transform="translate(0.35 0.4)" />
+              <circle cx={c.x} cy={c.y} r={svgRadius(c.ring)} fill="none" stroke="#2a1a08" strokeOpacity="0.75" strokeWidth="0.6" />
               <path d={`${c.d} ${c.slot}`} fill="none" stroke="#2a1a08" strokeWidth="0.6" strokeLinejoin="miter" />
             </g>
           ))}

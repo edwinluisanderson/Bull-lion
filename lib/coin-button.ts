@@ -1,3 +1,4 @@
+import { svgRadius } from "@/lib/svg-radius";
 // Option D recessed cut crystal, with the outer beaded rim retinted to the locked 24k bullion coin.
 // The blackened-bronze face, sharp cutout, and recessed crystal stay free of face haze.
 
@@ -111,7 +112,7 @@ const GLYPH: Record<CoinGlyph, Glyph> = {
     spark: [+f(50 - 12.8 * GEAR_K), +f(50 - 12.6 * GEAR_K)],
     facets: () =>
       `<g>${wedges(50, 50, 16, 40, "rgba(255,255,255,.30)", "rgba(0,0,0,.26)", -Math.PI / 2 + 0.2)}</g>` +
-      `<circle cx="50" cy="50" r="${f(10.5 * GEAR_K)}" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4"/>`,
+      `<circle cx="50" cy="50" r="${svgRadius(f(10.5 * GEAR_K))}" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4"/>`,
   },
   down: {
     d: () =>
@@ -136,7 +137,7 @@ function beads(id: string, n: number, r: number, rb: number, rot = 0) {
   let s = "";
   for (let i = 0; i < n; i++) {
     const [x, y] = pol(50, 50, r, rot + (i * TAU) / n);
-    s += `<circle cx="${f(x + 0.45)}" cy="${f(y + 0.7)}" r="${rb}" fill="#2a1a06" opacity=".5"/><circle cx="${f(x)}" cy="${f(y)}" r="${rb}" fill="url(#${id}bead)"/>`;
+    s += `<circle cx="${f(x + 0.45)}" cy="${f(y + 0.7)}" r="${svgRadius(rb)}" fill="#2a1a06" opacity=".5"/><circle cx="${f(x)}" cy="${f(y)}" r="${svgRadius(rb)}" fill="url(#${id}bead)"/>`;
   }
   return s;
 }
@@ -241,7 +242,7 @@ function enamelLook(enamel: CoinEnamel, _g: CoinGlyph, id: string, gd: string): 
       skelOpacity: ".85",
       facets:
         `<g>${wedges(50, 50, 16, 40, "rgba(255,255,255,.45)", "rgba(20,22,26,.24)", -Math.PI / 2 + 0.2)}</g>` +
-        `<circle cx="50" cy="50" r="${f(10.5 * GEAR_K)}" fill="none" stroke="#1a1d22" stroke-opacity=".35" stroke-width="1.4"/>`,
+        `<circle cx="50" cy="50" r="${svgRadius(f(10.5 * GEAR_K))}" fill="none" stroke="#1a1d22" stroke-opacity=".35" stroke-width="1.4"/>`,
       facetGroupOpacity: 1,
       hammer: ".16",
       wallHi: "#f8f8f7",
@@ -348,7 +349,7 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel
   </filter>
   <filter id="${P("frost")}" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.6 -.62"/></filter>
   <clipPath id="${P("clipG")}"><path d="${gd}" clip-rule="evenodd"/></clipPath>
-  <clipPath id="${P("clipD")}"><circle cx="50" cy="50" r="${dishR}"/></clipPath>
+  <clipPath id="${P("clipD")}"><circle cx="50" cy="50" r="${svgRadius(dishR)}"/></clipPath>
   <linearGradient id="${P("body")}" x1="28" y1="24" x2="72" y2="76" gradientUnits="userSpaceOnUse">
     ${
       look
@@ -364,18 +365,18 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel
   <linearGradient id="${P("edgeS")}" x1="26" y1="22" x2="74" y2="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
   `;
 
-  let rim = `<circle cx="50" cy="50" r="${rimOuter}" fill="url(#${P("rim")})"/>
-    <circle cx="50" cy="50" r="${rimOuter}" fill="#fff" filter="url(#${P("brush")})" opacity=".2"/>
+  let rim = `<circle cx="50" cy="50" r="${svgRadius(rimOuter)}" fill="url(#${P("rim")})"/>
+    <circle cx="50" cy="50" r="${svgRadius(rimOuter)}" fill="#fff" filter="url(#${P("brush")})" opacity=".2"/>
     ${ticks(B ? 64 : 80, rimOuter - 1.7, rimOuter - 0.15, B ? 0.7 : 0.5)}
-    <circle cx="50" cy="50" r="${rimOuter - 0.35}" fill="none" stroke="url(#${P("rimhi")})" stroke-width=".8"/>
+    <circle cx="50" cy="50" r="${svgRadius(rimOuter - 0.35)}" fill="none" stroke="url(#${P("rimhi")})" stroke-width=".8"/>
     ${beads(id, A ? 36 : B ? 28 : 32, B ? 42.2 : 41.4, A ? 2.05 : B ? 2.85 : 2.4, A ? 0 : 0.05)}
-    <circle cx="50" cy="50" r="${stepR}" fill="none" stroke="#2e1c06" stroke-width="${B ? 2.3 : 1.2}" opacity=".85"/>
-    <circle cx="50" cy="50" r="${stepR + (B ? 0.3 : 0.2)}" fill="none" stroke="url(#${P("rimhi")})" stroke-width="${B ? 1.1 : 0.6}"/>`;
+    <circle cx="50" cy="50" r="${svgRadius(stepR)}" fill="none" stroke="#2e1c06" stroke-width="${B ? 2.3 : 1.2}" opacity=".85"/>
+    <circle cx="50" cy="50" r="${svgRadius(stepR + (B ? 0.3 : 0.2))}" fill="none" stroke="url(#${P("rimhi")})" stroke-width="${B ? 1.1 : 0.6}"/>`;
   if (B) {
-    rim += `<circle cx="50" cy="50" r="${stepR - 1.6}" fill="url(#${P("rim")})"/><circle cx="50" cy="50" r="${stepR - 1.6}" fill="#fff" filter="url(#${P("brush")})" opacity=".18"/>
-    <circle cx="50" cy="50" r="${stepR - 1.6}" fill="none" stroke="url(#${P("rimhi")})" stroke-width=".7"/><circle cx="50" cy="50" r="${dishR + 0.9}" fill="none" stroke="#1d1004" stroke-width="1.2"/>`;
+    rim += `<circle cx="50" cy="50" r="${svgRadius(stepR - 1.6)}" fill="url(#${P("rim")})"/><circle cx="50" cy="50" r="${svgRadius(stepR - 1.6)}" fill="#fff" filter="url(#${P("brush")})" opacity=".18"/>
+    <circle cx="50" cy="50" r="${svgRadius(stepR - 1.6)}" fill="none" stroke="url(#${P("rimhi")})" stroke-width=".7"/><circle cx="50" cy="50" r="${svgRadius(dishR + 0.9)}" fill="none" stroke="#1d1004" stroke-width="1.2"/>`;
   } else {
-    rim += `<circle cx="50" cy="50" r="${dishR + 1}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.4"/>`;
+    rim += `<circle cx="50" cy="50" r="${svgRadius(dishR + 1)}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.4"/>`;
   }
 
   let inner = "";
@@ -412,15 +413,15 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel
     <path d="${gd}" fill-rule="evenodd" fill="none" stroke="url(#${P("edgeS")})" stroke-width=".55" opacity=".9"/>`;
 
   if (A || B) {
-    inner += `<circle cx="50" cy="50" r="${dishR}" fill="url(#${P("dish")})"/>`;
+    inner += `<circle cx="50" cy="50" r="${svgRadius(dishR)}" fill="url(#${P("dish")})"/>`;
     if (lit) {
-      inner += `<g clip-path="url(#${P("clipD")})"><circle cx="50" cy="50" r="${dishR}" fill="url(#${P("halo")})" opacity=".9"/>
+      inner += `<g clip-path="url(#${P("clipD")})"><circle cx="50" cy="50" r="${svgRadius(dishR)}" fill="url(#${P("halo")})" opacity=".9"/>
         <path d="${gd}" fill="${C.mid}" fill-rule="evenodd" filter="url(#${P("blur6")})" opacity="${B ? 0.95 : 0.8}"/>
         <path d="${gd}" fill="${C.hi}" fill-rule="evenodd" filter="url(#${P("blur3")})" opacity=".7"/>
-        <circle cx="50" cy="50" r="${dishR - 0.6}" fill="none" stroke="${C.mid}" stroke-width="2.4" opacity=".28" filter="url(#${P("blur1")})"/></g>`;
+        <circle cx="50" cy="50" r="${svgRadius(dishR - 0.6)}" fill="none" stroke="${C.mid}" stroke-width="2.4" opacity=".28" filter="url(#${P("blur1")})"/></g>`;
     }
-    inner += `<g clip-path="url(#${P("clipD")})"><rect width="100" height="100" fill="url(#${P("dishshade")})" opacity="${lit ? 0.7 : 1}"/><circle cx="50" cy="50" r="${dishR}" fill="url(#${P("vig")})"/></g>`;
-    inner += `<circle cx="50" cy="50" r="${dishR - 0.4}" fill="none" stroke="url(#${P("sock")})" stroke-width="1" opacity=".9"/>`;
+    inner += `<g clip-path="url(#${P("clipD")})"><rect width="100" height="100" fill="url(#${P("dishshade")})" opacity="${lit ? 0.7 : 1}"/><circle cx="50" cy="50" r="${svgRadius(dishR)}" fill="url(#${P("vig")})"/></g>`;
+    inner += `<circle cx="50" cy="50" r="${svgRadius(dishR - 0.4)}" fill="none" stroke="url(#${P("sock")})" stroke-width="1" opacity=".9"/>`;
     if (!lit)
       inner += `<g clip-path="url(#${P("clipD")})"><rect width="100" height="100" fill="url(#${P("sheen")})" opacity=".35"/></g>`;
     inner += lit ? glyphLit() : glyphOff();
@@ -433,8 +434,8 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel
           <mask id="${P("cm")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="27.6" fill="#fff"/><circle cx="53.2" cy="53.4" r="26.4" fill="#000"/></mask>
           <linearGradient id="${P("rimlens")}" x1="22" y1="16" x2="80" y2="86" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".45" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="${lit ? C.hi : "#d9c9a8"}" stop-opacity="${lit ? 0.75 : 0.35}"/></linearGradient>
         </defs>
-        <circle cx="50" cy="50" r="${R}" fill="url(#${P("dome")})"/>
-        <circle cx="50" cy="50" r="${R - 0.9}" fill="none" stroke="url(#${P("rimlens")})" stroke-width="1.5"/>
+        <circle cx="50" cy="50" r="${svgRadius(R)}" fill="url(#${P("dome")})"/>
+        <circle cx="50" cy="50" r="${svgRadius(R - 0.9)}" fill="none" stroke="url(#${P("rimlens")})" stroke-width="1.5"/>
         <rect width="100" height="100" fill="url(#${P("cres")})" mask="url(#${P("cm")})"/>
         <path d="M66 70.5A24.5 24.5 0 0 1 56 76.2" stroke="#fff" stroke-opacity="${lit ? 0.5 : 0.28}" stroke-width="1.6" stroke-linecap="round" fill="none" filter="url(#${P("blur1")})"/>
         <ellipse cx="37" cy="30.5" rx="2.2" ry="1.2" transform="rotate(-38 37 30.5)" fill="#fff" opacity=".85"/></g>`;
@@ -443,9 +444,9 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel
     const R = dishR;
     const drop = 1.4;
     const lip = drop + 0.95;
-    inner += `<circle cx="50" cy="50" r="${R + 1.2}" fill="#050302"/>
+    inner += `<circle cx="50" cy="50" r="${svgRadius(R + 1.2)}" fill="#050302"/>
       <defs>
-        <mask id="${P("hole")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="${R}" fill="#fff"/><path d="${gd}" fill="#000" fill-rule="evenodd"/></mask>
+        <mask id="${P("hole")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="${svgRadius(R)}" fill="#fff"/><path d="${gd}" fill="#000" fill-rule="evenodd"/></mask>
         <clipPath id="${P("slit")}"><path d="${gd}" clip-rule="evenodd"/></clipPath>
         <mask id="${P("lipSh")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><path d="${gd}" fill="#fff" fill-rule="evenodd"/><path d="${gd}" fill="#000" fill-rule="evenodd" transform="translate(0.22 ${lip})"/></mask>
         <radialGradient id="${P("cast")}" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="${look?.cast[0] ?? "#5a402a"}"/><stop offset="${look?.castMid ?? ".45"}" stop-color="${look?.cast[1] ?? "#2d1d11"}"/><stop offset="1" stop-color="${look?.cast[2] ?? "#150b05"}"/></radialGradient>
@@ -460,46 +461,46 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel
       </g>
       <g mask="url(#${P("lipSh")})"><rect width="100" height="100" fill="#000" opacity=".58"/></g>
       <g mask="url(#${P("hole")})">
-        <circle cx="50" cy="50" r="${R}" fill="url(#${P("cast")})"/>
-        <circle cx="50" cy="50" r="${R}" fill="#fff" filter="url(#${P("hammer")})" opacity="${look?.hammer ?? ".16"}"/>
+        <circle cx="50" cy="50" r="${svgRadius(R)}" fill="url(#${P("cast")})"/>
+        <circle cx="50" cy="50" r="${svgRadius(R)}" fill="#fff" filter="url(#${P("hammer")})" opacity="${look?.hammer ?? ".16"}"/>
       </g>
       ${look?.mid ?? ""}
       ${
         look
           ? ""
           : `<g class="dish-lit" mask="url(#${P("hole")})" opacity="0">
-        <circle cx="50" cy="50" r="${R}" fill="url(#${P("dishglow")})"/>
+        <circle cx="50" cy="50" r="${svgRadius(R)}" fill="url(#${P("dishglow")})"/>
         <path d="${gd}" fill="none" fill-rule="evenodd" stroke="${DISH_GLOW}" stroke-width="7" stroke-linejoin="round" filter="url(#${P("blur3")})" opacity=".8"/>
-        <circle cx="50" cy="50" r="${R - 1.4}" fill="none" stroke="${DISH_GLOW}" stroke-width="3" filter="url(#${P("blur1")})" opacity=".55"/>
+        <circle cx="50" cy="50" r="${svgRadius(R - 1.4)}" fill="none" stroke="${DISH_GLOW}" stroke-width="3" filter="url(#${P("blur1")})" opacity=".55"/>
       </g>`
       }
       <path d="${gd}" fill="none" fill-rule="evenodd" stroke="#0a0603" stroke-width=".45" stroke-linejoin="round"/>
       <g clip-path="url(#${P("slit")})">
         <path d="${gd}" fill="none" fill-rule="evenodd" stroke="url(#${P("wallL")})" stroke-width="0.95" stroke-linejoin="round"/>
       </g>
-      <circle cx="50" cy="50" r="${R + 0.5}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.2"/>
+      <circle cx="50" cy="50" r="${svgRadius(R + 0.5)}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.2"/>
       ${look?.end ?? ""}`;
   } else {
     const R = dishR;
     const plate = lit
       ? `<radialGradient id="${P("pl")}" cx=".5" cy=".5" r=".55"><stop offset="0" stop-color="${C.hot}"/><stop offset=".3" stop-color="${C.hi}"/><stop offset=".72" stop-color="${C.mid}"/><stop offset="1" stop-color="${C.deep}"/></radialGradient>`
       : `<radialGradient id="${P("pl")}" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#8e867a"/><stop offset=".55" stop-color="#4b453d"/><stop offset="1" stop-color="#26211c"/></radialGradient>`;
-    inner += `<circle cx="50" cy="50" r="${R + 1.2}" fill="#050302"/>
+    inner += `<circle cx="50" cy="50" r="${svgRadius(R + 1.2)}" fill="#050302"/>
       <defs>${plate}
-        <mask id="${P("hole")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="${R}" fill="#fff"/><path d="${gd}" fill="#000" stroke="#000" stroke-width="1.3" stroke-linejoin="round" fill-rule="evenodd"/></mask>
-        <mask id="${P("hole2")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="${R}" fill="#fff"/><path d="${gd}" fill="#000" stroke="#000" stroke-width="1.3" stroke-linejoin="round" fill-rule="evenodd"/></mask>
+        <mask id="${P("hole")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="${svgRadius(R)}" fill="#fff"/><path d="${gd}" fill="#000" stroke="#000" stroke-width="1.3" stroke-linejoin="round" fill-rule="evenodd"/></mask>
+        <mask id="${P("hole2")}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle cx="50" cy="50" r="${svgRadius(R)}" fill="#fff"/><path d="${gd}" fill="#000" stroke="#000" stroke-width="1.3" stroke-linejoin="round" fill-rule="evenodd"/></mask>
         <clipPath id="${P("slit")}"><path d="${gd}" clip-rule="evenodd"/></clipPath>
         <radialGradient id="${P("cast")}" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="#5a402a"/><stop offset=".45" stop-color="#2d1d11"/><stop offset="1" stop-color="#150b05"/></radialGradient>
         <filter id="${P("hammer")}" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".32" numOctaves="3" seed="3"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 .8  0 0 0 0 .5  0 0 0 .9 -.38"/><feComposite in2="SourceAlpha" operator="in"/></filter>
       </defs>
       <g clip-path="url(#${P("slit")})">
-        <circle cx="50" cy="50" r="${R}" fill="url(#${P("pl")})"/>
+        <circle cx="50" cy="50" r="${svgRadius(R)}" fill="url(#${P("pl")})"/>
         <rect width="100" height="100" fill="#fff" filter="url(#${P("frost")})" opacity="${lit ? 0.26 : 0.34}"/>
         ${lit ? `<path d="${gd}" fill-rule="evenodd" filter="url(#${P("core")})" opacity=".9"/>` : `<rect width="100" height="100" fill="url(#${P("sheen")})"/>`}
       </g>
       <g filter="url(#${P("bev")})"><g mask="url(#${P("hole2")})">
-        <circle cx="50" cy="50" r="${R}" fill="url(#${P("cast")})"/>
-        <circle cx="50" cy="50" r="${R}" fill="#fff" filter="url(#${P("hammer")})" opacity=".16"/>
+        <circle cx="50" cy="50" r="${svgRadius(R)}" fill="url(#${P("cast")})"/>
+        <circle cx="50" cy="50" r="${svgRadius(R)}" fill="#fff" filter="url(#${P("hammer")})" opacity=".16"/>
       </g></g>
       ${
         lit
@@ -507,9 +508,9 @@ function coinPale({ v = "A", g = "info", color, lit = true, id = "c", px, enamel
         <path d="${gd}" fill="none" stroke="${C.hi}" stroke-width="2.4" stroke-linejoin="round" filter="url(#${P("blur1")})" opacity=".95"/></g>`
           : ""
       }
-      <g mask="url(#${P("hole")})"><circle cx="50" cy="50" r="${R}" fill="none" stroke="#000" stroke-width="2.2" opacity=".55"/></g>
-      <g clip-path="url(#${P("clipD")})"><circle cx="50" cy="50" r="${R}" fill="none" stroke="#ffe3a8" stroke-width=".6" opacity=".35" transform="translate(-.4 -.4)"/></g>
-      <circle cx="50" cy="50" r="${R + 0.5}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.2"/>
+      <g mask="url(#${P("hole")})"><circle cx="50" cy="50" r="${svgRadius(R)}" fill="none" stroke="#000" stroke-width="2.2" opacity=".55"/></g>
+      <g clip-path="url(#${P("clipD")})"><circle cx="50" cy="50" r="${svgRadius(R)}" fill="none" stroke="#ffe3a8" stroke-width=".6" opacity=".35" transform="translate(-.4 -.4)"/></g>
+      <circle cx="50" cy="50" r="${svgRadius(R + 0.5)}" fill="none" stroke="url(#${P("lip")})" stroke-width="1.2"/>
       <path d="${gd}" fill-rule="evenodd" fill="none" stroke="${lit ? C.hot : "#b9ad98"}" stroke-width=".5" opacity="${lit ? 0.45 : 0.35}"/>`;
   }
   const size = px ? `width="${px}" height="${px}"` : "";

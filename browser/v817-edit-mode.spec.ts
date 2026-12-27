@@ -332,6 +332,189 @@ test("page load reports no negative circle radius", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`card #2 waiting well shows the Cancel quill at ${view.width}x${view.height}`, async ({ page }) => {
+    await page.setViewportSize(view);
+    await seedStack(page);
+    await page.goto("/");
+    await page.locator(".stack-swipe").nth(1).waitFor();
+    const silver = page.locator('[data-swipe-id="line-silver-1"]');
+    await swipeEdit(page, silver);
+    await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+    const quill = page.locator(".split-edit-well.is-wait-well .qb-quill");
+    await expect(quill).toBeVisible();
+    const box = await quill.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(8);
+    expect(box!.height).toBeGreaterThan(8);
+    const svg = page.locator(".split-edit-well.is-wait-well .qb-quill svg");
+    await expect(svg).toBeVisible();
+    const svgBox = await svg.boundingBox();
+    expect(svgBox).not.toBeNull();
+    expect(svgBox!.width).toBeGreaterThan(8);
+    expect(svgBox!.height).toBeGreaterThan(8);
+  });
+}
+
+async function sampleCardExit(page: Page, id: string) {
+  return page.evaluate((cardId) => new Promise<{
+    tops: number[];
+    idleClasses: string[];
+    goldVisible: boolean[];
+    phases: string[];
+  }>((resolve) => {
+    const tops: number[] = [];
+    const idleClasses: string[] = [];
+    const goldVisible: boolean[] = [];
+    const phases: string[] = [];
+    let sawExit = false;
+    let idleFrames = 0;
+    const tick = () => {
+      const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+      const card = document.querySelector(`[data-swipe-id="${cardId}"]`);
+      const gold = document.querySelector('[data-swipe-id="line-gold-1"]');
+      if (phase === "canceling" || phase === "saving") sawExit = true;
+      if (card instanceof HTMLElement) {
+        tops.push(card.getBoundingClientRect().top);
+        phases.push(phase);
+        if (phase === "idle" && sawExit) idleClasses.push(card.className);
+      }
+      if (gold instanceof HTMLElement && (phase === "canceling" || phase === "saving")) {
+        const style = getComputedStyle(gold);
+        goldVisible.push(gold.getBoundingClientRect().height > 40 && style.visibility !== "hidden" && style.opacity !== "0" && (gold.textContent || "").includes("Gold"));
+      }
+      if (sawExit && phase === "idle") idleFrames += 1;
+      if (idleFrames >= 2 || tops.length > 300) resolve({ tops, idleClasses, goldVisible, phases });
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }), id);
+}
+
+function assertNoUpwardJump(tops: number[], phases: string[]) {
+  let reached = false;
+  let floor = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < tops.length; i++) {
+    const top = tops[i]!;
+    if (!reached && (phases[i] === "canceling" || phases[i] === "saving" || phases[i] === "idle")) {
+      floor = Math.max(floor === Number.POSITIVE_INFINITY ? top : floor, top);
+      if (i > 0 && top >= tops[0]! + 20) reached = true;
+    }
+    if (reached) {
+      expect(top).toBeGreaterThanOrEqual(floor - 2);
+      floor = Math.max(floor, top);
+    }
+  }
+  expect(reached).toBe(true);
+}
+
+test("card #2 Cancel exit keeps card #1 visible and does not flash upward", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const sampling = sampleCardExit(page, "line-silver-1");
+  await page.locator(".split-edit-well.is-wait-well .stack-swipe-edit").click();
+  const sample = await sampling;
+  expect(sample.idleClasses.length).toBeGreaterThan(0);
+  expect(sample.idleClasses[0]).not.toMatch(/is-raised/);
+  expect(sample.idleClasses[0]).not.toMatch(/is-edit-mode/);
+  expect(sample.goldVisible.length).toBeGreaterThan(0);
+  expect(sample.goldVisible.every(Boolean)).toBe(true);
+  assertNoUpwardJump(sample.tops, sample.phases);
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+});
+
+test("card #2 Save exit keeps card #1 visible and does not flash upward", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const sampling = sampleCardExit(page, "line-silver-1");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  const sample = await sampling;
+  expect(sample.idleClasses.length).toBeGreaterThan(0);
+  expect(sample.idleClasses[0]).not.toMatch(/is-raised/);
+  expect(sample.idleClasses[0]).not.toMatch(/is-edit-mode/);
+  expect(sample.goldVisible.length).toBeGreaterThan(0);
+  expect(sample.goldVisible.every(Boolean)).toBe(true);
+  assertNoUpwardJump(sample.tops, sample.phases);
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+});
+
+async function blankFlapBars(page: Page) {
+  return page.evaluate(() => {
+    const flaps = [...document.querySelectorAll(".desc-board-text .flap-tile")];
+    return flaps.flatMap((flap, index) => {
+      const glyph = (flap.textContent || "").replace(/\s+/g, "");
+      if (glyph) return [];
+      const style = getComputedStyle(flap);
+      const before = getComputedStyle(flap, "::before");
+      const after = getComputedStyle(flap, "::after");
+      const bright = (value: string) => /rgb\(\s*(2[0-4]\d|25[0-5])\s*,\s*(2[0-4]\d|25[0-5])\s*,\s*(2[0-4]\d|25[0-5])/.test(value);
+      const tallBar = (pseudo: CSSStyleDeclaration) => {
+        const width = parseFloat(pseudo.width);
+        const height = parseFloat(pseudo.height);
+        return width > 0 && width <= 3 && height >= 8 && (bright(pseudo.backgroundColor) || bright(pseudo.backgroundImage) || bright(pseudo.borderColor));
+      };
+      const outlined = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && bright(style.outlineColor);
+      if (tallBar(before) || tallBar(after) || outlined || flap.classList.contains("is-cursor")) return [index];
+      return [];
+    });
+  });
+}
+
+test("blank description flaps stay free of stray vertical bars", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const board = page.locator("[data-desc-board]");
+  await board.locator(".desc-board-trough").click();
+  const key = board.locator(".desc-board-key");
+  await key.focus();
+  await key.press("A");
+  await key.press("B");
+  await expect(board).toHaveAttribute("data-desc-text", "AB");
+  expect(await blankFlapBars(page)).toEqual([]);
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  expect(await blankFlapBars(page)).toEqual([]);
+
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  await board.locator(".desc-board-trough").click();
+  await key.focus();
+  await key.press("C");
+  await expect(board).toHaveAttribute("data-desc-text", "C");
+  expect(await blankFlapBars(page)).toEqual([]);
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  expect(await blankFlapBars(page)).toEqual([]);
+});
+
 test("mock-glow stays off at rest", async ({ page }) => {
   await seedStack(page);
   await page.goto("/");
