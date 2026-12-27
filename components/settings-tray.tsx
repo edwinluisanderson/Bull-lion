@@ -40,6 +40,43 @@ function volumeAngle(percent: number): number {
   return VOLUME_START + (Math.max(0, Math.min(100, percent)) / 100) * VOLUME_SWEEP;
 }
 
+/** The baked dimple sits at the OFF stop, so 0% is the unrotated asset. */
+function knobTurn(percent: number): number {
+  return volumeAngle(percent) - VOLUME_START;
+}
+
+function VolumeTicks() {
+  const cx = 56;
+  const cy = 56;
+  const collarR = 34;
+  const majors = new Set([-120, -90, -60, -30, 0, 30, 60, 90, 120]);
+  const lines = [];
+  for (let a = -135; a <= 135.01; a += 7.5) {
+    const aa = Math.round(a * 10) / 10;
+    const major = [...majors].some((mark) => Math.abs(mark - aa) < 1.2) || Math.abs(aa + 135) < 0.2 || Math.abs(aa - 135) < 0.2;
+    const rad = ((aa - 90) * Math.PI) / 180;
+    const r1 = collarR + 2.2;
+    const r2 = major ? collarR + 9.4 : collarR + 6.6;
+    lines.push(
+      <line
+        key={aa}
+        x1={cx + Math.cos(rad) * r1}
+        y1={cy + Math.sin(rad) * r1}
+        x2={cx + Math.cos(rad) * r2}
+        y2={cy + Math.sin(rad) * r2}
+        stroke={major ? "#e6cf98" : "#d8ba78"}
+        strokeWidth={major ? 1.7 : 1.05}
+        strokeLinecap="round"
+      />,
+    );
+  }
+  return (
+    <svg className="settings-knob-ticks" viewBox="0 0 112 112" aria-hidden="true">
+      {lines}
+    </svg>
+  );
+}
+
 function playArmBell(): void {
   if (!(mixerControlGain("master") > 0)) return;
   try {
@@ -249,14 +286,14 @@ export function SettingsTray({
                     if (event.key === "End") writeAppSettings({ volume: 100 });
                   }}
                 >
-                  <img className="settings-knob-img" src="/settings/knob-champagne-collar.png" alt="" draggable={false} />
-                  <span
-                    className="settings-knob-face"
-                    style={{ transform: `rotate(${volumeAngle(settings.volume)}deg)` }}
-                    aria-hidden="true"
-                  >
-                    <span className="settings-knob-dimple" />
-                  </span>
+                  <img
+                    className="settings-knob-img"
+                    src="/settings/knob-champagne-collar.png"
+                    alt=""
+                    draggable={false}
+                    style={{ transform: `rotate(${knobTurn(settings.volume)}deg)` }}
+                  />
+                  <VolumeTicks />
                   <span className="settings-knob-off">OFF</span>
                 </div>
               </div>
@@ -360,6 +397,7 @@ export function SettingsTray({
               <div className="settings-action">
                 <SilverNameTag className="settings-nameplate" label="DELETE ALL" />
                 <div className={`settings-delete-bay${armed ? " is-armed" : ""}`}>
+                  <span className="settings-delete-bezel" aria-hidden="true" />
                   <button
                     type="button"
                     className="settings-delete"

@@ -75,6 +75,9 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(tray, /sw-off\.png/);
   assert.match(tray, /fog-flange\.png/);
   assert.match(tray, /delete-porthole\.png/);
+  assert.match(tray, /settings-knob-ticks/);
+  assert.equal(tray.includes("settings-knob-dimple"), false);
+  assert.match(tray, /settings-delete-bezel/);
   assert.equal(tray.includes("settings-beacon"), false);
   assert.equal(tray.includes("Next currency"), false);
   assert.equal(tray.includes("Previous currency"), false);

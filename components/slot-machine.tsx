@@ -302,15 +302,18 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     prewarmAppAudio();
     installAppAudioUnlock();
     void loadShutterSound();
-    hydrateAppSettings();
     armDisplayMoney();
-    void hydrateFxRates();
     const stopSettings = subscribeAppSettings(() => {
       setPullSame(pullKeepsSame(readAppSettings()));
       setMoneyTick((tick) => tick + 1);
     });
     const stopFx = subscribeFxBook(() => setMoneyTick((tick) => tick + 1));
-    queueMicrotask(() => setPullSame(pullKeepsSame(readAppSettings())));
+    hydrateAppSettings();
+    void hydrateFxRates();
+    queueMicrotask(() => {
+      setPullSame(pullKeepsSame(readAppSettings()));
+      setMoneyTick((tick) => tick + 1);
+    });
     const stopHaptics = installDirectTapHaptics();
     return () => {
       stopSettings();

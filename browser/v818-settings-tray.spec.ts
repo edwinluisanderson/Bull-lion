@@ -129,7 +129,42 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
   await page.reload();
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await expect.poll(async () => meltDigits(page)).toContain("¥");
+  await expect(page.locator('[aria-live="polite"]')).toContainText("¥");
+  await expect(page.locator('[aria-live="polite"]')).not.toContainText("$");
 });
+
+for (const width of [412, 320]) {
+  test(`JPY reload updates the screen-reader announcement at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+    await page.route("**/api/fx", async (route) => {
+      await route.fulfill({
+        json: {
+          day: "2026-12-27",
+          rates: { USD: 1, EUR: 0.5, GBP: 0.8, CAD: 1.3, AUD: 1.5, JPY: 150, CHF: 0.9, MXN: 17, COP: 4000 },
+        },
+      });
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "bull-lion:settings-v818",
+        JSON.stringify({ volume: 100, currency: "JPY", haptics: true, zoom: false, lefty: false, random: false }),
+      );
+      localStorage.setItem(
+        "bull-lion:fx-rates-v818",
+        JSON.stringify({
+          day: new Date().toISOString().slice(0, 10),
+          rates: { USD: 1, EUR: 0.5, GBP: 0.8, CAD: 1.3, AUD: 1.5, JPY: 150, CHF: 0.9, MXN: 17, COP: 4000 },
+        }),
+      );
+    });
+    await page.goto("/");
+    await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+    await expect.poll(async () => meltDigits(page)).toContain("¥");
+    await expect(page.locator('[aria-live="polite"]')).toContainText("¥");
+    await expect(page.locator('[aria-live="polite"]')).toContainText("melt value");
+    await expect(page.locator('[aria-live="polite"]')).not.toContainText("$");
+  });
+}
 
 test("offline currency falls back to USD", async ({ page }) => {
   await page.route("**/api/fx", (route) => route.abort());
@@ -224,6 +259,18 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
   await openSettings(page);
   await page.getByRole("button", { name: "Lift DELETE ALL cover" }).click();
   await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
+  const clearance = await page.evaluate(() => {
+    const tag = document.querySelector(".settings-row-4 .settings-action:last-child .settings-nameplate");
+    const cover = document.querySelector(".settings-porthole.is-open");
+    const bezel = document.querySelector(".settings-delete-bezel");
+    if (!(tag instanceof HTMLElement) || !(cover instanceof HTMLElement) || !(bezel instanceof HTMLElement)) return null;
+    return {
+      gap: cover.getBoundingClientRect().top - tag.getBoundingClientRect().bottom,
+      bezel: bezel.getBoundingClientRect().width,
+    };
+  });
+  expect(clearance?.gap ?? -1, "open cover stays below the DELETE ALL tag").toBeGreaterThan(1);
+  expect(clearance?.bezel ?? 0, "brass bezel stays visible").toBeGreaterThan(60);
   await page.getByRole("button", { name: "Close DELETE ALL cover" }).click();
   await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
   await expect(page.getByRole("button", { name: "DELETE ALL", exact: true })).toBeDisabled();
@@ -284,5 +331,31 @@ for (const width of [412, 320]) {
     expect(tray?.overflow).toBe(false);
     expect((tray?.left ?? -1) >= -1).toBe(true);
     expect((tray?.right ?? 9999) <= (tray?.width ?? 0) + 1).toBe(true);
+
+    if (width === 320) {
+      const gap = await page.evaluate(() => {
+        const knob = document.querySelector(".settings-knob");
+        const ticks = document.querySelector(".settings-knob-ticks");
+        const tags = [...document.querySelectorAll(".settings-row-2 .settings-nameplate")];
+        const haptics = tags[0];
+        const zoom = tags[1];
+        if (!(knob instanceof HTMLElement) || !(ticks instanceof Element) || !(haptics instanceof HTMLElement) || !(zoom instanceof HTMLElement)) {
+          return null;
+        }
+        const knobBox = knob.getBoundingClientRect();
+        const tickBox = ticks.getBoundingClientRect();
+        const hapticBox = haptics.getBoundingClientRect();
+        const zoomBox = zoom.getBoundingClientRect();
+        const knobBottom = Math.max(knobBox.bottom, tickBox.bottom);
+        return {
+          hapticGap: hapticBox.top - knobBottom,
+          zoomGap: zoomBox.top - knobBottom,
+          knobWidth: knobBox.width,
+        };
+      });
+      expect(gap, "volume knob box at 320px").toBeTruthy();
+      expect(gap?.hapticGap ?? -1, "knob clears HAPTICS at 320px").toBeGreaterThan(2);
+      expect(gap?.zoomGap ?? -1, "knob clears ZOOM at 320px").toBeGreaterThan(2);
+    }
   });
 }
