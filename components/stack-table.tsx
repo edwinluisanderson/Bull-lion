@@ -816,6 +816,17 @@ export function StackTable({
             scrollPageTo(target, reduced ? 0 : Math.max(280, EDIT_FEED_MS[phase]));
           }
         }
+        if (phase === "editing") {
+          const scrollTimer = window.setTimeout(() => {
+            if (feedRef.current?.phase !== "editing") return;
+            const ball = document.querySelector(".pull-ball");
+            if (ball instanceof HTMLElement) {
+              const top = ball.getBoundingClientRect().top + window.scrollY;
+              scrollPageTo(Math.max(0, top - 12), reduced ? 0 : 280);
+            }
+          }, reduced ? 0 : 700);
+          feedTimers.current.push(scrollTimer);
+        }
         publishFeed({ ...current, phase });
       }, wait);
       feedTimers.current.push(timer);

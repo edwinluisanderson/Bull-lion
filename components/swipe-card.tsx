@@ -227,7 +227,7 @@ export function SwipeCard({
     up: (_event: PointerEvent) => {},
   });
   const pinchOff = useRef<(() => void) | null>(null);
-  const shown = dragging || leaving ? offset : open ? reveal : editMode ? 0 : editOpen ? -reveal : 0;
+  const shown = dragging || leaving ? offset : open ? reveal : feedPhase === "canceling" || feedPhase === "saving" ? 0 : editMode ? 0 : editOpen ? -reveal : 0;
 
   /** Card base well height: the Card minus the Card base ring. That side is the swipe stop. */
   function readWell(): number {
@@ -1142,7 +1142,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${Math.abs(liveSwipe) > 0.5 || editOpen || (editMode && feedPhase !== "idle" && feedPhase !== "canceling" && feedPhase !== "saving") || leaving || closing ? " is-raised" : ""}${editing ? " is-edit" : ""}${feedPhase !== "idle" && feedPhase !== "canceling" && feedPhase !== "saving" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${waitWell ? " is-wait-well" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
+      className={`stack-swipe${feedPhase !== "canceling" && feedPhase !== "saving" && (Math.abs(liveSwipe) > 0.5 || editOpen || (editMode && feedPhase !== "idle") || leaving || closing) ? " is-raised" : ""}${editing ? " is-edit" : ""}${feedPhase !== "idle" && feedPhase !== "canceling" && feedPhase !== "saving" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${waitWell ? " is-wait-well" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
