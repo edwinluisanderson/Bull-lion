@@ -807,15 +807,6 @@ export function StackTable({
         const current = feedRef.current;
         if (!current || current.id !== id) return;
         if (phase === "seat") playSeatClick();
-        if (phase === "dock" || phase === "seat" || phase === "tuck") {
-          const card = boardRef.current?.querySelector<HTMLElement>(`[data-swipe-id="${id}"]`);
-          if (card) {
-            const rect = card.getBoundingClientRect();
-            const center = rect.top + rect.height / 2;
-            const target = Math.max(0, center + window.scrollY - window.innerHeight / 2);
-            scrollPageTo(target, reduced ? 0 : Math.max(280, EDIT_FEED_MS[phase]));
-          }
-        }
         if (phase === "editing") {
           const scrollTimer = window.setTimeout(() => {
             if (feedRef.current?.phase !== "editing") return;
@@ -824,7 +815,7 @@ export function StackTable({
               const top = ball.getBoundingClientRect().top + window.scrollY;
               scrollPageTo(Math.max(0, top - 12), reduced ? 0 : 280);
             }
-          }, reduced ? 0 : 700);
+          }, reduced ? 0 : 1400);
           feedTimers.current.push(scrollTimer);
         }
         publishFeed({ ...current, phase });

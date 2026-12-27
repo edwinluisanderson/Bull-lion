@@ -8497,7 +8497,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
     drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
     drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
   opacity: 1;
-  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+  transition: transform 80ms ease, box-shadow 80ms ease, filter 80ms ease;
 }
 
 .split-stack.is-chains-docked .split-rows {

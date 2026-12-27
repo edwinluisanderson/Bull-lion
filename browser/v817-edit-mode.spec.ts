@@ -270,6 +270,10 @@ for (const view of [
     await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
     await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
     const quill = page.locator(".stack-swipe.is-wait-well .stack-swipe-edit");
+    await expect.poll(async () => page.locator(".pull-ball").evaluate((node) => {
+      const ball = node.getBoundingClientRect();
+      return ball.top >= 0 && ball.bottom <= window.innerHeight;
+    })).toBe(true);
     const box = await quill.boundingBox();
     if (!box) throw new Error("missing cancel quill");
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -524,11 +528,23 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
   await swipeEdit(page, silver);
   await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", /pop|drift|shuffle/, { timeout: 8000 });
-  await expect.poll(async () => silver.locator(".stack-swipe-window").evaluate((node) => {
-    const transform = getComputedStyle(node).transform;
-    if (transform === "none") return 1;
-    return new DOMMatrix(transform).a;
-  })).toBeGreaterThan(1.01);
+  const scale = await page.evaluate(() => new Promise<number>((resolve) => {
+    let best = 1;
+    const started = performance.now();
+    const tick = () => {
+      const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+      const win = document.querySelector('[data-swipe-id="line-silver-1"] .stack-swipe-window');
+      if (win instanceof HTMLElement && (phase === "pop" || phase === "drift" || phase === "shuffle")) {
+        const transform = getComputedStyle(win).transform;
+        const next = transform === "none" ? 1 : new DOMMatrix(transform).a;
+        if (next > best) best = next;
+      }
+      if (best > 1.01 || phase === "dock" || phase === "seat" || phase === "tuck" || phase === "editing" || performance.now() - started > 4000) resolve(best);
+      else requestAnimationFrame(tick);
+    };
+    tick();
+  }));
+  expect(scale).toBeGreaterThan(1.01);
   const lift = await page.evaluate(() => {
     const card = document.querySelector('[data-swipe-id="line-silver-1"]');
     const gold = document.querySelector('[data-swipe-id="line-gold-1"]');
