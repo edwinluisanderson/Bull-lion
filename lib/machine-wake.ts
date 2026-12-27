@@ -9,6 +9,8 @@ import { STEAM_HINT_KEY, subscribeSteamHint, steamHintPhase } from "@/lib/steam-
 
 let phase: ShutterPhase = "closed";
 let hydrated = false;
+let rollTimer = 0;
+let dockTimer = 0;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -37,6 +39,23 @@ function markDocumentAwake(awake: boolean): void {
   else document.documentElement.removeAttribute("data-shutter-awake");
 }
 
+function clearWakeTimers(): void {
+  if (typeof window === "undefined") return;
+  if (rollTimer) window.clearTimeout(rollTimer);
+  if (dockTimer) window.clearTimeout(dockTimer);
+  rollTimer = 0;
+  dockTimer = 0;
+}
+
+/** Fog Reset closes the shutter and drops any roll-up or dock timer still in flight. */
+function closeMachineWake(): void {
+  clearWakeTimers();
+  phase = "closed";
+  resetShutterSound();
+  markDocumentAwake(false);
+  emit();
+}
+
 export function getShutterPhase(): ShutterPhase {
   return phase;
 }
@@ -55,10 +74,7 @@ export function hydrateMachineWake(): void {
   subscribeSteamHint(() => {
     if (steamHintPhase() !== "fogged") return;
     if (phase === "closed") return;
-    phase = "closed";
-    resetShutterSound();
-    markDocumentAwake(false);
-    emit();
+    closeMachineWake();
   });
   if (!fogDismissed()) return;
   phase = "open";
@@ -79,10 +95,14 @@ export function wakeMachine(): void {
   }
   phase = "rolling";
   emit();
-  window.setTimeout(() => {
+  clearWakeTimers();
+  rollTimer = window.setTimeout(() => {
+    rollTimer = 0;
+    if (phase !== "rolling") return;
     phase = "open";
     emit();
-    window.setTimeout(() => {
+    dockTimer = window.setTimeout(() => {
+      dockTimer = 0;
       if (phase !== "open") return;
       markDocumentAwake(true);
     }, 600);
@@ -94,6 +114,7 @@ export function useShutterPhase(): ShutterPhase {
 }
 
 export function resetMachineWakeForTests(): void {
+  clearWakeTimers();
   phase = "closed";
   hydrated = false;
   listeners.clear();

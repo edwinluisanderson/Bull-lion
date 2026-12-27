@@ -30,11 +30,11 @@ const readout = readFileSync(new URL("../components/readout.tsx", import.meta.ur
 const sound = readFileSync(new URL("./shutter-sound.ts", import.meta.url), "utf8");
 const audio = readFileSync(new URL("../public/audio/shutter-open.mp3", import.meta.url));
 
-test("v8.16 preview badge uses round 9", () => {
+test("v8.16 preview badge uses round 10", () => {
   assert.equal(APP_VERSION, "v8.16");
-  assert.equal(PREVIEW_ROUND, 9);
-  assert.equal(APP_PREVIEW_VERSION, "v8.16-9");
-  assert.equal(appVersionBadge("preview"), "v8.16-9");
+  assert.equal(PREVIEW_ROUND, 10);
+  assert.equal(APP_PREVIEW_VERSION, "v8.16-10");
+  assert.equal(appVersionBadge("preview"), "v8.16-10");
   assert.equal(appVersionBadge("production"), "v8.16");
   assert.equal(appVersionBadge(""), "v8.16");
 });
@@ -95,4 +95,11 @@ test("fog reset clears the shutter sound latch and keeps the decoded clip", () =
   const resetBody = reset.slice(0, reset.indexOf("export function resetShutterSoundForTests"));
   assert.equal(resetBody.includes("buffer = null"), false);
   assert.match(wake, /resetShutterSound\(\)/);
+});
+
+test("fog reset cancels the roll-up and dock timers", () => {
+  assert.match(wake, /clearWakeTimers/);
+  assert.match(wake, /window\.clearTimeout\(rollTimer\)/);
+  assert.match(wake, /window\.clearTimeout\(dockTimer\)/);
+  assert.match(wake, /closeMachineWake\(\)/);
 });
