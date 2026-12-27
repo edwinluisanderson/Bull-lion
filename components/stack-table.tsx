@@ -1539,6 +1539,10 @@ export function StackTable({
               faceShift={0}
               onBeginEdit={beginEdit}
               onCancelEdit={() => cancelEdit()}
+              onFeedRelease={() => {
+                const current = feedRef.current;
+                if (current && (current.phase === "canceling" || current.phase === "saving")) finishFeed();
+              }}
               leaving={line != null && cover?.id === line.id}
               winch={cover?.phase === "slide" && index === cover.index - 1}
               paying={false}

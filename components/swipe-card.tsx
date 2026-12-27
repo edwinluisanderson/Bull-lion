@@ -127,6 +127,7 @@ export function SwipeCard({
   faceShift = 0,
   onBeginEdit,
   onCancelEdit,
+  onFeedRelease,
   children,
 }: {
   id: string;
@@ -152,6 +153,7 @@ export function SwipeCard({
   waitWell?: boolean;
   feedShift?: number;
   faceShift?: number;
+  onFeedRelease?: () => void;
   onBeginEdit?: (id: string) => void;
   onCancelEdit?: (id: string) => void;
   /** "arm" readies the slot, "over" pulls the rows up across it, "front" paints a row above it. */
@@ -228,6 +230,7 @@ export function SwipeCard({
   });
   const pinchOff = useRef<(() => void) | null>(null);
   const shown = dragging || leaving ? offset : open ? reveal : feedPhase === "canceling" || feedPhase === "saving" ? 0 : editMode ? 0 : editOpen ? -reveal : 0;
+  const feedLocked = feedPhase === "canceling" || feedPhase === "saving";
 
   /** Card base well height: the Card minus the Card base ring. That side is the swipe stop. */
   function readWell(): number {
@@ -746,6 +749,7 @@ export function SwipeCard({
     if (fromEditor(target)) return;
     if (locked || leaving || reordering) return;
     if (drag.current.pointer !== -1) return;
+    if (feedPhase === "canceling" || feedPhase === "saving") onFeedRelease?.();
     const opened = openStackCard();
     if (opened && opened !== event.currentTarget) closeOpenStackCard?.();
     window.setTimeout(() => unlockAppAudio(), 0);
@@ -895,29 +899,33 @@ export function SwipeCard({
       editModeRef.current = false;
     }
     if (was !== "idle" && feedPhase === "idle") {
-      editModeRef.current = false;
-      setEditMode(false);
-      setEditOpen(false);
-      setOffset(0);
       const host = cardRef.current;
       const face = faceRef.current;
+      const userSwipe = open || drag.current.pointer !== -1 || drag.current.mode === "swipe" || Math.abs(drag.current.offset) > 0.5;
+      editModeRef.current = false;
+      setEditMode(false);
+      if (!userSwipe) {
+        setEditOpen(false);
+        setOffset(0);
+      }
       if (host) {
-        host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-quill-held", "is-raised", "is-feed");
-        host.style.setProperty("--swipe", "0px");
+        host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-quill-held", "is-feed");
+        if (!userSwipe) host.classList.remove("is-raised");
         host.style.setProperty("--feed-shift", "0px");
         host.style.transform = "";
+        if (!userSwipe) host.style.setProperty("--swipe", "0px");
       }
-      if (face) {
+      if (!userSwipe && face) {
         face.style.transition = "none";
         face.style.transform = "";
       }
       const win = host?.querySelector(".stack-swipe-window");
-      if (win instanceof HTMLElement) {
+      if (!userSwipe && win instanceof HTMLElement) {
         win.style.transition = "none";
         win.style.transform = "";
       }
     }
-  }, [feedPhase]);
+  }, [feedPhase, open]);
 
   const closeEditWellRef = useRef<() => void>(() => {});
   const closeOpenCardRef = useRef<() => void>(() => {});
@@ -1142,7 +1150,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${feedPhase === "canceling" || feedPhase === "saving" ? "" : (Math.abs(liveSwipe) > 0.5 || editOpen || (editMode && feedPhase !== "idle") || leaving ? " is-raised" : "") + (closing ? " is-raised" : "")}${editing ? " is-edit" : ""}${feedPhase !== "idle" && feedPhase !== "canceling" && feedPhase !== "saving" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${waitWell ? " is-wait-well" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
+      className={`stack-swipe${feedLocked && !open && !dragging ? "" : (Math.abs(liveSwipe) > 0.5 || editOpen || (editMode && feedPhase !== "idle") || leaving ? " is-raised" : "") + (closing ? " is-raised" : "")}${editing ? " is-edit" : ""}${feedPhase !== "idle" && feedPhase !== "canceling" && feedPhase !== "saving" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${waitWell ? " is-wait-well" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
