@@ -810,7 +810,20 @@ export function StackTable({
       const timer = window.setTimeout(() => {
         const current = feedRef.current;
         if (!current || current.id !== id) return;
-        if (phase === "seat") playSeatClick();
+        if (phase === "seat") {
+          playSeatClick();
+          if (current.fromIndex > 0) {
+            setLines((rows) => {
+              const at = rows.findIndex((line) => line.id === id);
+              if (at <= 0) return rows;
+              const next = [...rows];
+              const [moved] = next.splice(at, 1);
+              if (!moved) return rows;
+              next.unshift(moved);
+              return next;
+            });
+          }
+        }
         if (phase === "editing") {
           const scrollTimer = window.setTimeout(() => {
             if (feedRef.current?.phase !== "editing") return;
@@ -1529,14 +1542,14 @@ export function StackTable({
               feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
               holdQuill={!!feed && !!line && line.id === feed.id && quillHeldUntilCovered(feed.fromIndex, feed.phase)}
               waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
-              feedShift={
-                feed && line && line.id === feed.id && feed.fromIndex > 0 && feed.phase !== "canceling" && feed.phase !== "saving" && feed.phase !== "pop"
+              feedShift={0}
+              faceShift={
+                feed && line && line.id === feed.id && feed.fromIndex > 0 && index > 0 && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock" || feed.phase === "seat")
                   ? feedGeom.rise
-                  : feed && index < feed.fromIndex && feed.phase !== "canceling" && feed.phase !== "saving" && feed.phase !== "pop"
+                  : feed && line && line.id !== feed.id && feed.fromIndex > 0 && index < feed.fromIndex && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock" || feed.phase === "seat")
                     ? feedGeom.pitch
                     : 0
               }
-              faceShift={0}
               onBeginEdit={beginEdit}
               onCancelEdit={() => cancelEdit()}
               onFeedRelease={() => {

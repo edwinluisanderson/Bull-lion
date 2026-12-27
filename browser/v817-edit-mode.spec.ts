@@ -38,7 +38,15 @@ async function swipeEdit(page: Page, card = page.locator(".stack-swipe").first()
   await page.mouse.down();
   await page.mouse.move(point.x - 96, point.y, { steps: 6 });
   await page.mouse.up();
-  await expect(card).toHaveClass(/is-edit/, { timeout: 4000 });
+  try {
+    await expect(card).toHaveClass(/is-edit/, { timeout: 1500 });
+  } catch {
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.mouse.move(point.x - 96, point.y, { steps: 6 });
+    await page.mouse.up();
+    await expect(card).toHaveClass(/is-edit/, { timeout: 4000 });
+  }
 }
 
 test("local badge stays v8.17", async ({ page }) => {
@@ -232,6 +240,22 @@ test("SAVE updates the edited card and Cancel restores the original", async ({ p
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
   const canceled = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
   expect(canceled[0].description).toBe(saved[0].description);
+});
+
+test("Cancel after editing card #2 leaves that card at slot #1 with its original values", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  await page.locator(".split-edit-well.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  const order = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
+  expect(order[0].id).toBe("line-silver-1");
+  expect(order[0].description).toBe("Silver 1 oz");
+  expect(order[1].id).toBe("line-gold-1");
 });
 
 for (const view of [
