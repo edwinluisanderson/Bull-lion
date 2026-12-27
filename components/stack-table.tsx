@@ -89,7 +89,7 @@ import {
   type CascadeSlot,
 } from "@/lib/stack-cascade";
 import { backspaceFlap, moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar } from "@/lib/flap-edit";
-import { commitDescription, detailLayout, cardMoneyRow, metalTone, type FlapSpan } from "@/lib/stack-face";
+import { commitDescription, cardRowLayout, cardMoneyRow, metalTone, type FlapSpan } from "@/lib/stack-face";
 import { freshCardSnaps } from "@/lib/stack-flips";
 import { STACK_LOWER_MS } from "@/lib/stack-motion";
 import { stackExport, type StackExportKind } from "@/lib/stack-export";
@@ -1463,7 +1463,7 @@ export function StackTable({
                   : (meltFace?.instant ?? false)
             : false;
           void introVersion;
-          const layout = line && !dropping ? detailLayout(line.weightLabel, line.description, undefined, linePurityLabel(line)) : null;
+          const layout = line && !dropping ? cardRowLayout(line.weightLabel, line.description, linePurityLabel(line)) : null;
           const detailText = layout?.row ?? "";
           const bottomText = dropping ? "" : (meltFace?.text ?? "");
           const holdFixed = (event: { preventDefault: () => void; stopPropagation: () => void }) => {

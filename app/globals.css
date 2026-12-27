@@ -8432,7 +8432,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 
 .desc-board-weight .flap-tile,
-.desc-board-gap .flap-tile {
+.desc-board-gap .flap-tile,
+.desc-board-purity .flap-tile {
   background: #b8964e;
   color: #1a120c;
 }
@@ -8440,12 +8441,15 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .desc-board-weight .flap-top,
 .desc-board-weight .flap-leaf,
 .desc-board-gap .flap-top,
-.desc-board-gap .flap-leaf {
+.desc-board-gap .flap-leaf,
+.desc-board-purity .flap-top,
+.desc-board-purity .flap-leaf {
   background: linear-gradient(180deg, #c4a45c, #b8964e);
 }
 
 .desc-board-weight .flap-bottom,
-.desc-board-gap .flap-bottom {
+.desc-board-gap .flap-bottom,
+.desc-board-purity .flap-bottom {
   background: linear-gradient(180deg, #b8964e, #ad8b44);
 }
 

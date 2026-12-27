@@ -18,6 +18,7 @@ import {
   editClimbMs,
   editFeedTiming,
   feedPlan,
+  compactPurityMark,
   layoutDescBoard,
   neighborCoversOriginal,
   openDescDraft,
@@ -28,6 +29,8 @@ import {
   typeDescDraft,
 } from "@/lib/edit-mode";
 import { updateLine } from "@/lib/stack-board";
+import { cardRowLayout } from "@/lib/stack-face";
+import { FLAP_OZ } from "@/lib/split-flap";
 import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -38,11 +41,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 13", () => {
+test("v8.17 preview badge uses round 14", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 13);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-13");
-  assert.equal(appVersionBadge("preview"), "v8.17-13");
+  assert.equal(PREVIEW_ROUND, 14);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-14");
+  assert.equal(appVersionBadge("preview"), "v8.17-14");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });
@@ -51,11 +54,13 @@ test("the calculator flop board is 14 flaps under the dyno tubes", () => {
   assert.equal(DESC_FLAP_COUNT, 14);
   assert.equal(DESC_FLAP_W, 19.7);
   assert.equal(DESC_FLAP_H, 26);
-  const layout = layoutDescBoard("1 oz", "GOLD EAGLE");
+  const layout = layoutDescBoard("1 oz", "GOLD BAR", "24k");
   assert.equal([...layout.row].length, 14);
-  assert.match(layout.row, /GOLD EAGLE/);
+  assert.match(layout.row, /GOLD BAR/);
   assert.ok(layout.weight.length >= 2);
-  assert.equal(layout.descriptionCap, 14 - [...layout.weight].length - 1);
+  assert.equal(layout.purity, "24K");
+  assert.equal(layout.gap, "");
+  assert.equal(layout.descriptionCap, 14 - [...layout.weight].length - [...layout.purity].length);
   assert.match(machine, /<CustomDescription/);
   assert.ok(machine.indexOf("<CustomDescription") > machine.indexOf("cabinet-gears"));
   assert.ok(machine.indexOf("<CustomDescription") > machine.indexOf("<PullBall"));
@@ -72,10 +77,10 @@ test("autofill follows the reels until the user types custom text", () => {
   assert.equal(open.custom, false);
   const live = syncDescDraft(open, "Silver");
   assert.equal(live.text, "SILVER");
-  const typed = typeDescDraft(live, "E", layoutDescBoard("1 oz", live.text).descriptionCap);
+  const typed = typeDescDraft(live, "E", layoutDescBoard("1 oz", live.text, "24k").descriptionCap);
   assert.equal(typed.custom, true);
   assert.equal(typed.text, "E");
-  const eagle = typeDescDraft(typed, "AGLE", layoutDescBoard("1 oz", typed.text).descriptionCap);
+  const eagle = typeDescDraft(typed, "AGLE", layoutDescBoard("1 oz", typed.text, "24k").descriptionCap);
   assert.equal(eagle.text, "EAGLE");
   const held = syncDescDraft(eagle, "Platinum");
   assert.equal(held.text, "EAGLE");
@@ -178,6 +183,36 @@ test("description board accepts Android input, change, and composition without a
   assert.match(board, /onCompositionEnd=\{onCompositionEnd\}/);
   assert.match(board, /pointer-events: auto|onPointerDown=\{tap\}/);
   assert.match(css, /\.desc-board-key \{[^}]*pointer-events:\s*auto/);
+});
+
+test("locked gold ends size the editable middle and drop the fineness dot", () => {
+  assert.equal(compactPurityMark(".999"), "999");
+  assert.equal(compactPurityMark(".925"), "925");
+  assert.equal(compactPurityMark("24k"), "24K");
+  assert.equal(compactPurityMark("9k"), "9K");
+  assert.equal(layoutDescBoard("1 oz", "SOVEREIGN", "24k").descriptionCap, 9);
+  assert.equal(layoutDescBoard("1 oz", "SOVEREIGN", "9k").descriptionCap, 10);
+  assert.equal(layoutDescBoard("10 oz", "SOVEREIGN", "24k").descriptionCap, 8);
+  assert.equal(layoutDescBoard("1 oz", "SOVEREIGN", ".999").descriptionCap, 9);
+  const ends = layoutDescBoard("1 oz", "SOVEREIGN", "24k");
+  assert.equal(ends.row, `1${FLAP_OZ}SOVEREIGN24K`);
+  assert.equal(ends.row.includes(" 24K"), false);
+  const card = cardRowLayout("1 oz", "SOVEREIGN", "24k");
+  assert.equal(card.description, "SOVEREIGN");
+  assert.equal(card.purity, "24K");
+  assert.equal(card.leadGap, null);
+  assert.equal(card.tailGap, null);
+  assert.equal(card.row, ends.row);
+  const short = cardRowLayout("1 oz", "GOLD 1", ".999");
+  assert.equal(short.description, "GOLD 1");
+  assert.equal(short.purity, "999");
+  assert.equal(short.row.endsWith("999"), true);
+  assert.equal(short.row.endsWith("999"), true);
+  assert.equal(short.descriptionSpan?.start, (short.weightSpan?.start ?? 0) + (short.weightSpan?.length ?? 0));
+  assert.equal(short.puritySpan?.start, (short.descriptionSpan?.start ?? 0) + (short.descriptionSpan?.length ?? 0));
+  assert.match(machine, /setDescDraft\(next\)/);
+  assert.match(machine, /if \(pullSerial === 0\) return;/);
+  assert.match(board, /desc-board-purity/);
 });
 
 test("edit climb duration scales with cards passed and stays capped", () => {

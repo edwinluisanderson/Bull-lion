@@ -28,6 +28,7 @@ export type DescBoardLayout = {
   gap: string;
   description: string;
   descriptionCap: number;
+  purity: string;
   row: string;
 };
 
@@ -137,14 +138,25 @@ export function backspaceDescDraft(draft: DescDraft): DescDraft {
   return { text, custom: text.length > 0 };
 }
 
-/** Weight slots, a gap, then the editable description, on 14 flaps. */
-export function layoutDescBoard(weightLabel: string, description: string, width = DESC_FLAP_COUNT): DescBoardLayout {
+/** Fineness marks drop the leading dot. Karat marks stay 24K, 9K, and the rest. */
+export function compactPurityMark(label: string): string {
+  const clean = flapText(label).replace(/\s+/g, "");
+  return clean.startsWith(".") ? clean.slice(1) : clean;
+}
+
+/** Locked weight on the left, locked purity on the right, editable flaps between. No spacer flaps. */
+export function layoutDescBoard(
+  weightLabel: string,
+  description: string,
+  purityLabel = "",
+  width = DESC_FLAP_COUNT,
+): DescBoardLayout {
   const weight = compactWeight(weightLabel);
-  const gap = weight ? " " : "";
-  const descriptionCap = Math.max(0, width - [...weight].length - [...gap].length);
+  const purity = compactPurityMark(purityLabel);
+  const descriptionCap = Math.max(0, width - [...weight].length - [...purity].length);
   const shown = [...flapText(description)].slice(0, descriptionCap).join("");
-  const row = padFlap(`${weight}${gap}${shown}`, width);
-  return { weight, gap, description: shown, descriptionCap, row };
+  const row = padFlap(`${weight}${shown.padEnd(descriptionCap, " ")}${purity}`, width);
+  return { weight, gap: "", description: shown, descriptionCap, purity, row };
 }
 
 export function feedPlan(fromIndex: number): EditFeedPhase[] {

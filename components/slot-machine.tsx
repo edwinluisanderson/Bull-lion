@@ -67,7 +67,7 @@ import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
-import { finePurityStop, purityAfterMetalLand } from "@/lib/purity-haggle";
+import { finePurityStop, purityAfterMetalLand, purityLabel } from "@/lib/purity-haggle";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -358,10 +358,27 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     setCountGuardHold(hold.holding);
   }, [spinToken]);
 
-  const liveDraft = metal ? syncDescDraft(descDraft, metal.name) : descDraft;
+  const purityMark = metal ? purityLabel(metal.symbol, purity) : "";
+  const liveDraft = useMemo(() => {
+    const descCap = layoutDescBoard(weight.face, descDraft.text, purityMark).descriptionCap;
+    const syncedDraft = metal ? syncDescDraft(descDraft, metal.name) : descDraft;
+    if (syncedDraft.custom && [...syncedDraft.text].length > descCap) {
+      return { text: [...syncedDraft.text].slice(0, descCap).join(""), custom: true };
+    }
+    return syncedDraft;
+  }, [descDraft, metal, purityMark, weight.face]);
   useEffect(() => {
     descDraftRef.current = liveDraft;
   }, [liveDraft]);
+
+  useEffect(() => {
+    if (pullSerial === 0) return;
+    const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
+    const next = openDescDraft(name);
+    descDraftRef.current = next;
+    setDescDraft(next);
+    setDescCursor(0);
+  }, [pullSerial]);
 
   useEffect(() => {
     const onSession = (event: Event) => {
@@ -644,6 +661,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
           <CustomDescription
             weightLabel={weight.face}
+            purityLabel={purityMark}
             draft={liveDraft.text ? liveDraft : openDescDraft(metal?.name ?? "Gold")}
             editing={editPhase === "editing"}
             cursor={descCursor}
@@ -651,7 +669,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             onMove={(index) => setDescCursor(index)}
             onType={(raw) => {
               const current = descDraftRef.current;
-              const cap = layoutDescBoard(weight.face, current.text).descriptionCap;
+              const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
               const next = typeDescDraft(current, raw, cap);
               descDraftRef.current = next;
               setDescDraft(next);
@@ -666,7 +684,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             }}
             onPaste={(raw) => {
               const current = descDraftRef.current;
-              const cap = layoutDescBoard(weight.face, current.text).descriptionCap;
+              const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
               const next = typeDescDraft(current, raw, cap);
               descDraftRef.current = next;
               setDescDraft(next);

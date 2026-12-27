@@ -12,6 +12,7 @@ import { cursorFromTap } from "@/lib/flap-edit";
 
 export function CustomDescription({
   weightLabel,
+  purityLabel,
   draft,
   editing,
   cursor,
@@ -22,6 +23,7 @@ export function CustomDescription({
   onPaste,
 }: {
   weightLabel: string;
+  purityLabel: string;
   draft: DescDraft;
   editing: boolean;
   cursor: number;
@@ -42,10 +44,10 @@ export function CustomDescription({
     });
   }
 
-  const layout = layoutDescBoard(weightLabel, draft.text);
+  const layout = layoutDescBoard(weightLabel, draft.text, purityLabel);
   const weightLen = [...layout.weight].length;
-  const gapLen = layout.gap ? 1 : 0;
-  const descStart = weightLen + gapLen;
+  const descStart = weightLen;
+  const descEnd = descStart + layout.descriptionCap;
 
   useEffect(() => {
     if (!editing) return;
@@ -57,7 +59,11 @@ export function CustomDescription({
     const raw = tile instanceof HTMLElement ? Number(tile.dataset.flapIndex) : Number.NaN;
     const rect = trough.getBoundingClientRect();
     const index = cursorFromTap(Number.isFinite(raw) ? raw : null, clientX - rect.left, rect.width, DESC_FLAP_COUNT);
-    const local = Math.max(0, index - descStart);
+    const local = Math.max(0, Math.min(Math.max(0, layout.descriptionCap - 1), index - descStart));
+    if (index < descStart || index >= descEnd) {
+      inputRef.current?.focus({ preventScroll: true });
+      return;
+    }
     if (document.activeElement === inputRef.current) onMove(local);
     else onActivate(local);
     inputRef.current?.focus({ preventScroll: true });
@@ -144,6 +150,9 @@ export function CustomDescription({
       data-desc-board=""
       data-custom={draft.custom ? "true" : "false"}
       data-desc-text={layout.description}
+      data-desc-weight={layout.weight}
+      data-desc-purity={layout.purity}
+      data-desc-cap={String(layout.descriptionCap)}
       aria-label="Customizable description"
     >
       <div className="desc-board-plate">
@@ -160,11 +169,6 @@ export function CustomDescription({
           <span className="desc-board-weight" data-locked="weight">
             <SplitFlap text={layout.weight} width={[...layout.weight].length || 1} instant />
           </span>
-          {layout.gap ? (
-            <span className="desc-board-gap" data-locked="gap">
-              <SplitFlap text=" " width={1} instant />
-            </span>
-          ) : null}
           <span className="desc-board-text" data-editable="description" data-cursor={cursor}>
             <SplitFlap
               text={layout.description}
@@ -173,6 +177,11 @@ export function CustomDescription({
               cursor={null}
             />
           </span>
+          {layout.purity ? (
+            <span className="desc-board-weight desc-board-purity" data-locked="purity">
+              <SplitFlap text={layout.purity} width={[...layout.purity].length} instant />
+            </span>
+          ) : null}
           <input
             ref={inputRef}
             className="desc-board-key"

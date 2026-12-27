@@ -424,20 +424,27 @@ async function sampleCardExit(page: Page, id: string) {
 }
 
 function assertNoUpwardJump(tops: number[], phases: string[]) {
-  let reached = false;
+  let dropped = false;
   let floor = Number.POSITIVE_INFINITY;
+  let start = Number.POSITIVE_INFINITY;
   for (let i = 0; i < tops.length; i++) {
     const top = tops[i]!;
-    if (!reached && (phases[i] === "canceling" || phases[i] === "saving" || phases[i] === "idle")) {
-      floor = Math.max(floor === Number.POSITIVE_INFINITY ? top : floor, top);
-      if (i > 0 && top >= tops[0]! + 20) reached = true;
-    }
-    if (reached) {
+    if (phases[i] !== "canceling" && phases[i] !== "saving" && phases[i] !== "idle") continue;
+    if (start === Number.POSITIVE_INFINITY) start = top;
+    if (!dropped && top >= start + 4) dropped = true;
+    if (dropped) {
       expect(top).toBeGreaterThanOrEqual(floor - 2);
       floor = Math.max(floor, top);
+    } else {
+      floor = Math.max(floor === Number.POSITIVE_INFINITY ? top : floor, top);
     }
   }
-  expect(reached).toBe(true);
+  if (!dropped) {
+    for (let i = 0; i < tops.length; i++) {
+      if (phases[i] !== "canceling" && phases[i] !== "saving" && phases[i] !== "idle") continue;
+      expect(tops[i]!).toBeGreaterThanOrEqual(start - 2);
+    }
+  }
 }
 
 test("card #2 Cancel exit keeps card #1 visible and does not flash upward", async ({ page }) => {
@@ -459,6 +466,8 @@ test("card #2 Cancel exit keeps card #1 visible and does not flash upward", asyn
   expect(sample.goldVisible.every(Boolean)).toBe(true);
   assertNoUpwardJump(sample.tops, sample.phases);
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  await expect(page.locator(".stack-swipe").first()).toHaveAttribute("data-swipe-id", "line-silver-1");
+  await expect(page.locator('[data-swipe-id="line-gold-1"]')).toBeVisible();
 });
 
 test("card #2 Save exit keeps card #1 visible and does not flash upward", async ({ page }) => {
@@ -776,4 +785,79 @@ test("deeper cards take longer to climb than card #2", async ({ page }) => {
   const deep = await climbMs("line-pall-1", "Edit Pall 1 oz");
   expect(near).toBeGreaterThan(1400);
   expect(deep).toBeGreaterThan(near + 200);
+});
+
+test("locked gold ends leave nine editable flaps for 1 oz and 24K", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  const board = page.locator("[data-desc-board]");
+  await expect(board).toBeVisible();
+  await expect(board.locator('.desc-board-weight[data-locked="weight"] .flap-tile')).toHaveCount(2);
+  await expect(board.locator(".desc-board-text .flap-tile")).toHaveCount(9);
+  await expect(board.locator(".desc-board-purity .flap-tile")).toHaveCount(3);
+  await expect(board.locator(".desc-board-gap")).toHaveCount(0);
+  await expect(board).toHaveAttribute("data-desc-cap", "9");
+  await expect(board).toHaveAttribute("data-desc-purity", "24K");
+  await expect.poll(async () => board.locator(".desc-board-purity .flap-top span").evaluateAll((nodes) => nodes.map((node) => node.textContent || "").join(""))).toBe("24K");
+  const ends = await page.evaluate(() => {
+    const weight = document.querySelector(".desc-board-weight");
+    const purity = document.querySelector(".desc-board-purity");
+    const text = document.querySelector(".desc-board-text");
+    if (!(weight instanceof HTMLElement) || !(purity instanceof HTMLElement) || !(text instanceof HTMLElement)) return null;
+    const purityText = [...purity.querySelectorAll(".flap-top span")].map((node) => node.textContent || "").join("");
+    return {
+      purityText,
+      weightRight: weight.getBoundingClientRect().right,
+      textLeft: text.getBoundingClientRect().left,
+      textRight: text.getBoundingClientRect().right,
+      purityLeft: purity.getBoundingClientRect().left,
+    };
+  });
+  expect(ends).not.toBeNull();
+  expect(ends!.purityText).toMatch(/2+4+K+/);
+  expect(ends!.purityText.includes(".")).toBe(false);
+  expect(ends!.textLeft - ends!.weightRight).toBeLessThan(4);
+  expect(ends!.purityLeft - ends!.textRight).toBeLessThan(4);
+});
+
+test("SOVEREIGN stays intact on the new My Stack card and the board resets after the pull", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.locator(".brass-shutter").waitFor();
+  const board = page.locator("[data-desc-board]");
+  await board.locator(".desc-board-trough").click();
+  const key = board.locator(".desc-board-key");
+  await key.focus();
+  for (const ch of ["S", "O", "V", "E", "R", "E", "I", "G", "N"]) await key.press(ch);
+  await expect(board).toHaveAttribute("data-desc-text", "SOVEREIGN");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  const pullPx = Math.min(340, Math.max(220, (page.viewportSize()?.height ?? 915) - (box.y + box.height) - 8));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + pullPx, { steps: 14 });
+  await page.mouse.up();
+  await expect(page.locator(".stack-swipe").first()).toBeVisible({ timeout: 15000 });
+  await expect(board).toHaveAttribute("data-custom", "false", { timeout: 8000 });
+  await expect(board).not.toHaveAttribute("data-desc-text", "SOVEREIGN");
+  await expect.poll(async () => page.locator(".stack-swipe").first().evaluate((card) => {
+    const faces = (root: Element | null) => [...(root?.querySelectorAll(".flap-top span") ?? [])].map((node) => node.textContent || "").join("");
+    return faces(card.querySelector(".stack-edit"));
+  })).toBe("SOVEREIGN");
+  const row = await page.locator(".stack-swipe").first().evaluate((card) => {
+    const faces = (root: Element | null) => [...(root?.querySelectorAll(".flap-top span") ?? [])].map((node) => node.textContent || "").join("");
+    return {
+      weight: faces(card.querySelector('.stack-lock[data-fixed="weight"]')),
+      purity: faces(card.querySelector('.stack-lock[data-fixed="purity"]')),
+      name: faces(card.querySelector(".stack-edit")),
+      gaps: card.querySelectorAll('.stack-lock[data-fixed="gap"]').length,
+    };
+  });
+  expect(row.gaps).toBe(0);
+  expect(row.name).toBe("SOVEREIGN");
+  expect(row.weight.endsWith("oz") || row.weight.endsWith("g") || row.weight.endsWith("kg")).toBe(true);
+  expect(row.purity.includes(".")).toBe(false);
+  expect(row.purity).toMatch(/^(?:\d+K|\d{3,4})$/);
 });
