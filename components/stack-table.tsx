@@ -162,6 +162,7 @@ export function StackTable({
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [feed, setFeed] = useState<EditSession | null>(null);
+  const [feedGeom, setFeedGeom] = useState({ rise: 0, pitch: 80, dockLift: 8 });
   const feedRef = useRef<EditSession | null>(null);
   const feedTimers = useRef<number[]>([]);
   const descTextRef = useRef(descText);
@@ -761,12 +762,16 @@ export function StackTable({
       delete root.dataset.editMode;
       delete root.dataset.editPhase;
       delete root.dataset.quillHeld;
+      delete root.dataset.quillSeen;
       window.dispatchEvent(new CustomEvent("bull-lion-edit-session", { detail: null }));
       return;
     }
     root.dataset.editMode = next.phase === "idle" ? "0" : "1";
     root.dataset.editPhase = next.phase;
-    if (quillHeldUntilCovered(next.fromIndex, next.phase)) root.dataset.quillHeld = "1";
+    if (quillHeldUntilCovered(next.fromIndex, next.phase)) {
+      root.dataset.quillHeld = "1";
+      root.dataset.quillSeen = "1";
+    } else delete root.dataset.quillHeld;
     const line = linesRef.current.find((entry) => entry.id === next.id) ?? null;
     window.dispatchEvent(new CustomEvent("bull-lion-edit-session", { detail: { ...next, line } }));
   }
@@ -782,6 +787,16 @@ export function StackTable({
       phase: "pop",
       originalDescription: line.description,
     };
+    const cards = [...(boardRef.current?.querySelectorAll<HTMLElement>(".stack-swipe") ?? [])];
+    const first = cards[0]?.getBoundingClientRect();
+    const edited = cards[fromIndex]?.getBoundingClientRect();
+    const head = headRef.current?.getBoundingClientRect();
+    const pitch = cards[1] && first ? cards[1].getBoundingClientRect().top - first.top : (first?.height ?? 72) + 8;
+    setFeedGeom({
+      rise: first && edited ? first.top - edited.top : 0,
+      pitch,
+      dockLift: head && first ? Math.max(0, first.top - head.bottom) : 8,
+    });
     publishFeed(start);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const plan = feedPlan(fromIndex).filter((phase) => phase !== "pop");
@@ -793,7 +808,12 @@ export function StackTable({
         if (phase === "seat") playSeatClick();
         if (phase === "tuck") {
           const head = headRef.current;
-          if (head) scrollPageTo(Math.max(0, head.getBoundingClientRect().top + window.scrollY - 8), reduced ? 0 : 420);
+          if (head) {
+            const top = head.getBoundingClientRect().top;
+            if (top < 0 || top > window.innerHeight - 48) {
+              scrollPageTo(Math.max(0, top + window.scrollY - 8), reduced ? 0 : 420);
+            }
+          }
         }
         publishFeed({ ...current, phase });
       }, wait);
@@ -1178,6 +1198,7 @@ export function StackTable({
 
   function onReorderStart(id: string, clientY: number) {
     if (reorderRef.current || shiftRef.current || coverRef.current) return;
+    if (feedRef.current) finishFeed();
     const rows = linesRef.current;
     const from = rows.findIndex((line) => line.id === id);
     if (from < 0) return;
@@ -1332,7 +1353,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
@@ -1469,7 +1490,7 @@ export function StackTable({
               label={line?.description ?? "entry"}
               open={line != null && openId === line.id}
               locked={deleteRowLocked(shift !== null, blank, cover?.id ?? null, line?.id ?? null)}
-              canReorder={line != null && shift == null && cover == null && reorder == null && feed == null}
+              canReorder={line != null && shift == null && cover == null && reorder == null && (feed == null || feed.id !== line.id)}
               reordering={reorder != null}
               reorderShift={neighborShift}
               reorderRole={moving == null ? (holeCard ? "hole" : "idle") : moving.settling ? "settling" : "lifted"}
@@ -1483,11 +1504,13 @@ export function StackTable({
               onReorderCancel={onReorderCancel}
               feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
               holdQuill={!!feed && !!line && line.id === feed.id && quillHeldUntilCovered(feed.fromIndex, feed.phase)}
-              feedShift={
-                feed && line && feed.fromIndex > 0 && index < feed.fromIndex && neighborCoversOriginal(feed.fromIndex, feed.phase)
-                  ? 66
-                  : feed && line && line.id === feed.id && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock")
-                    ? -Math.max(0, feed.fromIndex) * 66
+              waitWell={!!feed && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
+              feedShift={0}
+              faceShift={
+                feed && line && line.id === feed.id && feed.fromIndex > 0 && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock" || feed.phase === "seat" || feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling")
+                  ? feedGeom.rise
+                  : feed && index === 0 && feed.fromIndex > 0 && neighborCoversOriginal(feed.fromIndex, feed.phase)
+                    ? feedGeom.pitch
                     : 0
               }
               onBeginEdit={beginEdit}

@@ -122,7 +122,9 @@ export function SwipeCard({
   onReorderCancel,
   feedPhase = "idle",
   holdQuill = false,
+  waitWell = false,
   feedShift = 0,
+  faceShift = 0,
   onBeginEdit,
   onCancelEdit,
   children,
@@ -147,7 +149,9 @@ export function SwipeCard({
   onReorderCancel?: (id: string) => void;
   feedPhase?: EditFeedPhase;
   holdQuill?: boolean;
+  waitWell?: boolean;
   feedShift?: number;
+  faceShift?: number;
   onBeginEdit?: (id: string) => void;
   onCancelEdit?: (id: string) => void;
   /** "arm" readies the slot, "over" pulls the rows up across it, "front" paints a row above it. */
@@ -586,15 +590,16 @@ export function SwipeCard({
       return;
     }
     if (mode !== "swipe") {
-      if ((open || editOpen) && mode === "pending") {
+      const heldClose = !!cardRef.current?.classList.contains("is-edit-closing") && Math.abs(state.offset) > 0.5;
+      if ((open || editOpen || heldClose) && mode === "pending") {
         const card = cardRef.current;
         const face = faceRef.current;
         const ease = !reduced();
-        if (editOpen) springSide.current = "edit";
+        if (editOpen || heldClose) springSide.current = "edit";
         if (card && face && ease) {
           springing.current = true;
           card.classList.add("is-raised");
-          if (editOpen) card.classList.add("is-edit", "is-edit-closing");
+          if (editOpen || heldClose) card.classList.add("is-edit", "is-edit-closing");
           card.classList.remove("is-edit-locked");
           card.dataset.alarm = "off";
           face.style.transition = "transform 160ms ease-out";
@@ -747,15 +752,25 @@ export function SwipeCard({
     const side = revealRef.current;
     replaySettle.current = true;
     releaseGestureClick();
-    if (closing) {
+    let heldClose = 0;
+    if (closing || event.currentTarget.classList.contains("is-edit-closing")) {
       const face = faceRef.current;
       const tx = face ? new DOMMatrix(getComputedStyle(face).transform).m41 : 0;
       if (tx >= 0) {
         setClosing(false);
         event.currentTarget.classList.remove("is-edit-closing");
+      } else {
+        heldClose = tx;
+        if (face) {
+          face.style.transition = "none";
+          face.style.transform = `translateX(${tx}px)`;
+        }
+        event.currentTarget.style.setProperty("--swipe", `${tx}px`);
+        setOffset(tx);
+        setDragging(true);
       }
     }
-    phase.current = freshLockDrag(open ? side : editOpen ? -side : 0);
+    phase.current = freshLockDrag(open ? side : editOpen ? -side : heldClose);
     const node = event.currentTarget;
     try {
       node.setPointerCapture(event.pointerId);
@@ -769,11 +784,11 @@ export function SwipeCard({
       side: open ? "delete" : editOpen ? "edit" : "closed",
       startX: event.clientX,
       startY: event.clientY,
-      origin: open ? side : editOpen ? -side : 0,
+      origin: open ? side : editOpen ? -side : heldClose,
       lastX: event.clientX,
       lastT: event.timeStamp,
       velocity: 0,
-      offset: open ? side : editOpen ? -side : 0,
+      offset: open ? side : editOpen ? -side : heldClose,
       endedAt: drag.current.endedAt,
       node,
     };
@@ -1117,7 +1132,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${Math.abs(liveSwipe) > 0.5 || editOpen || editMode || leaving || closing ? " is-raised" : ""}${editing ? " is-edit" : ""}${editMode || feedPhase !== "idle" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
+      className={`stack-swipe${Math.abs(liveSwipe) > 0.5 || editOpen || editMode || leaving || closing ? " is-raised" : ""}${editing ? " is-edit" : ""}${editMode || feedPhase !== "idle" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${waitWell ? " is-wait-well" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
@@ -1145,6 +1160,7 @@ export function SwipeCard({
         ["--drag-x" as string]: `${reorderDragX}px`,
         ["--slot-shift" as string]: `${reorderShift}px`,
         ["--feed-shift" as string]: `${feedShift}px`,
+        ["--face-shift" as string]: `${faceShift}px`,
         ["--cover" as string]: cover === "arm" || cover === "over" ? `${coverShift}px` : undefined,
         ["--reel" as string]: shell ? `${shell.lift && shell.lift > 0 ? shell.lift + shell.height : shell.height}px` : undefined,
         ["--lift" as string]: shell ? `${shell.lift ?? 0}px` : undefined,
@@ -1170,7 +1186,7 @@ export function SwipeCard({
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              if (editModeRef.current || editMode || feedPhase !== "idle") {
+              if (waitWell || editModeRef.current || editMode || feedPhase !== "idle") {
                 onCancelEdit?.(id);
                 closeEditWell();
                 return;

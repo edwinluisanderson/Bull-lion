@@ -72,9 +72,17 @@ test("the 14-flap description board sits under the dyno tubes and autofills unti
 
   await expect(board).toHaveAttribute("data-custom", "false");
   await board.locator(".desc-board-trough").click();
-  await board.locator(".desc-board-key").focus();
-  await page.keyboard.type("EAGLE");
+  const key = board.locator(".desc-board-key");
+  await key.focus();
+  for (const ch of ["E", "A", "G", "L", "E"]) await key.press(ch);
   await expect(board).toHaveAttribute("data-custom", "true");
+  await expect(board).toHaveAttribute("data-desc-text", "EAGLE");
+  for (let i = 0; i < 8; i += 1) {
+    if ((await board.getAttribute("data-custom")) === "false") break;
+    await key.press("Backspace");
+  }
+  await expect(board).toHaveAttribute("data-custom", "false");
+  await expect(board).toHaveAttribute("data-desc-text", "GOLD");
 });
 
 for (const view of [
@@ -115,25 +123,48 @@ test("swipe-left reveals the Edit Quill and resting cards stay untappable", asyn
   await expect(page.getByRole("button", { name: "Edit Gold 1 oz" })).toBeVisible();
 });
 
-test("Edit reverse-feeds the card, holds the original quill, then docks Pack-Ice Edit Mode", async ({ page }) => {
-  await seedStack(page);
-  await page.goto("/");
-  await page.locator(".stack-swipe").nth(1).waitFor();
-  const silver = page.locator('[data-swipe-id="line-silver-1"]');
-  await swipeEdit(page, silver);
-  const silverEdit = silver.getByRole("button", { name: "Edit Silver 1 oz" });
-  await expect(silverEdit).toBeVisible();
-  await silverEdit.click();
-  await expect(page.locator("html")).toHaveAttribute("data-quill-held", "1");
-  await expect(silver.locator(".stack-swipe-edit")).toBeVisible();
-  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", /pop|drift|shuffle|dock|seat|tuck|editing/);
-  await expect(page.locator("html")).toHaveAttribute("data-edit-mode", "1");
-  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
-  await expect(page.locator(".cabinet")).not.toHaveAttribute("data-edit-phase", "idle");
-  await expect(page.locator(".pull-ball")).toHaveAttribute("data-save", "true");
-  await expect(page.locator(".save-word")).toHaveText("SAVE");
-  await expect(page.locator("[data-desc-board]")).toHaveClass(/is-editing/);
-});
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`card #2 reverse-feed docks slot #1 flush and covers the original quill at ${view.width}x${view.height}`, async ({ page }) => {
+    await page.setViewportSize(view);
+    await seedStack(page);
+    await page.goto("/");
+    await page.locator(".stack-swipe").nth(1).waitFor();
+    const silver = page.locator('[data-swipe-id="line-silver-1"]');
+    await swipeEdit(page, silver);
+    const silverEdit = silver.getByRole("button", { name: "Edit Silver 1 oz" });
+    await expect(silverEdit).toBeVisible();
+    await silverEdit.click();
+    await expect(page.locator("html")).toHaveAttribute("data-quill-seen", "1");
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+    await expect(page.locator("html")).not.toHaveAttribute("data-quill-held", "1");
+    await expect(silver.locator(".stack-swipe-edit")).toBeHidden();
+    const dock = await page.evaluate(() => {
+      const head = document.querySelector(".split-stack-head");
+      const first = document.querySelector(".stack-swipe");
+      const firstWell = first?.querySelector(".mock-slot");
+      const firstQuill = first?.querySelector(".stack-swipe-edit");
+      if (!(head instanceof HTMLElement) || !(first instanceof HTMLElement)) return null;
+      return {
+        gap: first.getBoundingClientRect().top - head.getBoundingClientRect().bottom,
+        wait: first.classList.contains("is-wait-well"),
+        well: firstWell instanceof HTMLElement ? getComputedStyle(firstWell).display : "none",
+        quill: firstQuill instanceof HTMLElement ? getComputedStyle(firstQuill).display : "none",
+      };
+    });
+    expect(dock).not.toBeNull();
+    expect(Math.abs(dock!.gap)).toBeLessThan(3);
+    expect(dock!.wait).toBe(true);
+    expect(dock!.well).toBe("block");
+    expect(dock!.quill).toBe("block");
+    await expect(page.locator(".cabinet")).not.toHaveAttribute("data-edit-phase", "idle");
+    await expect(page.locator(".pull-ball")).toHaveAttribute("data-save", "true");
+    await expect(page.locator(".save-word")).toHaveText("SAVE");
+    await expect(page.locator("[data-desc-board]")).toHaveClass(/is-editing/);
+  });
+}
 
 test("SAVE updates the edited card and Cancel restores the original", async ({ page }) => {
   await seedStack(page);
@@ -170,7 +201,7 @@ test("SAVE updates the edited card and Cancel restores the original", async ({ p
   await swipeEdit(page, edited);
   await edited.locator(".stack-swipe-edit").click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
-  await page.locator(".stack-swipe.is-feed-editing .stack-swipe-edit, .stack-swipe.is-edit-mode .stack-swipe-edit").first().click();
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click({ force: true });
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
   const canceled = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
   expect(canceled[0].description).toBe(saved[0].description);

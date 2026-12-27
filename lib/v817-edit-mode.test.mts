@@ -36,11 +36,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 1", () => {
+test("v8.17 preview badge uses round 2", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 1);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-1");
-  assert.equal(appVersionBadge("preview"), "v8.17-1");
+  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-2");
+  assert.equal(appVersionBadge("preview"), "v8.17-2");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });
@@ -72,12 +72,19 @@ test("autofill follows the reels until the user types custom text", () => {
   assert.equal(live.text, "SILVER");
   const typed = typeDescDraft(live, "E", layoutDescBoard("1 oz", live.text).descriptionCap);
   assert.equal(typed.custom, true);
-  const held = syncDescDraft(typed, "Platinum");
-  assert.equal(held.text, typed.text);
+  assert.equal(typed.text, "E");
+  const eagle = typeDescDraft(typed, "AGLE", layoutDescBoard("1 oz", typed.text).descriptionCap);
+  assert.equal(eagle.text, "EAGLE");
+  const held = syncDescDraft(eagle, "Platinum");
+  assert.equal(held.text, "EAGLE");
   assert.equal(held.custom, true);
   assert.equal(autofillDescription("Gold"), "GOLD");
   const cleared = backspaceDescDraft(replaceDescDraft("AU", true));
   assert.equal(cleared.text, "A");
+  const emptied = backspaceDescDraft(replaceDescDraft("A", true));
+  assert.equal(emptied.text, "");
+  assert.equal(emptied.custom, false);
+  assert.equal(syncDescDraft(emptied, "Gold").text, "GOLD");
   assert.equal(saveDescription("GOLD EAGLE", "Gold 1 oz"), "GOLD EAGLE");
 });
 

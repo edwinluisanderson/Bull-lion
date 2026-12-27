@@ -8359,28 +8359,32 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 
 .stack-swipe.is-quill-held .mock-slot .qz > .stack-swipe-edit.is-flush,
-.stack-swipe.is-feed .mock-slot .qz > .stack-swipe-edit.is-flush {
+.stack-swipe.is-wait-well .mock-slot .qz > .stack-swipe-edit.is-flush {
   visibility: visible !important;
   display: block !important;
   pointer-events: auto;
 }
 
 .stack-swipe.is-quill-held .qb-flush .qb-cut,
-.stack-swipe.is-feed-editing .qb-flush .qb-cut {
+.stack-swipe.is-wait-well .qb-flush .qb-cut {
   display: block;
 }
 
-.split-stack.is-edit-feed .stack-swipe {
-  transition: transform 360ms ease, margin-top 420ms ease;
-  transform: translateY(var(--feed-shift, 0px));
+.split-stack.is-edit-feed .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe:first-child .stack-swipe-window {
+  transition: transform 360ms ease;
+  transform: translateY(var(--face-shift, 0px));
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed-pop .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-edit-mode.is-feed-pop .stack-swipe-window {
+  transform: translateY(calc(-100% - 10px)) scale(1.02);
 }
 
 .split-stack.is-chains-docked .split-rows {
   margin-top: 0;
-}
-
-.split-stack.is-chains-docked .stack-swipe:first-child {
-  margin-top: 0;
+  transform: translateY(calc(-1 * var(--dock-lift, 8px)));
+  transition: transform 420ms ease;
 }
 
 .split-stack.is-chains-docked .stack-swipe:first-child .mock-link {
@@ -8388,29 +8392,43 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   opacity: 0;
 }
 
+.stack-swipe.is-feed-seat .stack-swipe-window {
+  transform: translateY(var(--face-shift, 0px)) scale(1);
+}
+
 .stack-swipe.is-feed-tuck .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window,
 .stack-card.is-edit-tucked {
-  transform: translateY(calc(-100% - 18px));
+  transform: translateY(calc(var(--face-shift, 0px) - 100% - 18px));
   opacity: 0.02;
 }
 
-.stack-swipe.is-feed-editing .mock-slot,
+.stack-swipe.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-editing .stack-swipe-window,
+.stack-swipe.is-wait-well .stack-swipe-window {
+  pointer-events: none;
+}
+
+.stack-swipe.is-wait-well .stack-swipe-edit,
+.stack-swipe.is-wait-well .mock-slot,
 .split-stack.is-feed-editing .stack-swipe:first-child .mock-slot {
   display: block;
   inset: var(--pw);
+  z-index: 8;
   box-shadow:
     0 0 10px color-mix(in srgb, var(--pack-ice) 70%, transparent),
     inset 0 0 12px color-mix(in srgb, var(--pack-ice-pale) 40%, transparent);
 }
 
-.stack-swipe.is-feed-editing .qb-quill,
+.stack-swipe.is-wait-well .qb-quill,
 .split-stack.is-feed-editing .stack-swipe:first-child .qb-quill {
   filter: hue-rotate(160deg) saturate(1.4) brightness(1.15);
 }
 
-.stack-swipe.is-feed-seat .stack-swipe-window {
-  transform: translateY(0) scale(1);
+.stack-swipe.is-feed:not(.is-quill-held):not(.is-wait-well) .mock-slot .qz > .stack-swipe-edit.is-flush {
+  visibility: hidden !important;
+  display: none !important;
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

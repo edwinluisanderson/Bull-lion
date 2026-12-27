@@ -66,6 +66,7 @@ export function CustomDescription({
       className={`desc-board${editing ? " is-editing" : ""}${draft.custom ? " is-custom" : ""}`}
       data-desc-board=""
       data-custom={draft.custom ? "true" : "false"}
+      data-desc-text={layout.description}
       aria-label="Customizable description"
     >
       <div className="desc-board-plate">

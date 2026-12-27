@@ -51,7 +51,7 @@ export type EditSession = {
 };
 
 export const EDIT_FEED_MS: Record<Exclude<EditFeedPhase, "idle" | "editing">, number> = {
-  pop: 280,
+  pop: 2500,
   drift: 320,
   shuffle: 360,
   dock: 420,
@@ -79,7 +79,8 @@ export function syncDescDraft(draft: DescDraft, metalName: string): DescDraft {
 export function typeDescDraft(draft: DescDraft, raw: string, cap: number): DescDraft {
   const incoming = flapText(raw);
   if (!incoming) return draft;
-  const next = `${flapText(draft.text)}${incoming}`.slice(0, Math.max(0, cap));
+  const base = draft.custom ? flapText(draft.text) : "";
+  const next = `${base}${incoming}`.slice(0, Math.max(0, cap));
   return { text: next.replace(/ +$/g, ""), custom: true };
 }
 
@@ -90,7 +91,8 @@ export function replaceDescDraft(text: string, custom = true): DescDraft {
 export function backspaceDescDraft(draft: DescDraft): DescDraft {
   const chars = [...flapText(draft.text)];
   chars.pop();
-  return { text: chars.join("").replace(/ +$/g, ""), custom: true };
+  const text = chars.join("").replace(/ +$/g, "");
+  return { text, custom: text.length > 0 };
 }
 
 /** Weight slots, a gap, then the editable description, on 14 flaps. */

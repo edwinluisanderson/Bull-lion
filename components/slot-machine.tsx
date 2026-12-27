@@ -122,6 +122,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const pullHold = useRef(IDLE_COUNT_GUARD);
   const lastPull = useRef(0);
   const [descDraft, setDescDraft] = useState<DescDraft>({ text: "", custom: false });
+  const descDraftRef = useRef<DescDraft>({ text: "", custom: false });
   const [descCursor, setDescCursor] = useState(0);
   const [editPhase, setEditPhase] = useState<EditFeedPhase>("idle");
   const [reverseToken, setReverseToken] = useState(0);
@@ -358,6 +359,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   }, [spinToken]);
 
   const liveDraft = metal ? syncDescDraft(descDraft, metal.name) : descDraft;
+  useEffect(() => {
+    descDraftRef.current = liveDraft;
+  }, [liveDraft]);
 
   useEffect(() => {
     const onSession = (event: Event) => {
@@ -375,7 +379,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         setReverseWeight(weightAt);
         setReverseCount(countAt);
         setReverseToken((token) => token + 1);
-        setDescDraft(replaceDescDraft(detail.line.description, true));
+        const loaded = replaceDescDraft(detail.line.description, true);
+        descDraftRef.current = loaded;
+        setDescDraft(loaded);
       }
     };
     window.addEventListener("bull-lion-edit-session", onSession);
@@ -638,17 +644,26 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             onActivate={(index) => setDescCursor(index)}
             onMove={(index) => setDescCursor(index)}
             onType={(raw) => {
-              const cap = layoutDescBoard(weight.face, liveDraft.text).descriptionCap;
-              setDescDraft(typeDescDraft(liveDraft, raw, cap));
-              setDescCursor((current) => Math.min(cap - 1, current + 1));
+              const current = descDraftRef.current;
+              const cap = layoutDescBoard(weight.face, current.text).descriptionCap;
+              const next = typeDescDraft(current, raw, cap);
+              descDraftRef.current = next;
+              setDescDraft(next);
+              setDescCursor((cursor) => Math.min(cap - 1, cursor + 1));
             }}
             onBackspace={() => {
-              setDescDraft(backspaceDescDraft(liveDraft));
-              setDescCursor((current) => Math.max(0, current - 1));
+              const stepped = backspaceDescDraft(descDraftRef.current);
+              const next = stepped.text ? stepped : openDescDraft(metal?.name ?? "Gold");
+              descDraftRef.current = next;
+              setDescDraft(next);
+              setDescCursor((cursor) => Math.max(0, cursor - 1));
             }}
             onPaste={(raw) => {
-              const cap = layoutDescBoard(weight.face, liveDraft.text).descriptionCap;
-              setDescDraft(typeDescDraft({ text: liveDraft.text, custom: true }, raw, cap));
+              const current = descDraftRef.current;
+              const cap = layoutDescBoard(weight.face, current.text).descriptionCap;
+              const next = typeDescDraft(current, raw, cap);
+              descDraftRef.current = next;
+              setDescDraft(next);
             }}
           />
 
