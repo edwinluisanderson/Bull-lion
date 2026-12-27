@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, type ChangeEvent, type CompositionEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { SplitFlap } from "@/components/split-flap";
 import {
@@ -32,14 +32,16 @@ export function CustomDescription({
   onPaste: (raw: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const swallowed = useRef(false);
+  const echo = useRef(false);
+  const composing = useRef(false);
 
-  function markSwallowed() {
-    swallowed.current = true;
+  function markEcho() {
+    echo.current = true;
     queueMicrotask(() => {
-      swallowed.current = false;
+      echo.current = false;
     });
   }
+
   const layout = layoutDescBoard(weightLabel, draft.text);
   const weightLen = [...layout.weight].length;
   const gapLen = layout.gap ? 1 : 0;
@@ -50,15 +52,90 @@ export function CustomDescription({
     inputRef.current?.focus({ preventScroll: true });
   }, [editing]);
 
-  function tap(event: ReactPointerEvent<HTMLDivElement>) {
-    const tile = event.target instanceof Element ? event.target.closest("[data-flap-index]") : null;
+  function placeCursor(clientX: number, target: EventTarget | null, trough: HTMLElement) {
+    const tile = target instanceof Element ? target.closest("[data-flap-index]") : null;
     const raw = tile instanceof HTMLElement ? Number(tile.dataset.flapIndex) : Number.NaN;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const index = cursorFromTap(Number.isFinite(raw) ? raw : null, event.clientX - rect.left, rect.width, DESC_FLAP_COUNT);
+    const rect = trough.getBoundingClientRect();
+    const index = cursorFromTap(Number.isFinite(raw) ? raw : null, clientX - rect.left, rect.width, DESC_FLAP_COUNT);
     const local = Math.max(0, index - descStart);
     if (document.activeElement === inputRef.current) onMove(local);
     else onActivate(local);
     inputRef.current?.focus({ preventScroll: true });
+  }
+
+  function tap(event: ReactPointerEvent<HTMLElement>) {
+    const trough = event.currentTarget.closest(".desc-board-trough");
+    if (!(trough instanceof HTMLElement)) return;
+    placeCursor(event.clientX, event.target, trough);
+  }
+
+  function takeTyped(raw: string, field: HTMLInputElement) {
+    field.value = "";
+    if (!raw || composing.current) return;
+    onType(raw);
+    markEcho();
+  }
+
+  function takeDelete(field: HTMLInputElement) {
+    field.value = "";
+    onBackspace();
+    markEcho();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Backspace" || event.key === "Delete") {
+      event.preventDefault();
+      takeDelete(event.currentTarget);
+      return;
+    }
+    if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      takeTyped(event.key, event.currentTarget);
+    }
+  }
+
+  function onBeforeInput(event: FormEvent<HTMLInputElement>) {
+    const native = event.nativeEvent as InputEvent;
+    if (native.inputType === "insertText" || native.inputType === "insertCompositionText") {
+      event.preventDefault();
+      if (echo.current) {
+        event.currentTarget.value = "";
+        return;
+      }
+      takeTyped(native.data ?? "", event.currentTarget);
+      return;
+    }
+    if (native.inputType === "deleteContentBackward" || native.inputType === "deleteContentForward") {
+      event.preventDefault();
+      if (echo.current) {
+        event.currentTarget.value = "";
+        return;
+      }
+      takeDelete(event.currentTarget);
+    }
+  }
+
+  function onInput(event: FormEvent<HTMLInputElement> | ChangeEvent<HTMLInputElement>) {
+    const field = event.currentTarget;
+    const native = event.nativeEvent as InputEvent;
+    if (echo.current) {
+      field.value = "";
+      return;
+    }
+    if (native.inputType === "deleteContentBackward" || native.inputType === "deleteContentForward") {
+      takeDelete(field);
+      return;
+    }
+    takeTyped(field.value, field);
+  }
+
+  function onCompositionEnd(event: CompositionEvent<HTMLInputElement>) {
+    composing.current = false;
+    if (echo.current) {
+      event.currentTarget.value = "";
+      return;
+    }
+    takeTyped(event.data || event.currentTarget.value, event.currentTarget);
   }
 
   return (
@@ -106,43 +183,23 @@ export function CustomDescription({
             spellCheck={false}
             enterKeyHint="done"
             inputMode="text"
+            onPointerDown={tap}
+            onClick={(event) => {
+              const trough = event.currentTarget.closest(".desc-board-trough");
+              if (trough instanceof HTMLElement) placeCursor(event.clientX, event.target, trough);
+            }}
             onPaste={(event) => {
               event.preventDefault();
               onPaste(event.clipboardData.getData("text"));
             }}
-            onBeforeInput={(event) => {
-              const native = event.nativeEvent as InputEvent;
-              if (native.inputType === "insertText" || native.inputType === "insertCompositionText") {
-                event.preventDefault();
-                if (swallowed.current) return;
-                markSwallowed();
-                onType(native.data ?? "");
-                event.currentTarget.value = "";
-                return;
-              }
-              if (native.inputType === "deleteContentBackward" || native.inputType === "deleteContentForward") {
-                event.preventDefault();
-                if (swallowed.current) return;
-                markSwallowed();
-                onBackspace();
-              }
+            onBeforeInput={onBeforeInput}
+            onKeyDown={onKeyDown}
+            onInput={onInput}
+            onChange={onInput}
+            onCompositionStart={() => {
+              composing.current = true;
             }}
-            onKeyDown={(event) => {
-              if (event.key === "Backspace" || event.key === "Delete") {
-                event.preventDefault();
-                if (swallowed.current) return;
-                markSwallowed();
-                onBackspace();
-                return;
-              }
-              if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-                event.preventDefault();
-                if (swallowed.current) return;
-                markSwallowed();
-                onType(event.key);
-                event.currentTarget.value = "";
-              }
-            }}
+            onCompositionEnd={onCompositionEnd}
           />
         </div>
       </div>

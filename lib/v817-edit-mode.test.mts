@@ -15,6 +15,8 @@ import {
   autofillDescription,
   backspaceDescDraft,
   chainsDocked,
+  editClimbMs,
+  editFeedTiming,
   feedPlan,
   layoutDescBoard,
   neighborCoversOriginal,
@@ -36,11 +38,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 10", () => {
+test("v8.17 preview badge uses round 11", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 10);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-10");
-  assert.equal(appVersionBadge("preview"), "v8.17-10");
+  assert.equal(PREVIEW_ROUND, 11);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-11");
+  assert.equal(appVersionBadge("preview"), "v8.17-11");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });
@@ -155,4 +157,44 @@ test("SAVE writes live reel values and Cancel leaves the card unchanged", () => 
   assert.match(table, /updateLine/);
   assert.match(machine, /bull-lion-save-edit/);
   assert.match(card, /onCancelEdit/);
+});
+
+test("docked waiting well is a full-width crystal cavity with a brass base bezel", () => {
+  const well = table.slice(table.indexOf("split-edit-well is-wait-well"), table.indexOf("split-edit-well is-wait-well") + 700);
+  assert.match(well, /split-edit-well is-wait-well is-edit is-edit-mode qz-on qz-lit/);
+  assert.match(well, /className="mock-plate"/);
+  assert.match(well, /className="mock-slot"/);
+  assert.match(well, /className="mock-glow"/);
+  assert.match(well, /QuartzWell id="split-edit-cancel"/);
+  assert.match(css, /\.split-edit-well \.mock-slot \{[^}]*inset:\s*var\(--pw\)/);
+  assert.match(css, /\.split-edit-well \.mock-slot \.qz \{[^}]*inset:\s*0/);
+  assert.equal(/\.split-edit-well \.qz \{[^}]*width:\s*44px/.test(css), false);
+  assert.equal(/\.split-edit-well \{[^}]*linear-gradient\(180deg, #154566, #06141c\)/.test(css), false);
+});
+
+test("description board accepts Android input, change, and composition without a keydown letter", () => {
+  assert.match(board, /onInput=\{onInput\}/);
+  assert.match(board, /onChange=\{onInput\}/);
+  assert.match(board, /onCompositionEnd=\{onCompositionEnd\}/);
+  assert.match(board, /pointer-events: auto|onPointerDown=\{tap\}/);
+  assert.match(css, /\.desc-board-key \{[^}]*pointer-events:\s*auto/);
+});
+
+test("edit climb duration scales with cards passed and stays capped", () => {
+  assert.equal(editClimbMs(0), 520);
+  assert.equal(editClimbMs(1), 760);
+  assert.equal(editClimbMs(3), 1240);
+  assert.equal(editClimbMs(20), 1700);
+  const near = editFeedTiming(1);
+  const deep = editFeedTiming(4);
+  assert.ok(near.pop >= 380 && near.pop <= 420);
+  assert.ok(near.tuck >= 520 && near.tuck <= 580);
+  assert.ok(near.saving >= 680 && near.saving <= 750);
+  assert.ok(near.canceling >= 680 && near.canceling <= 750);
+  assert.ok(deep.climb > near.climb);
+  assert.equal(near.climb, near.drift + near.shuffle + near.dock);
+  assert.ok(Math.abs(deep.climb - editClimbMs(4)) <= 2);
+  assert.match(table, /editFeedTiming\(fromIndex\)/);
+  assert.match(css, /--feed-climb-ms/);
+  assert.match(css, /var\(--feed-climb-ms, 520ms\)/);
 });

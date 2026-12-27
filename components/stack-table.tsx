@@ -95,12 +95,13 @@ import { STACK_LOWER_MS } from "@/lib/stack-motion";
 import { stackExport, type StackExportKind } from "@/lib/stack-export";
 import { formatTotalAmount, totalBoardCopy } from "@/lib/stack-total";
 import {
-  EDIT_FEED_MS,
+  editFeedTiming,
   cardTucked,
   chainsDocked,
   feedPlan,
   quillHeldUntilCovered,
   saveDescription,
+  type EditFeedTiming,
   type EditSession,
 } from "@/lib/edit-mode";
 import { playSeatClick, stopPeacefulMusic } from "@/lib/edit-sound";
@@ -164,6 +165,7 @@ export function StackTable({
   const [editing, setEditing] = useState<string | null>(null);
   const [feed, setFeed] = useState<EditSession | null>(null);
   const [feedGeom, setFeedGeom] = useState({ rise: 0, pitch: 80, dockLift: 8 });
+  const [feedMs, setFeedMs] = useState<EditFeedTiming>(() => editFeedTiming(0));
   const feedRef = useRef<EditSession | null>(null);
   const feedTimers = useRef<number[]>([]);
   const descTextRef = useRef(descText);
@@ -800,8 +802,10 @@ export function StackTable({
     });
     publishFeed(start);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timing = editFeedTiming(fromIndex);
+    setFeedMs(timing);
     const plan = feedPlan(fromIndex).filter((phase) => phase !== "pop");
-    let wait = reduced ? 0 : EDIT_FEED_MS.pop;
+    let wait = reduced ? 0 : timing.pop;
     for (const phase of plan) {
       const timer = window.setTimeout(() => {
         const current = feedRef.current;
@@ -821,7 +825,7 @@ export function StackTable({
         publishFeed({ ...current, phase });
       }, wait);
       feedTimers.current.push(timer);
-      if (phase !== "editing" && phase !== "idle") wait += reduced ? 0 : EDIT_FEED_MS[phase];
+      if (phase !== "editing" && phase !== "idle") wait += reduced ? 0 : timing[phase];
     }
   }
 
@@ -841,7 +845,7 @@ export function StackTable({
     }
     publishFeed({ ...current, phase: "canceling" });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : EDIT_FEED_MS.canceling);
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : feedMs.canceling);
     feedTimers.current.push(timer);
   }
 
@@ -864,7 +868,7 @@ export function StackTable({
     clearFeedTimers();
     publishFeed({ ...current, phase: "saving" });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : EDIT_FEED_MS.saving);
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : feedMs.saving);
     feedTimers.current.push(timer);
   }
 
@@ -1360,7 +1364,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px` }} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
@@ -1418,12 +1422,16 @@ export function StackTable({
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
       {feed && feed.fromIndex > 0 && (feed.phase === "tuck" || feed.phase === "editing") ? (
-        <div className="split-edit-well is-wait-well" data-base-well="crystal">
-          <QuartzWell id="split-edit-cancel" lit>
-            <button type="button" className="stack-swipe-edit qbtn is-flush" aria-label="Cancel edit" onClick={() => cancelEdit()}>
-              <EditQuill id="split-edit-cancel" />
-            </button>
-          </QuartzWell>
+        <div className="split-edit-well is-wait-well is-edit is-edit-mode qz-on qz-lit" data-base-well="crystal">
+          <span className="mock-plate" aria-hidden="true" />
+          <span className="mock-slot" data-base-well="crystal">
+            <QuartzWell id="split-edit-cancel" lit>
+              <button type="button" className="stack-swipe-edit qbtn is-flush" aria-label="Cancel edit" onClick={() => cancelEdit()}>
+                <EditQuill id="split-edit-cancel" />
+              </button>
+            </QuartzWell>
+          </span>
+          <span className="mock-glow" aria-hidden="true" />
         </div>
       ) : null}
       <ul className="split-rows">{shown.map((line, index) => {

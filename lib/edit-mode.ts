@@ -51,15 +51,48 @@ export type EditSession = {
 };
 
 export const EDIT_FEED_MS: Record<Exclude<EditFeedPhase, "idle" | "editing">, number> = {
-  pop: 280,
-  drift: 320,
-  shuffle: 360,
-  dock: 420,
-  seat: 240,
-  tuck: 380,
-  saving: 520,
-  canceling: 520,
+  pop: 400,
+  drift: 286,
+  shuffle: 0,
+  dock: 234,
+  seat: 280,
+  tuck: 540,
+  saving: 720,
+  canceling: 720,
 };
+
+/** Base climb for Card #1, plus this many ms for each card the edited row must pass. */
+export const EDIT_CLIMB_BASE_MS = 520;
+export const EDIT_CLIMB_PER_CARD_MS = 240;
+export const EDIT_CLIMB_CAP_MS = 1700;
+
+export type EditFeedTiming = Record<Exclude<EditFeedPhase, "idle" | "editing">, number> & {
+  climb: number;
+};
+
+/** Constant physical climb speed: deeper cards take longer, capped for huge stacks. */
+export function editClimbMs(fromIndex: number): number {
+  const passed = Math.max(0, Math.floor(fromIndex));
+  return Math.min(EDIT_CLIMB_CAP_MS, EDIT_CLIMB_BASE_MS + passed * EDIT_CLIMB_PER_CARD_MS);
+}
+
+export function editFeedTiming(fromIndex: number): EditFeedTiming {
+  const climb = editClimbMs(fromIndex);
+  const shuffle = fromIndex > 0 ? Math.round(climb * 0.33) : 0;
+  const drift = fromIndex > 0 ? Math.round(climb * 0.34) : Math.round(climb * 0.55);
+  const dock = Math.max(160, climb - drift - shuffle);
+  return {
+    pop: EDIT_FEED_MS.pop,
+    drift,
+    shuffle,
+    dock,
+    seat: EDIT_FEED_MS.seat,
+    tuck: EDIT_FEED_MS.tuck,
+    saving: EDIT_FEED_MS.saving,
+    canceling: EDIT_FEED_MS.canceling,
+    climb: drift + shuffle + dock,
+  };
+}
 
 /** Autofill text from the metal reel. Weight stays on the locked brass slots. */
 export function autofillDescription(metalName: string): string {

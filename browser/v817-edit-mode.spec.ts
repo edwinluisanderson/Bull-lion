@@ -539,7 +539,7 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
         const next = transform === "none" ? 1 : new DOMMatrix(transform).a;
         if (next > best) best = next;
       }
-      if (best > 1.01 || phase === "dock" || phase === "seat" || phase === "tuck" || phase === "editing" || performance.now() - started > 4000) resolve(best);
+      if (best > 1.01 || phase === "editing" || performance.now() - started > 6000) resolve(best);
       else requestAnimationFrame(tick);
     };
     tick();
@@ -638,4 +638,118 @@ test("mock-glow stays off at rest", async ({ page }) => {
     return well instanceof HTMLElement ? getComputedStyle(well).display : "missing";
   });
   expect(glow).toBe("none");
+});
+
+test("card #2 waiting well is a full-width crystal cavity with a brass bezel", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const well = await page.evaluate(() => {
+    const host = document.querySelector(".split-edit-well.is-wait-well");
+    const plate = host?.querySelector(".mock-plate");
+    const slot = host?.querySelector(".mock-slot");
+    const cavity = host?.querySelector(".qz");
+    const svg = cavity?.querySelector("svg");
+    const glow = host?.querySelector(".mock-glow");
+    const quill = host?.querySelector(".stack-swipe-edit");
+    if (!(host instanceof HTMLElement) || !(plate instanceof HTMLElement) || !(slot instanceof HTMLElement) || !(cavity instanceof HTMLElement) || !(svg instanceof SVGElement) || !(glow instanceof HTMLElement) || !(quill instanceof HTMLElement)) {
+      return null;
+    }
+    const hostBox = host.getBoundingClientRect();
+    const cavityBox = cavity.getBoundingClientRect();
+    const svgBox = svg.getBoundingClientRect();
+    const quillBox = quill.getBoundingClientRect();
+    return {
+      plate: getComputedStyle(plate).display,
+      glow: getComputedStyle(glow).display,
+      hostW: hostBox.width,
+      cavityW: cavityBox.width,
+      svgW: svgBox.width,
+      quillRight: hostBox.right - quillBox.right,
+      quillW: quillBox.width,
+      haze: getComputedStyle(host).backgroundImage,
+    };
+  });
+  expect(well).not.toBeNull();
+  expect(well!.plate).toBe("block");
+  expect(well!.glow).toBe("block");
+  expect(well!.cavityW).toBeGreaterThan(well!.hostW * 0.85);
+  expect(well!.svgW).toBeGreaterThan(well!.hostW * 0.85);
+  expect(well!.quillW).toBeGreaterThan(24);
+  expect(well!.quillW).toBeLessThan(well!.hostW * 0.35);
+  expect(well!.quillRight).toBeLessThan(16);
+  expect(well!.haze).toBe("none");
+});
+
+test("Android input, change, Unidentified, and composition type without doubling", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const board = page.locator("[data-desc-board]");
+  const key = board.locator(".desc-board-key");
+  await key.click();
+  await expect(board).toHaveAttribute("data-custom", "false");
+
+  await key.evaluate((node) => {
+    const input = node as HTMLInputElement;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", bubbles: true }));
+    input.value = "T";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, data: "T", inputType: "insertText" }));
+  });
+  await expect(board).toHaveAttribute("data-desc-text", "T");
+
+  await key.evaluate((node) => {
+    const input = node as HTMLInputElement;
+    input.value = "I";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, data: "I", inputType: "insertText" }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(board).toHaveAttribute("data-desc-text", "TI");
+
+  await key.evaluate((node) => {
+    const input = node as HTMLInputElement;
+    input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+    input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "N" }));
+  });
+  await expect(board).toHaveAttribute("data-desc-text", "TIN");
+
+  await key.press("Y");
+  await expect(board).toHaveAttribute("data-desc-text", "TINY");
+  await key.press("Backspace");
+  await expect(board).toHaveAttribute("data-desc-text", "TIN");
+});
+
+test("deeper cards take longer to climb than card #2", async ({ page }) => {
+  const stack = [
+    { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+    { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz" },
+    { id: "line-plat-1", symbol: "XPT", mark: "Pt", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Plat 1 oz" },
+    { id: "line-pall-1", symbol: "XPD", mark: "Pd", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Pall 1 oz" },
+  ];
+
+  async function climbMs(id: string, editName: string) {
+    await seedStack(page, stack);
+    await page.goto("/");
+    await page.locator(".stack-swipe").nth(3).waitFor();
+    const card = page.locator(`[data-swipe-id="${id}"]`);
+    await swipeEdit(page, card);
+    const started = Date.now();
+    await card.getByRole("button", { name: editName }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+    return Date.now() - started;
+  }
+
+  const near = await climbMs("line-silver-1", "Edit Silver 1 oz");
+  const deep = await climbMs("line-pall-1", "Edit Pall 1 oz");
+  expect(near).toBeGreaterThan(1400);
+  expect(deep).toBeGreaterThan(near + 200);
 });
