@@ -832,6 +832,10 @@ export function StackTable({
     const current = feedRef.current;
     if (!current) return;
     clearFeedTimers();
+    if (!cardTucked(current.phase) && current.phase !== "saving" && current.phase !== "canceling") {
+      finishFeed();
+      return;
+    }
     publishFeed({ ...current, phase: "canceling" });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : EDIT_FEED_MS.canceling);
