@@ -28,11 +28,32 @@ async function stationaryTap(page: Page, name: string) {
   await page.mouse.up();
 }
 
+async function wakeMachine(page: Page) {
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  // ?debug=1 grows the lever throw after the first layout, so park the ball
+  // high enough for a full pull that stays inside the viewport.
+  await page.evaluate(() => {
+    const node = document.querySelector(".pull-ball");
+    if (!(node instanceof HTMLElement)) return;
+    const top = node.getBoundingClientRect().top;
+    if (top > 160) window.scrollBy(0, top - 160);
+  });
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  const pullPx = Math.min(340, Math.max(220, (page.viewportSize()?.height ?? 915) - (box.y + box.height) - 8));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + pullPx, { steps: 14 });
+  await page.mouse.up();
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
 test("local badge, twin dials, and melt math stay live", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.15");
   await expect(page.locator(".melt-controls")).toBeVisible();
   await expect(page.locator('[data-unit="purity"] .mk-unit-tag')).toContainText("Purity");
   await expect(page.locator('[data-unit="haggle"] .mk-unit-tag')).toContainText("Haggle");
@@ -58,6 +79,7 @@ test("local badge, twin dials, and melt math stay live", async ({ page }) => {
 test("haggle long-press shuttle, ruby bulb, and stationary tap reset", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  await wakeMachine(page);
   await longPressSlide(page, "Haggle knob", -36, 700);
   await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-haggle", "+0.0%");
   const haggle = await page.locator(".melt-controls").getAttribute("data-haggle");
@@ -72,6 +94,7 @@ test("haggle long-press shuttle, ruby bulb, and stationary tap reset", async ({ 
 test("purity long-press slides off fine, then a stationary tap restores 24k", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  await wakeMachine(page);
   await longPressSlide(page, "Purity knob", 50);
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
   await expect(page.locator('[data-unit="purity"] .mk-led[data-pos="tl"]')).toHaveAttribute("data-lit", "amber");
@@ -83,6 +106,7 @@ test("purity long-press slides off fine, then a stationary tap restores 24k", as
 test("haggle survives a lever pull and resets on reload", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  await wakeMachine(page);
   await longPressSlide(page, "Haggle knob", -54, 700);
   const held = await page.locator(".melt-controls").getAttribute("data-haggle");
   expect(held).not.toBe("+0.0%");
@@ -183,6 +207,7 @@ test("Keep same pull preserves Gold 14k, and a metal switch resets to fine", asy
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?debug=1");
   await expect(page.getByRole("button", { name: "Same" })).toBeVisible();
+  await wakeMachine(page);
   const purity = page.getByRole("button", { name: /Purity knob/ });
   await purity.focus();
   await purity.press("ArrowDown");
@@ -222,6 +247,7 @@ test("Keep same pull preserves Gold 14k, and a metal switch resets to fine", asy
 test("a popped dial locks page scroll until the finger lifts", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });
   await page.goto("/");
+  await wakeMachine(page);
   await page.locator(".melt-controls").scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, 80));
   const lockedY = await page.evaluate(() => window.scrollY);
@@ -258,6 +284,7 @@ test("a popped dial locks page scroll until the finger lifts", async ({ page }) 
 test("a popped knob shows the pack-ice well glow", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  await wakeMachine(page);
   const { x, y } = await knobBox(page, "Haggle knob");
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -276,6 +303,7 @@ test("a popped knob shows the pack-ice well glow", async ({ page }) => {
 test("a swipe on a dial does not reset, and the haggle dead zone holds still", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  await wakeMachine(page);
   await longPressSlide(page, "Purity knob", 50);
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
   const purity = await knobBox(page, "Purity knob");
@@ -307,6 +335,7 @@ test("gold karat fades to decimal fineness after settle and returns on pop", asy
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
   await expect(page.locator('[data-unit="purity"] .mk-bezel')).toHaveAttribute("aria-label", "Purity .999");
 
+  await wakeMachine(page);
   const { x, y } = await knobBox(page, "Purity knob");
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -323,6 +352,7 @@ test("tap-reset after a settled 24k shows karat again before fading to .999", as
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "decimal", { timeout: 2500 });
   await expect(page.locator('[data-unit="purity"] .mk-bezel')).toHaveAttribute("aria-label", "Purity .999");
 
+  await wakeMachine(page);
   await longPressSlide(page, "Purity knob", 50);
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "22k");
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity-face", "karat");
@@ -339,6 +369,7 @@ test("tap-reset after a settled 24k shows karat again before fading to .999", as
 test("haggle shuttle ticks faster farther from the dial and stops on release", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  await wakeMachine(page);
   const { x, y } = await knobBox(page, "Haggle knob");
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -350,6 +381,7 @@ test("haggle shuttle ticks faster farther from the dial and stops on release", a
   expect(near).not.toBe("+0.0%");
 
   await page.reload();
+  await wakeMachine(page);
   const again = await knobBox(page, "Haggle knob");
   await page.mouse.move(again.x, again.y);
   await page.mouse.down();

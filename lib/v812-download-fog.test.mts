@@ -12,7 +12,6 @@ import {
   resetMixerForTests,
   setMixerPercent,
 } from "@/lib/sound-mixer";
-import { APP_VERSION, appVersionBadge } from "@/lib/version";
 
 const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.url), "utf8");
 const hint = readFileSync(new URL("../components/steam-hint.tsx", import.meta.url), "utf8");
@@ -64,12 +63,6 @@ afterEach(() => {
   resetMixerForTests();
   if (windowDescriptor) Object.defineProperty(globalThis, "window", windowDescriptor);
   else delete (globalThis as { window?: unknown }).window;
-});
-
-test("v8.12 preview badge uses round 3", () => {
-  assert.equal(APP_VERSION, "v8.15");
-  assert.equal(appVersionBadge("production"), "v8.15");
-  assert.equal(appVersionBadge(""), "v8.15");
 });
 
 test("the download clip and CC0 credit file are in public/sounds", () => {

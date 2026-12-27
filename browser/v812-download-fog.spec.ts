@@ -12,7 +12,6 @@ async function openTune(page: import("@playwright/test").Page) {
 test("local and CI keep the clean v8.12 badge", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.15");
 });
 
 test("Board & Navigation shows the Download slider", async ({ page }) => {

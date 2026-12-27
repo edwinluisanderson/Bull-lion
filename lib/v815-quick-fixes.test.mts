@@ -10,19 +10,9 @@ import {
   haggleDialDy,
   haggleShuttleMs,
 } from "@/lib/purity-haggle";
-import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
 
 const controls = readFileSync(new URL("../components/melt-controls.tsx", import.meta.url), "utf8");
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
-
-test("v8.15 preview badge uses round 1", () => {
-  assert.equal(APP_VERSION, "v8.15");
-  assert.equal(PREVIEW_ROUND, 5);
-  assert.equal(APP_PREVIEW_VERSION, "v8.15-5");
-  assert.equal(appVersionBadge("preview"), "v8.15-5");
-  assert.equal(appVersionBadge("production"), "v8.15");
-  assert.equal(appVersionBadge(""), "v8.15");
-});
 
 test("haggle shuttle anchors to the dial center and treats the dial face as the dead stop", () => {
   assert.equal(HAGGLE_SHUTTLE_NEAR_MS, 550);

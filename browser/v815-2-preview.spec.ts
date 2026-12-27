@@ -14,6 +14,23 @@ test("gold purity crossfades to fineness without a dark blink", async ({ page })
 test("an un-popped dial drag scrolls the page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });
   await page.goto("/");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const node = document.querySelector(".pull-ball");
+    if (!(node instanceof HTMLElement)) return;
+    const top = node.getBoundingClientRect().top;
+    if (top > 120) window.scrollBy(0, top - 120);
+  });
+  const pull = await ball.boundingBox();
+  if (!pull) throw new Error("missing pull ball");
+  const pullPx = Math.min(340, Math.max(220, (page.viewportSize()?.height ?? 640) - (pull.y + pull.height) - 8));
+  await page.mouse.move(pull.x + pull.width / 2, pull.y + pull.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pull.x + pull.width / 2, pull.y + pull.height / 2 + pullPx, { steps: 14 });
+  await page.mouse.up();
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 4000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.locator(".melt-controls").scrollIntoViewIfNeeded();
   const knob = page.getByRole("button", { name: /Haggle knob/ });
   const box = await knob.boundingBox();

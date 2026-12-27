@@ -37,7 +37,7 @@ test("absolute mixer defaults keep v8.8 loudness and reach mute or full scale", 
   assert.equal(MIXER_DEFAULTS.boardLiftPop, 75);
   assert.equal(MIXER_DEFAULTS.pageScrollClicks, 21);
   assert.equal(MIXER_GROUPS.length, 4);
-  assert.equal(MIXER_GROUPS.reduce((count, group) => count + group.rows.length, 0), 19);
+  assert.equal(MIXER_GROUPS.reduce((count, group) => count + group.rows.length, 0), 20);
 });
 
 test("ratchet low-pass stays bypassed at 0% and uses the freewheel curve", () => {

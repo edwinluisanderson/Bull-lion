@@ -6,6 +6,7 @@ import { playLeverPreview, playLeverSnapPreview, playPageScrollPreview } from "@
 import { playLockPreview } from "@/lib/lock-sound";
 import { playGrayStopPreview, playLandingPreview, playRatchetPreview } from "@/lib/reel-click";
 import { readMixerPercents, type MixerControl } from "@/lib/sound-mixer";
+import { playShutterPreview } from "@/lib/shutter-sound";
 import { playCoinsPreview } from "@/lib/spin-overlay";
 import { playBoardLiftPop, playStretchPop } from "@/lib/stretch-pop";
 
@@ -25,6 +26,7 @@ export const PREVIEW_INTERVAL_MS: Record<MixerControl, number> = {
   stretchPops: 360,
   leverTick: 300,
   leverSnap: 300,
+  shutter: 2700,
   coins: 720,
   lockStart: 280,
   lockMiddle: 280,
@@ -67,6 +69,9 @@ export function playMixerSample(control: MixerControl): void {
       return;
     case "leverSnap":
       playLeverSnapPreview();
+      return;
+    case "shutter":
+      playShutterPreview();
       return;
     case "coins":
       playCoinsPreview();
