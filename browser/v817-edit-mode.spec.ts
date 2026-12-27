@@ -208,7 +208,14 @@ test("SAVE updates the edited card and Cancel restores the original", async ({ p
   await swipeEdit(page, edited);
   await edited.locator(".stack-swipe-edit").click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const tuckedTop = await page.locator(".stack-swipe.is-feed-editing .stack-swipe-window").evaluate((node) => node.getBoundingClientRect().top);
   await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", /canceling|saving/);
+  const earlyTop = await page.locator(".stack-swipe").first().locator(".stack-swipe-window").evaluate((node) => node.getBoundingClientRect().top);
+  await page.waitForTimeout(200);
+  const laterTop = await page.locator(".stack-swipe").first().locator(".stack-swipe-window").evaluate((node) => node.getBoundingClientRect().top);
+  expect(Math.max(earlyTop, laterTop)).toBeGreaterThan(tuckedTop + 20);
+  expect(laterTop).toBeGreaterThanOrEqual(earlyTop - 1);
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
   const canceled = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
   expect(canceled[0].description).toBe(saved[0].description);

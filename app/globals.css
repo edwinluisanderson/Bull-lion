@@ -8398,8 +8398,6 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-tuck .stack-swipe-window,
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
-.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-saving .stack-swipe-window,
-.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-canceling .stack-swipe-window,
 .stack-swipe.is-feed-tuck .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window,
 .stack-card.is-edit-tucked {
@@ -8407,16 +8405,23 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   opacity: 0.02;
 }
 
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-saving .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-canceling .stack-swipe-window,
+.stack-swipe.is-feed-saving .stack-swipe-window,
+.stack-swipe.is-feed-canceling .stack-swipe-window {
+  transform: translateY(var(--face-shift, 0px));
+  opacity: 1;
+  transition: transform 520ms ease, opacity 520ms ease;
+}
+
 .stack-swipe.is-feed-tuck .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window,
-.stack-swipe.is-feed-saving .stack-swipe-window,
-.stack-swipe.is-feed-canceling .stack-swipe-window,
-.stack-swipe.is-wait-well .stack-swipe-window,
 .stack-swipe.is-feed-tuck .stack-swipe-face,
 .stack-swipe.is-feed-editing .stack-swipe-face,
-.stack-swipe.is-feed-saving .stack-swipe-face,
-.stack-swipe.is-feed-canceling .stack-swipe-face,
-.stack-swipe.is-wait-well .stack-swipe-face {
+.split-stack.is-feed-editing .stack-swipe.is-wait-well .stack-swipe-window,
+.split-stack.is-feed-editing .stack-swipe.is-wait-well .stack-swipe-face,
+.split-stack.is-feed-tuck .stack-swipe.is-wait-well .stack-swipe-window,
+.split-stack.is-feed-tuck .stack-swipe.is-wait-well .stack-swipe-face {
   pointer-events: none;
 }
 

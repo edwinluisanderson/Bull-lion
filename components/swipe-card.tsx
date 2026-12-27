@@ -1190,6 +1190,9 @@ export function SwipeCard({
               event.preventDefault();
               event.stopPropagation();
               if (waitWell || editModeRef.current || editMode || feedPhase !== "idle") {
+                editModeRef.current = false;
+                setEditMode(false);
+                setEditOpen(false);
                 onCancelEdit?.(id);
                 closeEditWell();
                 return;

@@ -36,11 +36,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 3", () => {
+test("v8.17 preview badge uses round 4", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 3);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-3");
-  assert.equal(appVersionBadge("preview"), "v8.17-3");
+  assert.equal(PREVIEW_ROUND, 4);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-4");
+  assert.equal(appVersionBadge("preview"), "v8.17-4");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });

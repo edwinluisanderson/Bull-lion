@@ -126,7 +126,7 @@ export function neighborCoversOriginal(fromIndex: number, phase: EditFeedPhase):
 }
 
 export function chainsDocked(phase: EditFeedPhase): boolean {
-  return phase === "dock" || phase === "seat" || phase === "tuck" || phase === "editing" || phase === "saving" || phase === "canceling";
+  return phase === "dock" || phase === "seat" || phase === "tuck" || phase === "editing";
 }
 
 export function cardTucked(phase: EditFeedPhase): boolean {
