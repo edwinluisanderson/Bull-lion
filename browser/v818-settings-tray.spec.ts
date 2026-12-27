@@ -283,6 +283,28 @@ test("row 3 reserved plate and row 4 fog reset plus guarded delete", async ({ pa
   await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "closed");
 });
 
+test("volume mouse slides reach OFF and 100% without pointercancel", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await openSettings(page);
+  await page.evaluate(() => {
+    const knob = document.querySelector(".settings-knob");
+    const bag = window as Window & { __volumeCancels?: number };
+    bag.__volumeCancels = 0;
+    knob?.addEventListener("pointercancel", () => {
+      bag.__volumeCancels = (bag.__volumeCancels ?? 0) + 1;
+    });
+  });
+  const volume = page.getByRole("slider", { name: "VOLUME" });
+  for (let pass = 0; pass < 4; pass += 1) {
+    await longPressVolume(page, 220);
+    await expect(volume).toHaveAttribute("aria-valuenow", "0");
+    await longPressVolume(page, -220);
+    await expect(volume).toHaveAttribute("aria-valuenow", "100");
+  }
+  expect(await page.evaluate(() => (window as Window & { __volumeCancels?: number }).__volumeCancels ?? 0)).toBe(0);
+});
+
 test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
@@ -296,10 +318,12 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
     if (!(tag instanceof HTMLElement) || !(cover instanceof HTMLElement) || !(bezel instanceof HTMLElement)) return null;
     return {
       gap: cover.getBoundingClientRect().top - tag.getBoundingClientRect().bottom,
+      height: cover.getBoundingClientRect().height,
       bezel: bezel.getBoundingClientRect().width,
     };
   });
   expect(clearance?.gap ?? -1, "open cover stays below the DELETE ALL tag").toBeGreaterThan(1);
+  expect(clearance?.height ?? 0, "open cover tap target height").toBeGreaterThanOrEqual(32);
   expect(clearance?.bezel ?? 0, "brass bezel stays visible").toBeGreaterThan(60);
   await page.getByRole("button", { name: "Close DELETE ALL cover" }).click();
   await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
@@ -312,6 +336,10 @@ test("lifted DELETE ALL cover closes on a real touch tap at 320px", async ({ pag
   await openSettings(page);
   await page.getByRole("button", { name: "Lift DELETE ALL cover" }).tap();
   await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
+  const coverBox = await page.locator(".settings-porthole.is-open").boundingBox();
+  const tagBox = await page.locator(".settings-row-4 .settings-action:last-child .settings-nameplate").boundingBox();
+  expect(coverBox?.height ?? 0).toBeGreaterThanOrEqual(32);
+  expect((coverBox?.y ?? 0) - ((tagBox?.y ?? 0) + (tagBox?.height ?? 0))).toBeGreaterThan(1);
   await page.getByRole("button", { name: "Close DELETE ALL cover" }).tap();
   await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
   await expect(page.getByRole("button", { name: "DELETE ALL", exact: true })).toBeDisabled();

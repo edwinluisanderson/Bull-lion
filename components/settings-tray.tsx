@@ -198,8 +198,13 @@ export function SettingsTray({
     window.clearTimeout(state.timer);
     window.removeEventListener("pointermove", moveVolumeHold);
     window.removeEventListener("pointerup", endVolumeHold);
-    window.removeEventListener("pointercancel", endVolumeHold);
+    window.removeEventListener("pointercancel", onVolumePointerCancel);
     window.removeEventListener("blur", finishVolumeHold);
+    try {
+      if (state.node?.hasPointerCapture(state.pointerId)) state.node.releasePointerCapture(state.pointerId);
+    } catch {
+      /* Capture may already be released. */
+    }
     unlockDialPageScroll();
     volumeHold.current = null;
     setKnobPopped(false);
@@ -220,6 +225,16 @@ export function SettingsTray({
       state.node?.setPointerCapture(state.pointerId);
     } catch {
       /* The pointer may already be gone. */
+    }
+  }
+
+  function onVolumePointerCancel(event: globalThis.PointerEvent) {
+    const state = volumeHold.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    try {
+      state.node?.setPointerCapture(state.pointerId);
+    } catch {
+      finishVolumeHold();
     }
   }
 
@@ -257,8 +272,14 @@ export function SettingsTray({
     finishVolumeHold();
     window.addEventListener("pointermove", moveVolumeHold, { passive: false });
     window.addEventListener("pointerup", endVolumeHold);
-    window.addEventListener("pointercancel", endVolumeHold);
+    window.addEventListener("pointercancel", onVolumePointerCancel);
     window.addEventListener("blur", finishVolumeHold);
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* Capture is retried when the knob pops. */
+    }
     const timer = window.setTimeout(() => {
       if (!volumeHold.current) return;
       liftVolumeKnob();
@@ -284,7 +305,7 @@ export function SettingsTray({
       window.clearTimeout(state.timer);
       window.removeEventListener("pointermove", moveVolumeHold);
       window.removeEventListener("pointerup", endVolumeHold);
-      window.removeEventListener("pointercancel", endVolumeHold);
+      window.removeEventListener("pointercancel", onVolumePointerCancel);
       window.removeEventListener("blur", finishVolumeHold);
       unlockDialPageScroll();
       volumeHold.current = null;
@@ -378,6 +399,8 @@ export function SettingsTray({
                   aria-valuemax={100}
                   aria-valuenow={settings.volume}
                   aria-valuetext={settings.volume === 0 ? "OFF" : `${settings.volume}%`}
+                  draggable={false}
+                  onDragStart={(event) => event.preventDefault()}
                   onPointerDown={beginVolumeHold}
                   onKeyDown={(event) => {
                     if (event.key === "ArrowRight" || event.key === "ArrowUp") {
@@ -397,6 +420,7 @@ export function SettingsTray({
                     src="/settings/knob-champagne-collar.png"
                     alt=""
                     draggable={false}
+                    onDragStart={(event) => event.preventDefault()}
                     style={{ transform: `rotate(${knobTurn(settings.volume)}deg)` }}
                   />
                   <VolumeTicks />
@@ -520,7 +544,12 @@ export function SettingsTray({
                     aria-expanded={coverOpen}
                     onClick={() => (coverOpen ? closeCover() : liftCover())}
                   >
-                    <img src="/settings/delete-porthole.png" alt="" draggable={false} />
+                    <img
+                      src="/settings/delete-porthole.png"
+                      alt=""
+                      draggable={false}
+                      onDragStart={(event) => event.preventDefault()}
+                    />
                   </button>
                 </div>
               </div>
