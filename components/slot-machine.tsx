@@ -364,41 +364,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   }, [liveDraft]);
 
   useEffect(() => {
-    const clamp = (node: Element) => {
-      if (!(node instanceof SVGCircleElement)) return;
-      const radius = Number(node.getAttribute("r"));
-      if (!Number.isFinite(radius) || radius < 0) node.setAttribute("r", "0");
-    };
-    const proto = Element.prototype;
-    const original = proto.setAttribute;
-    proto.setAttribute = function (name: string, value: string) {
-      if ((name === "r" || name === "R") && this instanceof SVGCircleElement) {
-        const radius = Number(value);
-        if (!Number.isFinite(radius) || radius < 0) value = "0";
-      }
-      return original.call(this, name, value);
-    };
-    const scan = () => document.querySelectorAll("circle").forEach(clamp);
-    scan();
-    const observer = new MutationObserver((records) => {
-      for (const record of records) {
-        if (record.type === "attributes" && record.target instanceof Element) clamp(record.target);
-        record.addedNodes.forEach((node) => {
-          if (node instanceof Element) {
-            clamp(node);
-            node.querySelectorAll("circle").forEach(clamp);
-          }
-        });
-      }
-    });
-    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["r"] });
-    return () => {
-      observer.disconnect();
-      proto.setAttribute = original;
-    };
-  }, []);
-
-  useEffect(() => {
     const onSession = (event: Event) => {
       const detail = (event as CustomEvent<{ phase: EditFeedPhase; line?: { symbol: string; grams: number; qty: number; description: string } | null } | null>).detail;
       if (!detail) {

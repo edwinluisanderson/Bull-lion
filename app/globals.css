@@ -2252,6 +2252,18 @@ html[data-ball="cobalt"] .pull-ball {
   overflow: hidden;
 }
 
+.split-stack.is-feed-pop .split-rows,
+.split-stack.is-feed-drift .split-rows,
+.split-stack.is-feed-shuffle .split-rows,
+.split-stack.is-feed-dock .split-rows,
+.split-stack.is-feed-seat .split-rows {
+  overflow: visible;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed {
+  z-index: 14;
+}
+
 .split-stack.is-edit-feed .stack-swipe {
   transition: transform 420ms ease;
   transform: translateY(var(--feed-shift, 0px));
@@ -4672,10 +4684,11 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .stack-swipe.is-edit-mode .stack-swipe-window {
   position: relative;
   z-index: 6;
-  transform: translateY(calc(-100% - 10px)) scale(1.02);
+  transform: translateY(var(--face-shift, 0px)) scale(1.04);
   filter:
     drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
     drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
+  transition: transform 320ms ease, filter 180ms ease;
 }
 
 .stack-swipe.is-edit .mock-glow,
@@ -8464,8 +8477,14 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 
 .split-stack.is-edit-feed .stack-swipe.is-feed-pop .stack-swipe-window,
-.split-stack.is-edit-feed .stack-swipe.is-edit-mode.is-feed-pop .stack-swipe-window {
-  transform: translateY(calc(-100% - 10px)) scale(1.02);
+.split-stack.is-edit-feed .stack-swipe.is-edit-mode.is-feed-pop .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed-drift .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed-shuffle .stack-swipe-window {
+  transform: translateY(var(--face-shift, 0px)) scale(1.04);
+  filter:
+    drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
+    drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
+  opacity: 1;
 }
 
 .split-stack.is-chains-docked .split-rows {
@@ -8479,8 +8498,11 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   opacity: 0;
 }
 
+.stack-swipe.is-feed-dock .stack-swipe-window,
 .stack-swipe.is-feed-seat .stack-swipe-window {
   transform: translateY(var(--face-shift, 0px)) scale(1);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.18));
+  opacity: 1;
 }
 
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-tuck .stack-swipe-window,

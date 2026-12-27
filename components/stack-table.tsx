@@ -807,13 +807,13 @@ export function StackTable({
         const current = feedRef.current;
         if (!current || current.id !== id) return;
         if (phase === "seat") playSeatClick();
-        if (phase === "tuck") {
-          const head = headRef.current;
-          if (head) {
-            const top = head.getBoundingClientRect().top;
-            if (top < 0 || top > window.innerHeight - 48) {
-              scrollPageTo(Math.max(0, top + window.scrollY - 8), reduced ? 0 : 420);
-            }
+        if (phase === "dock" || phase === "seat" || phase === "tuck") {
+          const card = boardRef.current?.querySelector<HTMLElement>(`[data-swipe-id="${id}"]`);
+          if (card) {
+            const rect = card.getBoundingClientRect();
+            const center = rect.top + rect.height / 2;
+            const target = Math.max(0, center + window.scrollY - window.innerHeight / 2);
+            scrollPageTo(target, reduced ? 0 : Math.max(280, EDIT_FEED_MS[phase]));
           }
         }
         publishFeed({ ...current, phase });
@@ -1522,7 +1522,7 @@ export function StackTable({
               feedShift={
                 feed && line && line.id === feed.id && feed.fromIndex > 0 && feed.phase !== "canceling" && feed.phase !== "saving" && feed.phase !== "pop"
                   ? feedGeom.rise
-                  : feed && index < feed.fromIndex && feed.phase !== "canceling" && feed.phase !== "saving" && feed.phase !== "pop" && feed.phase !== "drift"
+                  : feed && index < feed.fromIndex && feed.phase !== "canceling" && feed.phase !== "saving" && feed.phase !== "pop"
                     ? feedGeom.pitch
                     : 0
               }

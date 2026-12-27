@@ -36,9 +36,9 @@ export function CustomDescription({
 
   function markSwallowed() {
     swallowed.current = true;
-    window.setTimeout(() => {
+    queueMicrotask(() => {
       swallowed.current = false;
-    }, 0);
+    });
   }
   const layout = layoutDescBoard(weightLabel, draft.text);
   const weightLen = [...layout.weight].length;
