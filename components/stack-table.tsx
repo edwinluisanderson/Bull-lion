@@ -97,7 +97,6 @@ import {
   cardTucked,
   chainsDocked,
   feedPlan,
-  neighborCoversOriginal,
   quillHeldUntilCovered,
   saveDescription,
   type EditSession,
@@ -1414,6 +1413,13 @@ export function StackTable({
         </button>
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
+      {feed && feed.fromIndex > 0 && (feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling") ? (
+        <div className="split-edit-well is-wait-well" data-base-well="crystal">
+          <button type="button" className="stack-swipe-edit qbtn is-flush" aria-label="Cancel edit" onClick={() => cancelEdit()}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
       <ul className="split-rows">{shown.map((line, index) => {
           const blank = line == null;
           const dropping = line != null && (payingId === line.id || loweringId === line.id);
@@ -1508,15 +1514,15 @@ export function StackTable({
               onReorderCancel={onReorderCancel}
               feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
               holdQuill={!!feed && !!line && line.id === feed.id && quillHeldUntilCovered(feed.fromIndex, feed.phase)}
-              waitWell={!!feed && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
-              feedShift={0}
-              faceShift={
-                feed && line && line.id === feed.id && feed.fromIndex > 0 && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock" || feed.phase === "seat" || feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling")
+              waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
+              feedShift={
+                feed && line && line.id === feed.id && feed.fromIndex > 0 && feed.phase !== "canceling" && feed.phase !== "saving" && feed.phase !== "pop"
                   ? feedGeom.rise
-                  : feed && index === 0 && feed.fromIndex > 0 && neighborCoversOriginal(feed.fromIndex, feed.phase)
+                  : feed && index < feed.fromIndex && feed.phase !== "canceling" && feed.phase !== "saving" && feed.phase !== "pop" && feed.phase !== "drift"
                     ? feedGeom.pitch
                     : 0
               }
+              faceShift={0}
               onBeginEdit={beginEdit}
               onCancelEdit={() => cancelEdit()}
               leaving={line != null && cover?.id === line.id}

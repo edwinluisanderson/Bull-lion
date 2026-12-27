@@ -2248,6 +2248,58 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 12;
 }
 
+.split-stack.is-edit-feed .split-rows {
+  overflow: hidden;
+}
+
+.split-stack.is-edit-feed .stack-swipe {
+  transition: transform 420ms ease;
+  transform: translateY(var(--feed-shift, 0px));
+}
+
+.split-stack.is-edit-feed .stack-swipe:not(.is-feed):not(.is-wait-well) .stack-swipe-window {
+  z-index: 9;
+}
+
+.split-stack.is-edit-feed .stack-swipe:not(.is-feed):not(.is-wait-well) .mock-slot {
+  z-index: 0;
+}
+
+.split-stack.is-edit-feed .split-stack-head {
+  z-index: 30;
+}
+
+.split-edit-well {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--nameplate-h, 72px);
+  z-index: 6;
+  height: 72px;
+  border-radius: 10px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--pack-ice-pale) 35%, transparent), transparent 70%),
+    linear-gradient(180deg, #154566, #06141c);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--pack-ice) 70%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--pack-ice-pale) 40%, transparent);
+}
+
+.split-edit-well .stack-swipe-edit.qbtn.is-flush {
+  display: block !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 44px !important;
+  height: 44px !important;
+  aspect-ratio: auto;
+  transform: translateY(-50%);
+  overflow: visible;
+}
+
 .split-stack-head {
   --stack-hole: 25.5px;
   --stack-chamfer: 3.4px;
@@ -8321,9 +8373,17 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   opacity: 0;
   font-size: 16px;
   border: 0;
+  outline: none;
   background: transparent;
   color: transparent;
+  caret-color: transparent;
+  -webkit-text-fill-color: transparent;
   pointer-events: none;
+}
+
+.desc-board-key::selection {
+  background: transparent;
+  color: transparent;
 }
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .window-frame,
@@ -8401,7 +8461,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .stack-swipe.is-feed-tuck .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window,
 .stack-card.is-edit-tucked {
-  transform: translateY(calc(var(--face-shift, 0px) - 100% - 18px));
+  transform: translateY(calc(var(--face-shift, 0px) - 100% - 36px));
   opacity: 0.02;
 }
 
@@ -8426,8 +8486,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 
 .stack-swipe.is-wait-well .stack-swipe-edit,
-.stack-swipe.is-wait-well .mock-slot,
-.split-stack.is-feed-editing .stack-swipe:first-child .mock-slot {
+.stack-swipe.is-wait-well .mock-slot {
   display: block;
   inset: var(--pw);
   z-index: 8;
@@ -8436,8 +8495,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
     inset 0 0 12px color-mix(in srgb, var(--pack-ice-pale) 40%, transparent);
 }
 
-.stack-swipe.is-wait-well .qb-quill,
-.split-stack.is-feed-editing .stack-swipe:first-child .qb-quill {
+.stack-swipe.is-wait-well .qb-quill {
   filter: hue-rotate(160deg) saturate(1.4) brightness(1.15);
 }
 

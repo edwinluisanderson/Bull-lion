@@ -13,7 +13,7 @@ import { CustomDescription } from "@/components/custom-description";
 import {
   layoutDescBoard,
   openDescDraft,
-  replaceDescDraft,
+  draftFromCard,
   syncDescDraft,
   typeDescDraft,
   backspaceDescDraft,
@@ -364,10 +364,37 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   }, [liveDraft]);
 
   useEffect(() => {
+    const clamp = (node: Element) => {
+      if (!(node instanceof SVGCircleElement)) return;
+      const radius = Number(node.getAttribute("r"));
+      if (Number.isFinite(radius) && radius < 0) node.setAttribute("r", "0");
+    };
+    const scan = () => document.querySelectorAll("circle").forEach(clamp);
+    scan();
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes" && record.target instanceof Element) clamp(record.target);
+        record.addedNodes.forEach((node) => {
+          if (node instanceof Element) {
+            clamp(node);
+            node.querySelectorAll("circle").forEach(clamp);
+          }
+        });
+      }
+    });
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["r"] });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     const onSession = (event: Event) => {
       const detail = (event as CustomEvent<{ phase: EditFeedPhase; line?: { symbol: string; grams: number; qty: number; description: string } | null } | null>).detail;
       if (!detail) {
         setEditPhase("idle");
+        const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
+        const next = openDescDraft(name);
+        descDraftRef.current = next;
+        setDescDraft(next);
         return;
       }
       setEditPhase(detail.phase);
@@ -379,7 +406,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         setReverseWeight(weightAt);
         setReverseCount(countAt);
         setReverseToken((token) => token + 1);
-        const loaded = replaceDescDraft(detail.line.description, true);
+        const metalName = bookRef.current.metals[metalAt]?.name ?? "Gold";
+        const weightLabel = WEIGHTS[weightAt]?.face ?? "1 oz";
+        const loaded = draftFromCard(detail.line.description, metalName, weightLabel);
         descDraftRef.current = loaded;
         setDescDraft(loaded);
       }

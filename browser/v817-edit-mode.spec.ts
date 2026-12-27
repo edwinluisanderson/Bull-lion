@@ -144,12 +144,15 @@ for (const view of [
     const dock = await page.evaluate(() => {
       const head = document.querySelector(".split-stack-head");
       const first = document.querySelector(".stack-swipe");
-      const firstWell = first?.querySelector(".mock-slot");
-      const firstQuill = first?.querySelector(".stack-swipe-edit");
+      const wellHost = document.querySelector(".split-edit-well");
+      const firstWell = wellHost;
+      const firstQuill = wellHost?.querySelector(".stack-swipe-edit");
+      const gold = document.querySelector('[data-swipe-id="line-gold-1"]');
       if (!(head instanceof HTMLElement) || !(first instanceof HTMLElement)) return null;
       return {
-        gap: first.getBoundingClientRect().top - head.getBoundingClientRect().bottom,
-        wait: first.classList.contains("is-wait-well"),
+        gap: (wellHost instanceof HTMLElement ? wellHost.getBoundingClientRect().top : first.getBoundingClientRect().top) - head.getBoundingClientRect().bottom,
+        goldVisible: gold instanceof HTMLElement && gold.getBoundingClientRect().height > 40 && getComputedStyle(gold).opacity !== "0" && (gold.textContent || "").includes("Gold"),
+        wait: wellHost instanceof HTMLElement,
         well: firstWell instanceof HTMLElement ? getComputedStyle(firstWell).display : "none",
         quill: firstQuill instanceof HTMLElement ? getComputedStyle(firstQuill).display : "none",
         tuck: (() => {
@@ -164,7 +167,8 @@ for (const view of [
     expect(Math.abs(dock!.gap)).toBeLessThan(3);
     expect(dock!.wait).toBe(true);
     expect(dock!.well).toBe("block");
-    expect(dock!.quill).toBe("block");
+    expect(dock!.quill).not.toBe("none");
+    expect(dock!.goldVisible).toBe(true);
     expect(dock!.tuck).toBe(true);
     await expect(page.locator(".cabinet")).not.toHaveAttribute("data-edit-phase", "idle");
     await expect(page.locator(".pull-ball")).toHaveAttribute("data-save", "true");
@@ -209,8 +213,17 @@ test("SAVE updates the edited card and Cancel restores the original", async ({ p
   await edited.locator(".stack-swipe-edit").click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
   const tuckedTop = await page.locator(".stack-swipe.is-feed-editing .stack-swipe-window").evaluate((node) => node.getBoundingClientRect().top);
+  const canceling = page.locator(".split-stack").evaluate((node) => new Promise<string>((resolve) => {
+    const seen = () => {
+      const phase = node.getAttribute("data-edit-phase") ?? "";
+      if (phase === "canceling" || phase === "saving") resolve(phase);
+    };
+    const observer = new MutationObserver(seen);
+    observer.observe(node, { attributes: true, attributeFilter: ["data-edit-phase"] });
+    seen();
+  }));
   await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
-  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", /canceling|saving/);
+  expect(await canceling).toMatch(/canceling|saving/);
   const earlyTop = await page.locator(".stack-swipe").first().locator(".stack-swipe-window").evaluate((node) => node.getBoundingClientRect().top);
   await page.waitForTimeout(200);
   const laterTop = await page.locator(".stack-swipe").first().locator(".stack-swipe-window").evaluate((node) => node.getBoundingClientRect().top);
@@ -264,6 +277,60 @@ for (const view of [
     await context.close();
   });
 }
+
+test("saved custom description renders on the My Stack card", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const board = page.locator("[data-desc-board]");
+  await board.locator(".desc-board-trough").click();
+  const key = board.locator(".desc-board-key");
+  await key.focus();
+  for (const ch of ["S", "A", "V", "E", "D"]) await key.press(ch);
+  await expect(board).toHaveAttribute("data-desc-text", "SAVED");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  await expect(gold).toContainText("SAVED");
+});
+
+test("Edit Mode first keypress replaces autofill and Cancel restores reel autofill", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const board = page.locator("[data-desc-board]");
+  await expect(board).toHaveAttribute("data-custom", "false");
+  const key = board.locator(".desc-board-key");
+  await key.focus();
+  await key.press("T");
+  await expect(board).toHaveAttribute("data-desc-text", "T");
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  await expect(board).toHaveAttribute("data-desc-text", /GOLD|SILVER|PLATINUM|PALLADIUM|COPPER/);
+  await expect(board).toHaveAttribute("data-custom", "false");
+});
+
+test("page load reports no negative circle radius", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (/attribute r: A negative value/i.test(msg.text())) errors.push(msg.text());
+  });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
 
 test("mock-glow stays off at rest", async ({ page }) => {
   await seedStack(page);

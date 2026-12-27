@@ -117,6 +117,7 @@ export function CustomDescription({
                 if (swallowed.current) return;
                 markSwallowed();
                 onType(native.data ?? "");
+                event.currentTarget.value = "";
                 return;
               }
               if (native.inputType === "deleteContentBackward" || native.inputType === "deleteContentForward") {
@@ -139,6 +140,7 @@ export function CustomDescription({
                 if (swallowed.current) return;
                 markSwallowed();
                 onType(event.key);
+                event.currentTarget.value = "";
               }
             }}
           />

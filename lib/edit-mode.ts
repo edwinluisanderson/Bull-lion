@@ -70,6 +70,15 @@ export function openDescDraft(metalName: string): DescDraft {
   return { text: autofillDescription(metalName), custom: false };
 }
 
+/** Default card lines and reel names stay autofill until the user saves custom text. */
+export function draftFromCard(description: string, metalName: string, weightLabel: string): DescDraft {
+  const stored = flapText(description).trim();
+  const auto = autofillDescription(metalName);
+  const named = flapText(`${metalName} ${weightLabel}`).trim();
+  if (!stored || stored === auto || stored === named) return openDescDraft(metalName);
+  return { text: stored, custom: true };
+}
+
 /** Live reel changes rewrite the flaps until the user types. */
 export function syncDescDraft(draft: DescDraft, metalName: string): DescDraft {
   if (draft.custom) return draft;
