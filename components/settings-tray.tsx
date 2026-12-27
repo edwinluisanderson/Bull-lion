@@ -53,16 +53,16 @@ function knobTurn(percent: number): number {
 
 function VolumeTicks() {
   const cx = 56;
-  const cy = 56;
-  const collarR = 34;
+  const cy = 55;
+  const collarR = 39.5;
   const majors = new Set([-120, -90, -60, -30, 0, 30, 60, 90, 120]);
   const lines = [];
   for (let a = -135; a <= 135.01; a += 7.5) {
     const aa = Math.round(a * 10) / 10;
     const major = [...majors].some((mark) => Math.abs(mark - aa) < 1.2) || Math.abs(aa + 135) < 0.2 || Math.abs(aa - 135) < 0.2;
     const rad = ((aa - 90) * Math.PI) / 180;
-    const r1 = collarR + 2.2;
-    const r2 = major ? collarR + 9.4 : collarR + 6.6;
+    const r1 = collarR + 3.4;
+    const r2 = major ? collarR + 11.2 : collarR + 8.6;
     lines.push(
       <line
         key={aa}
@@ -385,6 +385,7 @@ export function SettingsTray({
         </h2>
 
         <div className="settings-hazard">
+          <span className="settings-hazard-wear" aria-hidden="true" />
           <div className="settings-panel">
             <div className="settings-row settings-row-1">
               <div className="settings-cell">
@@ -511,9 +512,11 @@ export function SettingsTray({
 
             <div className="settings-row settings-row-3">
               <div className="settings-reserved">
-                <span className="settings-bar-screw is-left" aria-hidden="true" />
+                <span className="settings-bar-screw is-tl" aria-hidden="true" />
+                <span className="settings-bar-screw is-tr" aria-hidden="true" />
+                <span className="settings-bar-screw is-bl" aria-hidden="true" />
+                <span className="settings-bar-screw is-br" aria-hidden="true" />
                 MACHINE FINISH · RESERVED
-                <span className="settings-bar-screw is-right" aria-hidden="true" />
               </div>
             </div>
 

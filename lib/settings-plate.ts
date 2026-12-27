@@ -7,7 +7,7 @@ export const SETTINGS_ROW_W = 103.1;
 export const SETTINGS_ROW_H = 88.25;
 export const SETTINGS_NOTCH_R = 25.5;
 export const SETTINGS_BOTTOM_R = 16;
-export const SETTINGS_DOME_R = 28;
+export const SETTINGS_DOME_R = 42;
 
 export type SettingsPlateBox = {
   w: number;
@@ -27,11 +27,10 @@ export function settingsPlateOutline({ w, h, cx }: SettingsPlateBox): string {
   return [
     `M0 ${h - b}`,
     `L0 ${dome}`,
-    `Q0 0 ${dome} 0`,
-    `L${notchL.toFixed(2)} 0`,
+    `Q${(w * 0.18).toFixed(2)} 0 ${(w * 0.5).toFixed(2)} 0`,
+    `Q${(w * 0.82).toFixed(2)} 0 ${notchL.toFixed(2)} 0`,
     `A${r} ${r} 0 0 0 ${notchR.toFixed(2)} 0`,
-    `L${(w - dome).toFixed(2)} 0`,
-    `Q${w} 0 ${w} ${dome}`,
+    `L${w} ${dome}`,
     `L${w} ${h - b}`,
     `A${b} ${b} 0 0 1 ${w - b} ${h}`,
     `L${b} ${h}`,
