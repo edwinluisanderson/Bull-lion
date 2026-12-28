@@ -738,7 +738,7 @@ test("volume locks onto OFF with a haptic only at that detent", async ({ page })
   await page.keyboard.press("Home");
   await expect(volume).toHaveAttribute("aria-valuenow", "0");
   const turn = await page.locator(".settings-knob-img").evaluate((node) => (node as HTMLElement).style.transform);
-  expect(turn).toBe("rotate(-48deg)");
+  expect(turn).toBe("rotate(-7.5deg)");
   const locked = await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? []);
   expect(locked.length).toBeGreaterThan(0);
   const lockTones = await page.evaluate(() => (window as Window & { __tones?: number[] }).__tones ?? []);

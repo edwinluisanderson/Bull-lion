@@ -53,11 +53,15 @@ function volumeAngle(percent: number): number {
   return VOLUME_START + (Math.max(0, Math.min(100, percent)) / 100) * VOLUME_SWEEP;
 }
 
-/** The baked dimple sits short of the OFF mark, so 0% turns on past that stop. */
-const VOLUME_OFF_TURN = -48;
+/**
+ * Native dimple angle on knob-champagne-collar.png, clockwise from 12 o'clock.
+ * Tick angles run from -135 (OFF, 7:30) through 0 (50%, 12:00) to 135 (100%, 4:30).
+ */
+const KNOB_NATIVE_DEG = 232.5;
 function knobTurn(percent: number): number {
-  if (percent <= 0) return VOLUME_OFF_TURN;
-  return volumeAngle(percent) - VOLUME_START;
+  const tick = volumeAngle(percent <= 0 ? 0 : percent);
+  const clock = tick < 0 ? tick + 360 : tick;
+  return clock - KNOB_NATIVE_DEG;
 }
 
 function VolumeTicks() {

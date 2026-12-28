@@ -8835,11 +8835,12 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .settings-drum-cell.is-divided::before {
   content: "";
   position: absolute;
-  left: 8px;
-  right: 8px;
-  top: -3px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(212, 168, 74, 0), #e6c878 18%, #e6c878 82%, rgba(212, 168, 74, 0));
+  left: 6px;
+  right: 6px;
+  top: 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, rgba(212, 168, 74, 0), #f3d48a 16%, #ffe9b0 50%, #f3d48a 84%, rgba(212, 168, 74, 0));
+  box-shadow: 0 0 2px rgba(255, 220, 140, 0.7);
   pointer-events: none;
 }
 .settings-drum-cell.is-facing {
