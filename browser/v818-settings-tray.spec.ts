@@ -1096,13 +1096,21 @@ for (const sample of [
     const wheel = page.locator(".melt-wheel[data-mark='true']");
     await expect(wheel).toHaveAttribute("data-char", sample.mark);
     const fit = await wheel.evaluate((node) => {
-      const glyph = node.querySelector(".melt-glyph");
+      const firstGlyph = node.querySelector(".melt-glyph");
+      const glyph = [...node.querySelectorAll(".melt-glyph")].find((face) => face.textContent === node.getAttribute("data-char"));
+      const fil = node.querySelector(".melt-nx-fil");
+      const glow = node.querySelector(".melt-nx-glow");
       const wheels = [...document.querySelectorAll(".melt-wheel")];
       const index = wheels.indexOf(node);
+      const glyphStyle = glyph instanceof HTMLElement ? getComputedStyle(glyph) : null;
       return {
         index,
         last: wheels.length - 1,
-        overflow: glyph instanceof HTMLElement ? glyph.scrollWidth - glyph.clientWidth : 99,
+        overflow: firstGlyph instanceof HTMLElement ? firstGlyph.scrollWidth - firstGlyph.clientWidth : 99,
+        glyphText: glyph?.textContent ?? "",
+        glyphColor: glyphStyle?.color ?? "",
+        filDisplay: fil instanceof HTMLElement ? getComputedStyle(fil).display : "",
+        glowDisplay: glow instanceof HTMLElement ? getComputedStyle(glow).display : "",
         card: document.querySelector(".stack-swipe")?.textContent ?? "",
         hoard: document.querySelector(".split-total")?.textContent ?? "",
       };
@@ -1110,6 +1118,10 @@ for (const sample of [
     if (sample.side === "prefix") expect(fit.index).toBeLessThan(fit.last);
     else expect(fit.index).toBe(fit.last);
     expect(fit.overflow).toBeLessThanOrEqual(1);
+    expect(fit.glyphText).toBe(sample.mark);
+    expect(fit.glyphColor).toBe("rgb(255, 243, 208)");
+    expect(fit.filDisplay).toBe("none");
+    expect(fit.glowDisplay).toBe("none");
     await expect.poll(async () => page.locator(".stack-swipe").first().innerText()).toContain(sample.mark);
     await expect.poll(async () => page.locator(".split-total").innerText()).toContain(sample.mark);
   });

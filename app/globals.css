@@ -6376,13 +6376,16 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   font-size: 0.62em;
   letter-spacing: -0.06em;
   white-space: nowrap;
+  color: #fff3d0;
+  text-shadow: 0 0 3px rgba(255, 154, 60, 0.5), 0 0 9px rgba(255, 154, 60, 0.22);
 }
 .melt-wheel[data-mark="true"] .melt-nx {
   letter-spacing: -0.06em;
   white-space: nowrap;
 }
+.melt-wheel[data-mark="true"] .melt-nx-glow,
 .melt-wheel[data-mark="true"] .melt-nx-fil {
-  filter: none;
+  display: none;
 }
 .melt-wheel[data-mark-len="3"] .melt-glyph {
   font-size: 0.5em;
