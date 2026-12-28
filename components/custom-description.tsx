@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type CompositionEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CompositionEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { SplitFlap } from "@/components/split-flap";
 import {
@@ -53,24 +53,55 @@ export function CustomDescription({
   const descStart = weightLen;
   const descEnd = descStart + layout.descriptionCap;
 
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!field || !focused) return;
+    const shown = layout.description.padEnd(layout.descriptionCap, " ");
+    if (field.value !== shown) field.value = shown;
+    const caret = Math.max(0, Math.min(layout.descriptionCap, cursor));
+    field.setSelectionRange(caret, caret);
+  }, [cursor, focused, layout.description, layout.descriptionCap]);
+
   useEffect(() => {
-    if (!focused) return;
+    if (!focused) {
+      const root = document.documentElement;
+      if (!root.classList.contains("is-desc-keyboard")) return;
+      const slack = Number.parseFloat(root.style.getPropertyValue("--desc-keyboard-slack")) || 0;
+      const before = window.scrollY;
+      root.classList.remove("is-desc-keyboard");
+      root.style.removeProperty("--desc-keyboard-slack");
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      if (before > max) window.scrollTo(0, max);
+      else if (slack > 0 && before > 0) window.scrollTo(0, Math.min(before, max));
+      return;
+    }
+    const slack = () => {
+      const view = window.visualViewport;
+      const covered = view ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0;
+      const room = Math.max(covered + 24, 280);
+      document.documentElement.style.setProperty("--desc-keyboard-slack", `${Math.round(room)}px`);
+      document.documentElement.classList.add("is-desc-keyboard");
+    };
     const lift = () => {
       const board = boardRef.current;
       if (!board) return;
+      slack();
       const view = window.visualViewport;
       const rect = board.getBoundingClientRect();
+      const top = (view?.offsetTop ?? 0) + 8;
       const floor = (view ? view.offsetTop + view.height : window.innerHeight) - 12;
       if (rect.bottom > floor) window.scrollBy(0, rect.bottom - floor);
-      else if (rect.top < (view?.offsetTop ?? 0) + 8) board.scrollIntoView({ block: "start", inline: "nearest" });
+      else if (rect.top < top) window.scrollBy(0, rect.top - top);
     };
     lift();
     const view = window.visualViewport;
     view?.addEventListener("resize", lift);
     view?.addEventListener("scroll", lift);
+    const timers = [150, 350, 550].map((delay) => window.setTimeout(lift, delay));
     return () => {
       view?.removeEventListener("resize", lift);
       view?.removeEventListener("scroll", lift);
+      timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, [focused]);
 
@@ -86,7 +117,9 @@ export function CustomDescription({
     }
     if (document.activeElement === inputRef.current) onMove(local);
     else onActivate(local);
-    inputRef.current?.focus({ preventScroll: true });
+    const field = inputRef.current;
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(local, local);
   }
 
   function tap(event: ReactPointerEvent<HTMLElement>) {

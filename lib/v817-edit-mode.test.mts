@@ -41,11 +41,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 19", () => {
+test("v8.17 preview badge uses round 20", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 19);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-19");
-  assert.equal(appVersionBadge("preview"), "v8.17-19");
+  assert.equal(PREVIEW_ROUND, 20);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-20");
+  assert.equal(appVersionBadge("preview"), "v8.17-20");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });
@@ -237,9 +237,9 @@ test("edit climb duration scales with cards passed and stays capped", () => {
   const near = editFeedTiming(1);
   const deep = editFeedTiming(4);
   assert.ok(near.pop >= 380 && near.pop <= 420);
-  assert.ok(near.tuck >= 520 && near.tuck <= 580);
-  assert.ok(near.saving >= 680 && near.saving <= 750);
-  assert.ok(near.canceling >= 680 && near.canceling <= 750);
+  assert.ok(near.tuck >= 1100 && near.tuck <= 1300);
+  assert.ok(near.saving >= 1400 && near.saving <= 1600);
+  assert.ok(near.canceling >= 1400 && near.canceling <= 1600);
   assert.ok(deep.climb > near.climb);
   assert.equal(near.climb, near.drift);
   assert.ok(Math.abs(deep.climb - editClimbMs(4)) <= 2);

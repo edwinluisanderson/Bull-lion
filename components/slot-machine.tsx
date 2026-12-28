@@ -15,11 +15,11 @@ import {
   openDescDraft,
   draftFromCard,
   syncDescDraft,
-  typeDescDraft,
-  backspaceDescDraft,
+  replaceDescDraft,
   type DescDraft,
   type EditFeedPhase,
 } from "@/lib/edit-mode";
+import { moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar } from "@/lib/flap-edit";
 import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
 import { SilverNameTag } from "@/components/silver-name-tag";
@@ -121,6 +121,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [pullSame, setPullSame] = useState(true);
   const pullHold = useRef(IDLE_COUNT_GUARD);
   const lastPull = useRef(0);
+  const saveSpin = useRef(false);
+  const saveSpinSeen = useRef(false);
   const [descDraft, setDescDraft] = useState<DescDraft>({ text: "", custom: false });
   const descDraftRef = useRef<DescDraft>({ text: "", custom: false });
   const [descCursor, setDescCursor] = useState(0);
@@ -341,14 +343,15 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     if (!pullStartsSpin(now, lastPull.current)) return;
     lastPull.current = now;
     wakeMachine();
-    if (editPhase === "editing" || document.documentElement.dataset.editPhase === "editing") {
-      window.dispatchEvent(new Event("bull-lion-save-edit"));
-      setBendDegrees(0);
-      return;
+    const saving = editPhase === "editing" || document.documentElement.dataset.editPhase === "editing";
+    if (saving) {
+      saveSpin.current = true;
+      saveSpinSeen.current = false;
+    } else {
+      setPullSerial((serial) => serial + 1);
+      pullHold.current = holdForPull(pullHold.current);
+      setCountGuardHold(true);
     }
-    setPullSerial((serial) => serial + 1);
-    pullHold.current = holdForPull(pullHold.current);
-    setCountGuardHold(true);
     setBendDegrees(0);
     setSpinToken((token) => token + 1);
     if (spinOverlayFor("pull")) playSpinOverlay();
@@ -383,12 +386,33 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   useEffect(() => {
     if (pullSerial === 0) return;
+    if (saveSpin.current) return;
     const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
     const next = openDescDraft(name);
     descDraftRef.current = next;
     setDescDraft(next);
     setDescCursor(0);
   }, [pullSerial]);
+
+  useEffect(() => {
+    if (!saveSpin.current) return;
+    if (motion.some(Boolean)) {
+      saveSpinSeen.current = true;
+      return;
+    }
+    if (saveSpinSeen.current) {
+      saveSpin.current = false;
+      saveSpinSeen.current = false;
+      window.dispatchEvent(new Event("bull-lion-save-edit"));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!saveSpin.current || saveSpinSeen.current) return;
+      saveSpin.current = false;
+      window.dispatchEvent(new Event("bull-lion-save-edit"));
+    }, 1600);
+    return () => window.clearTimeout(timer);
+  }, [motion]);
 
   useEffect(() => {
     const onSession = (event: Event) => {
@@ -573,7 +597,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onGestureMotion={onMetalHandled}
                   onCruise={onMetalCruise}
                   onFreeSpin={onMetalSpin}
-                  pullSame={TEMP_PULL_SAME && pullSame}
+                  pullSame={(TEMP_PULL_SAME && pullSame) || editPhase === "editing" || editPhase === "saving"}
                 />
                 <Reel
                   lampIndex={1}
@@ -614,7 +638,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onCruise={onWeightCruise}
                   onFreeSpin={onWeightSpin}
                   alternatePullStops
-                  pullSame={TEMP_PULL_SAME && pullSame}
+                  pullSame={(TEMP_PULL_SAME && pullSame) || editPhase === "editing" || editPhase === "saving"}
                 />
                 <Reel
                   lampIndex={2}
@@ -662,7 +686,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onGestureMotion={onCountHandled}
                   onCruise={onCountCruise}
                   onFreeSpin={onCountSpin}
-                  pullSame={TEMP_PULL_SAME && pullSame}
+                  pullSame={(TEMP_PULL_SAME && pullSame) || editPhase === "editing" || editPhase === "saving"}
                 />
                 </div>
                 <div className="payline" aria-hidden="true" />
@@ -695,21 +719,40 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             draft={liveDraft}
             editing={editPhase === "editing"}
             cursor={descCursor}
-            onActivate={(index) => setDescCursor(index)}
-            onMove={(index) => setDescCursor(index)}
+            onActivate={(index) => setDescCursor(moveFlapCursor(openFlapCursor(descDraftRef.current.text, layoutDescBoard(weight.face, descDraftRef.current.text, purityMark).descriptionCap, index), index).cursor)}
+            onMove={(index) => setDescCursor(moveFlapCursor(openFlapCursor(descDraftRef.current.text, layoutDescBoard(weight.face, descDraftRef.current.text, purityMark).descriptionCap, index), index).cursor)}
             onType={(raw) => {
               const current = descDraftRef.current;
               const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
-              const next = typeDescDraft(current, raw, cap);
+              if (!current.custom) {
+                const next = replaceDescDraft(raw, true);
+                descDraftRef.current = next;
+                setDescDraft(next);
+                setDescCursor(Math.min(Math.max(0, cap - 1), [...next.text].length));
+                return;
+              }
+              let state = openFlapCursor(current.text, cap, descCursor);
+              for (const char of raw) state = typeFlapChar(state, char);
+              const next = { text: state.text, custom: true };
               descDraftRef.current = next;
               setDescDraft(next);
-              setDescCursor((cursor) => Math.min(cap - 1, cursor + 1));
+              setDescCursor(state.cursor);
             }}
             onBackspace={() => {
-              const next = backspaceDescDraft(descDraftRef.current);
+              const current = descDraftRef.current;
+              const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
+              const chars = [...current.text.padEnd(cap, " ")].slice(0, cap);
+              let at = Math.max(0, Math.min(Math.max(0, cap - 1), descCursor));
+              if (at > 0) {
+                chars[at - 1] = " ";
+                at -= 1;
+              } else if ((chars[0] ?? " ") !== " ") {
+                chars[0] = " ";
+              }
+              const next = { text: chars.join("").replace(/ +$/g, ""), custom: true };
               descDraftRef.current = next;
               setDescDraft(next);
-              setDescCursor((cursor) => Math.max(0, cursor - 1));
+              setDescCursor(at);
             }}
             onBlur={() => {
               if (descDraftRef.current.text.trim()) return;
@@ -720,9 +763,11 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             onPaste={(raw) => {
               const current = descDraftRef.current;
               const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
-              const next = typeDescDraft(current, raw, cap);
+              const state = pasteFlaps(openFlapCursor(current.custom ? current.text : "", cap, current.custom ? descCursor : 0), raw);
+              const next = { text: state.text, custom: true };
               descDraftRef.current = next;
               setDescDraft(next);
+              setDescCursor(state.cursor);
             }}
           />
 

@@ -290,6 +290,8 @@ export function createReelEngine(options: {
   /** This drag began as a stretch that ran out of in-between faces. */
   let handedOff = false;
   let guest: GuestCount | null = null;
+  /** Scripted turn onto a newly inserted stretch stop. The stop stays on the strip while it is out of view. */
+  let guestRoll = false;
   let popDirection: StretchDirection | null = null;
   let popsPlayed = 0;
   let audioSpin = false;
@@ -645,7 +647,7 @@ export function createReelEngine(options: {
     for (const stop of stopsCrossed(previous, next)) {
       if (!enabledIndex(stop)) playReelClick(audioSpin, true);
     }
-    if (runLeft && !(pullHoldGuest && pullClock && !pullSettled)) retireExpandedGuest();
+    if (runLeft && !guestRoll && !(pullHoldGuest && pullClock && !pullSettled)) retireExpandedGuest();
     const count = reelCount();
     const index = commitIndex(position, count, enabledExpanded);
     const landingNotch =
@@ -750,6 +752,7 @@ export function createReelEngine(options: {
     setAudioSpin(false);
     setPhase("idle");
     settleLanding();
+    guestRoll = false;
   }
 
   /**
@@ -782,6 +785,7 @@ export function createReelEngine(options: {
       parkSettledPosition();
       setPhase("idle");
       settleLanding();
+      guestRoll = false;
       return;
     }
     animFrom = position;
@@ -2482,13 +2486,26 @@ export function createReelEngine(options: {
       for (let index = 0; index < stops.length; index += 1) {
         if ((stops[index] ?? 0) < value) insertAfter = index;
       }
+      const shown = position;
       guest = { value, slot: insertAfter + 0.5, run: [value], insertAfter };
-      position = insertAfter + 1;
-      committed = position;
+      // Keep the face already in the window. The new stop is inserted on the strip,
+      // then the reel turns until that stop comes around from the back.
+      position = Math.round(shown) > insertAfter ? shown + 1 : shown;
+      committed = Math.round(position);
       velocity = 0;
       options.onGuest(guest);
       options.setKinetics(position, 0);
-      options.onPieces?.(value);
+      const count = reelCount();
+      const guestIndex = insertAfter + 1;
+      const from = mod(Math.round(position), count);
+      let delta = guestIndex - from;
+      if (delta <= 0) delta += count;
+      const inWindow = Math.abs(mod(Math.round(position), count) - guestIndex) <= 1;
+      if (inWindow) delta += count;
+      const dest = Math.round(position) + delta;
+      autoRolling = true;
+      guestRoll = true;
+      animateTo(dest, options.isReduced() ? 0 : metalRollDurationMs(delta));
     },
     jump(index) {
       takeOverRoll();

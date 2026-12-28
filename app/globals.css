@@ -2847,10 +2847,18 @@ html[data-ball="cobalt"] .pull-ball {
   box-shadow: none;
 }
 
+.desc-board-text .split-flap {
+  overflow: visible;
+}
+
 .desc-board.is-focused .desc-board-text .flap-tile.is-cursor {
-  outline: 1.5px solid #f3d488;
-  outline-offset: 1px;
-  box-shadow: 0 0 0 1px rgba(20, 12, 4, 0.85);
+  z-index: 4;
+  outline: 2px solid #7dd3fc;
+  outline-offset: 0;
+  box-shadow:
+    inset 0 0 0 1px #e0f2fe,
+    0 0 0 1px #7dd3fc,
+    0 0 7px 1px rgba(125, 211, 252, 0.95);
 }
 
 
@@ -8494,10 +8502,44 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   color: transparent;
 }
 
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-drum {
+  background:
+    linear-gradient(180deg, #000 0, rgba(0, 0, 0, 0.85) 7px, rgba(0, 0, 0, 0) 18px, rgba(0, 0, 0, 0) calc(100% - 18px), rgba(0, 0, 0, 0.85) calc(100% - 7px), #000 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 26%, transparent 74%, rgba(255, 255, 255, 0.16)),
+    linear-gradient(115deg, transparent 28%, rgba(255, 255, 255, 0.1) 40%, transparent 48%),
+    radial-gradient(circle at 50% 40%, rgba(255, 214, 140, 0.05), transparent 60%),
+    #120e0a;
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-column + .reel-column::after,
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-outer-light {
+  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.38) 3%, rgba(0,0,0,0.56) 7%, rgba(0,0,0,0.75) 11%, rgba(0,0,0,0.90) 15%, #000 20%, #000 80%, rgba(0,0,0,0.90) 85%, rgba(0,0,0,0.75) 89%, rgba(0,0,0,0.56) 93%, rgba(0,0,0,0.38) 97%, rgba(0,0,0,0.28) 100%);
+  mask-image: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.38) 3%, rgba(0,0,0,0.56) 7%, rgba(0,0,0,0.75) 11%, rgba(0,0,0,0.90) 15%, #000 20%, #000 80%, rgba(0,0,0,0.90) 85%, rgba(0,0,0,0.75) 89%, rgba(0,0,0,0.56) 93%, rgba(0,0,0,0.38) 97%, rgba(0,0,0,0.28) 100%);
+}
+
+.desc-board-trough::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: none;
+}
+
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-trough {
+  box-shadow: none;
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-trough::after {
   box-shadow:
-    inset 0 0 0 1.5px color-mix(in srgb, var(--pack-ice) 80%, transparent),
-    inset 0 0 18px 4px color-mix(in srgb, var(--pack-ice-deep) 45%, transparent);
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
+}
+
+html.is-desc-keyboard,
+html.is-desc-keyboard body {
+  padding-bottom: var(--desc-keyboard-slack, 0px);
 }
 
 .reel-stage::before {
@@ -8510,7 +8552,19 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   box-shadow: none;
 }
 
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::after {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 170, 0.08),
+    inset 0 -1px 0 rgba(255, 226, 170, 0.08),
+    inset 0 1px 0 rgba(0, 0, 0, 0.7),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    inset 0 7px 8px -2px rgba(0, 0, 0, 0.28),
+    inset 0 -7px 8px -2px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::before {
+  z-index: 9;
   box-shadow:
     inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
     inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
@@ -8609,7 +8663,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .split-stack.is-chains-docked .split-rows {
   margin-top: 0;
   transform: translateY(calc(-1 * var(--dock-lift, 8px)));
-  transition: transform var(--feed-dock-ms, 420ms) ease;
+  transition: transform var(--feed-dock-ms, 520ms) ease;
 }
 
 .split-stack.is-chains-docked .stack-swipe:first-child .mock-link {
@@ -8632,7 +8686,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .stack-card.is-edit-tucked {
   transform: translateY(calc(var(--face-shift, 0px) - 100% - 36px));
   opacity: 0.02;
-  transition: transform var(--feed-tuck-ms, 540ms) ease, opacity var(--feed-tuck-ms, 540ms) ease;
+  transition: transform var(--feed-tuck-ms, 1200ms) ease, opacity var(--feed-tuck-ms, 1200ms) ease;
 }
 
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-saving .stack-swipe-window,
@@ -8642,7 +8696,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   transform: translateY(var(--face-shift, 0px)) scale(1);
   box-shadow: none;
   opacity: 1;
-  transition: transform var(--feed-exit-ms, 720ms) ease, opacity var(--feed-exit-ms, 720ms) ease;
+  transition: transform var(--feed-exit-ms, 1500ms) ease, opacity var(--feed-exit-ms, 1500ms) ease;
 }
 
 .stack-swipe.is-feed-tuck .stack-swipe-window,

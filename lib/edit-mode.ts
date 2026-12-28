@@ -55,11 +55,11 @@ export const EDIT_FEED_MS: Record<Exclude<EditFeedPhase, "idle" | "editing">, nu
   pop: 400,
   drift: 286,
   shuffle: 0,
-  dock: 234,
+  dock: 520,
   seat: 280,
-  tuck: 540,
-  saving: 720,
-  canceling: 720,
+  tuck: 1200,
+  saving: 1500,
+  canceling: 1500,
 };
 
 /** Steady climb: each slot the lifted flop board passes takes this long. */
