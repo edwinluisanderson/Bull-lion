@@ -1115,6 +1115,37 @@ for (const sample of [
   });
 }
 
+test("every Settings open glides up from off-screen across four cycles", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 740 });
+  await page.goto("/");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  for (let cycle = 1; cycle <= 4; cycle += 1) {
+    await page.getByRole("button", { name: "Settings" }).click();
+    const samples: number[] = [];
+    const started = Date.now();
+    while (Date.now() - started < 700) {
+      const shift = await page.evaluate(() => {
+        const tray = document.querySelector(".settings-tray");
+        if (!(tray instanceof HTMLElement)) return null;
+        const transform = getComputedStyle(tray).transform;
+        if (!transform || transform === "none") return 0;
+        return new DOMMatrix(transform).m42;
+      });
+      if (shift != null) samples.push(shift);
+      if (samples.length > 4 && (samples.at(-1) ?? 1) <= 1 && Date.now() - started > 360) break;
+      await page.waitForTimeout(16);
+    }
+    expect(samples[0] ?? 0, `open ${cycle} starts off-screen`).toBeGreaterThan(100);
+    expect(samples.some((shift) => shift > 20 && shift < (samples[0] ?? 0) - 20), `open ${cycle} interpolates`).toBe(true);
+    expect(samples.at(-1) ?? 99, `open ${cycle} docks`).toBeLessThanOrEqual(1);
+    await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
+    await page.waitForTimeout(80);
+  }
+});
+
 test("tapping Tune closes the Settings Tray before the Tune panel opens", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 740 });
   await page.goto("/");

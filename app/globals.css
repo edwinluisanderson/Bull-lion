@@ -6363,11 +6363,19 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   opacity: 1;
   transition: opacity 0.15s ease;
 }
+.melt-wheel[data-mark="true"] .melt-face,
+.melt-wheel[data-mark="true"] .melt-nx {
+  left: 0;
+  width: 100%;
+}
 .melt-wheel[data-mark="true"] .melt-glyph,
 .melt-wheel[data-mark="true"] .melt-nx {
   font-size: 0.62em;
   letter-spacing: -0.06em;
   white-space: nowrap;
+}
+.melt-wheel[data-mark="true"] .melt-nx-fil {
+  filter: none;
 }
 .melt-wheel[data-mark-len="3"] .melt-glyph,
 .melt-wheel[data-mark-len="3"] .melt-nx {

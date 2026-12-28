@@ -149,7 +149,7 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
         ))}
         {strip.map((glyph, index) => (
           <span key={index} ref={(el) => { faces.current[index] = el; }} className="melt-face" style={{ visibility: "hidden" }}>
-            <span className="melt-glyph">{glyph === "" ? "\u00a0" : glyph}</span>
+            <span className="melt-glyph">{customMark && index === cell ? char : glyph === "" ? "\u00a0" : glyph}</span>
           </span>
         ))}
       </span>

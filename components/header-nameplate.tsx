@@ -151,6 +151,8 @@ export function HeaderNameplate() {
   const settingsId = useId();
   const settingsBusy = useRef(false);
   const settingsOpenRef = useRef(false);
+  const settingsGenRef = useRef(0);
+  const settingsCloseTimer = useRef(0);
   const infoRaiseGen = useRef(0);
   const infoSnap = useRef(0);
   const infoSnapGen = useRef(0);
@@ -354,13 +356,19 @@ export function HeaderNameplate() {
   }, []);
 
   function toggleSettings() {
+    if (settingsBusy.current) return;
     if (infoOpen) return;
     settingsBusy.current = true;
     const reduce = prefersReducedMotion();
     if (!settingsOpenRef.current) {
+      const gen = settingsGenRef.current + 1;
+      settingsGenRef.current = gen;
+      window.clearTimeout(settingsCloseTimer.current);
       rememberSettingsScroll();
       armSettingsScrollGuard();
       settingsOpenRef.current = true;
+      setSettingsDocked(() => false);
+      setSettingsSettled(false);
       setSettingsOpen(true);
       if (reduce) {
         glideSettingsPageToTop(0);
@@ -370,18 +378,27 @@ export function HeaderNameplate() {
         settingsBusy.current = false;
         return;
       }
-      afterPaint(() => {
+      const dock = () => {
+        if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
+        if (!settingsRef.current) {
+          window.requestAnimationFrame(dock);
+          return;
+        }
+        void settingsRef.current.getBoundingClientRect();
         setSettingsDocked(true);
         glideSettingsPageToTop(PLATE_SLIDE_MS);
         afterPlateSlide(settingsRef.current, () => {
-          if (!settingsOpenRef.current) return;
+          if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
           setSettingsSettled(true);
           setInfoStowed(true);
           settingsBusy.current = false;
         });
-      });
+      };
+      afterPaint(dock);
       return;
     }
+    const closeGen = settingsGenRef.current + 1;
+    settingsGenRef.current = closeGen;
     settingsOpenRef.current = false;
     setSettingsSettled(false);
     setInfoStowed(false);
@@ -391,11 +408,12 @@ export function HeaderNameplate() {
       settingsBusy.current = false;
       return;
     }
-    window.setTimeout(() => {
-      if (settingsOpenRef.current) return;
+    window.clearTimeout(settingsCloseTimer.current);
+    settingsCloseTimer.current = window.setTimeout(() => {
+      if (settingsGenRef.current !== closeGen || settingsOpenRef.current) return;
       setSettingsDocked(false);
       afterPlateSlide(settingsRef.current, () => {
-        if (settingsOpenRef.current) return;
+        if (settingsGenRef.current !== closeGen || settingsOpenRef.current) return;
         setSettingsOpen(false);
         settingsBusy.current = false;
       });
