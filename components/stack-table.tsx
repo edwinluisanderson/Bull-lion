@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 
@@ -92,6 +92,12 @@ import { backspaceFlap, moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar
 import { commitDescription, cardRowLayout, cardMoneyRow, metalTone, type FlapSpan } from "@/lib/stack-face";
 import { freshCardSnaps } from "@/lib/stack-flips";
 import { STACK_LOWER_MS } from "@/lib/stack-motion";
+import {
+  EDIT_SPEED_DEFAULTS,
+  clientEditSpeeds,
+  editPayoutMs,
+  subscribeEditSpeeds,
+} from "@/lib/edit-speeds";
 import { stackExport, type StackExportKind } from "@/lib/stack-export";
 import { formatTotalAmount, totalBoardCopy } from "@/lib/stack-total";
 import {
@@ -166,6 +172,15 @@ export function StackTable({
   const [feed, setFeed] = useState<EditSession | null>(null);
   const [feedGeom, setFeedGeom] = useState({ rise: 0, pitch: 80, dockLift: 8 });
   const [feedMs, setFeedMs] = useState<EditFeedTiming>(() => editFeedTiming(0));
+  const editSpeeds = useSyncExternalStore(subscribeEditSpeeds, clientEditSpeeds, () => EDIT_SPEED_DEFAULTS);
+  const payoutMs = editPayoutMs(editSpeeds.machineMs);
+  const payoutRef = useRef(payoutMs);
+  payoutRef.current = payoutMs;
+  useEffect(() => {
+    const current = feedRef.current;
+    if (!current) return;
+    setFeedMs(editFeedTiming(current.fromIndex));
+  }, [editSpeeds]);
   const [feedPassed, setFeedPassed] = useState(0);
   const [feedSnap, setFeedSnap] = useState(false);
   const feedRef = useRef<EditSession | null>(null);
@@ -725,14 +740,15 @@ export function StackTable({
     paidRef.current = incoming.id;
     loweringRef.current = incoming.id;
     setLoweringId(incoming.id);
+    const lowerMs = payoutRef.current || STACK_LOWER_MS;
     window.setTimeout(() => {
       if (loweringRef.current !== incoming.id) return;
       loweringRef.current = null;
       setLoweringId(null);
-    }, STACK_LOWER_MS);
+    }, lowerMs);
     window.setTimeout(() => {
       if (paidRef.current === incoming.id) releaseQueue(incoming.id);
-    }, STACK_LOWER_MS + FLAP_CAP_MS + 400);
+    }, lowerMs + FLAP_CAP_MS + 400);
   }
 
   function landNewest(finalLines: StackLine[]) {
@@ -880,7 +896,9 @@ export function StackTable({
     }
     publishFeed({ ...current, phase: "canceling" });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : feedMs.canceling);
+    const timing = editFeedTiming(current.fromIndex);
+    setFeedMs(timing);
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.canceling);
     feedTimers.current.push(timer);
   }
 
@@ -903,7 +921,9 @@ export function StackTable({
     clearFeedTimers();
     publishFeed({ ...current, phase: "saving" });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : feedMs.saving);
+    const timing = editFeedTiming(current.fromIndex);
+    setFeedMs(timing);
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.saving);
     feedTimers.current.push(timer);
   }
 
@@ -1399,7 +1419,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms` }} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}

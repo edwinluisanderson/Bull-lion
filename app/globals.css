@@ -4861,6 +4861,11 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   animation: stack-lower 250ms ease-out both;
 }
 
+.split-stack.is-speed-tuned.is-arriving .split-rows,
+.split-stack.is-speed-tuned.is-arriving .split-total {
+  animation-duration: var(--stack-lower-ms, 250ms);
+}
+
 .split-stack.is-arriving .split-rows,
 .split-stack.is-arriving .split-total {
   position: relative;
@@ -7057,6 +7062,27 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   min-width: 0;
 }
 
+.reel-tune-speeds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reel-tune-speed-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.reel-tune-speed-slider {
+  width: 100%;
+  min-height: 44px;
+  pointer-events: auto;
+}
+
 .reel-tune-master-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
@@ -8568,6 +8594,11 @@ html.is-desc-keyboard body {
   box-shadow:
     inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
     inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .pull-rig,
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .pull-handle {
+  z-index: 12;
 }
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-plate {

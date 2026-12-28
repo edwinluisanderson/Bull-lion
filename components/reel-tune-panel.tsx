@@ -34,6 +34,17 @@ import {
   type MixerPercents,
 } from "@/lib/sound-mixer";
 import { APP_VERSION } from "@/lib/version";
+import {
+  EDIT_SPEED_DEFAULTS,
+  EDIT_SPEED_MAX_MS,
+  EDIT_SPEED_MIN_MS,
+  EDIT_SPEED_STEP_MS,
+  clientEditSpeeds,
+  resetEditSpeeds,
+  setEditSpeeds,
+  subscribeEditSpeeds,
+  type EditSpeeds,
+} from "@/lib/edit-speeds";
 
 const REEL_IDS = ["reel-metal", "reel-weight", "reel-count"];
 
@@ -41,7 +52,7 @@ type PanelField =
   | { kind: "reel"; key: keyof ReelTune; label: string; fallback: number }
   | { kind: "halo"; key: keyof HaloTune; label: string; fallback: number };
 
-type TuneDrawer = "physics" | "sounds" | null;
+type TuneDrawer = "physics" | "sounds" | "speeds" | null;
 
 /** Physics rows first, in their existing order, then the three halo sliders. */
 const PANEL_FIELDS: readonly PanelField[] = [
@@ -140,6 +151,7 @@ export function ReelTunePanel() {
   const tune = useSyncExternalStore(subscribeReelTune, clientReelTune, () => REEL_TUNE_DEFAULTS);
   const halo = useSyncExternalStore(subscribeReelTune, clientHaloTune, () => HALO_TUNE_DEFAULTS);
   const mixer = useSyncExternalStore(subscribeMixer, readMixerPercents, defaultMixerPercents);
+  const speeds = useSyncExternalStore(subscribeEditSpeeds, clientEditSpeeds, () => EDIT_SPEED_DEFAULTS);
   const dockRef = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<number | null>(null);
   const copyTimer = useRef<number | null>(null);
@@ -240,9 +252,12 @@ export function ReelTunePanel() {
         if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
         copyTimer.current = window.setTimeout(() => setCopied(false), 1500);
       }}
+      speeds={speeds}
+      onSpeeds={(next) => setEditSpeeds(next)}
       onReset={() => {
         resetReelTune();
         resetMixer();
+        resetEditSpeeds();
       }}
     />
   );
@@ -256,11 +271,13 @@ export function ReelTuneDock({
   halo = HALO_TUNE_DEFAULTS,
   drawer = null,
   copied = false,
+  speeds = EDIT_SPEED_DEFAULTS,
   onStep,
   onToggle,
   onDrawer,
   onTune,
   onHalo,
+  onSpeeds,
   onCopy,
   onReset,
 }: {
@@ -276,6 +293,8 @@ export function ReelTuneDock({
   onDrawer?: (next: Exclude<TuneDrawer, null>) => void;
   onTune: (next: Partial<ReelTune>) => void;
   onHalo?: (next: HaloTune) => void;
+  speeds?: EditSpeeds;
+  onSpeeds?: (next: Partial<EditSpeeds>) => void;
   onCopy?: () => void;
   onReset: () => void;
 }) {
@@ -288,6 +307,7 @@ export function ReelTuneDock({
   const mixer = useSyncExternalStore(subscribeMixer, readMixerPercents, defaultMixerPercents);
   const physicsOpen = drawer === "physics";
   const soundsOpen = drawer === "sounds";
+  const speedsOpen = drawer === "speeds";
   return (
     <div className="reel-tune-dock" data-open={open ? "true" : "false"} ref={dockRef}>
       {!open ? (
@@ -397,6 +417,66 @@ export function ReelTuneDock({
           {soundsOpen ? (
             <div id="reel-tune-sounds" className="reel-tune-sounds">
               <SoundMixer showMaster={false} />
+            </div>
+          ) : null}
+          <button
+            type="button"
+            className="reel-tune-drawer-toggle"
+            aria-expanded={speedsOpen}
+            aria-controls="reel-tune-speeds"
+            onClick={() => onDrawer?.("speeds")}
+          >
+            <span>Edit Mode Speeds</span>
+            <span aria-hidden="true">{speedsOpen ? "▴" : "▾"}</span>
+          </button>
+          {speedsOpen ? (
+            <div id="reel-tune-speeds" className="reel-tune-speeds">
+              <label className="reel-tune-speed-row" htmlFor="edit-speed-climb">
+                <span>Card-to-card climb</span>
+                <strong>{speeds.climbMs} ms</strong>
+              </label>
+              <input
+                id="edit-speed-climb"
+                className="reel-tune-speed-slider"
+                type="range"
+                min={EDIT_SPEED_MIN_MS}
+                max={EDIT_SPEED_MAX_MS}
+                step={EDIT_SPEED_STEP_MS}
+                value={speeds.climbMs}
+                aria-valuemin={EDIT_SPEED_MIN_MS}
+                aria-valuemax={EDIT_SPEED_MAX_MS}
+                aria-valuenow={speeds.climbMs}
+                aria-label="Card-to-card climb speed"
+                onChange={(event) => onSpeeds?.({ climbMs: Number(event.target.value) })}
+              />
+              <label className="reel-tune-speed-row" htmlFor="edit-speed-machine">
+                <span>Machine suck-up and push-out</span>
+                <strong>{speeds.machineMs} ms</strong>
+              </label>
+              <input
+                id="edit-speed-machine"
+                className="reel-tune-speed-slider"
+                type="range"
+                min={EDIT_SPEED_MIN_MS}
+                max={EDIT_SPEED_MAX_MS}
+                step={EDIT_SPEED_STEP_MS}
+                value={speeds.machineMs}
+                aria-valuemin={EDIT_SPEED_MIN_MS}
+                aria-valuemax={EDIT_SPEED_MAX_MS}
+                aria-valuenow={speeds.machineMs}
+                aria-label="Machine suck-up and push-out speed"
+                onChange={(event) => onSpeeds?.({ machineMs: Number(event.target.value) })}
+              />
+              <button
+                type="button"
+                className="reel-tune-reset"
+                onClick={() => {
+                  resetEditSpeeds();
+                  onSpeeds?.(EDIT_SPEED_DEFAULTS);
+                }}
+              >
+                Reset speeds
+              </button>
             </div>
           ) : null}
         </section>

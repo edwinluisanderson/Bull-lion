@@ -1546,3 +1546,193 @@ test("canceling and saving slide the tucked card down onto slot #1", async ({ pa
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
   assertSlidesDownFromHeader(await stopExitRecorder(page), "saving");
 });
+
+async function watchEditPhases(page: Page) {
+  await page.evaluate(() => {
+    const host = window as unknown as { __phaseMarks: { phase: string; at: number }[]; __phaseObs?: MutationObserver };
+    host.__phaseMarks = [];
+    const mark = () => {
+      const phase = document.documentElement.dataset.editPhase
+        || document.querySelector(".split-stack")?.getAttribute("data-edit-phase")
+        || "";
+      const last = host.__phaseMarks.at(-1);
+      if (!last || last.phase !== phase) host.__phaseMarks.push({ phase, at: performance.now() });
+    };
+    host.__phaseObs?.disconnect();
+    host.__phaseObs = new MutationObserver(mark);
+    host.__phaseObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-edit-phase"] });
+    const stack = document.querySelector(".split-stack");
+    if (stack) host.__phaseObs.observe(stack, { attributes: true, attributeFilter: ["data-edit-phase", "class"] });
+    mark();
+  });
+}
+
+async function readEditPhases(page: Page) {
+  return page.evaluate(() => {
+    const host = window as unknown as { __phaseMarks: { phase: string; at: number }[]; __phaseObs?: MutationObserver };
+    host.__phaseObs?.disconnect();
+    return host.__phaseMarks;
+  });
+}
+
+function phaseSpan(marks: { phase: string; at: number }[], phase: string, next: string) {
+  const start = marks.find((mark) => mark.phase === phase)?.at ?? 0;
+  const end = marks.find((mark) => mark.phase === next)?.at ?? 0;
+  return end - start;
+}
+
+async function openTuneSpeeds(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-clear", "true", { timeout: 8000 });
+  await page.locator(".reel-tune-toggle").evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(page.locator(".reel-tune-topbar-title")).toHaveText("Tune");
+  const speeds = page.getByRole("button", { name: "Edit Mode Speeds" });
+  await expect(speeds).toHaveAttribute("aria-expanded", "false");
+  await speeds.click();
+  await expect(speeds).toHaveAttribute("aria-expanded", "true");
+}
+
+test("Edit Mode Speeds sliders persist and drive climb, tuck, save, cancel, and pull", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page, [
+    { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+    { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz" },
+    { id: "line-plat-1", symbol: "XPT", mark: "Pt", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Plat 1 oz" },
+    { id: "line-pall-1", symbol: "XPD", mark: "Pd", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Pall 1 oz" },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(3).waitFor();
+  await openTuneSpeeds(page);
+  const climb = page.getByRole("slider", { name: "Card-to-card climb speed" });
+  const machine = page.getByRole("slider", { name: "Machine suck-up and push-out speed" });
+  await expect(climb).toHaveAttribute("min", "100");
+  await expect(climb).toHaveAttribute("max", "2500");
+  await expect(machine).toHaveAttribute("min", "100");
+  await expect(machine).toHaveAttribute("max", "2500");
+  await expect(climb).toHaveValue("425");
+  await expect(machine).toHaveValue("1500");
+  await expect(page.locator("#reel-tune-speeds")).toContainText("425 ms");
+  await expect(page.locator("#reel-tune-speeds")).toContainText("1500 ms");
+
+  await climb.fill("200");
+  await machine.fill("400");
+  await expect(page.locator("#reel-tune-speeds")).toContainText("200 ms");
+  await expect(page.locator("#reel-tune-speeds")).toContainText("400 ms");
+  await page.reload();
+  await page.locator(".stack-swipe").nth(3).waitFor();
+  await openTuneSpeeds(page);
+  await expect(page.getByRole("slider", { name: "Card-to-card climb speed" })).toHaveValue("200");
+  await expect(page.getByRole("slider", { name: "Machine suck-up and push-out speed" })).toHaveValue("400");
+
+  await page.getByRole("button", { name: "Close" }).click();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await watchEditPhases(page);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  const tuckVar = await page.locator(".split-stack").evaluate((node) => getComputedStyle(node).getPropertyValue("--feed-tuck-ms").trim());
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  expect(tuckVar, tuckVar).toBe("400ms");
+  const silverMarks = await readEditPhases(page);
+  expect(await page.locator(".split-stack").evaluate((node) => getComputedStyle(node).getPropertyValue("--feed-climb-ms").trim())).toBe("200ms");
+  expect(await page.locator(".split-stack").evaluate((node) => getComputedStyle(node).getPropertyValue("--feed-tuck-ms").trim())).toBe("400ms");
+  expect(silverMarks.some((mark) => mark.phase === "tuck"), JSON.stringify(silverMarks)).toBe(true);
+  const tuckSpan = phaseSpan(silverMarks, "tuck", "editing");
+  if (tuckSpan > 40) {
+    expect(tuckSpan, JSON.stringify(silverMarks)).toBeGreaterThan(250);
+    expect(tuckSpan, JSON.stringify(silverMarks)).toBeLessThan(1400);
+  }
+
+  await watchEditPhases(page);
+  await page.getByRole("button", { name: "Cancel edit" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  const cancelMarks = await readEditPhases(page);
+  expect(cancelMarks.some((mark) => mark.phase === "canceling"), JSON.stringify(cancelMarks)).toBe(true);
+  expect(await page.locator(".split-stack").evaluate((node) => getComputedStyle(node).getPropertyValue("--feed-exit-ms").trim())).toBe("400ms");
+  expect(phaseSpan(cancelMarks, "canceling", "idle"), JSON.stringify(cancelMarks)).toBeGreaterThan(250);
+  expect(phaseSpan(cancelMarks, "canceling", "idle"), JSON.stringify(cancelMarks)).toBeLessThan(1800);
+
+  const pall = page.locator('[data-swipe-id="line-pall-1"]');
+  await swipeEdit(page, pall);
+  await pall.getByRole("button", { name: "Edit Pall 1 oz" }).click();
+  await expect(page.locator(".split-stack")).not.toHaveAttribute("data-edit-phase", "idle");
+  expect(await page.locator(".split-stack").evaluate((node) => Number.parseFloat(getComputedStyle(node).getPropertyValue("--feed-climb-ms")))).toBe(600);
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await watchEditPhases(page);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  const saveMarks = await readEditPhases(page);
+  expect(saveMarks.some((mark) => mark.phase === "saving"), JSON.stringify(saveMarks)).toBe(true);
+  expect(await page.locator(".split-stack").evaluate((node) => getComputedStyle(node).getPropertyValue("--feed-exit-ms").trim())).toBe("400ms");
+  expect(phaseSpan(saveMarks, "saving", "idle"), JSON.stringify(saveMarks)).toBeGreaterThan(250);
+  expect(phaseSpan(saveMarks, "saving", "idle"), JSON.stringify(saveMarks)).toBeLessThan(2500);
+
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await page.evaluate(() => {
+    const host = window as unknown as { __arriveAt: number; __arriveDone: number; __arriveObs?: MutationObserver };
+    host.__arriveAt = 0;
+    host.__arriveDone = 0;
+    const stack = document.querySelector(".split-stack");
+    const mark = () => {
+      const arriving = stack?.classList.contains("is-arriving") ?? false;
+      if (arriving && host.__arriveAt === 0) host.__arriveAt = performance.now();
+      if (!arriving && host.__arriveAt > 0 && host.__arriveDone === 0) host.__arriveDone = performance.now();
+    };
+    host.__arriveObs?.disconnect();
+    host.__arriveObs = new MutationObserver(mark);
+    if (stack) host.__arriveObs.observe(stack, { attributes: true, attributeFilter: ["class"] });
+  });
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __arriveDone: number }).__arriveDone), { timeout: 20000 }).toBeGreaterThan(0);
+  const arrive = await page.evaluate(() => {
+    const host = window as unknown as { __arriveAt: number; __arriveDone: number; __arriveObs?: MutationObserver };
+    host.__arriveObs?.disconnect();
+    return { ms: host.__arriveDone - host.__arriveAt, lower: getComputedStyle(document.querySelector(".split-stack")!).getPropertyValue("--stack-lower-ms").trim() };
+  });
+  expect(arrive.lower).toBe("400ms");
+  expect(arrive.ms).toBeGreaterThan(250);
+  expect(arrive.ms).toBeLessThan(2000);
+
+  await openTuneSpeeds(page);
+  await page.getByRole("button", { name: "Reset speeds" }).click();
+  await expect(page.getByRole("slider", { name: "Card-to-card climb speed" })).toHaveValue("425");
+  await expect(page.getByRole("slider", { name: "Machine suck-up and push-out speed" })).toHaveValue("1500");
+});
+
+test("SAVE ball sits above the Pack-Ice reel glow", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  await expect(page.locator(".pull-ball")).toHaveAttribute("data-save", "true");
+  await page.locator(".pull-ball").scrollIntoViewIfNeeded();
+  const hit = await page.locator(".pull-ball").evaluate((ball) => {
+    const box = ball.getBoundingClientRect();
+    const handle = document.querySelector(".pull-handle");
+    const stage = document.querySelector(".reel-stage");
+    const reel = [...document.querySelectorAll(".reel-viewport")].at(-1);
+    const reelRight = reel instanceof HTMLElement ? reel.getBoundingClientRect().right : box.left;
+    const x = Math.max(box.left + box.width * 0.22, reelRight + 3);
+    const y = box.bottom - box.height * 0.18;
+    const top = document.elementFromPoint(x, y);
+    return {
+      handleZ: handle instanceof HTMLElement ? Number(getComputedStyle(handle).zIndex) : 0,
+      glowZ: stage instanceof HTMLElement ? Number(getComputedStyle(stage, "::before").zIndex) : 0,
+      glowEvents: stage instanceof HTMLElement ? getComputedStyle(stage, "::before").pointerEvents : "",
+      onBall: Boolean(top?.closest(".pull-ball, .pull-ball-hit, .pull-handle, .pull-rig")),
+      hit: top instanceof Element ? `${top.tagName}.${top.className}` : "none",
+    };
+  });
+  expect(hit.handleZ).toBeGreaterThan(hit.glowZ);
+  expect(hit.glowEvents).toBe("none");
+  expect(hit.onBall, JSON.stringify(hit)).toBe(true);
+});
+

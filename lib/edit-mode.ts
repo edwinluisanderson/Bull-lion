@@ -1,3 +1,4 @@
+import { getEditSpeeds, machineDurations } from "@/lib/edit-speeds";
 import { compactWeight } from "@/lib/stack-face";
 import { flapText, padFlap } from "@/lib/split-flap";
 
@@ -73,23 +74,26 @@ export type EditFeedTiming = Record<Exclude<EditFeedPhase, "idle" | "editing">, 
 };
 
 /** Constant physical climb speed: deeper cards take longer, one slot at a time. */
-export function editClimbMs(fromIndex: number): number {
+export function editClimbMs(fromIndex: number, perCardMs = getEditSpeeds().climbMs): number {
   const passed = Math.max(0, Math.floor(fromIndex));
-  return Math.min(EDIT_CLIMB_CAP_MS, passed * EDIT_CLIMB_PER_CARD_MS);
+  const step = Number.isFinite(perCardMs) ? perCardMs : EDIT_CLIMB_PER_CARD_MS;
+  if (step === EDIT_CLIMB_PER_CARD_MS) return Math.min(EDIT_CLIMB_CAP_MS, passed * EDIT_CLIMB_PER_CARD_MS);
+  return passed * step;
 }
 
-export function editFeedTiming(fromIndex: number): EditFeedTiming {
-  const climb = editClimbMs(fromIndex);
+export function editFeedTiming(fromIndex: number, speeds = getEditSpeeds()): EditFeedTiming {
+  const climb = editClimbMs(fromIndex, speeds.climbMs);
   const drift = fromIndex > 0 ? climb : Math.round(EDIT_FEED_MS.pop * 0.7);
+  const machine = machineDurations(speeds.machineMs);
   return {
     pop: EDIT_FEED_MS.pop,
     drift,
     shuffle: 0,
     dock: EDIT_FEED_MS.dock,
     seat: EDIT_FEED_MS.seat,
-    tuck: EDIT_FEED_MS.tuck,
-    saving: EDIT_FEED_MS.saving,
-    canceling: EDIT_FEED_MS.canceling,
+    tuck: machine.tuck,
+    saving: machine.saving,
+    canceling: machine.canceling,
     climb,
   };
 }
