@@ -137,7 +137,7 @@ export function HeaderNameplate() {
   /** Stays through the underglow fade so the rim and the glow leave together. */
   const [settingsRaised, setSettingsRaised] = useState(false);
   const [gearPin, setGearPin] = useState<{ left: number; top: number; size: number } | null>(null);
-  const [logoPin, setLogoPin] = useState<{ left: number; top: number; size: number } | null>(null);
+  const [logoPin, setLogoPin] = useState<{ left: number; top: number; size: number; scale: number } | null>(null);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
@@ -242,14 +242,32 @@ export function HeaderNameplate() {
       if (!(logo instanceof HTMLElement)) return;
       const box = logo.getBoundingClientRect();
       if (box.width < 8) return;
-      setLogoPin({ left: box.left, top: box.top, size: box.width });
+      setLogoPin((current) => {
+        const next = { left: box.left, top: box.top, size: box.width, scale: box.width / 150 };
+        if (
+          current &&
+          Math.abs(current.left - next.left) < 0.2 &&
+          Math.abs(current.top - next.top) < 0.2 &&
+          Math.abs(current.size - next.size) < 0.2
+        ) {
+          return current;
+        }
+        return next;
+      });
     };
     pinLogo();
-    const frame = window.requestAnimationFrame(pinLogo);
+    let frame = 0;
+    const follow = () => {
+      pinLogo();
+      frame = window.requestAnimationFrame(follow);
+    };
+    frame = window.requestAnimationFrame(follow);
     window.addEventListener("resize", pinLogo);
+    window.addEventListener("scroll", pinLogo, { passive: true });
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", pinLogo);
+      window.removeEventListener("scroll", pinLogo);
       setLogoPin(null);
     };
   }, [settingsOpen]);
@@ -342,10 +360,10 @@ export function HeaderNameplate() {
     if (!settingsOpenRef.current) {
       rememberSettingsScroll();
       armSettingsScrollGuard();
-      glideSettingsPageToTop(300);
       settingsOpenRef.current = true;
       setSettingsOpen(true);
       if (reduce) {
+        glideSettingsPageToTop(0);
         setSettingsDocked(true);
         setSettingsSettled(true);
         setInfoStowed(true);
@@ -354,6 +372,7 @@ export function HeaderNameplate() {
       }
       afterPaint(() => {
         setSettingsDocked(true);
+        glideSettingsPageToTop(PLATE_SLIDE_MS);
         afterPlateSlide(settingsRef.current, () => {
           if (!settingsOpenRef.current) return;
           setSettingsSettled(true);
@@ -534,9 +553,11 @@ export function HeaderNameplate() {
                           position: "fixed",
                           left: logoPin.left,
                           top: logoPin.top,
-                          width: logoPin.size,
-                          height: logoPin.size,
+                          width: 150,
+                          height: 150,
                           zIndex: 94,
+                          transform: `scale(${logoPin.scale})`,
+                          transformOrigin: "top left",
                         }
                       : undefined
                   }

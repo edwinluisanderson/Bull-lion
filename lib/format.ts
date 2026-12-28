@@ -1,5 +1,5 @@
 import { readAppSettings, type DisplayCurrency } from "@/lib/app-settings";
-import { CURRENCY_SYMBOL } from "@/lib/currency-symbols";
+import { CURRENCY_SYMBOL, currencySide } from "@/lib/currency-symbols";
 import { convertUsd, fxIsUsdFallback, readFxBook } from "@/lib/fx-rates";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 import { WORLD_CURRENCIES } from "@/lib/world-currencies";
@@ -83,6 +83,12 @@ export function displayCurrency(): DisplayCurrency {
   return settings.currency;
 }
 
+/** Place one currency mark on its real-world side of an already formatted amount. */
+export function placeCurrencyMark(amount: string, code: DisplayCurrency = displayCurrency()): string {
+  const mark = CURRENCY_MARK[code] ?? currencyMark(code);
+  return currencySide(code) === "suffix" ? `${amount}${mark}` : `${mark}${amount}`;
+}
+
 /** Wheel face: one mark plus grouped whole units, so the drums can show the symbol. */
 export function formatWheelMoney(value: number): string {
   if (!Number.isFinite(value)) return "—";
@@ -90,7 +96,7 @@ export function formatWheelMoney(value: number): string {
   if (currency === "USD") return formatWholeDollars(value);
   const converted = Math.round(convertUsd(value, currency));
   const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(converted);
-  return `${CURRENCY_MARK[currency]}${grouped}`;
+  return placeCurrencyMark(grouped, currency);
 }
 
 /** Whole units in the Settings currency, with local grouping. USD keeps the locked dollar face. */
@@ -98,14 +104,9 @@ export function formatDisplayMoney(value: number): string {
   if (!Number.isFinite(value)) return "—";
   const currency = displayCurrency();
   if (currency === "USD") return formatWholeDollars(value);
-  const converted = convertUsd(value, currency);
-  const digits = 0;
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(Math.round(converted));
+  const converted = Math.round(convertUsd(value, currency));
+  const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(converted);
+  return placeCurrencyMark(grouped, currency);
 }
 
 /** Melt announcement with cents when the figure is under a unit. */

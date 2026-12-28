@@ -1,3 +1,4 @@
+import { currencySide } from "@/lib/currency-symbols";
 import { CURRENCY_MARK, displayCurrency, formatDisplayMoney } from "@/lib/format";
 import { convertUsd } from "@/lib/fx-rates";
 
@@ -20,9 +21,18 @@ function tenths(dollars: number, unit: number): number {
   return Math.round((dollars * 10) / unit);
 }
 
-function suffixed(negative: boolean, tenthsOfUnit: number, mark: string, symbol = "$"): string {
+function suffixed(negative: boolean, tenthsOfUnit: number, mark: string, symbol = "$", side: "prefix" | "suffix" = "prefix"): string {
   const sign = negative ? "-" : "";
-  return `${sign}${symbol}${(tenthsOfUnit / 10).toFixed(1)}${mark}`;
+  const amount = `${(tenthsOfUnit / 10).toFixed(1)}${mark}`;
+  return side === "suffix" ? `${sign}${amount}${symbol}` : `${sign}${symbol}${amount}`;
+}
+
+/** A currency mark counts as one flap, even when the mark itself has several letters. */
+export function moneyColumns(text: string, symbol: string): number {
+  if (!symbol) return [...text].length;
+  if (text.startsWith(symbol)) return 1 + [...text.slice(symbol.length)].length;
+  if (text.endsWith(symbol)) return 1 + [...text.slice(0, -symbol.length)].length;
+  return [...text].length;
 }
 
 /**
@@ -33,22 +43,24 @@ function suffixed(negative: boolean, tenthsOfUnit: number, mark: string, symbol 
 export function abbreviateMelt(value: number | null, width = MELT_FLAP_COLUMNS): string {
   if (value == null || !Number.isFinite(value) || width < 1) return "-";
   const full = formatDisplayMoney(value);
-  if ([...full].length <= width) return full;
-  const negative = value < 0;
   const currency = displayCurrency();
   const symbol = CURRENCY_MARK[currency];
+  const side = currency === "USD" ? "prefix" : currencySide(currency);
+  if (moneyColumns(full, currency === "USD" ? "$" : symbol) <= width) return full;
+  const negative = value < 0;
   const dollars = Math.abs(Math.round(currency === "USD" ? value : convertUsd(value)));
   for (const unit of MELT_UNITS) {
     const scaled = tenths(dollars, unit.dollars);
     if (scaled >= 10_000) continue;
-    const text = suffixed(negative, scaled, unit.mark, symbol);
-    if ([...text].length <= width) return text;
+    const text = suffixed(negative, scaled, unit.mark, symbol, side);
+    if (moneyColumns(text, symbol) <= width) return text;
   }
   const last = MELT_UNITS[MELT_UNITS.length - 1];
   if (!last) return full.slice(0, width);
   const whole = Math.max(1, Math.round(dollars / last.dollars));
-  const text = `${negative ? "-" : ""}${symbol}${whole}${last.mark}`;
-  return [...text].length <= width ? text : text;
+  const amount = `${negative ? "-" : ""}${whole}${last.mark}`;
+  const text = side === "suffix" ? `${amount}${symbol}` : `${symbol}${amount}`;
+  return moneyColumns(text, symbol) <= width ? text : text;
 }
 
 export const MONEY_OVER = "OVER";
@@ -73,7 +85,9 @@ export function presentMoney(value: number | null, width: number): MoneyFit {
   }
   const exact = formatDisplayMoney(value);
   const short = abbreviateMelt(value, width);
-  if ([...short].length <= width) {
+  const currency = displayCurrency();
+  const symbol = currency === "USD" ? "$" : CURRENCY_MARK[currency];
+  if (moneyColumns(short, symbol) <= width) {
     return { text: short, rounded: short !== exact, exact };
   }
   if ([...MONEY_OVER].length <= width) return { text: MONEY_OVER, rounded: true, exact };

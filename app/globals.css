@@ -6363,6 +6363,23 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   opacity: 1;
   transition: opacity 0.15s ease;
 }
+.melt-wheel[data-mark="true"] .melt-glyph,
+.melt-wheel[data-mark="true"] .melt-nx {
+  font-size: 0.62em;
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+}
+.melt-wheel[data-mark-len="3"] .melt-glyph,
+.melt-wheel[data-mark-len="3"] .melt-nx {
+  font-size: 0.5em;
+}
+.melt-wheel[data-mark-len="4"] .melt-glyph,
+.melt-wheel[data-mark-len="4"] .melt-nx,
+.melt-wheel[data-mark-len="5"] .melt-glyph,
+.melt-wheel[data-mark-len="5"] .melt-nx {
+  font-size: 0.4em;
+  letter-spacing: -0.08em;
+}
 
 .melt-wheel[data-blank="true"] .melt-glyph {
   opacity: 0;
@@ -9011,6 +9028,9 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .settings-row-4 .settings-action {
   gap: 2px;
 }
+.settings-row-4 .settings-fog {
+  margin-top: 18.91px;
+}
 .settings-row-4 .settings-nameplate {
   position: relative;
   z-index: 1;
@@ -9101,6 +9121,7 @@ html[data-zoom="1"] {
   .settings-reserved { width: calc(100% - 16px); height: 23px; font-size: 8.5px; }
 
   .settings-fog { width: 97px; height: 64px; margin-top: 2px; }
+  .settings-row-4 .settings-fog { margin-top: 18.91px; }
   .settings-fog img { width: 75px; height: 76px; }
 
   .settings-delete-bay {
@@ -9149,6 +9170,11 @@ html[data-zoom="1"] {
   .settings-switch-img { width: 46px; height: 86px; }
   .settings-fog { margin-top: 2px; }
   .settings-fog img { width: 68px; height: 62px; margin-top: 0; }
+  .settings-row-4 .settings-fog { margin-top: 22.9px; }
+}
+
+@media (max-height: 720px) {
+  .settings-row-4 .settings-fog { margin-top: 20.82px; }
 }
 
 @media (max-width: 360px) {
@@ -9244,6 +9270,7 @@ html[data-zoom="1"] {
   .settings-fog { height: 54px; }
   .settings-fog img { width: 60px; height: 54px; }
   .settings-delete-bay { height: 108px; margin-bottom: -18px; }
+  .settings-row-4 .settings-fog { margin-top: 20.82px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

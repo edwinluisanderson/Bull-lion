@@ -1016,6 +1016,105 @@ test("opening Settings from scrollY 120 glides monotonically to 0 and stays lock
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(40);
 });
 
+for (const [width, height] of [
+  [412, 700],
+  [412, 740],
+  [412, 915],
+  [320, 640],
+] as const) {
+  test(`FOG RESET and closed DELETE ALL share a midline at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await openSettings(page);
+    const align = await page.evaluate(() => {
+      const fog = document.querySelector(".settings-fog img");
+      const del = document.querySelector(".settings-delete");
+      const bezel = document.querySelector(".settings-delete-bezel");
+      const open = document.querySelector(".settings-delete-open");
+      const fogTag = document.querySelector(".settings-row-4 .settings-action:first-child .settings-nameplate");
+      const delTag = document.querySelector(".settings-row-4 .settings-action:last-child .settings-nameplate");
+      const hazard = document.querySelector(".settings-hazard");
+      if (!(fog instanceof HTMLElement) || !(del instanceof HTMLElement) || !(bezel instanceof HTMLElement) || !(open instanceof HTMLElement) || !(fogTag instanceof HTMLElement) || !(delTag instanceof HTMLElement) || !(hazard instanceof HTMLElement)) return null;
+      const center = (node: HTMLElement) => {
+        const box = node.getBoundingClientRect();
+        return box.top + box.height / 2;
+      };
+      return {
+        delta: Math.abs(center(fog) - center(del)),
+        tags: Math.abs(fogTag.getBoundingClientRect().top - delTag.getBoundingClientRect().top),
+        fogClear: hazard.getBoundingClientRect().bottom - fog.getBoundingClientRect().bottom,
+        delClear: hazard.getBoundingClientRect().bottom - del.getBoundingClientRect().bottom,
+        bezel: Math.abs(center(bezel) - center(del)),
+      };
+    });
+    expect(align?.delta ?? 99).toBeLessThanOrEqual(1);
+    expect(align?.tags ?? 99).toBeLessThanOrEqual(1);
+    expect(align?.fogClear ?? 0).toBeGreaterThan(8);
+    expect(align?.delClear ?? 0).toBeGreaterThan(8);
+    await page.getByRole("button", { name: "Lift DELETE ALL cover" }).click();
+    const lock = await page.evaluate(() => {
+      const open = document.querySelector(".settings-delete-open.is-open");
+      const bezel = document.querySelector(".settings-delete-bezel");
+      const img = document.querySelector(".settings-delete-open img");
+      if (!(open instanceof HTMLElement) || !(bezel instanceof HTMLElement) || !(img instanceof HTMLElement)) return null;
+      const openBox = open.getBoundingClientRect();
+      const bezelBox = bezel.getBoundingClientRect();
+      return {
+        opacity: getComputedStyle(img).opacity,
+        shift: Math.abs(openBox.top + openBox.height * 0.62 - (bezelBox.top + bezelBox.height / 2)),
+      };
+    });
+    expect(lock?.opacity).toBe("1");
+    expect(lock?.shift ?? 99).toBeLessThan(18);
+  });
+}
+
+for (const sample of [
+  { code: "BRL", mark: "R$", side: "prefix" },
+  { code: "CHF", mark: "Fr", side: "prefix" },
+  { code: "PLN", mark: "zł", side: "suffix" },
+  { code: "SEK", mark: "kr", side: "suffix" },
+  { code: "RON", mark: "lei", side: "suffix" },
+  { code: "XOF", mark: "CFA", side: "suffix" },
+] as const) {
+  test(`melt wheels keep ${sample.code} ${sample.mark} on one ${sample.side} flop`, async ({ page }) => {
+    await page.route("**/api/fx", async (route) => {
+      await route.fulfill({
+        json: { day: "2026-12-27", rates: { USD: 1, BRL: 5, CHF: 0.9, PLN: 4, SEK: 10, RON: 4.5, XOF: 600 } },
+      });
+    });
+    await page.addInitScript((code) => {
+      localStorage.setItem("bull-lion:settings-v818", JSON.stringify({ currency: code }));
+      localStorage.setItem(
+        "bull-lion-stack",
+        JSON.stringify([{ id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" }]),
+      );
+    }, sample.code);
+    await page.goto("/");
+    await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+    await expect.poll(async () => page.locator(".melt-wheel[data-mark='true']").count()).toBe(1);
+    const wheel = page.locator(".melt-wheel[data-mark='true']");
+    await expect(wheel).toHaveAttribute("data-char", sample.mark);
+    const fit = await wheel.evaluate((node) => {
+      const glyph = node.querySelector(".melt-glyph");
+      const wheels = [...document.querySelectorAll(".melt-wheel")];
+      const index = wheels.indexOf(node);
+      return {
+        index,
+        last: wheels.length - 1,
+        overflow: glyph instanceof HTMLElement ? glyph.scrollWidth - glyph.clientWidth : 99,
+        card: document.querySelector(".stack-swipe")?.textContent ?? "",
+        hoard: document.querySelector(".split-total")?.textContent ?? "",
+      };
+    });
+    if (sample.side === "prefix") expect(fit.index).toBeLessThan(fit.last);
+    else expect(fit.index).toBe(fit.last);
+    expect(fit.overflow).toBeLessThanOrEqual(1);
+    await expect.poll(async () => page.locator(".stack-swipe").first().innerText()).toContain(sample.mark);
+    await expect.poll(async () => page.locator(".split-total").innerText()).toContain(sample.mark);
+  });
+}
+
 test("tapping Tune closes the Settings Tray before the Tune panel opens", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 740 });
   await page.goto("/");

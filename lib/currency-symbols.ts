@@ -1,4 +1,4 @@
-import type { DisplayCurrency } from "@/lib/world-currencies";
+import { WORLD_CURRENCIES, type DisplayCurrency } from "@/lib/world-currencies";
 
 /**
  * Standard marks for currencies whose English Intl face is only the ISO code,
@@ -126,3 +126,22 @@ export const CURRENCY_SYMBOL: Partial<Record<DisplayCurrency, string>> = {
   ZWG: "ZiG",
   ZWL: "Z$",
 };
+
+/** Where the mark sits relative to the amount. Unlisted codes stay in front. */
+export type CurrencySide = "prefix" | "suffix";
+
+const SUFFIX_CODES = new Set<DisplayCurrency>([
+  "AED", "AFN", "AMD", "AZN", "BAM", "BGN", "BHD", "BYN", "CZK", "DKK",
+  "DZD", "EGP", "ETB", "FOK", "GEL", "HUF", "IQD", "IRR", "ISK", "JOD",
+  "KHR", "KWD", "KZT", "LAK", "LBP", "LYD", "MAD", "MKD", "MNT", "NOK",
+  "OMR", "PLN", "QAR", "RON", "RSD", "RUB", "SAR", "SDG", "SEK", "TND",
+  "UZS", "VND", "XAF", "XOF", "XPF", "YER",
+]);
+
+export const CURRENCY_SIDE: Record<DisplayCurrency, CurrencySide> = Object.fromEntries(
+  WORLD_CURRENCIES.map((code) => [code, SUFFIX_CODES.has(code) ? "suffix" : "prefix"]),
+) as Record<DisplayCurrency, CurrencySide>;
+
+export function currencySide(code: DisplayCurrency): CurrencySide {
+  return CURRENCY_SIDE[code] ?? "prefix";
+}

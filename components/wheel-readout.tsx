@@ -39,6 +39,7 @@ const EASE_SETTLE = bezier(0.4, 0, 0.3, 1);
 
 function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spinning: boolean }) {
   const strip = wheelStrip(slot);
+  const customMark = char !== "" && !strip.includes(char);
   const cell = wheelCell(char, slot);
   const faces = useRef<(HTMLSpanElement | null)[]>([]);
   const ridges = useRef<(HTMLSpanElement | null)[]>([]);
@@ -69,7 +70,7 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
     const nearest = Math.round(position);
     const angle = ((nearest - position) * WHEEL_STEP_DEG * Math.PI) / 180;
     const cosine = Math.cos(angle);
-    const text = strip[nearest] ?? "";
+    const text = customMark ? char : (strip[nearest] ?? "");
     const transform = `translateY(${(RADIUS_EM * Math.sin(angle)).toFixed(4)}em) scaleY(${cosine.toFixed(4)})`;
     [nxGlow.current, nxFil.current].forEach((el, index) => {
       if (!el) return;
@@ -136,6 +137,8 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
       className="melt-wheel"
       data-blank={char === "" ? "true" : "false"}
       data-char={char}
+      data-mark={customMark ? "true" : "false"}
+      data-mark-len={customMark ? String([...char].length) : undefined}
       data-spinning={spinning ? "true" : "false"}
       style={{ perspective: `${PERSPECTIVE_EM}em` }}
     >

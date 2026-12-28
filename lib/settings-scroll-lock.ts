@@ -69,8 +69,9 @@ export function glideSettingsPageToTop(ms = 300): void {
   if (typeof window === "undefined") return;
   if (glideFrame) window.clearInterval(glideFrame);
   const start = pageScrollTop();
-  if (start <= 0) {
+  if (start <= 0 || ms <= 0) {
     glideActive = false;
+    if (start > 0) writeScrollTop(0);
     return;
   }
   glideActive = true;

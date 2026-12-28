@@ -3,9 +3,9 @@ import { presentMoney } from "@/lib/melt-abbrev";
 import {
   FLAP_TOTAL_COLUMNS,
   FLAP_TOTAL_WORD_COLUMNS,
+  flapMoney,
   flapText,
   padFlap,
-  rightFlap,
 } from "@/lib/split-flap";
 
 export const TOTAL_WORD = "MY HOARD";
@@ -53,7 +53,7 @@ export function totalBoardCopy(lineCount: number, amount: string): TotalCopy {
   const money = presentMoney(Number.isFinite(numeric) ? numeric : null, FLAP_TOTAL_COLUMNS);
   return {
     top: padFlap(TOTAL_WORD, FLAP_TOTAL_WORD_COLUMNS),
-    bottom: rightFlap(money.text, FLAP_TOTAL_COLUMNS),
+    bottom: flapMoney(money.text).slice(-FLAP_TOTAL_COLUMNS).padStart(FLAP_TOTAL_COLUMNS, " "),
     topWidth: FLAP_TOTAL_WORD_COLUMNS,
     bottomWidth: FLAP_TOTAL_COLUMNS,
     rounded: money.rounded,

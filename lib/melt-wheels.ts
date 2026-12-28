@@ -1,4 +1,4 @@
-import { displayCurrency, formatDisplayMoney, formatWheelMoney } from "@/lib/format";
+import { CURRENCY_MARK, displayCurrency, formatDisplayMoney, formatWheelMoney } from "@/lib/format";
 import { convertUsd } from "@/lib/fx-rates";
 import { presentMoney } from "@/lib/melt-abbrev";
 
@@ -175,9 +175,37 @@ export function isMeltDigit(glyph: string): boolean {
   return glyph >= "0" && glyph <= "9";
 }
 
+const WHEEL_MARKS = [...new Set(Object.values(CURRENCY_MARK))].sort((a, b) => b.length - a.length);
+
+/** Split a money face so a multi-letter currency mark stays on one wheel. */
+export function tokenizeWheelValue(value: string): string[] {
+  if (value === "—" || value === "") return [];
+  let rest = value;
+  let prefix = "";
+  let suffix = "";
+  for (const mark of WHEEL_MARKS) {
+    if (mark && rest.startsWith(mark) && rest.length > mark.length) {
+      prefix = mark;
+      rest = rest.slice(mark.length);
+      break;
+    }
+  }
+  if (!prefix) {
+    for (const mark of WHEEL_MARKS) {
+      if (mark && rest.endsWith(mark) && rest.length > mark.length) {
+        suffix = mark;
+        rest = rest.slice(0, rest.length - mark.length);
+        break;
+      }
+    }
+  }
+  const chars = [...rest].filter((char) => /[0-9$,.KMBVERO¢€£¥₣]/.test(char));
+  return [...(prefix ? [prefix] : []), ...chars, ...(suffix ? [suffix] : [])];
+}
+
 /** Right-locked slots. Unused wheels on the left stay blank. The row never recentres. */
 export function layoutWheels(value: string, count = WHEEL_COUNT): string[] {
-  const chars = value === "—" ? [] : [...value].filter((char) => /[0-9$,.KMBVERO¢€£¥₣]/.test(char));
+  const chars = tokenizeWheelValue(value);
   const len = Math.min(chars.length, count);
   const shown = chars.slice(chars.length - len);
   const start = count - len;

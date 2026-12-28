@@ -213,3 +213,24 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(machine, /subscribeAppSettings/);
   assert.match(machine, /pullKeepsSame/);
 });
+
+test("every currency has a mark and a prefix or suffix side", async () => {
+  const { currencySide, CURRENCY_SIDE } = await import("@/lib/currency-symbols");
+  const { layoutWheels, tokenizeWheelValue } = await import("@/lib/melt-wheels");
+  for (const code of WORLD_CURRENCIES) {
+    assert.ok(currencySide(code) === "prefix" || currencySide(code) === "suffix", code);
+    assert.equal(CURRENCY_SIDE[code], currencySide(code));
+  }
+  assert.equal(currencySide("USD"), "prefix");
+  assert.equal(currencySide("BRL"), "prefix");
+  assert.equal(currencySide("CHF"), "prefix");
+  assert.equal(currencySide("PLN"), "suffix");
+  assert.equal(currencySide("SEK"), "suffix");
+  assert.equal(currencySide("RON"), "suffix");
+  assert.equal(currencySide("XOF"), "suffix");
+  assert.equal(currencySide("VND"), "suffix");
+  assert.deepEqual(tokenizeWheelValue("R$1,234").slice(0, 1), ["R$"]);
+  assert.deepEqual(tokenizeWheelValue("1,234kr").slice(-1), ["kr"]);
+  assert.equal(layoutWheels("R$1,234").filter(Boolean).join("|"), "R$|1|,|2|3|4");
+  assert.equal(layoutWheels("1,234zł").filter(Boolean).join("|"), "1|,|2|3|4|zł");
+});
