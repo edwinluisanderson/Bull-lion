@@ -127,6 +127,7 @@ export function SettingsTray({
     h: 560,
     cx: 260,
     top: 72,
+    left: 16,
     plaqueLeft: 8,
     plaqueTop: 4,
     scale: 1,
@@ -166,8 +167,9 @@ export function SettingsTray({
       const gear = document.querySelector(".hp-settings");
       const plaque = document.querySelector(".A-plaque");
       const ring = document.querySelector(".pack-ice-ring.is-gear");
-      const width = Math.min(window.innerWidth - 12, 390);
-      const trayLeft = (window.innerWidth - width) / 2;
+      const plaqueRect = plaque instanceof HTMLElement ? plaque.getBoundingClientRect() : null;
+      const width = plaqueRect ? plaqueRect.width : Math.min(window.innerWidth - 12, 390);
+      const trayLeft = plaqueRect ? plaqueRect.left : (window.innerWidth - width) / 2;
       let top = 64;
       let cx = width - 52;
       let plaqueLeft = 8;
@@ -176,10 +178,9 @@ export function SettingsTray({
       let glowX = cx;
       let glowY = plaqueTop;
       let glowR = 26;
-      if (plaque instanceof HTMLElement) {
-        const plaqueRect = plaque.getBoundingClientRect();
+      if (plaqueRect) {
         scale = plaqueRect.width / 326;
-        plaqueLeft = plaqueRect.left - trayLeft;
+        plaqueLeft = 0;
         plaqueTop = PLATE_HEADROOM * scale;
         top = Math.max(8, plaqueRect.top - plaqueTop);
       }
@@ -195,7 +196,7 @@ export function SettingsTray({
         glowX = cx;
       }
       const height = Math.max(480, window.innerHeight - top - 8);
-      setBox({ w: width, h: height, cx, top, plaqueLeft, plaqueTop, scale, glowX, glowY, glowR });
+      setBox({ w: width, h: height, cx, top, left: trayLeft, plaqueLeft, plaqueTop, scale, glowX, glowY, glowR });
     };
     measure();
     window.addEventListener("resize", measure);
@@ -407,6 +408,7 @@ export function SettingsTray({
           "--settings-w": `${box.w}px`,
           "--settings-h": `${box.h}px`,
           "--settings-top": `${box.top}px`,
+          "--settings-left": `${box.left}px`,
           "--settings-slide-ms": `${PLATE_SLIDE_MS}ms`,
           "--settings-glow-x": `${box.glowX}px`,
           "--settings-glow-y": `${box.glowY}px`,

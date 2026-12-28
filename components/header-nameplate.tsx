@@ -105,6 +105,8 @@ export function HeaderNameplate() {
   const [infoGlow, setInfoGlow] = useState(false);
   /** The gear coin is down behind the plate (or on its way there). */
   const [gearStowed, setGearStowed] = useState(false);
+  /** The Info coin is down behind the Settings tray, the same way the gear stows behind the Info plate. */
+  const [infoStowed, setInfoStowed] = useState(false);
   /** Sunk face while the gear coin itself is sliding behind the plate. Not the Settings press. */
   const [gearPressed, setGearPressed] = useState(false);
   /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
@@ -296,12 +298,14 @@ export function HeaderNameplate() {
       setSettingsOpen(true);
       if (reduce) {
         setSettingsDocked(true);
+        setInfoStowed(true);
         settingsBusy.current = false;
         return;
       }
       afterPaint(() => {
         setSettingsDocked(true);
         afterPlateSlide(settingsRef.current, () => {
+          setInfoStowed(true);
           settingsBusy.current = false;
         });
       });
@@ -309,6 +313,7 @@ export function HeaderNameplate() {
     }
     settingsOpenRef.current = false;
     setSettingsDocked(false);
+    setInfoStowed(false);
     if (reduce) {
       setSettingsOpen(false);
       settingsBusy.current = false;
@@ -477,11 +482,14 @@ export function HeaderNameplate() {
             <button
               type="button"
               className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}${infoIce ? " is-ice" : ""}${infoRaised ? " is-raised" : ""}`}
+              data-stowed={infoStowed ? "" : undefined}
               data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
               aria-controls={infoOpen ? infoId : undefined}
+              aria-hidden={settingsOpen || undefined}
+              disabled={settingsOpen}
               {...infoPress}
               onPointerDown={(event) => {
                 noteCoinScrollStart(event);

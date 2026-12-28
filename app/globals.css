@@ -4345,6 +4345,25 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   transform: translateY(46px) scale(0.94);
 }
 
+/* The Info coin sinks and slides behind the Settings tray, matching the gear's trip behind the Info plate. */
+.hp-crest .hp-coin.assay-info {
+  transition: transform 250ms cubic-bezier(0.7, 0, 0.3, 1);
+}
+
+.hp-crest .hp-coin.assay-info[data-stowed] {
+  transform: translateY(46px) scale(0.94);
+}
+
+.hp-crest .hp-coin.assay-info:disabled {
+  cursor: default;
+  pointer-events: none;
+}
+
+html[data-settings-open="1"] .A-stage > .pack-ice-ring.is-info,
+html[data-settings-open="1"] .A-plaque > .pack-ice-spill.is-info {
+  opacity: 0;
+}
+
 .hp-crest .hp-coin.hp-settings:disabled {
   cursor: default;
   pointer-events: none;
@@ -4352,6 +4371,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 
 @media (prefers-reduced-motion: reduce) {
   .hp-crest .hp-coin.hp-settings {
+    transition: none;
+  }
+
+  .hp-crest .hp-coin.assay-info {
     transition: none;
   }
 
@@ -8442,12 +8465,12 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .settings-tray {
   position: fixed;
   z-index: 86;
-  left: 50%;
+  left: var(--settings-left, 50%);
   top: var(--settings-top, 64px);
   bottom: auto;
   width: var(--settings-w, 360px);
   height: var(--settings-h, 92vh);
-  margin-left: calc(var(--settings-w, 360px) / -2);
+  margin-left: 0;
   pointer-events: none;
   transform: translateY(110%);
   transition: transform var(--settings-slide-ms, 350ms) ease-in;
@@ -8499,7 +8522,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   flex-direction: column;
   box-sizing: border-box;
   height: 100%;
-  padding: 58px 12px 14px;
+  padding: 58px 6px 14px;
 }
 .settings-title,
 .settings-title-plate {
@@ -8519,8 +8542,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   position: relative;
   flex: 1;
   min-height: 0;
-  margin: 0 12px 12px;
-  padding: 19.5px;
+  margin: 0 6px 12px;
+  padding: 10px;
   border-radius: 11px;
   overflow: hidden;
   background: repeating-linear-gradient(45deg, #FF8E25 0 9px, #1A0B03 9px 18px);
@@ -8567,7 +8590,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   flex-direction: column;
   justify-content: space-between;
   height: 100%;
-  padding: 14px 8px 12px;
+  padding: 14px 6px 12px;
   border-radius: 6px;
   background:
     repeating-linear-gradient(92deg, rgba(255, 236, 190, 0.035) 0 1px, rgba(0, 0, 0, 0.22) 1px 2px, transparent 2px 3px),
