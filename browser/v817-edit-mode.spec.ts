@@ -582,11 +582,12 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
     const card = document.querySelector('[data-swipe-id="line-silver-1"]');
     const gold = document.querySelector('[data-swipe-id="line-gold-1"]');
     const win = card?.querySelector(".stack-swipe-window");
-    if (!(card instanceof HTMLElement) || !(gold instanceof HTMLElement) || !(win instanceof HTMLElement)) return null;
+    const goldWin = gold?.querySelector(".stack-swipe-window");
+    if (!(card instanceof HTMLElement) || !(gold instanceof HTMLElement) || !(win instanceof HTMLElement) || !(goldWin instanceof HTMLElement)) return null;
     return {
       shadow: getComputedStyle(win).boxShadow,
       z: Number(getComputedStyle(win).zIndex),
-      goldZ: Number(getComputedStyle(gold.querySelector(".stack-swipe-window")).zIndex) || 0,
+      goldZ: Number(getComputedStyle(goldWin).zIndex) || 0,
       goldOpacity: getComputedStyle(gold).opacity,
       goldVisible: gold.getBoundingClientRect().height > 40 && (gold.textContent || "").includes("Gold"),
     };
