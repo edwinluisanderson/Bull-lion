@@ -14,7 +14,7 @@ import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { convertUsd, fxIsUsdFallback, parseFxPayload, usdFallbackBook } from "@/lib/fx-rates";
 import { currencyCoastTarget, currencyDrumStep } from "@/lib/currency-drum";
 import { COMMON_CURRENCIES, WORLD_CURRENCIES, currencyDrumOrder, currencyForLocale } from "@/lib/world-currencies";
-import { currencyMark } from "@/lib/format";
+import { currencyDrumLabel, currencyMark } from "@/lib/format";
 import {
   SETTINGS_DELETE_RED,
   SETTINGS_ORANGE,
@@ -57,6 +57,9 @@ test("settings defaults, volume clamp, and currency list", () => {
   assert.deepEqual(currencyDrumOrder("BRL").slice(0, 10), ["BRL", "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"]);
   assert.equal(currencyMark("USD"), "$");
   assert.equal(currencyMark("EUR"), "€");
+  assert.equal(currencyDrumLabel("USD"), "USD $");
+  assert.equal(currencyDrumLabel("ZWL"), "ZWL");
+  assert.equal(currencyDrumLabel("ZWL").includes("ZWL ZWL"), false);
 });
 
 test("currency drum rolls continuously and snaps to a detent", () => {
@@ -107,6 +110,12 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(tray, /playVolumeLockClick/);
   assert.match(tray, /settings-knob-face/);
   assert.match(tray, /settings-fog-puff/);
+  assert.match(tray, /length: 12/);
+  assert.match(tray, /passive: false/);
+  assert.match(tray, /currencyDrumLabel/);
+  assert.match(css, /\.settings-fog \{[^}]*overflow:\s*visible/);
+  assert.match(css, /\.settings-fog-puff span \{[^}]*filter:\s*blur/);
+  assert.match(css, /settings-fog-puff 850ms/);
   assert.match(tray, /cancelHaptics/);
   assert.match(tray, /currencyDrumOrder/);
   assert.match(header, /setInfoStowed\(true\)/);

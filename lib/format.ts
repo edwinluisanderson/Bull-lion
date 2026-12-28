@@ -20,6 +20,13 @@ export function currencyMark(code: DisplayCurrency): string {
   }
 }
 
+/** Drum face. A code-only currency prints once, never `ZWL ZWL`. */
+export function currencyDrumLabel(code: DisplayCurrency): string {
+  const mark = currencyMark(code).trim();
+  if (!mark || mark.toLowerCase() === code.trim().toLowerCase()) return code;
+  return `${code} ${mark}`;
+}
+
 /** Compact marks the melt wheels and drum can paint. */
 export const CURRENCY_MARK: Record<DisplayCurrency, string> = Object.fromEntries(
   WORLD_CURRENCIES.map((code) => [code, currencyMark(code)]),

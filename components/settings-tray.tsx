@@ -9,7 +9,6 @@ import {
   type CSSProperties,
   type PointerEvent,
   type RefObject,
-  type WheelEvent,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -22,7 +21,7 @@ import {
   type AppSettings,
   type DisplayCurrency,
 } from "@/lib/app-settings";
-import { currencyMark } from "@/lib/format";
+import { currencyDrumLabel } from "@/lib/format";
 import {
   currencyCoastTarget,
   currencyCylinderPose,
@@ -112,7 +111,7 @@ function playArmBell(): void {
 }
 
 function currencyFace(code: DisplayCurrency): string {
-  return `${code} ${currencyMark(code)}`;
+  return currencyDrumLabel(code);
 }
 
 export function SettingsTray({
@@ -148,6 +147,7 @@ export function SettingsTray({
   const [armed, setArmed] = useState(false);
   const [knobPopped, setKnobPopped] = useState(false);
   const knobRef = useRef<HTMLDivElement | null>(null);
+  const drumRef = useRef<HTMLDivElement | null>(null);
   const volumeHold = useRef<{
     pointerId: number;
     startX: number;
@@ -438,14 +438,22 @@ export function SettingsTray({
     animateDrumTo(base + step);
   }
 
-  function onDrumWheel(event: WheelEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const delta = event.deltaY === 0 ? event.deltaX : event.deltaY;
-    const next = currencyDrumStep(drumMotion.current.position, -delta);
-    drumMotion.current.position = next;
-    setDrumPosition(next);
-    animateDrumTo(Math.round(next));
-  }
+  useEffect(() => {
+    const node = drumRef.current;
+    if (!node) return;
+    const onWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      const delta = event.deltaY === 0 ? event.deltaX : event.deltaY;
+      const next = currencyDrumStep(drumMotion.current.position, -delta);
+      drumMotion.current.position = next;
+      setDrumPosition(next);
+      animateDrumTo(Math.round(next));
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+    // The drum mounts with the tray, and the wheel handler reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function fogReset(event: { currentTarget: HTMLButtonElement }) {
     const valve = event.currentTarget.getBoundingClientRect();
@@ -455,7 +463,7 @@ export function SettingsTray({
     window.setTimeout(() => {
       setFogPuff(null);
       onClose();
-    }, 650);
+    }, 850);
   }
 
   function liftCover() {
@@ -558,12 +566,12 @@ export function SettingsTray({
               <div className="settings-cell">
                 <SilverNameTag className="settings-nameplate" label="CURRENCY" />
                 <div
+                  ref={drumRef}
                   className="settings-drum"
                   role="listbox"
                   tabIndex={0}
                   aria-label="CURRENCY"
                   data-drum-position={drumPosition.toFixed(3)}
-                  onWheel={onDrumWheel}
                   onPointerDown={(event) => {
                     stopDrumFrame();
                     drumMotion.current.dragging = true;
@@ -749,8 +757,18 @@ export function SettingsTray({
       {fogPuff
         ? createPortal(
             <div className="settings-fog-puff" style={{ left: fogPuff.x, top: fogPuff.y }} aria-hidden="true">
-              {Array.from({ length: 8 }, (_, index) => (
-                <span key={index} style={{ "--fog-i": index } as CSSProperties} />
+              {Array.from({ length: 12 }, (_, index) => (
+                <span
+                  key={index}
+                  style={
+                    {
+                      "--fog-i": index,
+                      "--fog-size": `${42 + ((index * 7) % 27)}px`,
+                      "--fog-blur": `${8 + (index % 5)}px`,
+                      "--fog-dist": `${45 + ((index * 5) % 31)}px`,
+                    } as CSSProperties
+                  }
+                />
               ))}
             </div>,
             host,

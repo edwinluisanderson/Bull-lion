@@ -68,6 +68,12 @@ test("airier layout, world drum, knob pop, haptics mute, and fog puff", async ({
   expect(layout?.drum ?? 0).toBeGreaterThan(98);
   expect(layout?.overflow).toBe(false);
 
+  const labels = await page.locator(".settings-drum [role='option']").evaluateAll((nodes) =>
+    nodes.map((node) => node.textContent?.trim() ?? ""),
+  );
+  expect(labels.some((label) => label === "ZWL")).toBe(true);
+  expect(labels.some((label) => /ZWL\s+ZWL/.test(label))).toBe(false);
+
   const drum = page.getByRole("listbox", { name: "CURRENCY" });
   const before = await drum.getAttribute("data-drum-position");
   const box = await drum.boundingBox();
@@ -115,9 +121,36 @@ test("airier layout, world drum, knob pop, haptics mute, and fog puff", async ({
   expect(pop.off).toBe("none");
   await page.mouse.up();
 
+  const wheelErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Unable to preventDefault inside passive event listener")) wheelErrors.push(message.text());
+  });
+  const drumBox = await drum.boundingBox();
+  if (!drumBox) throw new Error("missing currency drum");
+  await page.mouse.move(drumBox.x + drumBox.width / 2, drumBox.y + drumBox.height / 2);
+  await page.mouse.wheel(0, 80);
+  await page.waitForTimeout(220);
+  expect(wheelErrors).toEqual([]);
+
   await page.getByRole("button", { name: "FOG RESET" }).click();
   await expect(page.locator(".settings-fog-puff")).toHaveCount(1);
-  await expect(page.locator(".settings-fog-puff span")).toHaveCount(8);
+  await expect(page.locator(".settings-fog-puff span")).toHaveCount(12);
+  const plumes = await page.locator(".settings-fog-puff span").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const style = getComputedStyle(node);
+      return {
+        width: Number.parseFloat(style.width),
+        blur: style.filter,
+        overflow: getComputedStyle(document.querySelector(".settings-fog") as Element).overflow,
+      };
+    }),
+  );
+  expect(plumes).toHaveLength(12);
+  expect(plumes.every((plume) => plume.width >= 42 && plume.width <= 68)).toBe(true);
+  expect(plumes.every((plume) => plume.blur.includes("blur("))).toBe(true);
+  expect(plumes.every((plume) => plume.overflow === "visible")).toBe(true);
+  await page.waitForTimeout(200);
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
   await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
 });
 
