@@ -1039,11 +1039,13 @@ test("SAVE lettering uses the same curved Cinzel weight as PULL", async ({ page 
     size: Number(node.getAttribute("font-size")),
     curved: node.querySelector("textPath") != null,
     family: node.getAttribute("font-family") ?? "",
+    stroke: node.getAttribute("stroke-width"),
   }));
   expect(save.weight).toBe("700");
-  expect(save.size).toBeGreaterThanOrEqual(22);
+  expect(save.size).toBeGreaterThanOrEqual(28);
   expect(save.curved).toBe(true);
   expect(save.family).toMatch(/Cinzel/);
+  expect(save.stroke).toBe("6");
   expect(pull).not.toBe("");
 });
 
@@ -1077,20 +1079,23 @@ test("Edit Mode reel stage glows Pack-Ice evenly on all four inner edges", async
   await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
   const glow = await page.locator(".reel-stage").evaluate((node) => {
-    const stage = getComputedStyle(node).boxShadow;
-    const after = getComputedStyle(node, "::after").boxShadow;
+    const before = getComputedStyle(node, "::before");
     const frame = document.querySelector(".window-frame");
+    const stage = getComputedStyle(node);
     return {
-      stage,
-      after,
+      shadow: before.boxShadow,
+      zIndex: before.zIndex,
+      pointerEvents: before.pointerEvents,
+      background: stage.backgroundImage,
       frame: frame instanceof HTMLElement ? getComputedStyle(frame).boxShadow : "",
     };
   });
-  for (const shadow of [glow.stage, glow.after]) {
-    expect(shadow).toMatch(/12px 0px|8px 0px|0px 12px|0px 8px/);
-    expect(shadow.includes("inset")).toBe(true);
-  }
-  expect(glow.stage).toMatch(/inset/);
+  expect(glow.shadow.includes("inset")).toBe(true);
+  expect(glow.shadow).toMatch(/125,\s*211,\s*252/);
+  expect(glow.shadow).toMatch(/186,\s*230,\s*253/);
+  expect(Number(glow.zIndex)).toBeGreaterThanOrEqual(8);
+  expect(glow.pointerEvents).toBe("none");
+  expect(glow.background).not.toMatch(/10,\s*36,\s*51|6,\s*20,\s*28/);
   expect(glow.frame).not.toMatch(/110,\s*187,\s*232|6ebbe8|pack-ice/i);
 });
 

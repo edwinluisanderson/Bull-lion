@@ -8500,22 +8500,20 @@ html[data-shutter-awake="1"] .hp-logo-lids {
     inset 0 0 18px 4px color-mix(in srgb, var(--pack-ice-deep) 45%, transparent);
 }
 
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage {
-  box-shadow:
-    inset 0 0 0 1.5px color-mix(in srgb, var(--pack-ice) 78%, transparent),
-    inset 12px 0 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent),
-    inset -12px 0 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent),
-    inset 0 12px 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent),
-    inset 0 -12px 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent);
+.reel-stage::before {
+  content: "";
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: none;
 }
 
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::after {
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::before {
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--pack-ice) 55%, transparent),
-    inset 8px 0 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent),
-    inset -8px 0 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent),
-    inset 0 8px 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent),
-    inset 0 -8px 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent);
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
 }
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-plate {
@@ -8523,11 +8521,6 @@ html[data-shutter-awake="1"] .hp-logo-lids {
     linear-gradient(180deg, #f0d48a 0%, #c4963e 38%, #8a6230 72%, #e0c078 100%);
 }
 
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage {
-  background:
-    radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--pack-ice-pale) 18%, transparent), transparent 68%),
-    linear-gradient(180deg, #0a2433, #06141c);
-}
 
 .pull-ball.is-save {
   background: radial-gradient(circle at 34% 30%, #f4fbff 0%, var(--pack-ice-pale) 10%, var(--pack-ice) 32%, var(--pack-ice-deep) 62%, var(--pack-ice-dark) 100%);
@@ -8538,7 +8531,11 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 }
 
 .pull-ball.is-save .save-word {
-  font-size: 22px;
+  font-family: var(--font-display), Cinzel, Palatino, serif;
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  paint-order: stroke fill;
 }
 
 .stack-swipe.is-quill-held .mock-slot .qz > .stack-swipe-edit.is-flush,
@@ -8567,11 +8564,14 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   box-shadow:
     0 18px 22px rgba(0, 0, 0, 0.58),
     0 4px 8px rgba(0, 0, 0, 0.42);
-  filter:
-    drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
-    drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
+  /* A filter on the climbing face composites the wells underneath as dark navy. */
+  filter: none;
   opacity: 1;
-  transition: transform var(--feed-climb-ms, 425ms) linear, box-shadow 180ms ease, filter 180ms ease;
+  transition: transform var(--feed-climb-ms, 425ms) linear, box-shadow 180ms ease;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-edit-mode .stack-swipe-window {
+  filter: none;
 }
 
 .split-stack.is-edit-feed.is-feed-pop .stack-swipe,
@@ -8668,6 +8668,41 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 
 .stack-swipe.is-wait-well .qb-quill {
   filter: hue-rotate(160deg) saturate(1.4) brightness(1.15);
+}
+
+/* Neighbor faces slide off their wells during the climb. Keep those wells open and lit. */
+.split-stack.is-edit-feed .stack-swipe > .mock-slot .qz {
+  background:
+    radial-gradient(ellipse 78% 88% at 50% 42%, #e7f7ff 0%, #9ad4f2 36%, #3d96c4 70%, #1d6a94 100%);
+}
+
+.split-stack.is-edit-feed .stack-swipe > .mock-slot .qz-svg,
+.split-stack.is-edit-feed .stack-swipe > .mock-slot .qz svg {
+  transform: translateZ(0);
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-slot-shifted:not(.is-raised):not(.is-lifted):not(.is-edit):not(.is-edit-mode):not(.is-hole):not(.is-edit-closing) > .mock-slot {
+  inset: var(--pw);
+  z-index: 2;
+  overflow: visible;
+  border-radius: 3px;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-slot-shifted > .mock-slot .qz,
+.split-stack.is-edit-feed .stack-swipe.is-slot-shifted > .mock-slot .qz-svg {
+  visibility: visible;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-slot-shifted:not(.is-edit):not(.is-edit-mode):not(.is-hole):not(.is-lifted) > .mock-glow {
+  display: block;
+  inset: var(--pw);
+  z-index: 2;
+  border-radius: 3px;
+  mix-blend-mode: screen;
+  box-shadow:
+    0 0 3px 0.5px rgba(209, 236, 250, 0.45),
+    0 0 10px 1px rgba(110, 187, 232, 0.3),
+    0 -4px 12px 2px rgba(72, 159, 212, 0.26);
 }
 
 .stack-swipe.is-feed:not(.is-quill-held):not(.is-wait-well) .mock-slot .qz > .stack-swipe-edit.is-flush {

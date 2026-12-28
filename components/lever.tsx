@@ -354,24 +354,26 @@ export function PullBall({
             </defs>
             <g clipPath="url(#pull-legend-clip)">
               {saveMode ? (
-                <>
-                  <path id="save-word-arc" d="M 8 66 Q 50 34 92 66" fill="none" />
+                <g transform={`translate(${50 + PULL_OPTICAL_NUDGE} 51) scale(${PULL_WORD_SCALE}) translate(-50 -50)`}>
+                  <path id="save-word-arc" d="M 7 64 Q 50 30 93 64" fill="none" />
                   <text
                     className="save-word"
-                    fill="#e8f6ff"
-                    stroke="#154566"
-                    strokeWidth="2.2"
-                    paintOrder="stroke"
+                    fill="url(#pull-legend-ink)"
+                    stroke="#021a1c"
+                    strokeWidth="6"
+                    strokeLinejoin="round"
+                    paintOrder="stroke fill"
                     fontFamily="Cinzel, Palatino, serif"
                     fontWeight="700"
-                    fontSize="40"
-                    letterSpacing="0.6"
+                    fontSize="29"
+                    letterSpacing="0.4"
+                    opacity="1"
                   >
                     <textPath href="#save-word-arc" startOffset="50%" textAnchor="middle">
                       SAVE
                     </textPath>
                   </text>
-                </>
+                </g>
               ) : (
               <g
                 opacity={roll.opacity.toFixed(3)}

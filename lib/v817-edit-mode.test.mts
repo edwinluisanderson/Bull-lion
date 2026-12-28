@@ -41,11 +41,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 18", () => {
+test("v8.17 preview badge uses round 19", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 18);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-18");
-  assert.equal(appVersionBadge("preview"), "v8.17-18");
+  assert.equal(PREVIEW_ROUND, 19);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-19");
+  assert.equal(appVersionBadge("preview"), "v8.17-19");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });
@@ -138,10 +138,10 @@ test("Pack-Ice Edit Mode lights the reels, trough, waiting well, and SAVE ball",
   assert.match(machine, /heldBoard/);
   assert.match(css, /\.desc-board\.is-focused \.desc-board-text \.flap-tile\.is-cursor/);
   assert.match(css, /\.split-stack\.is-edit-feed \.stack-swipe > \.mock-slot/);
-  assert.match(css, /inset 12px 0 16px -4px/);
-  assert.match(css, /inset -12px 0 16px -4px/);
-  assert.match(css, /inset 0 12px 16px -4px/);
-  assert.match(css, /inset 0 -12px 16px -4px/);
+  assert.match(css, /inset 0 0 18px 4px rgba\(125, 211, 252, 0\.85\)/);
+  assert.match(css, /inset 0 0 6px 2px rgba\(186, 230, 253, 0\.95\)/);
+  assert.match(css, /\.reel-stage::before/);
+  assert.match(css, /\.split-stack\.is-edit-feed \.stack-swipe\.is-edit-mode \.stack-swipe-window \{\s*filter: none;/);
   assert.match(machine, /saveMode=\{editPhase === "editing"/);
   assert.match(machine, /data-edit-phase=\{editPhase\}/);
   assert.match(reel, /rollReverse/);
