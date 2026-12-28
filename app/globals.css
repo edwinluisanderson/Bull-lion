@@ -6368,24 +6368,32 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   left: 0;
   width: 100%;
 }
-.melt-wheel[data-mark="true"] .melt-glyph,
-.melt-wheel[data-mark="true"] .melt-nx {
+.melt-wheel[data-mark="true"] .melt-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
   font-size: 0.62em;
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+}
+.melt-wheel[data-mark="true"] .melt-nx {
   letter-spacing: -0.06em;
   white-space: nowrap;
 }
 .melt-wheel[data-mark="true"] .melt-nx-fil {
   filter: none;
 }
-.melt-wheel[data-mark-len="3"] .melt-glyph,
-.melt-wheel[data-mark-len="3"] .melt-nx {
+.melt-wheel[data-mark-len="3"] .melt-glyph {
   font-size: 0.5em;
 }
 .melt-wheel[data-mark-len="4"] .melt-glyph,
-.melt-wheel[data-mark-len="4"] .melt-nx,
-.melt-wheel[data-mark-len="5"] .melt-glyph,
-.melt-wheel[data-mark-len="5"] .melt-nx {
+.melt-wheel[data-mark-len="5"] .melt-glyph {
   font-size: 0.4em;
+  letter-spacing: -0.08em;
+}
+.melt-wheel[data-mark-len="4"] .melt-nx,
+.melt-wheel[data-mark-len="5"] .melt-nx {
   letter-spacing: -0.08em;
 }
 

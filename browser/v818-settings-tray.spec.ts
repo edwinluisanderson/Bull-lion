@@ -1120,21 +1120,26 @@ test("every Settings open glides up from off-screen across four cycles", async (
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   for (let cycle = 1; cycle <= 4; cycle += 1) {
-    await page.getByRole("button", { name: "Settings" }).click();
-    const samples: number[] = [];
-    const started = Date.now();
-    while (Date.now() - started < 700) {
-      const shift = await page.evaluate(() => {
+    await page.evaluate(() => {
+      const bag = window as Window & { __trayShifts?: number[]; __trayRaf?: number };
+      bag.__trayShifts = [];
+      const tick = () => {
         const tray = document.querySelector(".settings-tray");
-        if (!(tray instanceof HTMLElement)) return null;
-        const transform = getComputedStyle(tray).transform;
-        if (!transform || transform === "none") return 0;
-        return new DOMMatrix(transform).m42;
-      });
-      if (shift != null) samples.push(shift);
-      if (samples.length > 4 && (samples.at(-1) ?? 1) <= 1 && Date.now() - started > 360) break;
-      await page.waitForTimeout(16);
-    }
+        if (tray instanceof HTMLElement) {
+          const transform = getComputedStyle(tray).transform;
+          bag.__trayShifts?.push(!transform || transform === "none" ? 0 : new DOMMatrix(transform).m42);
+        }
+        bag.__trayRaf = requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.waitForTimeout(700);
+    const samples = await page.evaluate(() => {
+      const bag = window as Window & { __trayShifts?: number[]; __trayRaf?: number };
+      if (bag.__trayRaf) cancelAnimationFrame(bag.__trayRaf);
+      return bag.__trayShifts ?? [];
+    });
     expect(samples[0] ?? 0, `open ${cycle} starts off-screen`).toBeGreaterThan(100);
     expect(samples.some((shift) => shift > 20 && shift < (samples[0] ?? 0) - 20), `open ${cycle} interpolates`).toBe(true);
     expect(samples.at(-1) ?? 99, `open ${cycle} docks`).toBeLessThanOrEqual(1);

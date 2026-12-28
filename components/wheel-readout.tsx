@@ -71,7 +71,8 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
     const angle = ((nearest - position) * WHEEL_STEP_DEG * Math.PI) / 180;
     const cosine = Math.cos(angle);
     const text = customMark ? char : (strip[nearest] ?? "");
-    const transform = `translateY(${(RADIUS_EM * Math.sin(angle)).toFixed(4)}em) scaleY(${cosine.toFixed(4)})`;
+    const markScale = customMark ? ([...char].length >= 4 ? 0.4 : [...char].length === 3 ? 0.5 : 0.62) : 1;
+    const transform = `translateY(${(RADIUS_EM * Math.sin(angle)).toFixed(4)}em) scaleY(${cosine.toFixed(4)}) scale(${markScale})`;
     [nxGlow.current, nxFil.current].forEach((el, index) => {
       if (!el) return;
       if (el.textContent !== text) el.textContent = text;
