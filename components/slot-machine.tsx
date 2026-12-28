@@ -129,6 +129,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [reverseMetal, setReverseMetal] = useState(-1);
   const [reverseWeight, setReverseWeight] = useState(-1);
   const [reverseCount, setReverseCount] = useState(-1);
+  const [heldWeightStop, setHeldWeightStop] = useState<number | null>(null);
+  const [heldCountStop, setHeldCountStop] = useState<number | null>(null);
+  const [heldBoard, setHeldBoard] = useState({ weight: "", purity: "", metal: "" });
 
   const metal = book.metals[metalIndex] ?? book.metals[0];
   const metalSymbolRef = useRef(metal?.symbol);
@@ -359,14 +362,21 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   }, [spinToken]);
 
   const purityMark = metal ? purityLabel(metal.symbol, purity) : "";
+  const liveBoard = { weight: weight.face, purity: purityMark, metal: metal?.name ?? "Gold" };
+  if (!spinning && (heldBoard.weight !== liveBoard.weight || heldBoard.purity !== liveBoard.purity || heldBoard.metal !== liveBoard.metal)) {
+    setHeldBoard(liveBoard);
+  }
+  const boardWeight = spinning && heldBoard.weight ? heldBoard.weight : liveBoard.weight;
+  const boardPurity = spinning && heldBoard.purity ? heldBoard.purity : liveBoard.purity;
+  const boardMetal = spinning && heldBoard.metal ? heldBoard.metal : liveBoard.metal;
   const liveDraft = useMemo(() => {
-    const descCap = layoutDescBoard(weight.face, descDraft.text, purityMark).descriptionCap;
-    const syncedDraft = metal ? syncDescDraft(descDraft, metal.name) : descDraft;
+    const descCap = layoutDescBoard(boardWeight, descDraft.text, boardPurity).descriptionCap;
+    const syncedDraft = syncDescDraft(descDraft, boardMetal);
     if (syncedDraft.custom && [...syncedDraft.text].length > descCap) {
       return { text: [...syncedDraft.text].slice(0, descCap).join(""), custom: true };
     }
     return syncedDraft;
-  }, [descDraft, metal, purityMark, weight.face]);
+  }, [descDraft, boardMetal, boardPurity, boardWeight]);
   useEffect(() => {
     descDraftRef.current = liveDraft;
   }, [liveDraft]);
@@ -385,6 +395,10 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
       const detail = (event as CustomEvent<{ phase: EditFeedPhase; line?: { symbol: string; grams: number; qty: number; description: string } | null } | null>).detail;
       if (!detail) {
         setEditPhase("idle");
+        setHeldWeightStop(null);
+        setHeldCountStop(null);
+        setCustomGrams(null);
+        setCustomPieces(null);
         const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
         const next = openDescDraft(name);
         descDraftRef.current = next;
@@ -399,9 +413,23 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         setReverseMetal(metalAt);
         setReverseWeight(weightAt);
         setReverseCount(countAt);
+        if (weightAt < 0 && detail.line.grams > 0) {
+          setCustomGrams(detail.line.grams);
+          setHeldWeightStop(detail.line.grams);
+        } else {
+          setCustomGrams(null);
+          setHeldWeightStop(null);
+        }
+        if (countAt < 0 && detail.line.qty > 0) {
+          setCustomPieces(detail.line.qty);
+          setHeldCountStop(detail.line.qty);
+        } else {
+          setCustomPieces(null);
+          setHeldCountStop(null);
+        }
         setReverseToken((token) => token + 1);
         const metalName = bookRef.current.metals[metalAt]?.name ?? "Gold";
-        const weightLabel = WEIGHTS[weightAt]?.face ?? "1 oz";
+        const weightLabel = WEIGHTS[weightAt]?.face ?? weightStretchLabel(detail.line.grams).mark;
         const loaded = draftFromCard(detail.line.description, metalName, weightLabel);
         descDraftRef.current = loaded;
         setDescDraft(loaded);
@@ -559,6 +587,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   reverseIndex={reverseWeight}
                   bendDegrees={bendDegrees}
                   centerPieces={customGrams}
+                  holdStop={heldWeightStop}
                   stretch={{
                     stops: weightStops,
                     isValueEnabled: () => true,
@@ -603,6 +632,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   rollToken={countRoll}
                   rollIndex={countRollIndex}
                   centerPieces={customPieces}
+                  holdStop={heldCountStop}
                   stretch={{
                     stops: COUNTS,
                     isValueEnabled: (value) => {
@@ -660,9 +690,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           </div>
 
           <CustomDescription
-            weightLabel={weight.face}
-            purityLabel={purityMark}
-            draft={liveDraft.text ? liveDraft : openDescDraft(metal?.name ?? "Gold")}
+            weightLabel={boardWeight}
+            purityLabel={boardPurity}
+            draft={liveDraft}
             editing={editPhase === "editing"}
             cursor={descCursor}
             onActivate={(index) => setDescCursor(index)}
@@ -676,11 +706,16 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               setDescCursor((cursor) => Math.min(cap - 1, cursor + 1));
             }}
             onBackspace={() => {
-              const stepped = backspaceDescDraft(descDraftRef.current);
-              const next = stepped.text ? stepped : openDescDraft(metal?.name ?? "Gold");
+              const next = backspaceDescDraft(descDraftRef.current);
               descDraftRef.current = next;
               setDescDraft(next);
               setDescCursor((cursor) => Math.max(0, cursor - 1));
+            }}
+            onBlur={() => {
+              if (descDraftRef.current.text.trim()) return;
+              const next = openDescDraft(boardMetal);
+              descDraftRef.current = next;
+              setDescDraft(next);
             }}
             onPaste={(raw) => {
               const current = descDraftRef.current;

@@ -134,7 +134,7 @@ export function backspaceDescDraft(draft: DescDraft): DescDraft {
   const chars = [...flapText(draft.text)];
   chars.pop();
   const text = chars.join("").replace(/ +$/g, "");
-  return { text, custom: text.length > 0 };
+  return { text, custom: true };
 }
 
 /** Fineness marks drop the leading dot. Karat marks stay 24K, 9K, and the rest. */

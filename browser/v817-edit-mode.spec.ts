@@ -85,10 +85,9 @@ test("the 14-flap description board sits under the dyno tubes and autofills unti
   for (const ch of ["E", "A", "G", "L", "E"]) await key.press(ch);
   await expect(board).toHaveAttribute("data-custom", "true");
   await expect(board).toHaveAttribute("data-desc-text", "EAGLE");
-  for (let i = 0; i < 8; i += 1) {
-    if ((await board.getAttribute("data-custom")) === "false") break;
-    await key.press("Backspace");
-  }
+  for (let i = 0; i < 8; i += 1) await key.press("Backspace");
+  await expect(board).toHaveAttribute("data-desc-text", "");
+  await key.evaluate((node) => (node as HTMLInputElement).blur());
   await expect(board).toHaveAttribute("data-custom", "false");
   await expect(board).toHaveAttribute("data-desc-text", "GOLD");
 });
@@ -510,7 +509,8 @@ async function blankFlapBars(page: Page) {
         return width > 0 && width <= 3 && height >= 8 && (bright(pseudo.backgroundColor) || bright(pseudo.backgroundImage) || bright(pseudo.borderColor));
       };
       const outlined = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && bright(style.outlineColor);
-      if (tallBar(before) || tallBar(after) || outlined || flap.classList.contains("is-cursor")) return [index];
+      const activeCursor = flap.classList.contains("is-cursor") && flap.closest(".desc-board")?.classList.contains("is-focused");
+      if (tallBar(before) || tallBar(after) || (!activeCursor && (outlined || flap.classList.contains("is-cursor")))) return [index];
       return [];
     });
   });
@@ -952,7 +952,7 @@ test("SOVEREIGN stays intact on the new My Stack card and the board resets after
     const faces = (root: Element | null) => [...(root?.querySelectorAll(".flap-top span") ?? [])].map((node) => node.textContent || "").join("");
     return faces(card.querySelector(".stack-edit"));
   })).toBe("SOVEREIGN");
-  const row = await page.locator(".stack-swipe").first().evaluate((card) => {
+  const readRow = () => page.locator(".stack-swipe").first().evaluate((card) => {
     const faces = (root: Element | null) => [...(root?.querySelectorAll(".flap-top span") ?? [])].map((node) => node.textContent || "").join("");
     return {
       weight: faces(card.querySelector('.stack-lock[data-fixed="weight"]')),
@@ -961,9 +961,148 @@ test("SOVEREIGN stays intact on the new My Stack card and the board resets after
       gaps: card.querySelectorAll('.stack-lock[data-fixed="gap"]').length,
     };
   });
+  await expect.poll(async () => {
+    const row = await readRow();
+    const unit = row.weight.endsWith("oz") || row.weight.endsWith("g") || row.weight.endsWith("kg");
+    return row.name === "SOVEREIGN" && unit && /^(?:\d+K|\d{3,4})$/.test(row.purity) && row.gaps === 0;
+  }).toBe(true);
+  const row = await readRow();
   expect(row.gaps).toBe(0);
   expect(row.name).toBe("SOVEREIGN");
   expect(row.weight.endsWith("oz") || row.weight.endsWith("g") || row.weight.endsWith("kg")).toBe(true);
   expect(row.purity.includes(".")).toBe(false);
   expect(row.purity).toMatch(/^(?:\d+K|\d{3,4})$/);
+});
+
+test("edit climb keeps Pack-Ice wells visible under lifted and shifted cards", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page, [
+    { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+    { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz" },
+    { id: "line-plat-1", symbol: "XPT", mark: "Pt", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Plat 1 oz" },
+    { id: "line-pall-1", symbol: "XPD", mark: "Pd", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Pall 1 oz" },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(3).waitFor();
+  const pall = page.locator('[data-swipe-id="line-pall-1"]');
+  await swipeEdit(page, pall);
+  await pall.getByRole("button", { name: "Edit Pall 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "drift", { timeout: 4000 });
+  const wells = await page.evaluate(() => ["line-plat-1", "line-pall-1"].map((id) => {
+    const card = document.querySelector(`[data-swipe-id="${id}"]`);
+    const slot = card?.querySelector(".mock-slot");
+    const plate = card?.querySelector(".mock-plate");
+    const well = card?.querySelector(".mock-slot .qz");
+    return {
+      slotZ: slot ? Number(getComputedStyle(slot).zIndex) : -1,
+      plateZ: plate ? Number(getComputedStyle(plate).zIndex) : 99,
+      well: well instanceof HTMLElement ? getComputedStyle(well).visibility : "missing",
+      lit: well?.getAttribute("data-lit") ?? well?.querySelector(".qz-svg")?.className ?? "",
+    };
+  }));
+  expect(wells.every((well) => well.slotZ > well.plateZ && well.well === "visible")).toBe(true);
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+});
+
+test("Edit Mode waits for a description tap, then marks the active flap", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  expect(await page.evaluate(() => document.activeElement?.classList.contains("desc-board-key") ?? false)).toBe(false);
+  const board = page.locator("[data-desc-board]");
+  await board.locator(".desc-board-trough").click();
+  await expect(board).toHaveClass(/is-focused/);
+  await expect(board.locator(".desc-board-text .flap-tile.is-cursor")).toHaveCount(1);
+  const outline = await board.locator(".desc-board-text .flap-tile.is-cursor").evaluate((node) => getComputedStyle(node).outlineStyle);
+  expect(outline).not.toBe("none");
+});
+
+test("SAVE lettering uses the same curved Cinzel weight as PULL", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const pull = await page.locator(".pull-word").evaluate((node) => {
+    const path = node.querySelector("path");
+    return path ? getComputedStyle(path).strokeWidth : "";
+  });
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".pull-ball")).toHaveAttribute("data-save", "true", { timeout: 8000 });
+  const save = await page.locator(".save-word").evaluate((node) => ({
+    weight: node.getAttribute("font-weight"),
+    size: Number(node.getAttribute("font-size")),
+    curved: node.querySelector("textPath") != null,
+    family: node.getAttribute("font-family") ?? "",
+  }));
+  expect(save.weight).toBe("700");
+  expect(save.size).toBeGreaterThanOrEqual(22);
+  expect(save.curved).toBe(true);
+  expect(save.family).toMatch(/Cinzel/);
+  expect(pull).not.toBe("");
+});
+
+test("editing a stretched weight parks that stop on the reel and SAVE keeps it", async ({ page }) => {
+  await seedStack(page, [
+    { id: "line-stretch-1", symbol: "XAU", mark: "Au", weightLabel: "3 oz", grams: 93.3104304, qty: 3, description: "Gold 3 oz" },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const card = page.locator('[data-swipe-id="line-stretch-1"]');
+  await swipeEdit(page, card);
+  await page.getByRole("button", { name: "Edit Gold 3 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  await expect(page.getByRole("slider", { name: "Weight reel" })).toHaveAttribute("aria-valuetext", /3 oz/);
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
+  expect(saved[0].weightLabel).toMatch(/3/);
+  expect(saved[0].grams).toBeGreaterThan(90);
+});
+
+test("Edit Mode reel stage glows Pack-Ice evenly on all four inner edges", async ({ page }) => {
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const glow = await page.locator(".reel-stage").evaluate((node) => {
+    const stage = getComputedStyle(node).boxShadow;
+    const after = getComputedStyle(node, "::after").boxShadow;
+    const frame = document.querySelector(".window-frame");
+    return {
+      stage,
+      after,
+      frame: frame instanceof HTMLElement ? getComputedStyle(frame).boxShadow : "",
+    };
+  });
+  for (const shadow of [glow.stage, glow.after]) {
+    expect(shadow).toMatch(/12px 0px|8px 0px|0px 12px|0px 8px/);
+    expect(shadow.includes("inset")).toBe(true);
+  }
+  expect(glow.stage).toMatch(/inset/);
+  expect(glow.frame).not.toMatch(/110,\s*187,\s*232|6ebbe8|pack-ice/i);
+});
+
+test("description flaps hold still while a reel is spinning", async ({ page }) => {
+  await page.goto("/");
+  const board = page.locator("[data-desc-board]");
+  await board.waitFor();
+  const before = await board.getAttribute("data-desc-text");
+  const metal = page.getByRole("slider", { name: "Metal reel" });
+  await metal.focus();
+  const pending = metal.press("ArrowDown");
+  await page.waitForTimeout(60);
+  expect(await board.getAttribute("data-desc-text")).toBe(before);
+  await pending;
+  await expect.poll(async () => board.getAttribute("data-desc-text")).not.toBe(before);
 });

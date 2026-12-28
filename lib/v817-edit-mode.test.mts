@@ -41,11 +41,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 16", () => {
+test("v8.17 preview badge uses round 17", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 16);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-16");
-  assert.equal(appVersionBadge("preview"), "v8.17-16");
+  assert.equal(PREVIEW_ROUND, 17);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-17");
+  assert.equal(appVersionBadge("preview"), "v8.17-17");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });
@@ -90,8 +90,8 @@ test("autofill follows the reels until the user types custom text", () => {
   assert.equal(cleared.text, "A");
   const emptied = backspaceDescDraft(replaceDescDraft("A", true));
   assert.equal(emptied.text, "");
-  assert.equal(emptied.custom, false);
-  assert.equal(syncDescDraft(emptied, "Gold").text, "GOLD");
+  assert.equal(emptied.custom, true);
+  assert.equal(syncDescDraft(emptied, "Gold").text, "");
   assert.equal(saveDescription("GOLD EAGLE", "Gold 1 oz"), "GOLD EAGLE");
 });
 
@@ -129,6 +129,19 @@ test("Pack-Ice Edit Mode lights the reels, trough, waiting well, and SAVE ball",
   assert.match(css, /var\(--pack-ice\)/);
   assert.match(lever, /saveMode/);
   assert.match(lever, /SAVE/);
+  assert.match(lever, /save-word-arc/);
+  assert.match(lever, /textPath/);
+  assert.match(board, /onBlur/);
+  assert.equal(board.includes("inputRef.current?.focus({ preventScroll: true });\n  }, [editing]);"), false);
+  assert.match(machine, /holdStop=\{heldWeightStop\}/);
+  assert.match(machine, /holdStop=\{heldCountStop\}/);
+  assert.match(machine, /heldBoard/);
+  assert.match(css, /\.desc-board\.is-focused \.desc-board-text \.flap-tile\.is-cursor/);
+  assert.match(css, /\.split-stack\.is-edit-feed \.stack-swipe > \.mock-slot/);
+  assert.match(css, /inset 12px 0 16px -4px/);
+  assert.match(css, /inset -12px 0 16px -4px/);
+  assert.match(css, /inset 0 12px 16px -4px/);
+  assert.match(css, /inset 0 -12px 16px -4px/);
   assert.match(machine, /saveMode=\{editPhase === "editing"/);
   assert.match(machine, /data-edit-phase=\{editPhase\}/);
   assert.match(reel, /rollReverse/);

@@ -2273,8 +2273,10 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 9;
 }
 
-.split-stack.is-edit-feed .stack-swipe:not(.is-feed):not(.is-wait-well) .mock-slot {
-  z-index: 0;
+.split-stack.is-edit-feed .stack-swipe > .mock-slot,
+.split-stack.is-reordering .stack-swipe > .mock-slot,
+.stack-swipe.is-lifted > .mock-slot {
+  z-index: 2;
 }
 
 .split-stack.is-edit-feed .split-stack-head {
@@ -2843,6 +2845,12 @@ html[data-ball="cobalt"] .pull-ball {
 .desc-board .flap-tile.is-cursor {
   outline: none;
   box-shadow: none;
+}
+
+.desc-board.is-focused .desc-board-text .flap-tile.is-cursor {
+  outline: 1.5px solid #f3d488;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px rgba(20, 12, 4, 0.85);
 }
 
 
@@ -8486,11 +8494,28 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   color: transparent;
 }
 
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage,
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-trough {
   box-shadow:
     inset 0 0 0 1.5px color-mix(in srgb, var(--pack-ice) 80%, transparent),
     inset 0 0 18px 4px color-mix(in srgb, var(--pack-ice-deep) 45%, transparent);
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--pack-ice) 78%, transparent),
+    inset 12px 0 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent),
+    inset -12px 0 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent),
+    inset 0 12px 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent),
+    inset 0 -12px 16px -4px color-mix(in srgb, var(--pack-ice) 62%, transparent);
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::after {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--pack-ice) 55%, transparent),
+    inset 8px 0 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent),
+    inset -8px 0 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent),
+    inset 0 8px 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent),
+    inset 0 -8px 12px -3px color-mix(in srgb, var(--pack-ice-pale) 46%, transparent);
 }
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-plate {
@@ -8500,8 +8525,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage {
   background:
-    radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--pack-ice-pale) 28%, transparent), transparent 62%),
-    linear-gradient(180deg, var(--pack-ice-dark), #06141c);
+    radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--pack-ice-pale) 18%, transparent), transparent 68%),
+    linear-gradient(180deg, #0a2433, #06141c);
 }
 
 .pull-ball.is-save {

@@ -199,6 +199,8 @@ type Engine = {
   jump: (index: number) => void;
   /** Put the reel on `index` with no animation and no velocity. A pull already at rest stays still. */
   settleGuard: (index: number) => void;
+  /** Park a temporary stretched stop on the strip and land on it. Null removes that stop. */
+  holdGuest: (value: number | null) => void;
   /**
    * Roll through the cards to `index`. The current face stays put briefly so a
    * newly gray count can be read, then the cylinder eases to the stop.
@@ -2460,6 +2462,34 @@ export function createReelEngine(options: {
       if (options.onIndex) options.onIndex(target);
       setPhase("idle");
     },
+    holdGuest(value) {
+      takeOverRoll();
+      const stops = options.getStretch()?.stops ?? [];
+      if (value == null || stops.some((stop) => Math.abs(stop - value) < 1e-6)) {
+        if (!guest) return;
+        const insertAfter = guest.insertAfter ?? Math.floor(guest.slot);
+        guest = null;
+        options.onGuest(null);
+        const target = Math.max(0, Math.min(Math.max(0, stops.length - 1), insertAfter + 1));
+        position = target;
+        committed = target;
+        velocity = 0;
+        options.setKinetics(target, 0);
+        options.onIndex(target);
+        return;
+      }
+      let insertAfter = -1;
+      for (let index = 0; index < stops.length; index += 1) {
+        if ((stops[index] ?? 0) < value) insertAfter = index;
+      }
+      guest = { value, slot: insertAfter + 0.5, run: [value], insertAfter };
+      position = insertAfter + 1;
+      committed = position;
+      velocity = 0;
+      options.onGuest(guest);
+      options.setKinetics(position, 0);
+      options.onPieces?.(value);
+    },
     jump(index) {
       takeOverRoll();
       if (pullSpin) return;
@@ -2715,6 +2745,7 @@ export function Reel({
   onPieces,
   stretch = null,
   centerPieces = null,
+  holdStop = null,
   alternatePullStops = false,
   pullSame = false,
   driveNameDrum = false,
@@ -2746,6 +2777,8 @@ export function Reel({
   onPieces?: (pieces: number) => void;
   stretch?: StretchConfig | null;
   centerPieces?: number | null;
+  /** Temporary stretched stop shown while Edit Mode holds a saved custom value. */
+  holdStop?: number | null;
   /** Weight, during a handle pull, sounds every other stop after the ice. */
   alternatePullStops?: boolean;
   /** Lever pull returns to the face showing when the lever was pulled. */
@@ -2977,6 +3010,10 @@ export function Reel({
     }
     engineRef.current?.rollReverse(reverseIndex);
   }, [reverseToken, reverseIndex]);
+
+  useEffect(() => {
+    engineRef.current?.holdGuest(holdStop);
+  }, [holdStop]);
 
   const drawingGuest = Boolean(guestDraw) && !stretchFrame && stretch;
   const viewItems = drawingGuest && guestDraw ? insertGuest(items, guestDraw, stretch?.label) : items;

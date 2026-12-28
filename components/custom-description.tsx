@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ChangeEvent, type CompositionEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type CompositionEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { SplitFlap } from "@/components/split-flap";
 import {
@@ -21,6 +21,7 @@ export function CustomDescription({
   onType,
   onBackspace,
   onPaste,
+  onBlur,
 }: {
   weightLabel: string;
   purityLabel: string;
@@ -32,10 +33,13 @@ export function CustomDescription({
   onType: (raw: string) => void;
   onBackspace: () => void;
   onPaste: (raw: string) => void;
+  onBlur: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const boardRef = useRef<HTMLElement>(null);
   const echo = useRef(false);
   const composing = useRef(false);
+  const [focused, setFocused] = useState(false);
 
   function markEcho() {
     echo.current = true;
@@ -50,9 +54,25 @@ export function CustomDescription({
   const descEnd = descStart + layout.descriptionCap;
 
   useEffect(() => {
-    if (!editing) return;
-    inputRef.current?.focus({ preventScroll: true });
-  }, [editing]);
+    if (!focused) return;
+    const lift = () => {
+      const board = boardRef.current;
+      if (!board) return;
+      const view = window.visualViewport;
+      const rect = board.getBoundingClientRect();
+      const floor = (view ? view.offsetTop + view.height : window.innerHeight) - 12;
+      if (rect.bottom > floor) window.scrollBy(0, rect.bottom - floor);
+      else if (rect.top < (view?.offsetTop ?? 0) + 8) board.scrollIntoView({ block: "start", inline: "nearest" });
+    };
+    lift();
+    const view = window.visualViewport;
+    view?.addEventListener("resize", lift);
+    view?.addEventListener("scroll", lift);
+    return () => {
+      view?.removeEventListener("resize", lift);
+      view?.removeEventListener("scroll", lift);
+    };
+  }, [focused]);
 
   function placeCursor(clientX: number, target: EventTarget | null, trough: HTMLElement) {
     const tile = target instanceof Element ? target.closest("[data-flap-index]") : null;
@@ -146,7 +166,8 @@ export function CustomDescription({
 
   return (
     <section
-      className={`desc-board${editing ? " is-editing" : ""}${draft.custom ? " is-custom" : ""}`}
+      ref={boardRef}
+      className={`desc-board${editing ? " is-editing" : ""}${draft.custom ? " is-custom" : ""}${focused ? " is-focused" : ""}`}
       data-desc-board=""
       data-custom={draft.custom ? "true" : "false"}
       data-desc-text={layout.description}
@@ -175,7 +196,7 @@ export function CustomDescription({
               text={layout.description}
               width={layout.descriptionCap}
               instant={false}
-              cursor={null}
+              cursor={focused ? cursor : null}
             />
           </span>
           {layout.purity ? (
@@ -210,6 +231,11 @@ export function CustomDescription({
               composing.current = true;
             }}
             onCompositionEnd={onCompositionEnd}
+            onFocus={() => setFocused(true)}
+            onBlur={() => {
+              setFocused(false);
+              onBlur();
+            }}
           />
         </div>
       </div>

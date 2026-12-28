@@ -354,23 +354,24 @@ export function PullBall({
             </defs>
             <g clipPath="url(#pull-legend-clip)">
               {saveMode ? (
-                <text
-                  className="save-word"
-                  x="50"
-                  y="54"
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill="#e8f6ff"
-                  stroke="#154566"
-                  strokeWidth="2.4"
-                  paintOrder="stroke"
-                  fontFamily="Cinzel, Palatino, serif"
-                  fontWeight="700"
-                  fontSize="22"
-                  letterSpacing="1.2"
-                >
-                  SAVE
-                </text>
+                <>
+                  <path id="save-word-arc" d="M 8 66 Q 50 34 92 66" fill="none" />
+                  <text
+                    className="save-word"
+                    fill="#e8f6ff"
+                    stroke="#154566"
+                    strokeWidth="2.2"
+                    paintOrder="stroke"
+                    fontFamily="Cinzel, Palatino, serif"
+                    fontWeight="700"
+                    fontSize="40"
+                    letterSpacing="0.6"
+                  >
+                    <textPath href="#save-word-arc" startOffset="50%" textAnchor="middle">
+                      SAVE
+                    </textPath>
+                  </text>
+                </>
               ) : (
               <g
                 opacity={roll.opacity.toFixed(3)}
