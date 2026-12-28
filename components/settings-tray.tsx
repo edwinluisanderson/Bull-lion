@@ -44,6 +44,17 @@ import { CLEAR_STACK_EVENT } from "@/lib/stack-board";
 import { scrollPageTo } from "@/components/page-snap";
 import { settingsPlateSvg } from "@/lib/settings-plate";
 
+const DELETE_OPEN_ART = ["/settings/delete-open-unlit.png", "/settings/delete-open-glow.png"] as const;
+
+function preloadDeleteOpenArt(): void {
+  if (typeof window === "undefined") return;
+  for (const src of DELETE_OPEN_ART) {
+    const image = new Image();
+    image.src = src;
+    if (typeof image.decode === "function") void image.decode().catch(() => undefined);
+  }
+}
+
 const VOLUME_START = -135;
 const VOLUME_SWEEP = 270;
 /** Vertical pixels that move master volume by one percent after the knob pops. */
@@ -205,6 +216,7 @@ export function SettingsTray({
     hydrateAppSettings();
     armDisplayMoney();
     void hydrateFxRates();
+    preloadDeleteOpenArt();
   }, []);
 
   useLayoutEffect(() => {
@@ -646,6 +658,8 @@ export function SettingsTray({
                         const pose = currencyCylinderPose(offset);
                         const facing = Math.abs(offset) < 0.5;
                         const label = currencyFace(code);
+                        const wide = label.length >= 6;
+                        const longer = label.length >= 8;
                         return (
                           <button
                             key={`${stop?.section ?? 0}-${code}-${index}`}
@@ -655,7 +669,7 @@ export function SettingsTray({
                             aria-selected={facing}
                             data-drum-index={index}
                             data-drum-section={stop?.section ?? 3}
-                            className={`settings-drum-cell${facing ? " is-facing" : ""}${offset < -0.5 ? " is-prev" : ""}${offset > 0.5 ? " is-next" : ""}${divided ? " is-divided" : ""}${label.length >= 6 ? " is-wide" : ""}`}
+                            className={`settings-drum-cell${facing ? " is-facing" : ""}${offset < -0.5 ? " is-prev" : ""}${offset > 0.5 ? " is-next" : ""}${divided ? " is-divided" : ""}${wide ? " is-wide" : ""}${longer ? " is-longer" : ""}`}
                             style={{
                               transform: `translateY(${pose.y}px) scaleY(${pose.scaleY})`,
                               opacity: pose.opacity,
@@ -756,12 +770,10 @@ export function SettingsTray({
                       onDragStart={(event) => event.preventDefault()}
                     />
                   </button>
-                  {coverOpen ? (
-                    <span className="settings-delete-open" aria-hidden="true">
-                      <img src="/settings/delete-open-unlit.png" alt="" draggable={false} />
-                      <img className="delete-open-glow" src="/settings/delete-open-glow.png" alt="" draggable={false} />
-                    </span>
-                  ) : null}
+                  <span className={`settings-delete-open${coverOpen ? " is-open" : ""}`} aria-hidden="true">
+                    <img src="/settings/delete-open-unlit.png" alt="" draggable={false} />
+                    <img className="delete-open-glow" src="/settings/delete-open-glow.png" alt="" draggable={false} />
+                  </span>
                 </div>
               </div>
             </div>

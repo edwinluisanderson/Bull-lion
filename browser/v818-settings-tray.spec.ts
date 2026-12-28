@@ -6,6 +6,8 @@ async function openSettings(page: Page) {
   const gear = page.getByRole("button", { name: "Settings" });
   await gear.click();
   await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect.poll(async () => page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
   await page.waitForTimeout(400);
 }
 
@@ -31,11 +33,16 @@ async function longPressVolume(page: Page, dy: number) {
 test("opening Settings stows the Info coin before the tray finishes sliding", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
+  const restTop = await page.locator(".assay-info").evaluate((node) => node.getBoundingClientRect().top);
   await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.locator(".assay-info")).toHaveAttribute("data-stowed", "");
   await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await expect(page.locator(".assay-info")).not.toHaveAttribute("data-stowed", "");
+  expect(await page.locator(".assay-info").evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(restTop, 0);
+  await expect(page.locator(".assay-info")).toHaveAttribute("data-stowed", "", { timeout: 2000 });
   await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
+  await expect(page.locator(".assay-info")).not.toHaveAttribute("data-stowed", "");
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
   await expect(page.locator(".assay-info")).not.toHaveAttribute("data-stowed", "");
 });
 
@@ -62,7 +69,7 @@ test("airier layout, world drum, knob pop, haptics mute, and fog puff", async ({
       overflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
     };
   });
-  expect(layout?.padTop).toBe("39.1px");
+  expect(layout?.padTop).toBe("14px");
   expect(layout?.knob ?? 0).toBeGreaterThan(100);
   expect(layout?.knob ?? 0).toBeLessThan(116);
   expect(layout?.drum ?? 0).toBeGreaterThan(98);
@@ -71,7 +78,7 @@ test("airier layout, world drum, knob pop, haptics mute, and fog puff", async ({
   const labels = await page.locator(".settings-drum [role='option']").evaluateAll((nodes) =>
     nodes.map((node) => node.textContent?.trim() ?? ""),
   );
-  expect(labels.some((label) => label === "ZWL")).toBe(true);
+  expect(labels.some((label) => label === "ZWL Z$")).toBe(true);
   expect(labels.some((label) => /ZWL\s+ZWL/.test(label))).toBe(false);
 
   const drum = page.getByRole("listbox", { name: "CURRENCY" });
@@ -450,7 +457,7 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
   await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
   const clearance = await page.evaluate(() => {
     const tag = document.querySelector(".settings-row-4 .settings-action:last-child .settings-nameplate");
-    const cover = document.querySelector(".settings-porthole.is-open");
+    const cover = document.querySelector(".settings-delete-open.is-open");
     const bezel = document.querySelector(".settings-delete-bezel");
     if (!(tag instanceof HTMLElement) || !(cover instanceof HTMLElement) || !(bezel instanceof HTMLElement)) return null;
     return {
@@ -459,10 +466,10 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
       bezel: bezel.getBoundingClientRect().width,
     };
   });
-  expect(clearance?.gap ?? -1, "open cover stays below the DELETE ALL tag").toBeGreaterThan(1);
+  expect(clearance?.gap ?? 99, "open glass overlaps the DELETE ALL tag").toBeLessThan(0);
   expect(clearance?.height ?? 0, "open cover tap target height").toBeGreaterThanOrEqual(26);
   const dome = await page.evaluate(() => {
-    const cover = document.querySelector(".settings-porthole.is-open");
+    const cover = document.querySelector(".settings-delete-open.is-open");
     const button = document.querySelector(".settings-delete");
     const tag = document.querySelector(".settings-row-4 .settings-action:last-child .settings-nameplate");
     if (!(cover instanceof HTMLElement) || !(button instanceof HTMLElement) || !(tag instanceof HTMLElement)) return null;
@@ -474,8 +481,8 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
       aboveButton: buttonBox.top - coverBox.bottom,
     };
   });
-  expect(dome?.belowTag ?? -1).toBeGreaterThan(1);
-  expect(dome?.aboveButton ?? -1).toBeGreaterThan(0);
+  expect(dome?.belowTag ?? 99, "flipped glass covers the lower DELETE ALL tag").toBeLessThan(0);
+  expect(dome?.aboveButton ?? -1).toBeGreaterThan(-40);
   const openArt = await page.evaluate(async () => {
     const unlit = document.querySelector(".settings-delete-open img");
     const glow = document.querySelector(".settings-delete-open .delete-open-glow");
@@ -511,9 +518,10 @@ test("lifted DELETE ALL cover closes on a real touch tap at 320px", async ({ pag
   await page.getByRole("button", { name: "Lift DELETE ALL cover" }).tap();
   await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
   const coverBox = await page.locator(".settings-porthole.is-open").boundingBox();
+  const glassBox = await page.locator(".settings-delete-open.is-open").boundingBox();
   const tagBox = await page.locator(".settings-row-4 .settings-action:last-child .settings-nameplate").boundingBox();
   expect(coverBox?.height ?? 0).toBeGreaterThanOrEqual(22);
-  expect((coverBox?.y ?? 0) - ((tagBox?.y ?? 0) + (tagBox?.height ?? 0))).toBeGreaterThan(1);
+  expect((glassBox?.y ?? 0) - ((tagBox?.y ?? 0) + (tagBox?.height ?? 0))).toBeLessThan(0);
   const deleteBox = await page.locator(".settings-delete").boundingBox();
   expect((deleteBox?.y ?? 0) - ((coverBox?.y ?? 0) + (coverBox?.height ?? 0))).toBeGreaterThan(0);
   const openBottom = await page.evaluate(() => {
@@ -602,6 +610,7 @@ for (const width of [412, 320]) {
 }
 
 for (const [width, height] of [
+  [412, 700],
   [412, 740],
   [412, 780],
   [412, 915],
@@ -618,15 +627,29 @@ for (const [width, height] of [
         return node instanceof HTMLElement ? node.getBoundingClientRect() : null;
       });
       const fog = document.querySelector(".settings-fog");
+      const fogImg = document.querySelector(".settings-fog img");
       const del = document.querySelector(".settings-delete-bay");
+      const port = document.querySelector(".settings-porthole");
+      const hazard = document.querySelector(".settings-hazard");
+      const panel = document.querySelector(".settings-panel");
       const title = document.querySelector(".settings-title");
       const tray = document.querySelector(".settings-tray");
       const tune = document.querySelector(".reel-tune-dock");
+      const hazardBottom = hazard instanceof HTMLElement ? hazard.getBoundingClientRect().bottom : 0;
       return {
         scrollY: window.scrollY,
         rows: rows.map((box) => (box ? { top: box.top, bottom: box.bottom } : null)),
-        fogBottom: fog instanceof HTMLElement ? fog.getBoundingClientRect().bottom : 9999,
-        delBottom: del instanceof HTMLElement ? del.getBoundingClientRect().bottom : 9999,
+        fogBottom: Math.max(
+          fog instanceof HTMLElement ? fog.getBoundingClientRect().bottom : 9999,
+          fogImg instanceof HTMLElement ? fogImg.getBoundingClientRect().bottom : 9999,
+        ),
+        delBottom: Math.max(
+          del instanceof HTMLElement ? del.getBoundingClientRect().bottom : 9999,
+          port instanceof HTMLElement ? port.getBoundingClientRect().bottom : 9999,
+        ),
+        hazardBottom,
+        panelScroll: panel instanceof HTMLElement ? panel.scrollHeight : 9999,
+        panelClient: panel instanceof HTMLElement ? panel.clientHeight : 0,
         titleTop: title instanceof HTMLElement ? title.getBoundingClientRect().top : 0,
         trayTop: tray instanceof HTMLElement ? tray.getBoundingClientRect().top : 0,
         trayZ: tray ? Number(getComputedStyle(tray).zIndex) : 0,
@@ -640,14 +663,10 @@ for (const [width, height] of [
     expect(fit.rows.every((row) => row != null && row.top >= 0 && row.bottom <= fit.height + 1)).toBe(true);
     expect(fit.fogBottom).toBeLessThanOrEqual(fit.height + 1);
     expect(fit.delBottom).toBeLessThanOrEqual(fit.height + 1);
+    expect(fit.fogBottom).toBeLessThan(fit.hazardBottom - 8);
+    expect(fit.delBottom).toBeLessThan(fit.hazardBottom - 8);
+    expect(fit.panelScroll).toBeLessThanOrEqual(fit.panelClient);
     expect(fit.titleTop - fit.trayTop).toBeGreaterThan(28);
-    if (height <= 760) {
-      const panel = await page.locator(".settings-panel").evaluate((node) => ({
-        scroll: node.scrollHeight,
-        client: node.clientHeight,
-      }));
-      expect(panel.scroll).toBeLessThanOrEqual(panel.client);
-    }
     expect(fit.tuneZ).toBeGreaterThan(fit.trayZ);
     const tuneHit = await page.evaluate(() => {
       const tune = document.querySelector(".reel-tune-toggle");
@@ -681,6 +700,7 @@ test("settings open locks page scroll and the currency drum stays on one line", 
     return { text: node.textContent?.trim() ?? "", wrap: style.whiteSpace, height: node.getBoundingClientRect().height };
   });
   expect(line.text).toBe("ZMW ZK");
+  expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
   expect(line.wrap).toBe("nowrap");
   expect(line.height).toBeLessThan(28);
   await expect(page.locator(".settings-drum-cell.is-facing")).toHaveClass(/is-wide/);
@@ -760,6 +780,151 @@ test("volume locks onto OFF with a haptic only at that detent", async ({ page })
   await volume.focus();
   await page.keyboard.press("Home");
   expect(await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? [])).toEqual([]);
+});
+
+test("currency drum prints real symbols on one line and keeps both brass dividers", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 740 });
+  await page.goto("/");
+  await openSettings(page);
+  await page.getByRole("listbox", { name: "CURRENCY" }).focus();
+  const want = new Map([
+    ["AED", "AED د.إ"],
+    ["AWG", "AWG ƒ"],
+    ["CHF", "CHF Fr"],
+    ["XAF", "XAF FCFA"],
+  ]);
+  const found = new Map<string, string>();
+  for (let step = 0; step < 190 && found.size < want.size; step += 1) {
+    const face = await page.locator(".settings-drum-cell.is-facing").evaluate((node) => ({
+      code: node.getAttribute("aria-label") ?? "",
+      text: node.textContent?.trim() ?? "",
+      wrap: getComputedStyle(node).whiteSpace,
+      height: node.getBoundingClientRect().height,
+    }));
+    if (want.has(face.code)) {
+      expect(face.text).toBe(want.get(face.code));
+      expect(face.wrap).toBe("nowrap");
+      expect(face.height).toBeLessThan(28);
+      found.set(face.code, face.text);
+    }
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(30);
+  }
+  expect([...found.keys()].sort()).toEqual([...want.keys()].sort());
+  await page.reload();
+  await openSettings(page);
+  await expect(page.locator(".settings-drum-cell.is-divided").first()).toBeVisible();
+});
+
+test("DELETE ALL open glass is preloaded and the page stays locked under a background drag", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 740 });
+  await page.goto("/");
+  await page.evaluate(() => window.scrollTo(0, 240));
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(100);
+  await openSettings(page);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
+  const preloaded = await page.evaluate(() => {
+    const images = [...document.querySelectorAll(".settings-delete-open img")];
+    return images.map((node) => (node instanceof HTMLImageElement ? node.complete && node.naturalWidth > 0 : false));
+  });
+  expect(preloaded).toEqual([true, true]);
+  await page.evaluate(() => {
+    const target = document.body;
+    const start = new Touch({ identifier: 1, target, clientX: 24, clientY: 520 });
+    const move = new Touch({ identifier: 1, target, clientX: 24, clientY: 360 });
+    target.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [start], changedTouches: [start] }));
+    target.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [move], changedTouches: [move] }));
+    target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], changedTouches: [move] }));
+  });
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const drum = page.getByRole("listbox", { name: "CURRENCY" });
+  const drumBefore = await drum.getAttribute("data-drum-position");
+  const box = await drum.boundingBox();
+  if (!box) throw new Error("missing currency drum");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 36, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(240);
+  expect(await drum.getAttribute("data-drum-position")).not.toBe(drumBefore);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
+  expect(await page.evaluate(() => getComputedStyle(document.body).position)).not.toBe("fixed");
+});
+
+test("logo stays above the tray and only one Settings gear shows while opening and closing", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 740 });
+  await page.goto("/");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  const sample = async () =>
+    page.evaluate(() => {
+      const logos = [...document.querySelectorAll(".hp-logo-coin")].filter((node) => getComputedStyle(node).visibility !== "hidden");
+      const logo = logos[logos.length - 1];
+      const tray = document.querySelector(".settings-tray");
+      const gears = [...document.querySelectorAll('button[aria-label="Settings"]')].filter((node) => {
+        const style = getComputedStyle(node);
+        const box = node.getBoundingClientRect();
+        return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0.05 && box.width > 8;
+      });
+      if (!(logo instanceof HTMLElement)) return null;
+      const box = logo.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height * 0.82);
+      return {
+        gears: gears.length,
+        gearTops: gears.map((node) => Math.round(node.getBoundingClientRect().top)),
+        logoAbove: hit instanceof Element && hit.closest(".hp-logo-coin") != null && hit.closest(".settings-tray") == null,
+        trayTop: tray instanceof HTMLElement ? tray.getBoundingClientRect().top : null,
+        logoZ: Number(getComputedStyle(logo).zIndex),
+        trayZ: tray ? Number(getComputedStyle(tray).zIndex) : 0,
+      };
+    });
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForTimeout(160);
+  const opening = await sample();
+  expect(opening?.gears).toBe(1);
+  expect(opening?.logoAbove).toBe(true);
+  expect(opening?.logoZ ?? 0).toBeGreaterThan(opening?.trayZ ?? 99);
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.waitForTimeout(500);
+  const docked = await sample();
+  expect(docked?.gears).toBe(1);
+  expect(docked?.logoAbove).toBe(true);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForTimeout(360);
+  const closing = await sample();
+  expect(closing?.gears).toBe(1);
+  expect(closing?.logoAbove).toBe(true);
+  expect(new Set(closing?.gearTops ?? []).size).toBe(1);
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
+  expect((await sample())?.gears).toBe(1);
+});
+
+test("opening Settings glides to the top and then locks background touch scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 740 });
+  await page.goto("/");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 280));
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>(".hp-settings")?.click());
+  const samples: number[] = [];
+  for (let i = 0; i < 16; i += 1) {
+    samples.push(await page.evaluate(() => window.scrollY));
+    await page.waitForTimeout(25);
+  }
+  expect(samples.some((y) => y > 0 && y < 280)).toBe(true);
+  await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect.poll(async () => page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
+  await page.evaluate(() => {
+    const target = document.body;
+    const start = new Touch({ identifier: 1, target, clientX: 20, clientY: 520 });
+    const move = new Touch({ identifier: 1, target, clientX: 20, clientY: 340 });
+    target.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [start], changedTouches: [start] }));
+    target.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [move], changedTouches: [move] }));
+  });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test("tapping Tune closes the Settings Tray before the Tune panel opens", async ({ page }) => {

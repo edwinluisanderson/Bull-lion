@@ -13,6 +13,13 @@ import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedM
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
+import {
+  glideSettingsPageToTop,
+  lockSettingsPageScroll,
+  rememberSettingsScroll,
+  settingsPageAtTop,
+  unlockSettingsPageScroll,
+} from "@/lib/settings-scroll-lock";
 import { scrollPageTo } from "@/components/page-snap";
 import {
   COIN_PX,
@@ -127,6 +134,7 @@ export function HeaderNameplate() {
   /** Stays through the underglow fade so the rim and the glow leave together. */
   const [settingsRaised, setSettingsRaised] = useState(false);
   const [gearPin, setGearPin] = useState<{ left: number; top: number; size: number } | null>(null);
+  const [logoPin, setLogoPin] = useState<{ left: number; top: number; size: number } | null>(null);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
@@ -174,13 +182,25 @@ export function HeaderNameplate() {
     return () => resumePageScroll();
   }, [infoOpen]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!settingsOpen) return;
     document.documentElement.dataset.settingsOpen = "1";
-    pausePageScroll();
+    rememberSettingsScroll();
+    glideSettingsPageToTop(360);
+    let frame = 0;
+    const started = performance.now();
+    const lockWhenAtTop = () => {
+      if (settingsPageAtTop() || performance.now() - started > 700) {
+        lockSettingsPageScroll();
+        return;
+      }
+      frame = window.requestAnimationFrame(lockWhenAtTop);
+    };
+    lockWhenAtTop();
     return () => {
+      window.cancelAnimationFrame(frame);
       delete document.documentElement.dataset.settingsOpen;
-      resumePageScroll();
+      unlockSettingsPageScroll();
     };
   }, [settingsOpen]);
 
@@ -212,6 +232,25 @@ export function HeaderNameplate() {
       window.removeEventListener("resize", pin);
       observer?.disconnect();
       setGearPin(null);
+    };
+  }, [settingsOpen]);
+
+  useLayoutEffect(() => {
+    if (!settingsOpen) return;
+    const pinLogo = () => {
+      const logo = document.querySelector(".hp-logo-coin");
+      if (!(logo instanceof HTMLElement)) return;
+      const box = logo.getBoundingClientRect();
+      if (box.width < 8) return;
+      setLogoPin({ left: box.left, top: box.top, size: box.width });
+    };
+    pinLogo();
+    const frame = window.requestAnimationFrame(pinLogo);
+    window.addEventListener("resize", pinLogo);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", pinLogo);
+      setLogoPin(null);
     };
   }, [settingsOpen]);
 
@@ -301,36 +340,41 @@ export function HeaderNameplate() {
     settingsBusy.current = true;
     const reduce = prefersReducedMotion();
     if (!settingsOpenRef.current) {
-      scrollPageTo(0, prefersReducedMotion() ? 0 : PLATE_SLIDE_MS);
       settingsOpenRef.current = true;
       setSettingsOpen(true);
-      setInfoStowed(true);
       if (reduce) {
         setSettingsDocked(true);
+        setInfoStowed(true);
         settingsBusy.current = false;
         return;
       }
       afterPaint(() => {
         setSettingsDocked(true);
         afterPlateSlide(settingsRef.current, () => {
+          if (!settingsOpenRef.current) return;
+          setInfoStowed(true);
           settingsBusy.current = false;
         });
       });
       return;
     }
     settingsOpenRef.current = false;
-    setSettingsDocked(false);
     setInfoStowed(false);
     if (reduce) {
+      setSettingsDocked(false);
       setSettingsOpen(false);
       settingsBusy.current = false;
       return;
     }
-    afterPlateSlide(settingsRef.current, () => {
+    window.setTimeout(() => {
       if (settingsOpenRef.current) return;
-      setSettingsOpen(false);
-      settingsBusy.current = false;
-    });
+      setSettingsDocked(false);
+      afterPlateSlide(settingsRef.current, () => {
+        if (settingsOpenRef.current) return;
+        setSettingsOpen(false);
+        settingsBusy.current = false;
+      });
+    }, 250);
   }
 
   function restoreInfoRaised(event: PointerEvent<HTMLButtonElement>) {
@@ -473,17 +517,43 @@ export function HeaderNameplate() {
       >
         <div className="hp-art" style={{ width: HEADER_ART_W, height: HEADER_ART_H }}>
           <div className="A-stage" style={{ width: STAGE_W, height: STAGE_H }}>
-            <span className="hp-logo-coin" aria-hidden="true">
-              <img
-                className="hp-logo"
-                src={LOGO_SRC}
-                alt=""
-                width={LOGO_ASSET.width}
-                height={LOGO_ASSET.height}
-                draggable={false}
-              />
-              <BullLionLids awake={awake} />
-            </span>
+            {(() => {
+              const logoCoin = (
+                <span
+                  className="hp-logo-coin"
+                  aria-hidden="true"
+                  style={
+                    settingsOpen && logoPin
+                      ? {
+                          position: "fixed",
+                          left: logoPin.left,
+                          top: logoPin.top,
+                          width: logoPin.size,
+                          height: logoPin.size,
+                          zIndex: 94,
+                        }
+                      : undefined
+                  }
+                >
+                  <img
+                    className="hp-logo"
+                    src={LOGO_SRC}
+                    alt=""
+                    width={LOGO_ASSET.width}
+                    height={LOGO_ASSET.height}
+                    draggable={false}
+                  />
+                  <BullLionLids awake={awake} />
+                </span>
+              );
+              if (!(settingsOpen && logoPin)) return logoCoin;
+              return (
+                <>
+                  <span className="hp-logo-coin" aria-hidden="true" style={{ visibility: "hidden" }} />
+                  {createPortal(logoCoin, document.body)}
+                </>
+              );
+            })()}
             <span className="pack-ice-ring is-info" aria-hidden="true" />
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button

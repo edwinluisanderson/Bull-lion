@@ -1,4 +1,5 @@
 import { readAppSettings, type DisplayCurrency } from "@/lib/app-settings";
+import { CURRENCY_SYMBOL } from "@/lib/currency-symbols";
 import { convertUsd, fxIsUsdFallback, readFxBook } from "@/lib/fx-rates";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
 import { WORLD_CURRENCIES } from "@/lib/world-currencies";
@@ -6,6 +7,8 @@ import { WORLD_CURRENCIES } from "@/lib/world-currencies";
 /** Short mark for one currency. USD stays the locked dollar sign. */
 export function currencyMark(code: DisplayCurrency): string {
   if (code === "USD") return "$";
+  const listed = CURRENCY_SYMBOL[code]?.trim() ?? "";
+  if (listed && listed.toLowerCase() !== code.toLowerCase()) return listed;
   try {
     const parts = new Intl.NumberFormat("en", {
       style: "currency",

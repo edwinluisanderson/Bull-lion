@@ -66,8 +66,20 @@ test("settings defaults, volume clamp, and currency list", () => {
   assert.equal(currencyMark("USD"), "$");
   assert.equal(currencyMark("EUR"), "€");
   assert.equal(currencyDrumLabel("USD"), "USD $");
-  assert.equal(currencyDrumLabel("ZWL"), "ZWL");
+  assert.equal(currencyDrumLabel("ZWL"), "ZWL Z$");
   assert.equal(currencyDrumLabel("ZWL").includes("ZWL ZWL"), false);
+  assert.equal(currencyDrumLabel("AED"), "AED د.إ");
+  assert.equal(currencyDrumLabel("AWG"), "AWG ƒ");
+  assert.equal(currencyDrumLabel("CHF"), "CHF Fr");
+  assert.equal(currencyDrumLabel("XAF"), "XAF FCFA");
+  assert.equal(currencyDrumLabel("BBD"), "BBD Bds$");
+  assert.equal(currencyDrumLabel("UZS"), "UZS so'm");
+  for (const code of WORLD_CURRENCIES) {
+    const label = currencyDrumLabel(code);
+    assert.notEqual(currencyMark(code), code, code);
+    assert.notEqual(label, `${code} ${code}`, label);
+    assert.equal(label.includes("\n"), false, label);
+  }
 });
 
 test("currency drum rolls continuously and snaps to a detent", () => {
@@ -113,7 +125,8 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(css, /\.settings-knob\.is-popped/);
   assert.match(css, /\.settings-knob\.is-popped \.settings-knob-face/);
   assert.match(css, /@media \(min-width: 361px\)/);
-  assert.match(css, /padding: 39\.1px 8px 16px/);
+  assert.match(css, /padding: 14px 8px 8px/);
+  assert.match(css, /@media \(max-height: 720px\)/);
   assert.match(css, /\.settings-knob, \.settings-knob-ticks \{ width: 108px; height: 108px; \}/);
   assert.match(tray, /playVolumeLockClick/);
   assert.match(tray, /settings-knob-face/);
@@ -128,7 +141,22 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(tray, /currencyDrumStops/);
   assert.match(header, /setInfoStowed\(true\)/);
   const openBlock = header.slice(header.indexOf("function toggleSettings"), header.indexOf("function restoreInfoRaised"));
-  assert.ok(openBlock.indexOf("setInfoStowed(true)") < openBlock.indexOf("afterPlateSlide"));
+  const dockedOpen = openBlock.slice(openBlock.indexOf("afterPlateSlide"), openBlock.indexOf("settingsOpenRef.current = false"));
+  assert.match(dockedOpen, /setInfoStowed\(true\)/);
+  assert.ok(openBlock.indexOf("setSettingsOpen(true)") < openBlock.indexOf("afterPlateSlide"));
+  assert.ok(openBlock.indexOf("setInfoStowed(false)") < openBlock.indexOf("setSettingsDocked(false)"));
+  assert.match(header, /lockSettingsPageScroll/);
+  assert.match(header, /unlockSettingsPageScroll/);
+  assert.match(tray, /preloadDeleteOpenArt/);
+  assert.match(tray, /delete-open-unlit\.png/);
+  assert.match(css, /\.settings-delete-open\.is-open/);
+  const lock = readFileSync(new URL("./settings-scroll-lock.ts", import.meta.url), "utf8");
+  assert.match(lock, /behavior: "smooth"/);
+  assert.match(header, /logoPin/);
+  assert.match(header, /hp-logo-coin/);
+  assert.match(lock, /position = "fixed"/);
+  assert.match(lock, /touchmove/);
+  assert.match(lock, /settings-drum, \.settings-knob/);
   const lever = readFileSync(new URL("./lever-sound.ts", import.meta.url), "utf8");
   assert.equal(lever.includes("navigator.vibrate"), false);
   assert.match(lever, /hapticsEnabled/);
