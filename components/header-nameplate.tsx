@@ -296,16 +296,15 @@ export function HeaderNameplate() {
       window.scrollTo(0, 0);
       settingsOpenRef.current = true;
       setSettingsOpen(true);
+      setInfoStowed(true);
       if (reduce) {
         setSettingsDocked(true);
-        setInfoStowed(true);
         settingsBusy.current = false;
         return;
       }
       afterPaint(() => {
         setSettingsDocked(true);
         afterPlateSlide(settingsRef.current, () => {
-          setInfoStowed(true);
           settingsBusy.current = false;
         });
       });

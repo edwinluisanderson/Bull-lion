@@ -31,3 +31,9 @@ export function playKnobPop(): void {
 export function playKnobTick(): void {
   tone(880, 0.035, 0.03);
 }
+
+/** Mechanical switch click for the VOLUME OFF detent. */
+export function playVolumeLockClick(): void {
+  tone(190, 0.045, 0.07);
+  tone(920, 0.028, 0.04);
+}

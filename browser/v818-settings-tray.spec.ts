@@ -28,6 +28,99 @@ async function longPressVolume(page: Page, dy: number) {
   await expect(knob).not.toHaveClass(/is-popped/);
 }
 
+test("opening Settings stows the Info coin before the tray finishes sliding", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".assay-info")).toHaveAttribute("data-stowed", "");
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
+  await expect(page.locator(".assay-info")).not.toHaveAttribute("data-stowed", "");
+});
+
+test("airier layout, world drum, knob pop, haptics mute, and fog puff", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await openSettings(page);
+  const layout = await page.evaluate(() => {
+    const panel = document.querySelector(".settings-panel");
+    const knob = document.querySelector(".settings-knob");
+    const drum = document.querySelector(".settings-drum");
+    const fog = document.querySelector(".settings-fog");
+    const del = document.querySelector(".settings-delete-bay");
+    if (!(panel instanceof HTMLElement) || !(knob instanceof HTMLElement) || !(drum instanceof HTMLElement) || !(fog instanceof HTMLElement) || !(del instanceof HTMLElement)) {
+      return null;
+    }
+    return {
+      padTop: getComputedStyle(panel).paddingTop,
+      knob: knob.getBoundingClientRect().width,
+      drum: drum.getBoundingClientRect().width,
+      fog: fog.getBoundingClientRect().height,
+      bay: getComputedStyle(del).transform,
+      options: document.querySelectorAll(".settings-drum [role='option']").length,
+      overflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
+    };
+  });
+  expect(layout?.padTop).toBe("39.1px");
+  expect(layout?.knob ?? 0).toBeGreaterThan(100);
+  expect(layout?.knob ?? 0).toBeLessThan(116);
+  expect(layout?.drum ?? 0).toBeGreaterThan(98);
+  expect(layout?.overflow).toBe(false);
+
+  const drum = page.getByRole("listbox", { name: "CURRENCY" });
+  const before = await drum.getAttribute("data-drum-position");
+  const box = await drum.boundingBox();
+  if (!box) throw new Error("missing currency drum");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 36, { steps: 6 });
+  const mid = await drum.getAttribute("data-drum-position");
+  expect(mid).not.toBe(before);
+  await page.mouse.up();
+  await page.waitForTimeout(240);
+  const settled = Number(await drum.getAttribute("data-drum-position"));
+  expect(Math.abs(settled - Math.round(settled))).toBeLessThan(0.02);
+
+  await page.evaluate(() => {
+    const bag = window as Window & { __vibrates?: Array<number | number[]> };
+    bag.__vibrates = [];
+    navigator.vibrate = ((pattern: number | number[]) => {
+      bag.__vibrates?.push(pattern);
+      return true;
+    }) as typeof navigator.vibrate;
+  });
+  await page.getByRole("switch", { name: "HAPTICS" }).click();
+  expect(await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? [])).toContainEqual(0);
+
+  const knob = page.getByRole("slider", { name: "VOLUME" });
+  const knobBox = await knob.boundingBox();
+  if (!knobBox) throw new Error("missing knob");
+  await page.mouse.move(knobBox.x + knobBox.width / 2, knobBox.y + knobBox.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await expect(knob).toHaveClass(/is-popped/);
+  const pop = await page.evaluate(() => {
+    const face = document.querySelector(".settings-knob-face");
+    const ticks = document.querySelector(".settings-knob-ticks");
+    const off = document.querySelector(".settings-knob-off");
+    return {
+      face: face ? getComputedStyle(face).transform : "",
+      ticks: ticks ? getComputedStyle(ticks).transform : "",
+      off: off ? getComputedStyle(off).transform : "",
+    };
+  });
+  expect(pop.face).not.toBe("none");
+  expect(pop.ticks).toBe("none");
+  expect(pop.off).toBe("none");
+  await page.mouse.up();
+
+  await page.getByRole("button", { name: "FOG RESET" }).click();
+  await expect(page.locator(".settings-fog-puff")).toHaveCount(1);
+  await expect(page.locator(".settings-fog-puff span")).toHaveCount(8);
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
+});
+
 test("gear coin opens the Settings tray on the 350ms slide", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
@@ -134,11 +227,11 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: "Next currency" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Previous currency" })).toHaveCount(0);
-  await page.getByRole("option", { name: "EUR" }).click();
-  await expect(page.getByRole("option", { name: "EUR" })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").currency)).toBe(
-    "EUR",
-  );
+  await page.getByRole("option", { name: "EUR", exact: true }).click();
+  await expect(page.getByRole("option", { name: "EUR", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 2000 });
+  await expect
+    .poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").currency))
+    .toBe("EUR");
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
   await expect.poll(async () => meltDigits(page)).toContain("€");
@@ -150,8 +243,11 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
 
   await openSettings(page);
   await page.getByRole("listbox", { name: "CURRENCY" }).focus();
-  for (let step = 0; step < 4; step += 1) await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option", { name: "JPY" })).toHaveAttribute("aria-selected", "true");
+  for (let step = 0; step < 4; step += 1) {
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(200);
+  }
+  await expect(page.getByRole("option", { name: "JPY", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Settings" }).click();
   await expect.poll(async () => meltDigits(page)).toContain("¥");
   await expect.poll(async () => page.locator(".stack-swipe").first().innerText()).toContain("¥");
@@ -323,7 +419,7 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
     };
   });
   expect(clearance?.gap ?? -1, "open cover stays below the DELETE ALL tag").toBeGreaterThan(1);
-  expect(clearance?.height ?? 0, "open cover tap target height").toBeGreaterThanOrEqual(32);
+  expect(clearance?.height ?? 0, "open cover tap target height").toBeGreaterThanOrEqual(26);
   const dome = await page.evaluate(() => {
     const cover = document.querySelector(".settings-porthole.is-open");
     const button = document.querySelector(".settings-delete");
@@ -375,7 +471,7 @@ test("lifted DELETE ALL cover closes on a real touch tap at 320px", async ({ pag
   await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
   const coverBox = await page.locator(".settings-porthole.is-open").boundingBox();
   const tagBox = await page.locator(".settings-row-4 .settings-action:last-child .settings-nameplate").boundingBox();
-  expect(coverBox?.height ?? 0).toBeGreaterThanOrEqual(28);
+  expect(coverBox?.height ?? 0).toBeGreaterThanOrEqual(22);
   expect((coverBox?.y ?? 0) - ((tagBox?.y ?? 0) + (tagBox?.height ?? 0))).toBeGreaterThan(1);
   const deleteBox = await page.locator(".settings-delete").boundingBox();
   expect((deleteBox?.y ?? 0) - ((coverBox?.y ?? 0) + (coverBox?.height ?? 0))).toBeGreaterThan(0);

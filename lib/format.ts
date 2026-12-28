@@ -1,19 +1,29 @@
 import { readAppSettings, type DisplayCurrency } from "@/lib/app-settings";
 import { convertUsd, fxIsUsdFallback, readFxBook } from "@/lib/fx-rates";
 import { TROY_OUNCE_GRAMS } from "@/lib/value";
+import { WORLD_CURRENCIES } from "@/lib/world-currencies";
+
+/** Short mark for one currency. USD stays the locked dollar sign. */
+export function currencyMark(code: DisplayCurrency): string {
+  if (code === "USD") return "$";
+  try {
+    const parts = new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+    }).formatToParts(0);
+    const symbol = parts.find((part) => part.type === "currency")?.value?.trim() ?? "";
+    if (!symbol || symbol === code) return code;
+    return symbol;
+  } catch {
+    return code;
+  }
+}
 
 /** Compact marks the melt wheels and drum can paint. */
-export const CURRENCY_MARK: Record<DisplayCurrency, string> = {
-  USD: "$",
-  EUR: "€",
-  GBP: "£",
-  CAD: "$",
-  AUD: "$",
-  JPY: "¥",
-  CHF: "₣",
-  MXN: "$",
-  COP: "$",
-};
+export const CURRENCY_MARK: Record<DisplayCurrency, string> = Object.fromEntries(
+  WORLD_CURRENCIES.map((code) => [code, currencyMark(code)]),
+) as Record<DisplayCurrency, string>;
 
 let displayMoneyLive = false;
 
@@ -47,7 +57,14 @@ export function formatWholeDollars(value: number): string {
   }).format(Math.round(value));
 }
 
-const ZERO_DECIMAL: ReadonlySet<DisplayCurrency> = new Set(["JPY", "COP"]);
+function zeroDecimal(currency: DisplayCurrency): boolean {
+  if (currency === "JPY" || currency === "COP") return true;
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits === 0;
+  } catch {
+    return false;
+  }
+}
 
 export function displayCurrency(): DisplayCurrency {
   if (!displayMoneyLive || typeof window === "undefined") return "USD";
@@ -88,7 +105,7 @@ export function formatDisplayUsd(value: number): string {
   if (currency === "USD") return formatUsd(value);
   const converted = convertUsd(value, currency);
   const absolute = Math.abs(converted);
-  const digits = ZERO_DECIMAL.has(currency) ? 0 : absolute > 0 && absolute < 1 ? 4 : 2;
+  const digits = zeroDecimal(currency) ? 0 : absolute > 0 && absolute < 1 ? 4 : 2;
   return new Intl.NumberFormat(undefined, {
     style: "currency",
     currency,

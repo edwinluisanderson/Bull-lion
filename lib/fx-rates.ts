@@ -3,27 +3,18 @@
  * A failed or offline fetch falls back to the last cached day, then to USD.
  */
 
-import { DISPLAY_CURRENCIES, type DisplayCurrency, readAppSettings } from "@/lib/app-settings";
+import { type DisplayCurrency, readAppSettings } from "@/lib/app-settings";
+import { WORLD_CURRENCIES, isDisplayCurrency } from "@/lib/world-currencies";
 
 export const FX_STORAGE_KEY = "bull-lion:fx-rates-v818";
 export const FX_SOURCE_URL = "https://open.er-api.com/v6/latest/USD";
 
 export type FxBook = {
   day: string;
-  rates: Record<DisplayCurrency, number>;
+  rates: Partial<Record<DisplayCurrency, number>> & { USD: number };
 };
 
-const FALLBACK_RATES: Record<DisplayCurrency, number> = {
-  USD: 1,
-  EUR: 1,
-  GBP: 1,
-  CAD: 1,
-  AUD: 1,
-  JPY: 1,
-  CHF: 1,
-  MXN: 1,
-  COP: 1,
-};
+const FALLBACK_RATES: FxBook["rates"] = { USD: 1 };
 
 let cached: FxBook | null = null;
 let inflight: Promise<FxBook> | null = null;
@@ -56,16 +47,17 @@ export function parseFxPayload(payload: unknown, day = todayStamp()): FxBook | n
   if (record.result != null && record.result !== "success") return null;
   if (!record.rates || typeof record.rates !== "object") return null;
   const source = record.rates as Record<string, unknown>;
-  const rates = { ...FALLBACK_RATES };
-  for (const code of DISPLAY_CURRENCIES) {
-    if (code === "USD") {
-      rates.USD = 1;
-      continue;
-    }
+  const rates: FxBook["rates"] = { USD: 1 };
+  let quoted = 0;
+  for (const code of WORLD_CURRENCIES) {
+    if (code === "USD") continue;
     const rate = asRate(source[code]);
-    if (rate == null) return null;
+    if (rate == null) continue;
     rates[code] = rate;
+    quoted += 1;
   }
+  if (quoted === 0 && asRate(source.USD) == null && source.EUR == null) return null;
+  if (quoted === 0) return null;
   return { day, rates };
 }
 
@@ -128,7 +120,9 @@ export function fxRateFor(currency: DisplayCurrency, book = readFxBook()): numbe
 
 /** True when the book is the identity fallback, so the machine stays on USD. */
 export function fxIsUsdFallback(book = readFxBook()): boolean {
-  return DISPLAY_CURRENCIES.every((code) => book.rates[code] === 1);
+  const codes = Object.keys(book.rates);
+  if (codes.length === 0) return true;
+  return codes.every((code) => !isDisplayCurrency(code) || book.rates[code] === 1 || code === "USD" && book.rates.USD === 1);
 }
 
 async function fetchFxBook(): Promise<FxBook> {

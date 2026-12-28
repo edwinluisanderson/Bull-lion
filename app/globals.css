@@ -8723,7 +8723,12 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
 }
-.settings-knob.is-popped {
+.settings-knob-face {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.settings-knob.is-popped .settings-knob-face {
   transform: translateY(-1.5px) scale(1.07);
   filter: drop-shadow(0 0 6px rgba(255, 196, 92, 0.55));
 }
@@ -8813,8 +8818,16 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   font-size: 11px;
   line-height: 1;
 }
-.settings-drum-cell.is-prev { top: 4px; margin-top: 0; }
-.settings-drum-cell.is-next { top: auto; bottom: 4px; margin-top: 0; }
+.settings-drum-cylinder {
+  position: absolute;
+  inset: 0;
+}
+.settings-drum-cell.is-prev,
+.settings-drum-cell.is-next {
+  top: 50%;
+  bottom: auto;
+  margin-top: -11px;
+}
 .settings-drum-cell.is-facing {
   color: #f3d27a;
   font-size: 22px;
@@ -9006,27 +9019,116 @@ html[data-zoom="1"] {
   touch-action: auto;
 }
 
+/* Airier v2 controls on the locked v8.18-9 shell. Phone widths above 360px. */
+@media (min-width: 361px) {
+  .settings-panel {
+    padding: 39.1px 8px 16px;
+    justify-content: flex-start;
+    gap: 0;
+  }
+  .settings-row-3 { margin-top: 37.5px; }
+  .settings-row-4 { margin-top: 38.9px; }
+
+  .settings-row-1 .settings-cell { min-height: 0; }
+  .settings-knob, .settings-knob-ticks { width: 108px; height: 108px; }
+  .settings-knob-off { font-size: 7px; }
+
+  .settings-drum {
+    width: 105px; height: 85px; padding: 2.8px;
+    margin-top: 11px; margin-bottom: 12px;
+  }
+  .settings-drum-cell { font-size: 9.5px; }
+  .settings-drum-cell.is-facing { font-size: 18px; }
+
+  .settings-row-2 {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+    justify-content: space-between;
+    align-items: start;
+    gap: 0; padding: 0; margin-top: 32.9px;
+  }
+  .settings-switch { width: max-content; min-width: 0; }
+  .settings-switch-img { width: 53px; height: 100px; }
+
+  .settings-reserved { width: calc(100% - 16px); height: 23px; font-size: 8.5px; }
+
+  .settings-fog { width: 97px; height: 64px; margin-top: 18.6px; }
+  .settings-fog img { width: 75px; height: 76px; }
+
+  .settings-delete-bay {
+    transform: scale(0.82);
+    transform-origin: top center;
+    margin-bottom: -22.32px;
+    margin-left: -9.72px;
+    margin-right: -9.72px;
+  }
+}
+
+.settings-fog-puff {
+  position: fixed;
+  z-index: 96;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.settings-fog-puff span {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 242, 246, 0.82) 0%, rgba(196, 214, 224, 0.28) 46%, rgba(196, 214, 224, 0) 72%);
+  animation: settings-fog-puff 650ms ease-out forwards;
+}
+@keyframes settings-fog-puff {
+  0% { opacity: 0.9; transform: rotate(calc(var(--fog-i) * 45deg)) translateY(0) scale(0.45); }
+  100% { opacity: 0; transform: rotate(calc(var(--fog-i) * 45deg)) translateY(-28px) scale(1.7); }
+}
+
 @media (max-width: 360px) {
   .settings-tray-body { padding: 42px 6px 8px; }
   .settings-title, .settings-title-plate { font-size: 26px; letter-spacing: 2px; margin-bottom: 8px; }
-  .settings-hazard { margin: 0 8px 8px; padding: 10px; }
-  .settings-panel { padding: 8px 4px 8px; }
-  .settings-row-1 { margin-bottom: 2px; }
-  .settings-row-1 .settings-cell { min-height: 112px; }
-  .settings-row-2 { margin-top: 2px; }
+  .settings-hazard { margin: 0 8px 8px; padding: 10px 3px; }
+  .settings-panel { padding: 20px 1px 8px; justify-content: flex-start; gap: 0; }
+  .settings-row-1 { margin-bottom: 0; }
+  .settings-row-1 .settings-cell { min-height: 0; }
+  .settings-row-2 {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+    justify-content: space-between;
+    align-items: start;
+    gap: 0;
+    padding: 0;
+    margin-top: 12px;
+  }
+  .settings-row-3 { margin-top: 12px; }
+  .settings-row-4 { margin-top: 12px; }
   .settings-knob,
   .settings-knob-ticks {
-    width: 88px;
-    height: 88px;
+    width: 72px;
+    height: 72px;
   }
-  .settings-drum { width: 104px; height: 78px; padding: 2.6px; }
-  .settings-drum-cell.is-facing { font-size: 18px; }
-  .settings-knob-off { left: 0; bottom: 0; }
-  .settings-switch { width: 58px; gap: 3px; }
-  .settings-switch-img { width: 44px; height: 78px; }
+  .settings-drum { width: 82px; height: 64px; padding: 2.2px; margin-top: 6px; margin-bottom: 6px; }
+  .settings-drum-cell { font-size: 8px; }
+  .settings-drum-cell.is-facing { font-size: 14px; }
+  .settings-knob-off { left: 0; bottom: 0; font-size: 6px; }
+  .settings-switch { width: max-content; min-width: 0; gap: 3px; }
+  .settings-switch-img { width: 36px; height: 68px; }
   .settings-nameplate.is-small { padding: 0 13px 0 14px; letter-spacing: 0.02em; font-size: 7.4px; }
-  .settings-fog img { width: 68px; height: 69px; margin-top: 0; }
-  .settings-delete-bay { width: 84px; height: 92px; margin-top: 0; }
+  .settings-reserved { width: calc(100% - 12px); height: 18px; font-size: 7px; }
+  .settings-fog { width: 76px; height: 52px; margin-top: 10px; }
+  .settings-fog img { width: 56px; height: 57px; margin-top: 0; }
+  .settings-delete-bay {
+    width: 84px;
+    height: 92px;
+    margin-top: 0;
+    transform: scale(0.82);
+    transform-origin: top center;
+    margin-bottom: -16.56px;
+    margin-left: -7.56px;
+    margin-right: -7.56px;
+  }
   .settings-delete-bezel { width: 72px; height: 72px; margin: -36px 0 0 -36px; }
   .settings-delete { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
   .settings-porthole img { width: 80px; height: 78px; margin-top: 2px; }

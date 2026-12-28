@@ -6,11 +6,15 @@
 
 import { setHapticsEnabled } from "@/lib/haptics";
 import { setMixerPercent } from "@/lib/sound-mixer";
+import {
+  DISPLAY_CURRENCIES,
+  isDisplayCurrency,
+  type DisplayCurrency,
+} from "@/lib/world-currencies";
+
+export { DISPLAY_CURRENCIES, isDisplayCurrency, type DisplayCurrency };
 
 export const SETTINGS_STORAGE_KEY = "bull-lion:settings-v818";
-
-export const DISPLAY_CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"] as const;
-export type DisplayCurrency = (typeof DISPLAY_CURRENCIES)[number];
 
 export type AppSettings = {
   volume: number;
@@ -47,10 +51,6 @@ export function clampVolume(value: number): number {
   if (value <= 0) return 0;
   if (value >= 100) return 100;
   return Math.round(value);
-}
-
-export function isDisplayCurrency(value: unknown): value is DisplayCurrency {
-  return typeof value === "string" && (DISPLAY_CURRENCIES as readonly string[]).includes(value);
 }
 
 function asBool(value: unknown, fallback: boolean): boolean {

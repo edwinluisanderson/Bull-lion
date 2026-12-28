@@ -15,7 +15,6 @@ import { createPortal } from "react-dom";
 
 import { SilverNameTag } from "@/components/silver-name-tag";
 import {
-  DISPLAY_CURRENCIES,
   hydrateAppSettings,
   readAppSettings,
   subscribeAppSettings,
@@ -23,13 +22,22 @@ import {
   type AppSettings,
   type DisplayCurrency,
 } from "@/lib/app-settings";
-import { CURRENCY_MARK } from "@/lib/format";
+import { currencyMark } from "@/lib/format";
+import {
+  currencyCoastTarget,
+  currencyCylinderPose,
+  currencyDrumStep,
+  currencyDrumWindow,
+  currencyFlickVelocity,
+  wrapCurrencyIndex,
+} from "@/lib/currency-drum";
+import { currencyDrumOrder, type DisplayCurrency as WorldCurrency } from "@/lib/world-currencies";
 import { PLATE_HEADROOM, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { armDisplayMoney } from "@/lib/format";
 import { hydrateFxRates, subscribeFxBook } from "@/lib/fx-rates";
-import { hapticDetent, hapticPressTick } from "@/lib/haptics";
+import { cancelHaptics, hapticDetent, hapticPressTick } from "@/lib/haptics";
 import { lockDialPageScroll, unlockDialPageScroll } from "@/lib/dial-scroll-lock";
-import { playKnobPop, playKnobTick } from "@/lib/knob-sound";
+import { playKnobPop, playKnobTick, playVolumeLockClick } from "@/lib/knob-sound";
 import { LONG_PRESS_MS, TAP_TRAVEL_PX } from "@/lib/purity-haggle";
 import { mixerControlGain } from "@/lib/sound-mixer";
 import { resetSteamHint } from "@/lib/steam-hint";
@@ -104,7 +112,7 @@ function playArmBell(): void {
 }
 
 function currencyFace(code: DisplayCurrency): string {
-  return `${code} ${CURRENCY_MARK[code]}`;
+  return `${code} ${currencyMark(code)}`;
 }
 
 export function SettingsTray({
@@ -152,9 +160,39 @@ export function SettingsTray({
     timer: number;
     node: HTMLDivElement | null;
   } | null>(null);
-  const drumDrag = useRef<{ pointer: number; y: number } | null>(null);
+  const drumOrder = useRef<WorldCurrency[]>(currencyDrumOrder());
+  const [drumPosition, setDrumPosition] = useState(() => {
+    const order = currencyDrumOrder();
+    const index = order.indexOf(settings.currency);
+    return index < 0 ? 0 : index;
+  });
+  const drumMotion = useRef({
+    position: (() => {
+      const order = currencyDrumOrder();
+      const index = order.indexOf(settings.currency);
+      return index < 0 ? 0 : index;
+    })(),
+    goal: null as number | null,
+    frame: 0,
+    dragging: false,
+    moved: false,
+    pointer: -1,
+    lastY: 0,
+    samples: [] as Array<{ y: number; t: number }>,
+    travel: 0,
+    pressIndex: null as number | null,
+  });
+  const [fogPuff, setFogPuff] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => subscribeAppSettings(() => setSettings(readAppSettings())), []);
+  useEffect(() => {
+    drumOrder.current = currencyDrumOrder();
+    const index = drumOrder.current.indexOf(settings.currency);
+    if (index < 0 || drumMotion.current.dragging || drumMotion.current.frame) return;
+    if (wrapCurrencyIndex(Math.round(drumMotion.current.position), drumOrder.current.length) === index) return;
+    drumMotion.current.position = index;
+    setDrumPosition(index);
+  }, [settings.currency]);
   useEffect(() => subscribeFxBook(() => setSettings(readAppSettings())), []);
   useEffect(() => {
     hydrateAppSettings();
@@ -217,11 +255,22 @@ export function SettingsTray({
   }, [armed]);
 
   function writeVolume(percent: number) {
-    const next = Math.max(0, Math.min(100, Math.round(percent)));
-    const snapped = next <= 2 ? 0 : next;
     const previous = readAppSettings().volume;
-    if (snapped === previous) return;
-    writeAppSettings({ volume: snapped });
+    if (previous > 0 && percent <= 0) {
+      playVolumeLockClick();
+      writeAppSettings({ volume: 0 });
+      hapticPressTick();
+      return;
+    }
+    const next = Math.max(0, Math.min(100, Math.round(percent)));
+    if (next === previous) return;
+    if (previous === 0 && next > 0) {
+      writeAppSettings({ volume: next });
+      playVolumeLockClick();
+      hapticPressTick();
+      return;
+    }
+    writeAppSettings({ volume: next });
     playKnobTick();
     hapticDetent();
   }
@@ -349,21 +398,64 @@ export function SettingsTray({
     [],
   );
 
+  function commitDrum(position: number) {
+    const order = drumOrder.current;
+    const index = wrapCurrencyIndex(Math.round(position), order.length);
+    const code = order[index] ?? "USD";
+    drumMotion.current.position = index;
+    setDrumPosition(index);
+    if (code !== readAppSettings().currency) writeAppSettings({ currency: code });
+  }
+
+  function stopDrumFrame() {
+    if (drumMotion.current.frame) window.cancelAnimationFrame(drumMotion.current.frame);
+    drumMotion.current.frame = 0;
+  }
+
+  function animateDrumTo(target: number) {
+    stopDrumFrame();
+    drumMotion.current.goal = target;
+    const start = drumMotion.current.position;
+    const started = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - started) / 180);
+      const eased = 1 - (1 - t) ** 3;
+      const position = start + (target - start) * eased;
+      drumMotion.current.position = position;
+      setDrumPosition(position);
+      if (t < 1) {
+        drumMotion.current.frame = window.requestAnimationFrame(tick);
+        return;
+      }
+      drumMotion.current.goal = null;
+      commitDrum(target);
+    };
+    drumMotion.current.frame = window.requestAnimationFrame(tick);
+  }
+
   function cycleCurrency(step: number) {
-    const index = DISPLAY_CURRENCIES.indexOf(settings.currency);
-    const next = DISPLAY_CURRENCIES[(index + step + DISPLAY_CURRENCIES.length) % DISPLAY_CURRENCIES.length] ?? "USD";
-    writeAppSettings({ currency: next });
+    const base = drumMotion.current.goal ?? Math.round(drumMotion.current.position);
+    animateDrumTo(base + step);
   }
 
   function onDrumWheel(event: WheelEvent<HTMLDivElement>) {
     event.preventDefault();
-    cycleCurrency(event.deltaY > 0 ? 1 : -1);
+    const delta = event.deltaY === 0 ? event.deltaX : event.deltaY;
+    const next = currencyDrumStep(drumMotion.current.position, -delta);
+    drumMotion.current.position = next;
+    setDrumPosition(next);
+    animateDrumTo(Math.round(next));
   }
 
-  function fogReset() {
+  function fogReset(event: { currentTarget: HTMLButtonElement }) {
+    const valve = event.currentTarget.getBoundingClientRect();
+    setFogPuff({ x: valve.left + valve.width / 2, y: valve.top + valve.height / 2 });
     resetSteamHint();
     scrollPageTo(0, 480);
-    onClose();
+    window.setTimeout(() => {
+      setFogPuff(null);
+      onClose();
+    }, 650);
   }
 
   function liftCover() {
@@ -386,11 +478,6 @@ export function SettingsTray({
     closeCover();
   }
 
-  const currencyIndex = DISPLAY_CURRENCIES.indexOf(settings.currency);
-  const drumRows = [-1, 0, 1].map((offset) => {
-    const code = DISPLAY_CURRENCIES[(currencyIndex + offset + DISPLAY_CURRENCIES.length) % DISPLAY_CURRENCIES.length] ?? "USD";
-    return { code, offset };
-  });
   if (typeof document === "undefined") return null;
   const host = document.body;
 
@@ -444,24 +531,26 @@ export function SettingsTray({
                   onKeyDown={(event) => {
                     if (event.key === "ArrowRight" || event.key === "ArrowUp") {
                       event.preventDefault();
-                      writeAppSettings({ volume: settings.volume + 5 });
+                      writeVolume(settings.volume + 5);
                     }
                     if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
                       event.preventDefault();
-                      writeAppSettings({ volume: settings.volume - 5 });
+                      writeVolume(settings.volume - 5);
                     }
-                    if (event.key === "Home") writeAppSettings({ volume: 0 });
-                    if (event.key === "End") writeAppSettings({ volume: 100 });
+                    if (event.key === "Home") writeVolume(0);
+                    if (event.key === "End") writeVolume(100);
                   }}
                 >
-                  <img
-                    className="settings-knob-img"
-                    src="/settings/knob-champagne-collar.png"
-                    alt=""
-                    draggable={false}
-                    onDragStart={(event) => event.preventDefault()}
-                    style={{ transform: `rotate(${knobTurn(settings.volume)}deg)` }}
-                  />
+                  <span className="settings-knob-face">
+                    <img
+                      className="settings-knob-img"
+                      src="/settings/knob-champagne-collar.png"
+                      alt=""
+                      draggable={false}
+                      onDragStart={(event) => event.preventDefault()}
+                      style={{ transform: `rotate(${knobTurn(settings.volume)}deg)` }}
+                    />
+                  </span>
                   <VolumeTicks />
                   <span className="settings-knob-off">OFF</span>
                 </div>
@@ -473,20 +562,47 @@ export function SettingsTray({
                   role="listbox"
                   tabIndex={0}
                   aria-label="CURRENCY"
+                  data-drum-position={drumPosition.toFixed(3)}
                   onWheel={onDrumWheel}
                   onPointerDown={(event) => {
-                    drumDrag.current = { pointer: event.pointerId, y: event.clientY };
+                    stopDrumFrame();
+                    drumMotion.current.dragging = true;
+                    drumMotion.current.moved = false;
+                    drumMotion.current.pointer = event.pointerId;
+                    drumMotion.current.lastY = event.clientY;
+                    drumMotion.current.samples = [{ y: event.clientY, t: performance.now() }];
+                    drumMotion.current.travel = 0;
+                    const option = event.target instanceof Element ? event.target.closest("[data-drum-index]") : null;
+                    drumMotion.current.pressIndex = option ? Number(option.getAttribute("data-drum-index")) : null;
+                    event.currentTarget.setPointerCapture(event.pointerId);
                   }}
                   onPointerMove={(event) => {
-                    const start = drumDrag.current;
-                    if (!start || start.pointer !== event.pointerId) return;
-                    const delta = event.clientY - start.y;
-                    if (Math.abs(delta) < 18) return;
-                    cycleCurrency(delta < 0 ? 1 : -1);
-                    drumDrag.current = { pointer: event.pointerId, y: event.clientY };
+                    const motion = drumMotion.current;
+                    if (!motion.dragging || motion.pointer !== event.pointerId) return;
+                    const delta = event.clientY - motion.lastY;
+                    motion.travel = (motion.travel ?? 0) + Math.abs(delta);
+                    if (motion.travel > 8) motion.moved = true;
+                    motion.lastY = event.clientY;
+                    motion.position = currencyDrumStep(motion.position, delta);
+                    motion.samples.push({ y: event.clientY, t: performance.now() });
+                    if (motion.samples.length > 6) motion.samples.shift();
+                    setDrumPosition(motion.position);
                   }}
-                  onPointerUp={() => {
-                    drumDrag.current = null;
+                  onPointerUp={(event) => {
+                    const motion = drumMotion.current;
+                    if (!motion.dragging || motion.pointer !== event.pointerId) return;
+                    motion.dragging = false;
+                    if (!motion.moved && motion.pressIndex != null) {
+                      animateDrumTo(motion.pressIndex);
+                      return;
+                    }
+                    const velocity = currencyFlickVelocity(motion.samples);
+                    const target = currencyCoastTarget(motion.position, velocity, drumOrder.current.length);
+                    animateDrumTo(target);
+                  }}
+                  onPointerCancel={() => {
+                    drumMotion.current.dragging = false;
+                    animateDrumTo(Math.round(drumMotion.current.position));
                   }}
                   onKeyDown={(event) => {
                     if (event.key === "ArrowDown" || event.key === "ArrowRight") {
@@ -502,19 +618,37 @@ export function SettingsTray({
                   <div className="settings-drum-window">
                     <span className="settings-drum-rail is-left" aria-hidden="true" />
                     <span className="settings-drum-rail is-right" aria-hidden="true" />
-                    {drumRows.map(({ code, offset }) => (
-                      <button
-                        key={`${code}-${offset}`}
-                        type="button"
-                        role="option"
-                        aria-label={code}
-                        aria-selected={offset === 0}
-                        className={`settings-drum-cell${offset === 0 ? " is-facing" : ""}${offset < 0 ? " is-prev" : ""}${offset > 0 ? " is-next" : ""}`}
-                        onClick={() => writeAppSettings({ currency: code })}
-                      >
-                        {currencyFace(code)}
-                      </button>
-                    ))}
+                    <div className="settings-drum-cylinder">
+                      {currencyDrumWindow(drumPosition).map((index) => {
+                        const order = drumOrder.current;
+                        const code = order[wrapCurrencyIndex(index, order.length)] ?? "USD";
+                        const offset = index - drumPosition;
+                        const pose = currencyCylinderPose(offset);
+                        const facing = Math.abs(offset) < 0.5;
+                        return (
+                          <button
+                            key={index}
+                            type="button"
+                            role="option"
+                            aria-label={code}
+                            aria-selected={facing}
+                            data-drum-index={index}
+                            className={`settings-drum-cell${facing ? " is-facing" : ""}${offset < -0.5 ? " is-prev" : ""}${offset > 0.5 ? " is-next" : ""}`}
+                            style={{
+                              transform: `translateY(${pose.y}px) scaleY(${pose.scaleY})`,
+                              opacity: pose.opacity,
+                              zIndex: Math.round(pose.z * 4),
+                            }}
+                            onClick={() => {
+                              if (drumMotion.current.moved) return;
+                              animateDrumTo(index);
+                            }}
+                          >
+                            {currencyFace(code)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -536,7 +670,10 @@ export function SettingsTray({
                   role="switch"
                   aria-checked={on}
                   aria-label={label}
-                  onClick={() => writeAppSettings({ [key]: !on })}
+                  onClick={() => {
+                    writeAppSettings({ [key]: !on });
+                    if (key === "haptics" && on) cancelHaptics();
+                  }}
                 >
                   <SilverNameTag className="settings-nameplate is-small" label={label} />
                   <img
@@ -609,6 +746,16 @@ export function SettingsTray({
           </div>
         </div>
       </div>
+      {fogPuff
+        ? createPortal(
+            <div className="settings-fog-puff" style={{ left: fogPuff.x, top: fogPuff.y }} aria-hidden="true">
+              {Array.from({ length: 8 }, (_, index) => (
+                <span key={index} style={{ "--fog-i": index } as CSSProperties} />
+              ))}
+            </div>,
+            host,
+          )
+        : null}
     </div>,
     host,
   );

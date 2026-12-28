@@ -12,6 +12,9 @@ import {
 } from "@/lib/app-settings";
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { convertUsd, fxIsUsdFallback, parseFxPayload, usdFallbackBook } from "@/lib/fx-rates";
+import { currencyCoastTarget, currencyDrumStep } from "@/lib/currency-drum";
+import { COMMON_CURRENCIES, WORLD_CURRENCIES, currencyDrumOrder, currencyForLocale } from "@/lib/world-currencies";
+import { currencyMark } from "@/lib/format";
 import {
   SETTINGS_DELETE_RED,
   SETTINGS_ORANGE,
@@ -43,9 +46,24 @@ test("settings defaults, volume clamp, and currency list", () => {
   assert.equal(clampVolume(42.4), 42);
   assert.equal(pullKeepsSame(SETTINGS_DEFAULTS), true);
   assert.equal(pullKeepsSame({ ...SETTINGS_DEFAULTS, random: true }), false);
-  assert.deepEqual([...DISPLAY_CURRENCIES], ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"]);
+  assert.deepEqual([...DISPLAY_CURRENCIES].slice(0, 9), ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"]);
+  assert.ok(DISPLAY_CURRENCIES.length >= 160);
+  assert.equal(WORLD_CURRENCIES.length, DISPLAY_CURRENCIES.length);
   assert.equal(isDisplayCurrency("EUR"), true);
+  assert.equal(isDisplayCurrency("BRL"), true);
   assert.equal(isDisplayCurrency("BTC"), false);
+  assert.equal(currencyForLocale("en-US"), "USD");
+  assert.equal(currencyForLocale("ja-JP"), "JPY");
+  assert.deepEqual(currencyDrumOrder("BRL").slice(0, 10), ["BRL", "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"]);
+  assert.equal(currencyMark("USD"), "$");
+  assert.equal(currencyMark("EUR"), "€");
+});
+
+test("currency drum rolls continuously and snaps to a detent", () => {
+  assert.equal(currencyDrumStep(2, 28), 1);
+  assert.equal(currencyCoastTarget(4.2, 0, 12), 4);
+  assert.ok(currencyCoastTarget(4, 1.2, 40) > 4);
+  assert.deepEqual(currencyDrumOrder().slice(0, COMMON_CURRENCIES.length), [...COMMON_CURRENCIES]);
 });
 
 test("fx payload parse, conversion, and USD fallback", () => {
@@ -82,6 +100,23 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(tray, /LONG_PRESS_MS/);
   assert.match(tray, /liftVolumeKnob/);
   assert.match(css, /\.settings-knob\.is-popped/);
+  assert.match(css, /\.settings-knob\.is-popped \.settings-knob-face/);
+  assert.match(css, /@media \(min-width: 361px\)/);
+  assert.match(css, /padding: 39\.1px 8px 16px/);
+  assert.match(css, /\.settings-knob, \.settings-knob-ticks \{ width: 108px; height: 108px; \}/);
+  assert.match(tray, /playVolumeLockClick/);
+  assert.match(tray, /settings-knob-face/);
+  assert.match(tray, /settings-fog-puff/);
+  assert.match(tray, /cancelHaptics/);
+  assert.match(tray, /currencyDrumOrder/);
+  assert.match(header, /setInfoStowed\(true\)/);
+  const openBlock = header.slice(header.indexOf("function toggleSettings"), header.indexOf("function restoreInfoRaised"));
+  assert.ok(openBlock.indexOf("setInfoStowed(true)") < openBlock.indexOf("afterPlateSlide"));
+  const lever = readFileSync(new URL("./lever-sound.ts", import.meta.url), "utf8");
+  assert.equal(lever.includes("navigator.vibrate"), false);
+  assert.match(lever, /hapticsEnabled/);
+  const haptics = readFileSync(new URL("./haptics.ts", import.meta.url), "utf8");
+  assert.match(haptics, /export function cancelHaptics/);
   assert.equal(tray.includes("settings-knob-dimple"), false);
   assert.match(tray, /settings-delete-bezel/);
   assert.equal(tray.includes("settings-beacon"), false);
