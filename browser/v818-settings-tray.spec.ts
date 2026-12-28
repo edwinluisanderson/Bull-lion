@@ -1151,6 +1151,41 @@ test("every Settings open glides up from off-screen across four cycles", async (
   }
 });
 
+test("a tap during the Settings close slide leaves the next tap free to open", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await openSettings(page);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForTimeout(150);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-pressed", "false");
+  await page.evaluate(() => {
+    const bag = window as Window & { __trayShifts?: number[]; __trayRaf?: number };
+    bag.__trayShifts = [];
+    const tick = () => {
+      const tray = document.querySelector(".settings-tray");
+      if (tray instanceof HTMLElement) {
+        const transform = getComputedStyle(tray).transform;
+        bag.__trayShifts?.push(!transform || transform === "none" ? 0 : new DOMMatrix(transform).m42);
+      }
+      bag.__trayRaf = requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForTimeout(700);
+  const samples = await page.evaluate(() => {
+    const bag = window as Window & { __trayShifts?: number[]; __trayRaf?: number };
+    if (bag.__trayRaf) cancelAnimationFrame(bag.__trayRaf);
+    return bag.__trayShifts ?? [];
+  });
+  expect(samples[0] ?? 0, "the next tap starts the tray off-screen").toBeGreaterThan(100);
+  expect(samples.some((shift) => shift > 20 && shift < (samples[0] ?? 0) - 20), "the next tap glides the tray up").toBe(true);
+  await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("tapping Tune closes the Settings Tray before the Tune panel opens", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 740 });
   await page.goto("/");

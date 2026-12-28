@@ -276,6 +276,10 @@ export function HeaderNameplate() {
 
   useEffect(() => {
     if (gearOpen === settingsOpenRef.current) return;
+    if (settingsBusy.current && !settingsOpenRef.current) {
+      setGearOpen(false);
+      return;
+    }
     toggleSettings();
     // toggleSettings reads the latest refs; gearOpen is the tap that should open or close the tray.
     // eslint-disable-next-line react-hooks/exhaustive-deps
