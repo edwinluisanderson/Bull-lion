@@ -13,7 +13,7 @@ import {
 import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { convertUsd, fxIsUsdFallback, parseFxPayload, usdFallbackBook } from "@/lib/fx-rates";
 import { currencyCoastTarget, currencyDrumStep } from "@/lib/currency-drum";
-import { COMMON_CURRENCIES, WORLD_CURRENCIES, currencyDrumOrder, currencyForLocale } from "@/lib/world-currencies";
+import { COMMON_CURRENCIES, WORLD_CURRENCIES, currencyDrumOrder, currencyDrumStops, currencyForLocale } from "@/lib/world-currencies";
 import { currencyDrumLabel, currencyMark } from "@/lib/format";
 import {
   SETTINGS_DELETE_RED,
@@ -46,7 +46,6 @@ test("settings defaults, volume clamp, and currency list", () => {
   assert.equal(clampVolume(42.4), 42);
   assert.equal(pullKeepsSame(SETTINGS_DEFAULTS), true);
   assert.equal(pullKeepsSame({ ...SETTINGS_DEFAULTS, random: true }), false);
-  assert.deepEqual([...DISPLAY_CURRENCIES].slice(0, 9), ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"]);
   assert.ok(DISPLAY_CURRENCIES.length >= 160);
   assert.equal(WORLD_CURRENCIES.length, DISPLAY_CURRENCIES.length);
   assert.equal(isDisplayCurrency("EUR"), true);
@@ -54,7 +53,16 @@ test("settings defaults, volume clamp, and currency list", () => {
   assert.equal(isDisplayCurrency("BTC"), false);
   assert.equal(currencyForLocale("en-US"), "USD");
   assert.equal(currencyForLocale("ja-JP"), "JPY");
-  assert.deepEqual(currencyDrumOrder("BRL").slice(0, 10), ["BRL", "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CHF", "MXN", "COP"]);
+  const stops = currencyDrumStops("USD");
+  assert.deepEqual(stops[0], { code: "USD", section: 1 });
+  assert.equal(stops[1]?.section, 2);
+  assert.deepEqual(
+    stops.filter((stop) => stop.section === 2).map((stop) => stop.code),
+    [...COMMON_CURRENCIES].filter((code) => code !== "USD").sort(),
+  );
+  assert.equal(stops.filter((stop) => stop.section === 3).length, WORLD_CURRENCIES.length);
+  assert.equal(stops.filter((stop) => stop.section === 3 && stop.code === "USD").length, 1);
+  assert.ok(currencyDrumOrder("BRL")[0] === "BRL");
   assert.equal(currencyMark("USD"), "$");
   assert.equal(currencyMark("EUR"), "€");
   assert.equal(currencyDrumLabel("USD"), "USD $");
@@ -66,7 +74,7 @@ test("currency drum rolls continuously and snaps to a detent", () => {
   assert.equal(currencyDrumStep(2, 28), 1);
   assert.equal(currencyCoastTarget(4.2, 0, 12), 4);
   assert.ok(currencyCoastTarget(4, 1.2, 40) > 4);
-  assert.deepEqual(currencyDrumOrder().slice(0, COMMON_CURRENCIES.length), [...COMMON_CURRENCIES]);
+  assert.equal(currencyDrumStops()[0]?.section, 1);
 });
 
 test("fx payload parse, conversion, and USD fallback", () => {
@@ -117,7 +125,7 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(css, /\.settings-fog-puff span \{[^}]*filter:\s*blur/);
   assert.match(css, /settings-fog-puff 850ms/);
   assert.match(tray, /cancelHaptics/);
-  assert.match(tray, /currencyDrumOrder/);
+  assert.match(tray, /currencyDrumStops/);
   assert.match(header, /setInfoStowed\(true\)/);
   const openBlock = header.slice(header.indexOf("function toggleSettings"), header.indexOf("function restoreInfoRaised"));
   assert.ok(openBlock.indexOf("setInfoStowed(true)") < openBlock.indexOf("afterPlateSlide"));

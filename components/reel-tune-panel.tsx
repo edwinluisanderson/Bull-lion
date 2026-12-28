@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { createPortal } from "react-dom";
 
 import { MixerRow, SoundMixer } from "@/components/sound-mixer";
 import { scrollPageTo } from "@/components/page-snap";
@@ -160,12 +161,32 @@ export function ReelTunePanel() {
   useLayoutEffect(() => {
     const dock = dockRef.current;
     if (!dock) return;
+    const liftTune = () => {
+      if (document.documentElement.dataset.settingsOpen === "1") {
+        dock.dataset.aboveVeil = "";
+        dock.removeAttribute("inert");
+      } else {
+        delete dock.dataset.aboveVeil;
+      }
+    };
+    liftTune();
+    const liftWatch = new MutationObserver(liftTune);
+    liftWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-settings-open"] });
+    liftWatch.observe(dock, { attributes: true, attributeFilter: ["inert"] });
     if (open) {
       delete dock.dataset.clear;
-      return;
+      return () => liftWatch.disconnect();
+    }
+    if (document.documentElement.dataset.settingsOpen === "1") {
+      dock.dataset.clear = "true";
+      return () => liftWatch.disconnect();
     }
     const update = () => {
       frame = 0;
+      if (document.documentElement.dataset.settingsOpen === "1") {
+        dock.dataset.clear = "true";
+        return;
+      }
       const button = dock.querySelector(".reel-tune-toggle");
       if (!(button instanceof HTMLElement)) return;
       const box = button.getBoundingClientRect();
@@ -198,10 +219,14 @@ export function ReelTunePanel() {
     update();
     document.addEventListener("scroll", schedule, { capture: true, passive: true });
     window.addEventListener("resize", schedule);
+    const settingsWatch = new MutationObserver(schedule);
+    settingsWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-settings-open"] });
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       document.removeEventListener("scroll", schedule, { capture: true });
       window.removeEventListener("resize", schedule);
+      settingsWatch.disconnect();
+      liftWatch.disconnect();
     };
   }, [open]);
 
@@ -229,7 +254,7 @@ export function ReelTunePanel() {
     };
   }, []);
 
-  return (
+  const dock = (
     <ReelTuneDock
       dockRef={dockRef}
       open={open}
@@ -262,6 +287,8 @@ export function ReelTunePanel() {
       }}
     />
   );
+  if (typeof document === "undefined") return dock;
+  return createPortal(dock, document.body);
 }
 
 export function ReelTuneDock({

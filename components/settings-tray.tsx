@@ -30,11 +30,11 @@ import {
   currencyFlickVelocity,
   wrapCurrencyIndex,
 } from "@/lib/currency-drum";
-import { currencyDrumOrder, type DisplayCurrency as WorldCurrency } from "@/lib/world-currencies";
+import { currencyDrumStops, type CurrencyDrumStop } from "@/lib/world-currencies";
 import { PLATE_HEADROOM, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { armDisplayMoney } from "@/lib/format";
 import { hydrateFxRates, subscribeFxBook } from "@/lib/fx-rates";
-import { cancelHaptics, hapticDetent, hapticPressTick } from "@/lib/haptics";
+import { cancelHaptics, hapticPressTick } from "@/lib/haptics";
 import { lockDialPageScroll, unlockDialPageScroll } from "@/lib/dial-scroll-lock";
 import { playKnobPop, playKnobTick, playVolumeLockClick } from "@/lib/knob-sound";
 import { LONG_PRESS_MS, TAP_TRAVEL_PX } from "@/lib/purity-haggle";
@@ -53,8 +53,10 @@ function volumeAngle(percent: number): number {
   return VOLUME_START + (Math.max(0, Math.min(100, percent)) / 100) * VOLUME_SWEEP;
 }
 
-/** The baked dimple sits at the OFF stop, so 0% is the unrotated asset. */
+/** The baked dimple sits short of the OFF mark, so 0% turns on past that stop. */
+const VOLUME_OFF_TURN = -48;
 function knobTurn(percent: number): number {
+  if (percent <= 0) return VOLUME_OFF_TURN;
   return volumeAngle(percent) - VOLUME_START;
 }
 
@@ -160,16 +162,16 @@ export function SettingsTray({
     timer: number;
     node: HTMLDivElement | null;
   } | null>(null);
-  const drumOrder = useRef<WorldCurrency[]>(currencyDrumOrder());
+  const drumOrder = useRef<CurrencyDrumStop[]>(currencyDrumStops());
   const [drumPosition, setDrumPosition] = useState(() => {
-    const order = currencyDrumOrder();
-    const index = order.indexOf(settings.currency);
+    const order = currencyDrumStops();
+    const index = order.findIndex((stop) => stop.code === settings.currency);
     return index < 0 ? 0 : index;
   });
   const drumMotion = useRef({
     position: (() => {
-      const order = currencyDrumOrder();
-      const index = order.indexOf(settings.currency);
+      const order = currencyDrumStops();
+      const index = order.findIndex((stop) => stop.code === settings.currency);
       return index < 0 ? 0 : index;
     })(),
     goal: null as number | null,
@@ -186,10 +188,11 @@ export function SettingsTray({
 
   useEffect(() => subscribeAppSettings(() => setSettings(readAppSettings())), []);
   useEffect(() => {
-    drumOrder.current = currencyDrumOrder();
-    const index = drumOrder.current.indexOf(settings.currency);
-    if (index < 0 || drumMotion.current.dragging || drumMotion.current.frame) return;
-    if (wrapCurrencyIndex(Math.round(drumMotion.current.position), drumOrder.current.length) === index) return;
+    drumOrder.current = currencyDrumStops();
+    const current = drumOrder.current[wrapCurrencyIndex(Math.round(drumMotion.current.position), drumOrder.current.length)];
+    if (current?.code === settings.currency || drumMotion.current.dragging || drumMotion.current.frame) return;
+    const index = drumOrder.current.findIndex((stop) => stop.code === settings.currency);
+    if (index < 0) return;
     drumMotion.current.position = index;
     setDrumPosition(index);
   }, [settings.currency]);
@@ -233,12 +236,17 @@ export function SettingsTray({
         cx = rect.left + rect.width / 2 - trayLeft;
         glowX = cx;
       }
-      const height = Math.max(480, window.innerHeight - top - 8);
+      const visible = window.visualViewport?.height ?? window.innerHeight;
+      const height = Math.max(320, Math.min(visible, window.innerHeight) - top - 4);
       setBox({ w: width, h: height, cx, top, left: trayLeft, plaqueLeft, plaqueTop, scale, glowX, glowY, glowR });
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
   }, [docked]);
 
   useEffect(() => {
@@ -267,12 +275,10 @@ export function SettingsTray({
     if (previous === 0 && next > 0) {
       writeAppSettings({ volume: next });
       playVolumeLockClick();
-      hapticPressTick();
       return;
     }
     writeAppSettings({ volume: next });
     playKnobTick();
-    hapticDetent();
   }
 
   function finishVolumeHold() {
@@ -401,7 +407,7 @@ export function SettingsTray({
   function commitDrum(position: number) {
     const order = drumOrder.current;
     const index = wrapCurrencyIndex(Math.round(position), order.length);
-    const code = order[index] ?? "USD";
+    const code = order[index]?.code ?? "USD";
     drumMotion.current.position = index;
     setDrumPosition(index);
     if (code !== readAppSettings().currency) writeAppSettings({ currency: code });
@@ -629,19 +635,24 @@ export function SettingsTray({
                     <div className="settings-drum-cylinder">
                       {currencyDrumWindow(drumPosition).map((index) => {
                         const order = drumOrder.current;
-                        const code = order[wrapCurrencyIndex(index, order.length)] ?? "USD";
+                        const stop = order[wrapCurrencyIndex(index, order.length)];
+                        const code = stop?.code ?? "USD";
+                        const previous = order[wrapCurrencyIndex(index - 1, order.length)];
+                        const divided = previous != null && stop != null && previous.section !== stop.section;
                         const offset = index - drumPosition;
                         const pose = currencyCylinderPose(offset);
                         const facing = Math.abs(offset) < 0.5;
+                        const label = currencyFace(code);
                         return (
                           <button
-                            key={index}
+                            key={`${stop?.section ?? 0}-${code}-${index}`}
                             type="button"
                             role="option"
                             aria-label={code}
                             aria-selected={facing}
                             data-drum-index={index}
-                            className={`settings-drum-cell${facing ? " is-facing" : ""}${offset < -0.5 ? " is-prev" : ""}${offset > 0.5 ? " is-next" : ""}`}
+                            data-drum-section={stop?.section ?? 3}
+                            className={`settings-drum-cell${facing ? " is-facing" : ""}${offset < -0.5 ? " is-prev" : ""}${offset > 0.5 ? " is-next" : ""}${divided ? " is-divided" : ""}${label.length >= 6 ? " is-wide" : ""}`}
                             style={{
                               transform: `translateY(${pose.y}px) scaleY(${pose.scaleY})`,
                               opacity: pose.opacity,
@@ -652,7 +663,7 @@ export function SettingsTray({
                               animateDrumTo(index);
                             }}
                           >
-                            {currencyFace(code)}
+                            {label}
                           </button>
                         );
                       })}

@@ -293,7 +293,7 @@ export function HeaderNameplate() {
     settingsBusy.current = true;
     const reduce = prefersReducedMotion();
     if (!settingsOpenRef.current) {
-      window.scrollTo(0, 0);
+      scrollPageTo(0, prefersReducedMotion() ? 0 : PLATE_SLIDE_MS);
       settingsOpenRef.current = true;
       setSettingsOpen(true);
       setInfoStowed(true);

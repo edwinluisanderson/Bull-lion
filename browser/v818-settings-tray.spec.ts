@@ -260,8 +260,14 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: "Next currency" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Previous currency" })).toHaveCount(0);
-  await page.getByRole("option", { name: "EUR", exact: true }).click();
-  await expect(page.getByRole("option", { name: "EUR", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 2000 });
+  await page.getByRole("listbox", { name: "CURRENCY" }).focus();
+  for (let step = 0; step < 12; step += 1) {
+    const facing = await page.locator(".settings-drum [role='option'][aria-selected='true']").getAttribute("aria-label");
+    if (facing === "EUR") break;
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(200);
+  }
+  await expect(page.locator(".settings-drum [role='option'][aria-selected='true']")).toHaveAttribute("aria-label", "EUR", { timeout: 2000 });
   await expect
     .poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}").currency))
     .toBe("EUR");
@@ -276,11 +282,13 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
 
   await openSettings(page);
   await page.getByRole("listbox", { name: "CURRENCY" }).focus();
-  for (let step = 0; step < 4; step += 1) {
+  for (let step = 0; step < 12; step += 1) {
+    const facing = await page.locator(".settings-drum [role='option'][aria-selected='true']").getAttribute("aria-label");
+    if (facing === "JPY") break;
     await page.keyboard.press("ArrowDown");
     await page.waitForTimeout(200);
   }
-  await expect(page.getByRole("option", { name: "JPY", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".settings-drum [role='option'][aria-selected='true']")).toHaveAttribute("aria-label", "JPY");
   await page.getByRole("button", { name: "Settings" }).click();
   await expect.poll(async () => meltDigits(page)).toContain("¥");
   await expect.poll(async () => page.locator(".stack-swipe").first().innerText()).toContain("¥");
@@ -592,3 +600,120 @@ for (const width of [412, 320]) {
     }
   });
 }
+
+for (const [width, height] of [
+  [412, 740],
+  [412, 780],
+  [412, 915],
+  [320, 640],
+] as const) {
+  test(`all four settings rows fit at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.evaluate(() => window.scrollTo(0, 240));
+    await openSettings(page);
+    const fit = await page.evaluate(() => {
+      const rows = [".settings-row-1", ".settings-row-2", ".settings-row-3", ".settings-row-4"].map((selector) => {
+        const node = document.querySelector(selector);
+        return node instanceof HTMLElement ? node.getBoundingClientRect() : null;
+      });
+      const fog = document.querySelector(".settings-fog");
+      const del = document.querySelector(".settings-delete-bay");
+      const title = document.querySelector(".settings-title");
+      const tray = document.querySelector(".settings-tray");
+      const tune = document.querySelector(".reel-tune-dock");
+      return {
+        scrollY: window.scrollY,
+        rows: rows.map((box) => (box ? { top: box.top, bottom: box.bottom } : null)),
+        fogBottom: fog instanceof HTMLElement ? fog.getBoundingClientRect().bottom : 9999,
+        delBottom: del instanceof HTMLElement ? del.getBoundingClientRect().bottom : 9999,
+        titleTop: title instanceof HTMLElement ? title.getBoundingClientRect().top : 0,
+        trayTop: tray instanceof HTMLElement ? tray.getBoundingClientRect().top : 0,
+        trayZ: tray ? Number(getComputedStyle(tray).zIndex) : 0,
+        tuneZ: tune ? Number(getComputedStyle(tune).zIndex) : 0,
+        overflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
+        height: window.innerHeight,
+      };
+    });
+    expect(fit.scrollY).toBe(0);
+    expect(fit.overflow).toBe(false);
+    expect(fit.rows.every((row) => row != null && row.top >= 0 && row.bottom <= fit.height + 1)).toBe(true);
+    expect(fit.fogBottom).toBeLessThanOrEqual(fit.height + 1);
+    expect(fit.delBottom).toBeLessThanOrEqual(fit.height + 1);
+    expect(fit.titleTop - fit.trayTop).toBeGreaterThan(28);
+    expect(fit.tuneZ).toBeGreaterThan(fit.trayZ);
+    const tuneHit = await page.evaluate(() => {
+      const tune = document.querySelector(".reel-tune-toggle");
+      if (!(tune instanceof HTMLElement)) return "";
+      const box = tune.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return hit instanceof Element ? hit.closest(".reel-tune-toggle")?.className ?? hit.className : "";
+    });
+    expect(tuneHit).toContain("reel-tune-toggle");
+  });
+}
+
+test("settings open locks page scroll and the currency drum stays on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.evaluate(() => window.scrollTo(0, 280));
+  await openSettings(page);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.evaluate(() => {
+    const current = JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}");
+    localStorage.setItem("bull-lion:settings-v818", JSON.stringify({ ...current, currency: "ZMW" }));
+  });
+  await page.reload();
+  await openSettings(page);
+  const line = await page.locator(".settings-drum-cell.is-facing").evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { text: node.textContent?.trim() ?? "", wrap: style.whiteSpace, height: node.getBoundingClientRect().height };
+  });
+  expect(line.text).toBe("ZMW ZK");
+  expect(line.wrap).toBe("nowrap");
+  expect(line.height).toBeLessThan(28);
+  await expect(page.locator(".settings-drum-cell.is-facing")).toHaveClass(/is-wide/);
+  await expect(page.locator(".settings-drum-cell.is-divided").first()).toHaveCount(1);
+  await page.getByRole("slider", { name: "VOLUME" }).focus();
+  await page.keyboard.press("Home");
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("volume locks onto OFF with a haptic only at that detent", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await openSettings(page);
+  await page.evaluate(() => {
+    const bag = window as Window & { __vibrates?: Array<number | number[]> };
+    bag.__vibrates = [];
+    navigator.vibrate = ((pattern: number | number[]) => {
+      bag.__vibrates?.push(pattern);
+      return true;
+    }) as typeof navigator.vibrate;
+  });
+  const volume = page.getByRole("slider", { name: "VOLUME" });
+  await volume.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(40);
+  expect(await page.evaluate(() => (window as Window & { __vibrates?: number[] }).__vibrates ?? [])).toEqual([]);
+  await page.keyboard.press("Home");
+  await expect(volume).toHaveAttribute("aria-valuenow", "0");
+  const turn = await page.locator(".settings-knob-img").evaluate((node) => (node as HTMLElement).style.transform);
+  expect(turn).toBe("rotate(-48deg)");
+  const locked = await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? []);
+  expect(locked.length).toBeGreaterThan(0);
+  await page.getByRole("switch", { name: "HAPTICS" }).click();
+  await page.evaluate(() => {
+    (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates = [];
+  });
+  await volume.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Home");
+  expect(await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? [])).toEqual([]);
+});

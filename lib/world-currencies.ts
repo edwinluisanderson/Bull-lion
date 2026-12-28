@@ -87,23 +87,33 @@ export function readLocalCurrency(): DisplayCurrency | null {
   return currencyForLocale(navigator.language);
 }
 
+export type CurrencyDrumStop = {
+  code: DisplayCurrency;
+  section: 1 | 2 | 3;
+};
+
 /**
- * Drum order: local currency first when the book supports it, then the common
- * desk currencies, then every remaining world currency A–Z. Duplicates drop.
+ * Three drum sections. The local currency sits alone at the top, the common
+ * desk list follows A–Z, and the full world list repeats A–Z, including the
+ * local and common codes in their normal alphabetical places.
  */
-export function currencyDrumOrder(local: DisplayCurrency | null = readLocalCurrency()): DisplayCurrency[] {
-  const head: DisplayCurrency[] = [];
-  const seen = new Set<string>();
-  const push = (code: DisplayCurrency) => {
-    if (seen.has(code)) return;
-    seen.add(code);
-    head.push(code);
-  };
-  if (local) push(local);
-  for (const code of COMMON_CURRENCIES) push(code);
-  const rest = WORLD_CURRENCIES.filter((code) => !seen.has(code)).slice().sort();
-  return [...head, ...rest];
+export function currencyDrumStops(local: DisplayCurrency | null = readLocalCurrency()): CurrencyDrumStop[] {
+  const home = local && isDisplayCurrency(local) ? local : "USD";
+  const stops: CurrencyDrumStop[] = [{ code: home, section: 1 }];
+  for (const code of [...COMMON_CURRENCIES].sort()) {
+    if (code === home) continue;
+    stops.push({ code, section: 2 });
+  }
+  for (const code of [...WORLD_CURRENCIES].sort()) {
+    stops.push({ code, section: 3 });
+  }
+  return stops;
 }
 
-/** Default catalog order used before a locale is known: common desk, then A–Z. */
-export const DISPLAY_CURRENCIES: readonly DisplayCurrency[] = currencyDrumOrder(null);
+/** Flat stop codes, including the repeated common and local currencies. */
+export function currencyDrumOrder(local: DisplayCurrency | null = readLocalCurrency()): DisplayCurrency[] {
+  return currencyDrumStops(local).map((stop) => stop.code);
+}
+
+/** Default catalog order used before a locale is known. */
+export const DISPLAY_CURRENCIES: readonly DisplayCurrency[] = [...WORLD_CURRENCIES];

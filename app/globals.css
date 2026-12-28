@@ -6916,7 +6916,7 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
 /* Live reel tuning. Fixed overlay: it does not take space in the machine. */
 .reel-tune-dock {
   position: fixed;
-  z-index: 80;
+  z-index: 94;
   left: 8px;
   bottom: calc(8px + env(safe-area-inset-bottom));
   display: flex;
@@ -8469,7 +8469,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   top: var(--settings-top, 64px);
   bottom: auto;
   width: var(--settings-w, 360px);
-  height: var(--settings-h, 92vh);
+  height: min(var(--settings-h, 92dvh), calc(100dvh - var(--settings-top, 64px) - 4px));
   margin-left: 0;
   pointer-events: none;
   transform: translateY(110%);
@@ -8522,13 +8522,13 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   flex-direction: column;
   box-sizing: border-box;
   height: 100%;
-  padding: 58px 6px 14px;
+  padding: 52px 6px 6px;
 }
 .settings-title,
 .settings-title-plate {
   position: relative;
   z-index: 3;
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   color: #140c04;
   font-family: var(--font-nameplate), "Rye", serif;
   font-size: 34px;
@@ -8542,7 +8542,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   position: relative;
   flex: 1;
   min-height: 0;
-  margin: 0 6px 12px;
+  margin: 0 6px 4px;
   padding: 10px;
   border-radius: 11px;
   overflow: hidden;
@@ -8819,6 +8819,8 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   font-family: var(--font-nameplate), "Rye", serif;
   font-size: 11px;
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .settings-drum-cylinder {
   position: absolute;
@@ -8830,10 +8832,26 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   bottom: auto;
   margin-top: -11px;
 }
+.settings-drum-cell.is-divided::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: -3px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(212, 168, 74, 0), #e6c878 18%, #e6c878 82%, rgba(212, 168, 74, 0));
+  pointer-events: none;
+}
 .settings-drum-cell.is-facing {
   color: #f3d27a;
   font-size: 22px;
   text-shadow: 0 1px 0 #5a3a10, 0 -1px 0 rgba(255, 240, 190, 0.4), 0 2px 2px rgba(0, 0, 0, 0.7);
+}
+.settings-drum-cell.is-wide {
+  font-size: 8.5px;
+}
+.settings-drum-cell.is-facing.is-wide {
+  font-size: 14px;
 }
 .settings-switch {
   display: flex;
@@ -9042,6 +9060,8 @@ html[data-zoom="1"] {
   }
   .settings-drum-cell { font-size: 9.5px; }
   .settings-drum-cell.is-facing { font-size: 18px; }
+  .settings-drum-cell.is-wide { font-size: 8px; }
+  .settings-drum-cell.is-facing.is-wide { font-size: 13px; }
 
   .settings-row-2 {
     display: grid;
@@ -9092,6 +9112,19 @@ html[data-zoom="1"] {
   100% { opacity: 0; transform: rotate(calc(var(--fog-i) * 30deg)) translateY(calc(var(--fog-dist) * -1.18 - 10px)) scale(1.28); }
 }
 
+@media (max-height: 800px) {
+  .settings-tray-body { padding-top: 46px; padding-bottom: 4px; }
+  .settings-title, .settings-title-plate { margin-bottom: 8px; }
+  .settings-panel { padding-top: 22px; padding-bottom: 8px; }
+  .settings-row-2 { margin-top: 16px; }
+  .settings-row-3 { margin-top: 16px; }
+  .settings-row-4 { margin-top: 16px; }
+  .settings-knob, .settings-knob-ticks { width: 92px; height: 92px; }
+  .settings-drum { height: 74px; margin-top: 6px; margin-bottom: 6px; }
+  .settings-switch-img { width: 46px; height: 86px; }
+  .settings-fog { margin-top: 8px; }
+}
+
 @media (max-width: 360px) {
   .settings-tray-body { padding: 42px 6px 8px; }
   .settings-title, .settings-title-plate { font-size: 26px; letter-spacing: 2px; margin-bottom: 8px; }
@@ -9118,6 +9151,8 @@ html[data-zoom="1"] {
   .settings-drum { width: 82px; height: 64px; padding: 2.2px; margin-top: 6px; margin-bottom: 6px; }
   .settings-drum-cell { font-size: 8px; }
   .settings-drum-cell.is-facing { font-size: 14px; }
+  .settings-drum-cell.is-wide { font-size: 7px; }
+  .settings-drum-cell.is-facing.is-wide { font-size: 11px; }
   .settings-knob-off { left: 0; bottom: 0; font-size: 6px; }
   .settings-switch { width: max-content; min-width: 0; gap: 3px; }
   .settings-switch-img { width: 36px; height: 68px; }
