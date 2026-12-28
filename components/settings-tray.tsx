@@ -24,7 +24,7 @@ import {
   type DisplayCurrency,
 } from "@/lib/app-settings";
 import { CURRENCY_MARK } from "@/lib/format";
-import { PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { PLATE_HEADROOM, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { armDisplayMoney } from "@/lib/format";
 import { hydrateFxRates, subscribeFxBook } from "@/lib/fx-rates";
 import { hapticDetent, hapticPressTick } from "@/lib/haptics";
@@ -122,7 +122,19 @@ export function SettingsTray({
   const [settings, setSettings] = useState<AppSettings>(() =>
     typeof window === "undefined" ? hydrateAppSettings() : readAppSettings(),
   );
-  const [box, setBox] = useState({ w: 320, h: 560, cx: 260, top: 72 });
+  const [box, setBox] = useState({
+    w: 320,
+    h: 560,
+    cx: 260,
+    top: 72,
+    plaqueLeft: 8,
+    plaqueTop: 4,
+    scale: 1,
+    glowX: 268,
+    glowY: 4,
+    glowR: 26,
+  });
+  const [deletePressed, setDeletePressed] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   const [knobPopped, setKnobPopped] = useState(false);
@@ -152,17 +164,38 @@ export function SettingsTray({
   useLayoutEffect(() => {
     const measure = () => {
       const gear = document.querySelector(".hp-settings");
+      const plaque = document.querySelector(".A-plaque");
+      const ring = document.querySelector(".pack-ice-ring.is-gear");
       const width = Math.min(window.innerWidth - 12, 390);
+      const trayLeft = (window.innerWidth - width) / 2;
       let top = 64;
       let cx = width - 52;
-      if (gear instanceof HTMLElement) {
+      let plaqueLeft = 8;
+      let plaqueTop = PLATE_HEADROOM;
+      let scale = 1;
+      let glowX = cx;
+      let glowY = plaqueTop;
+      let glowR = 26;
+      if (plaque instanceof HTMLElement) {
+        const plaqueRect = plaque.getBoundingClientRect();
+        scale = plaqueRect.width / 326;
+        plaqueLeft = plaqueRect.left - trayLeft;
+        plaqueTop = PLATE_HEADROOM * scale;
+        top = Math.max(8, plaqueRect.top - plaqueTop);
+      }
+      if (ring instanceof HTMLElement) {
+        const ringRect = ring.getBoundingClientRect();
+        cx = ringRect.left + ringRect.width / 2 - trayLeft;
+        glowX = cx;
+        glowY = plaqueTop;
+        glowR = ringRect.width / 2;
+      } else if (gear instanceof HTMLElement) {
         const rect = gear.getBoundingClientRect();
-        const left = (window.innerWidth - width) / 2;
-        cx = rect.left + rect.width / 2 - left;
-        top = Math.max(8, rect.top + rect.height / 2 - 8);
+        cx = rect.left + rect.width / 2 - trayLeft;
+        glowX = cx;
       }
       const height = Math.max(480, window.innerHeight - top - 8);
-      setBox({ w: width, h: height, cx, top });
+      setBox({ w: width, h: height, cx, top, plaqueLeft, plaqueTop, scale, glowX, glowY, glowR });
     };
     measure();
     window.addEventListener("resize", measure);
@@ -375,6 +408,9 @@ export function SettingsTray({
           "--settings-h": `${box.h}px`,
           "--settings-top": `${box.top}px`,
           "--settings-slide-ms": `${PLATE_SLIDE_MS}ms`,
+          "--settings-glow-x": `${box.glowX}px`,
+          "--settings-glow-y": `${box.glowY}px`,
+          "--settings-glow-r": `${box.glowR}px`,
         } as CSSProperties
       }
     >
@@ -530,13 +566,17 @@ export function SettingsTray({
               </div>
               <div className="settings-action">
                 <SilverNameTag className="settings-nameplate" label="DELETE ALL" />
-                <div className={`settings-delete-bay${armed ? " is-armed" : ""}`}>
+                <div className={`settings-delete-bay${armed ? " is-armed" : ""}${deletePressed ? " is-pressed" : ""}`}>
                   <span className="settings-delete-bezel" aria-hidden="true" />
                   <button
                     type="button"
                     className="settings-delete"
                     aria-label="DELETE ALL"
                     disabled={!armed}
+                    onPointerDown={() => setDeletePressed(true)}
+                    onPointerUp={() => setDeletePressed(false)}
+                    onPointerCancel={() => setDeletePressed(false)}
+                    onPointerLeave={() => setDeletePressed(false)}
                     onClick={pressDelete}
                   >
                     DELETE ALL
@@ -555,6 +595,12 @@ export function SettingsTray({
                       onDragStart={(event) => event.preventDefault()}
                     />
                   </button>
+                  {coverOpen ? (
+                    <span className="settings-delete-open" aria-hidden="true">
+                      <img src="/settings/delete-open-unlit.png" alt="" draggable={false} />
+                      <img className="delete-open-glow" src="/settings/delete-open-glow.png" alt="" draggable={false} />
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>

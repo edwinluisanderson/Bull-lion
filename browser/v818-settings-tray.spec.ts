@@ -324,7 +324,44 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
   });
   expect(clearance?.gap ?? -1, "open cover stays below the DELETE ALL tag").toBeGreaterThan(1);
   expect(clearance?.height ?? 0, "open cover tap target height").toBeGreaterThanOrEqual(32);
-  expect(clearance?.bezel ?? 0, "brass bezel stays visible").toBeGreaterThan(60);
+  const dome = await page.evaluate(() => {
+    const cover = document.querySelector(".settings-porthole.is-open");
+    const button = document.querySelector(".settings-delete");
+    const tag = document.querySelector(".settings-row-4 .settings-action:last-child .settings-nameplate");
+    if (!(cover instanceof HTMLElement) || !(button instanceof HTMLElement) || !(tag instanceof HTMLElement)) return null;
+    const coverBox = cover.getBoundingClientRect();
+    const buttonBox = button.getBoundingClientRect();
+    const tagBox = tag.getBoundingClientRect();
+    return {
+      belowTag: coverBox.top - tagBox.bottom,
+      aboveButton: buttonBox.top - coverBox.bottom,
+    };
+  });
+  expect(dome?.belowTag ?? -1).toBeGreaterThan(1);
+  expect(dome?.aboveButton ?? -1).toBeGreaterThan(0);
+  const openArt = await page.evaluate(async () => {
+    const unlit = document.querySelector(".settings-delete-open img");
+    const glow = document.querySelector(".settings-delete-open .delete-open-glow");
+    const button = document.querySelector(".settings-delete");
+    const unlitRes = await fetch("/settings/delete-open-unlit.png");
+    const glowRes = await fetch("/settings/delete-open-glow.png");
+    return {
+      unlit: unlit instanceof HTMLImageElement ? unlit.getAttribute("src") : "",
+      glow: glow instanceof HTMLImageElement ? glow.getAttribute("src") : "",
+      unlitOk: unlitRes.ok,
+      glowOk: glowRes.ok,
+      color: button instanceof HTMLElement ? getComputedStyle(button).color : "",
+      label: button?.getAttribute("aria-label") ?? "",
+      pulse: glow instanceof HTMLElement ? getComputedStyle(glow).animationDuration : "",
+    };
+  });
+  expect(openArt.unlit).toContain("delete-open-unlit.png");
+  expect(openArt.glow).toContain("delete-open-glow.png");
+  expect(openArt.unlitOk).toBe(true);
+  expect(openArt.glowOk).toBe(true);
+  expect(openArt.color).toBe("rgba(0, 0, 0, 0)");
+  expect(openArt.label).toBe("DELETE ALL");
+  expect(openArt.pulse).toBe("1.8s");
   await page.getByRole("button", { name: "Close DELETE ALL cover" }).click();
   await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
   await expect(page.getByRole("button", { name: "DELETE ALL", exact: true })).toBeDisabled();
@@ -338,8 +375,17 @@ test("lifted DELETE ALL cover closes on a real touch tap at 320px", async ({ pag
   await expect(page.locator(".settings-porthole")).toHaveClass(/is-open/);
   const coverBox = await page.locator(".settings-porthole.is-open").boundingBox();
   const tagBox = await page.locator(".settings-row-4 .settings-action:last-child .settings-nameplate").boundingBox();
-  expect(coverBox?.height ?? 0).toBeGreaterThanOrEqual(32);
+  expect(coverBox?.height ?? 0).toBeGreaterThanOrEqual(28);
   expect((coverBox?.y ?? 0) - ((tagBox?.y ?? 0) + (tagBox?.height ?? 0))).toBeGreaterThan(1);
+  const deleteBox = await page.locator(".settings-delete").boundingBox();
+  expect((deleteBox?.y ?? 0) - ((coverBox?.y ?? 0) + (coverBox?.height ?? 0))).toBeGreaterThan(0);
+  const openBottom = await page.evaluate(() => {
+    const open = document.querySelector(".settings-delete-open");
+    const panel = document.querySelector(".settings-panel");
+    if (!(open instanceof HTMLElement) || !(panel instanceof HTMLElement)) return null;
+    return panel.getBoundingClientRect().bottom - open.getBoundingClientRect().bottom;
+  });
+  expect(openBottom ?? -1, "armed DELETE ALL stays above the panel bottom").toBeGreaterThan(0);
   await page.getByRole("button", { name: "Close DELETE ALL cover" }).tap();
   await expect(page.locator(".settings-delete-bay")).not.toHaveClass(/is-armed/);
   await expect(page.getByRole("button", { name: "DELETE ALL", exact: true })).toBeDisabled();

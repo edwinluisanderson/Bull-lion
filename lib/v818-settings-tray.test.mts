@@ -69,7 +69,10 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.equal(SETTINGS_DELETE_RED, "#B5121B");
   assert.equal(SETTINGS_ROW_W, 103.1);
   assert.equal(SETTINGS_ROW_H, 88.25);
-  assert.match(settingsPlateOutline({ w: 320, h: 560, cx: 260 }), /A25\.5 25\.5/);
+  assert.match(settingsPlateOutline({ w: 320, h: 560, cx: 260, scale: 1 }), /A25\.50 25\.50/);
+  assert.match(tray, /delete-open-unlit\.png/);
+  assert.match(tray, /delete-open-glow\.png/);
+  assert.match(css, /delete-open-pulse 1\.8s ease-in-out infinite/);
   assert.match(tray, /knob-champagne-collar\.png/);
   assert.match(tray, /sw-on\.png/);
   assert.match(tray, /sw-off\.png/);

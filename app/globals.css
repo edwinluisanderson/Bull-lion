@@ -1847,8 +1847,13 @@ html[data-ball="cobalt"] .pull-ball {
   --ug-spill: var(--r2-spill);
   transition: opacity 350ms ease-out, --ug-spill 0s;
 }
-.hp-fit:has(.hp-settings.is-raised) .A-plaque > .pack-ice-spill.is-gear {
+.hp-fit:has(.hp-settings.is-raised) .A-plaque > .pack-ice-spill.is-gear,
+html[data-settings-open="1"] .A-plaque > .pack-ice-spill.is-gear {
   --ug-spill: var(--r2-spill);
+}
+html[data-settings-open="1"] .A-stage > .pack-ice-ring.is-gear,
+html[data-settings-open="1"] .A-plaque > .pack-ice-spill.is-gear {
+  opacity: 1;
 }
 
 /* Socket fill: Info and Settings. */
@@ -8452,6 +8457,9 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   transform: translateY(0);
   transition: transform var(--settings-slide-ms, 350ms) ease-out;
 }
+.settings-tray-cast {
+  z-index: 1;
+}
 .settings-tray-cast,
 .settings-tray-cast svg {
   position: absolute;
@@ -8459,7 +8467,30 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
+  overflow: visible;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.7));
+}
+/* Lower gap glow, mirrored from .info-plate::before and centred on the gear notch. */
+.settings-tray::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: calc(var(--settings-glow-x, 0px) - var(--settings-glow-r, 26px));
+  top: calc(var(--settings-glow-y, 0px) - var(--settings-glow-r, 26px));
+  width: calc(2 * var(--settings-glow-r, 26px));
+  height: calc(2 * var(--settings-glow-r, 26px));
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle closest-side,
+    rgba(110, 187, 232, 0.98) 0,
+    rgba(110, 187, 232, 0.98) 78%,
+    rgba(92, 172, 222, 0.8) 86%,
+    rgba(72, 159, 212, 0.5) 96%,
+    rgba(72, 159, 212, 0) 100%);
+}
+.settings-tray.is-docked::before {
+  opacity: 1;
 }
 .settings-tray-body {
   position: relative;
@@ -8891,11 +8922,58 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   transform: perspective(160px) rotateX(-48deg);
   transform-origin: top center;
 }
-html[data-settings-open="1"] .hp-settings {
-  position: fixed;
-  left: var(--settings-gear-left);
-  top: var(--settings-gear-top);
+.settings-delete-bay.is-armed .settings-porthole,
+.settings-delete-bay.is-armed .settings-delete-bezel {
+  visibility: hidden;
+}
+.settings-delete-bay.is-armed .settings-porthole {
+  visibility: visible;
+  inset: auto;
+  left: 8px;
+  top: -8px;
+  width: 92px;
+  height: 42px;
   right: auto;
+}
+.settings-delete-bay.is-armed .settings-porthole img {
+  visibility: hidden;
+}
+.settings-delete-bay.is-armed .settings-delete {
+  color: transparent;
+}
+.settings-delete-open {
+  position: absolute;
+  left: -0.39px;
+  top: -15.41px;
+  width: 108.80px;
+  height: 133.53px;
+  z-index: 4;
+  pointer-events: none;
+}
+.settings-delete-open img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+  filter: drop-shadow(0 1.8px 2px rgba(0, 0, 0, 0.72));
+}
+.settings-delete-open .delete-open-glow {
+  opacity: 0;
+  animation: delete-open-pulse 1.8s ease-in-out infinite;
+}
+.settings-delete-bay:has(.settings-delete:active) .delete-open-glow,
+.settings-delete-bay.is-pressed .delete-open-glow {
+  animation: none;
+  opacity: 1;
+}
+@keyframes delete-open-pulse {
+  0% { opacity: 0; }
+  50% { opacity: 1; }
+  100% { opacity: 0; }
+}
+html[data-settings-open="1"] .hp-settings {
   z-index: 90;
 }
 html[data-lefty="1"] .mk-unit {
@@ -8931,12 +9009,25 @@ html[data-zoom="1"] {
   .settings-porthole img { width: 80px; height: 78px; margin-top: 2px; }
   .settings-porthole.is-open { height: 40px; }
   .settings-porthole.is-open img { width: 78px; height: 34px; }
+  .settings-delete-bay.is-armed .settings-porthole {
+    left: 6px;
+    top: -4.5px;
+    width: 72px;
+    height: 29px;
+  }
+  .settings-delete-open {
+    left: 0.16px;
+    top: -14.50px;
+    width: 83.69px;
+    height: 102.11px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .settings-tray,
   .settings-tray.is-docked,
-  .settings-porthole {
+  .settings-porthole,
+  .settings-delete-open .delete-open-glow {
     transition: none;
     animation: none;
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
@@ -123,6 +124,7 @@ export function HeaderNameplate() {
   const [settingsDocked, setSettingsDocked] = useState(false);
   /** Stays through the underglow fade so the rim and the glow leave together. */
   const [settingsRaised, setSettingsRaised] = useState(false);
+  const [gearPin, setGearPin] = useState<{ left: number; top: number; size: number } | null>(null);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
@@ -181,23 +183,33 @@ export function HeaderNameplate() {
   }, [settingsOpen]);
 
   useLayoutEffect(() => {
-    const gear = gearRef.current;
-    if (!gear) return;
     if (!settingsOpen) return;
     const pin = () => {
-      if (document.documentElement.style.getPropertyValue("--settings-gear-top")) return;
       if (window.scrollY !== 0) window.scrollTo(0, 0);
-      const rect = gear.getBoundingClientRect();
-      if (rect.top < 8) return;
-      document.documentElement.style.setProperty("--settings-gear-left", `${rect.left}px`);
-      document.documentElement.style.setProperty("--settings-gear-top", `${rect.top}px`);
+      const ring = document.querySelector(".pack-ice-ring.is-gear");
+      const stage = document.querySelector(".A-stage");
+      if (!(ring instanceof HTMLElement) || !(stage instanceof HTMLElement)) return;
+      const socket = ring.getBoundingClientRect();
+      const scale = stage.getBoundingClientRect().width / 334;
+      const size = 44 * scale;
+      if (socket.width < 8) return;
+      setGearPin({
+        left: socket.left + socket.width / 2 - size / 2,
+        top: socket.top + socket.height / 2 - size / 2,
+        size,
+      });
     };
     pin();
     const frame = window.requestAnimationFrame(pin);
+    window.addEventListener("resize", pin);
+    const plaque = document.querySelector(".A-plaque");
+    const observer = plaque instanceof HTMLElement ? new ResizeObserver(pin) : null;
+    if (plaque instanceof HTMLElement) observer?.observe(plaque);
     return () => {
       window.cancelAnimationFrame(frame);
-      document.documentElement.style.removeProperty("--settings-gear-left");
-      document.documentElement.style.removeProperty("--settings-gear-top");
+      window.removeEventListener("resize", pin);
+      observer?.disconnect();
+      setGearPin(null);
     };
   }, [settingsOpen]);
 
@@ -495,44 +507,64 @@ export function HeaderNameplate() {
               </span>
             </button>
             {/* Switch back to aria-expanded when the Settings tray lands. */}
-            <button
-              type="button"
-              ref={gearRef}
-              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${settingsRaised ? " is-raised" : ""}`}
-              aria-label="Settings"
-              aria-hidden={infoOpen || undefined}
-              disabled={infoOpen}
-              aria-pressed={gearOpen}
-              {...coinPressProps(setSettingsPointer)}
-              onPointerDown={(event) => {
-                noteCoinScrollStart(event);
-                if (event.pointerType !== "touch" && event.pointerType !== "pen") {
-                  coinPressProps(setSettingsPointer).onPointerDown(event);
-                }
-              }}
-              onPointerMove={noteCoinScrollMove}
-              onPointerEnter={(event) => {
-                if (event.pointerType === "touch" || event.pointerType === "pen") return;
-                coinPressProps(setSettingsPointer).onPointerEnter(event);
-              }}
-              onPointerUp={(event) => {
-                coinPressProps(setSettingsPointer).onPointerUp(event);
-                finishCoinTouchTap(event, () => setGearOpen((open) => !open));
-              }}
-              onClickCapture={blockCoinScrollClick}
-              onClick={() => setGearOpen((open) => !open)}
-              style={{
-                right: GEAR_COIN.right,
-                top: GEAR_COIN.top,
-                width: COIN_PX,
-                height: COIN_PX,
-              }}
-            >
-              <CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px={COIN_PX} />
-              <span className="coin-enamel" aria-hidden="true">
-                <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
-              </span>
-            </button>
+            {(() => {
+              const gearButton = (
+                <button
+                  type="button"
+                  ref={gearRef}
+                  className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${settingsRaised ? " is-raised" : ""}`}
+                  aria-label="Settings"
+                  data-above-veil={settingsOpen && gearPin ? "" : undefined}
+                  aria-hidden={infoOpen || undefined}
+                  disabled={infoOpen}
+                  aria-pressed={gearOpen}
+                  {...coinPressProps(setSettingsPointer)}
+                  onPointerDown={(event) => {
+                    noteCoinScrollStart(event);
+                    if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+                      coinPressProps(setSettingsPointer).onPointerDown(event);
+                    }
+                  }}
+                  onPointerMove={noteCoinScrollMove}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "touch" || event.pointerType === "pen") return;
+                    coinPressProps(setSettingsPointer).onPointerEnter(event);
+                  }}
+                  onPointerUp={(event) => {
+                    coinPressProps(setSettingsPointer).onPointerUp(event);
+                    finishCoinTouchTap(event, () => setGearOpen((open) => !open));
+                  }}
+                  onClickCapture={blockCoinScrollClick}
+                  onClick={() => setGearOpen((open) => !open)}
+                  style={
+                    settingsOpen && gearPin
+                      ? {
+                          position: "fixed",
+                          left: gearPin.left + gearPin.size / 2 - COIN_PX / 2,
+                          top: gearPin.top + gearPin.size / 2 - COIN_PX / 2,
+                          right: "auto",
+                          width: COIN_PX,
+                          height: COIN_PX,
+                          zIndex: 90,
+                          transform: `scale(${gearPin.size / COIN_PX})`,
+                          transformOrigin: "center center",
+                        }
+                      : {
+                          right: GEAR_COIN.right,
+                          top: GEAR_COIN.top,
+                          width: COIN_PX,
+                          height: COIN_PX,
+                        }
+                  }
+                >
+                  <CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px={COIN_PX} />
+                  <span className="coin-enamel" aria-hidden="true">
+                    <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
+                  </span>
+                </button>
+              );
+              return settingsOpen && gearPin ? createPortal(gearButton, document.body) : gearButton;
+            })()}
             {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} glow={infoGlow} plateRef={plateRef} /> : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
