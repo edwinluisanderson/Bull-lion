@@ -20,7 +20,7 @@ import { unlockAppAudio } from "@/lib/sound-preload";
 import { QuartzWell } from "@/components/quartz-well";
 import { EditQuill } from "@/components/edit-quill";
 import { playRewindSound, startPeacefulMusic, stopPeacefulMusic } from "@/lib/edit-sound";
-import type { EditFeedPhase } from "@/lib/edit-mode";
+import { cardTucked, type EditFeedPhase } from "@/lib/edit-mode";
 
 let closeOpenStackCard: (() => void) | null = null;
 
@@ -898,6 +898,16 @@ export function SwipeCard({
     if (feedPhase === "canceling" || feedPhase === "saving") {
       editModeRef.current = false;
     }
+    if (was === "idle" && feedPhase !== "idle") {
+      const host = cardRef.current;
+      const face = faceRef.current;
+      const win = host?.querySelector(".stack-swipe-window");
+      if (face) face.style.transition = "";
+      if (win instanceof HTMLElement) {
+        win.style.transition = "";
+        win.style.transform = "";
+      }
+    }
     if (was !== "idle" && feedPhase === "idle") {
       const host = cardRef.current;
       const face = faceRef.current;
@@ -1215,7 +1225,8 @@ export function SwipeCard({
                 drag.current.offset = 0;
                 drag.current.mode = "idle";
                 if (host) {
-                  host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-quill-held", "is-raised", "is-feed");
+                  host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-quill-held", "is-raised");
+                  if (!cardTucked(feedPhase)) host.classList.remove("is-feed");
                   host.style.setProperty("--swipe", "0px");
                 }
                 if (face) {

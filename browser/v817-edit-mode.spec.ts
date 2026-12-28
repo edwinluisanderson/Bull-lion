@@ -1458,3 +1458,91 @@ test("tuck and save keep the sliding card in front of the crystal well", async (
   expect(saving!.cardInFront).toBe(true);
   expect(saving!.headerOnTop).toBe(true);
 });
+
+async function startExitRecorder(page: Page) {
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __exitSamples: { phase: string; top: number; headerBottom: number }[];
+      __exitStop?: boolean;
+    };
+    host.__exitSamples = [];
+    host.__exitStop = false;
+    const read = () => {
+      const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+      const win = document.querySelector('[data-swipe-id="line-gold-1"] .stack-swipe-window');
+      const head = document.querySelector(".split-stack-head");
+      if (!(win instanceof HTMLElement) || !(head instanceof HTMLElement)) return;
+      host.__exitSamples.push({
+        phase,
+        top: win.getBoundingClientRect().top,
+        headerBottom: head.getBoundingClientRect().bottom,
+      });
+    };
+    const tick = () => {
+      if (host.__exitStop) return;
+      read();
+      requestAnimationFrame(tick);
+    };
+    const timer = window.setInterval(() => {
+      if (host.__exitStop) {
+        window.clearInterval(timer);
+        return;
+      }
+      read();
+    }, 32);
+    requestAnimationFrame(tick);
+  });
+}
+
+async function stopExitRecorder(page: Page) {
+  return page.evaluate(() => {
+    const host = window as unknown as {
+      __exitSamples: { phase: string; top: number; headerBottom: number }[];
+      __exitStop?: boolean;
+    };
+    host.__exitStop = true;
+    return host.__exitSamples ?? [];
+  });
+}
+
+function assertSlidesDownFromHeader(samples: { phase: string; top: number; headerBottom: number }[], phase: "canceling" | "saving") {
+  const exit = samples.filter((sample) => sample.phase === phase);
+  expect(exit.length).toBeGreaterThanOrEqual(4);
+  expect(exit[0]!.top).toBeLessThan(exit[0]!.headerBottom);
+  const distinct = new Set(exit.map((sample) => Math.round(sample.top)));
+  expect(distinct.size).toBeGreaterThanOrEqual(3);
+  for (let index = 1; index < exit.length; index += 1) {
+    expect(exit[index]!.top).toBeGreaterThanOrEqual(exit[index - 1]!.top - 1.5);
+  }
+  expect(exit[exit.length - 1]!.top).toBeGreaterThan(exit[0]!.top + 20);
+  const slotTop = exit[exit.length - 1]!.top;
+  expect(Math.abs(exit[0]!.top - slotTop)).toBeGreaterThan(20);
+}
+
+test("canceling and saving slide the tucked card down onto slot #1", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  await page.locator(".split-stack").scrollIntoViewIfNeeded();
+  await startExitRecorder(page);
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  assertSlidesDownFromHeader(await stopExitRecorder(page), "canceling");
+
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await startExitRecorder(page);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  assertSlidesDownFromHeader(await stopExitRecorder(page), "saving");
+});
