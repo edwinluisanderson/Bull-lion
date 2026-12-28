@@ -74,10 +74,15 @@ test("settings defaults, volume clamp, and currency list", () => {
   assert.equal(currencyDrumLabel("XAF"), "XAF FCFA");
   assert.equal(currencyDrumLabel("BBD"), "BBD Bds$");
   assert.equal(currencyDrumLabel("UZS"), "UZS so'm");
+  assert.equal(currencyDrumLabel("XCG"), "XCG Cg");
   for (const code of WORLD_CURRENCIES) {
+    const mark = currencyMark(code);
     const label = currencyDrumLabel(code);
-    assert.notEqual(currencyMark(code), code, code);
+    assert.ok(mark.length > 0, code);
+    assert.notEqual(mark, code, code);
+    assert.notEqual(label, code, label);
     assert.notEqual(label, `${code} ${code}`, label);
+    assert.equal(label, `${code} ${mark}`);
     assert.equal(label.includes("\n"), false, label);
   }
 });
@@ -151,7 +156,10 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(tray, /delete-open-unlit\.png/);
   assert.match(css, /\.settings-delete-open\.is-open/);
   const lock = readFileSync(new URL("./settings-scroll-lock.ts", import.meta.url), "utf8");
-  assert.match(lock, /behavior: "smooth"/);
+  assert.match(lock, /1 - \(1 - progress\) \*\* 3/);
+  assert.match(lock, /setInterval\(step, 16\)/);
+  assert.match(lock, /armSettingsScrollGuard/);
+  assert.equal(header.includes("window.scrollTo(0, 0)"), false);
   assert.match(header, /logoPin/);
   assert.match(header, /hp-logo-coin/);
   assert.match(lock, /position = "fixed"/);

@@ -272,7 +272,10 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
     const facing = await page.locator(".settings-drum [role='option'][aria-selected='true']").getAttribute("aria-label");
     if (facing === "EUR") break;
     await page.keyboard.press("ArrowDown");
-    await page.waitForTimeout(200);
+    await expect
+      .poll(async () => Number(await page.locator(".settings-drum").getAttribute("data-drum-position")))
+      .toBeGreaterThan(step);
+    await page.waitForTimeout(80);
   }
   await expect(page.locator(".settings-drum [role='option'][aria-selected='true']")).toHaveAttribute("aria-label", "EUR", { timeout: 2000 });
   await expect
@@ -292,8 +295,12 @@ test("row 1 volume and currency persist and convert", async ({ page }) => {
   for (let step = 0; step < 12; step += 1) {
     const facing = await page.locator(".settings-drum [role='option'][aria-selected='true']").getAttribute("aria-label");
     if (facing === "JPY") break;
+    const before = Number(await page.locator(".settings-drum").getAttribute("data-drum-position"));
     await page.keyboard.press("ArrowDown");
-    await page.waitForTimeout(200);
+    await expect
+      .poll(async () => Number(await page.locator(".settings-drum").getAttribute("data-drum-position")))
+      .toBeGreaterThan(before);
+    await page.waitForTimeout(80);
   }
   await expect(page.locator(".settings-drum [role='option'][aria-selected='true']")).toHaveAttribute("aria-label", "JPY");
   await page.getByRole("button", { name: "Settings" }).click();
@@ -786,6 +793,7 @@ test("currency drum prints real symbols on one line and keeps both brass divider
   await page.setViewportSize({ width: 412, height: 740 });
   await page.goto("/");
   await openSettings(page);
+  await expect(page.locator(".settings-drum-cell.is-divided").first()).toBeVisible();
   await page.getByRole("listbox", { name: "CURRENCY" }).focus();
   const want = new Map([
     ["AED", "AED د.إ"],
@@ -794,7 +802,7 @@ test("currency drum prints real symbols on one line and keeps both brass divider
     ["XAF", "XAF FCFA"],
   ]);
   const found = new Map<string, string>();
-  for (let step = 0; step < 190 && found.size < want.size; step += 1) {
+  for (let step = 0; step < 260 && found.size < want.size; step += 1) {
     const face = await page.locator(".settings-drum-cell.is-facing").evaluate((node) => ({
       code: node.getAttribute("aria-label") ?? "",
       text: node.textContent?.trim() ?? "",
@@ -807,13 +815,14 @@ test("currency drum prints real symbols on one line and keeps both brass divider
       expect(face.height).toBeLessThan(28);
       found.set(face.code, face.text);
     }
+    const before = Number(await page.locator(".settings-drum").getAttribute("data-drum-position"));
     await page.keyboard.press("ArrowDown");
-    await page.waitForTimeout(30);
+    await expect
+      .poll(async () => Number(await page.locator(".settings-drum").getAttribute("data-drum-position")))
+      .toBeGreaterThan(before);
+    await page.waitForTimeout(40);
   }
   expect([...found.keys()].sort()).toEqual([...want.keys()].sort());
-  await page.reload();
-  await openSettings(page);
-  await expect(page.locator(".settings-drum-cell.is-divided").first()).toBeVisible();
 });
 
 test("DELETE ALL open glass is preloaded and the page stays locked under a background drag", async ({ page }) => {
@@ -908,12 +917,18 @@ test("opening Settings glides to the top and then locks background touch scroll"
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await page.evaluate(() => window.scrollTo(0, 280));
-  await page.evaluate(() => document.querySelector<HTMLButtonElement>(".hp-settings")?.click());
-  const samples: number[] = [];
-  for (let i = 0; i < 16; i += 1) {
-    samples.push(await page.evaluate(() => window.scrollY));
-    await page.waitForTimeout(25);
-  }
+  await page.evaluate(() => {
+    const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
+    bag.__scrollSamples = [window.scrollY];
+    bag.__scrollTimer = window.setInterval(() => bag.__scrollSamples?.push(window.scrollY), 20);
+    document.querySelector<HTMLButtonElement>(".hp-settings")?.click();
+  });
+  await expect.poll(async () => page.evaluate(() => window.scrollY), { timeout: 2500 }).toBe(0);
+  const samples = await page.evaluate(() => {
+    const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
+    if (bag.__scrollTimer) window.clearInterval(bag.__scrollTimer);
+    return bag.__scrollSamples ?? [];
+  });
   expect(samples.some((y) => y > 0 && y < 280)).toBe(true);
   await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(0);
   await expect.poll(async () => page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
@@ -925,6 +940,77 @@ test("opening Settings glides to the top and then locks background touch scroll"
     target.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [move], changedTouches: [move] }));
   });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("opening Settings from scrollY 120 glides monotonically to 0 and stays locked", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 740 });
+  await page.goto("/");
+  await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 120));
+  expect(await page.evaluate(() => window.scrollY)).toBe(120);
+  await page.evaluate(() => {
+    const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
+    bag.__scrollSamples = [window.scrollY];
+    bag.__scrollTimer = window.setInterval(() => bag.__scrollSamples?.push(window.scrollY), 20);
+    document.querySelector<HTMLButtonElement>(".hp-settings")?.click();
+  });
+  await expect.poll(async () => page.evaluate(() => window.scrollY), { timeout: 2500 }).toBe(0);
+  const samples = await page.evaluate(() => {
+    const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
+    if (bag.__scrollTimer) window.clearInterval(bag.__scrollTimer);
+    return bag.__scrollSamples ?? [];
+  });
+  expect(samples[0] ?? 0).toBeGreaterThan(0);
+  expect(samples.at(-1)).toBe(0);
+  for (let i = 1; i < samples.length; i += 1) {
+    expect(samples[i] ?? 0).toBeLessThanOrEqual((samples[i - 1] ?? 0) + 1);
+  }
+  const snapped = samples.findIndex((y, index) => index > 0 && y === 0 && (samples[index - 1] ?? 0) > 8);
+  if (snapped >= 0) {
+    expect(samples.slice(snapped).every((y) => y <= 1)).toBe(true);
+  }
+  expect(samples.some((y) => y > 0 && y < 120)).toBe(true);
+
+  await page.mouse.wheel(0, 400);
+  await page.evaluate(() => window.scrollTo(0, 250));
+  await page.evaluate(() => {
+    const target = document.body;
+    const start = new Touch({ identifier: 1, target, clientX: 24, clientY: 520 });
+    const move = new Touch({ identifier: 1, target, clientX: 24, clientY: 300 });
+    target.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [start], changedTouches: [start] }));
+    target.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [move], changedTouches: [move] }));
+    target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], changedTouches: [move] }));
+  });
+  await page.waitForTimeout(80);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  const drum = page.getByRole("listbox", { name: "CURRENCY" });
+  const drumBefore = await drum.getAttribute("data-drum-position");
+  const drumBox = await drum.boundingBox();
+  if (!drumBox) throw new Error("missing currency drum");
+  await page.mouse.move(drumBox.x + drumBox.width / 2, drumBox.y + drumBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(drumBox.x + drumBox.width / 2, drumBox.y + drumBox.height / 2 - 36, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(240);
+  expect(await drum.getAttribute("data-drum-position")).not.toBe(drumBefore);
+
+  const volume = page.getByRole("slider", { name: "VOLUME" });
+  const knob = await volume.boundingBox();
+  if (!knob) throw new Error("missing VOLUME knob");
+  await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2 + 48, { steps: 8 });
+  await page.mouse.up();
+  await expect(volume).not.toHaveAttribute("aria-valuenow", "100");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
+  expect(await page.evaluate(() => getComputedStyle(document.body).position)).not.toBe("fixed");
+  await page.evaluate(() => window.scrollTo(0, 160));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(40);
 });
 
 test("tapping Tune closes the Settings Tray before the Tune panel opens", async ({ page }) => {

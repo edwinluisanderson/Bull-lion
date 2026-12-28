@@ -14,6 +14,7 @@ import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
 import {
+  armSettingsScrollGuard,
   glideSettingsPageToTop,
   lockSettingsPageScroll,
   rememberSettingsScroll,
@@ -185,13 +186,11 @@ export function HeaderNameplate() {
   useLayoutEffect(() => {
     if (!settingsOpen) return;
     document.documentElement.dataset.settingsOpen = "1";
-    rememberSettingsScroll();
-    glideSettingsPageToTop(360);
     let frame = 0;
-    const started = performance.now();
     const lockWhenAtTop = () => {
-      if (settingsPageAtTop() || performance.now() - started > 700) {
-        lockSettingsPageScroll();
+      if (settingsPageAtTop()) lockSettingsPageScroll();
+      if (document.body.style.position === "fixed") {
+        window.requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
         return;
       }
       frame = window.requestAnimationFrame(lockWhenAtTop);
@@ -207,7 +206,6 @@ export function HeaderNameplate() {
   useLayoutEffect(() => {
     if (!settingsOpen) return;
     const pin = () => {
-      if (window.scrollY !== 0) window.scrollTo(0, 0);
       const ring = document.querySelector(".pack-ice-ring.is-gear");
       const stage = document.querySelector(".A-stage");
       if (!(ring instanceof HTMLElement) || !(stage instanceof HTMLElement)) return;
@@ -340,6 +338,9 @@ export function HeaderNameplate() {
     settingsBusy.current = true;
     const reduce = prefersReducedMotion();
     if (!settingsOpenRef.current) {
+      rememberSettingsScroll();
+      armSettingsScrollGuard();
+      glideSettingsPageToTop(300);
       settingsOpenRef.current = true;
       setSettingsOpen(true);
       if (reduce) {

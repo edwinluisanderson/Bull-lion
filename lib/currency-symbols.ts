@@ -117,6 +117,7 @@ export const CURRENCY_SYMBOL: Partial<Record<DisplayCurrency, string>> = {
   VUV: "VT",
   WST: "WS$",
   XAF: "FCFA",
+  XCG: "Cg",
   XDR: "SDR",
   XOF: "CFA",
   XPF: "₣",

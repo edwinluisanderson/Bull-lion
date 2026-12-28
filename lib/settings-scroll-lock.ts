@@ -22,6 +22,9 @@ type SavedLock = {
 
 let saved: SavedLock | null = null;
 let pendingScrollY: number | null = null;
+let guardArmed = false;
+let glideFrame = 0;
+let glideActive = false;
 
 /** Remember the scroll position before the smooth glide to the top. */
 export function rememberSettingsScroll(): void {
@@ -54,22 +57,49 @@ export function jumpSettingsPageToTop(): void {
   for (const node of scrollingNodes()) node.scrollTop = 0;
 }
 
-/** Smoothly bring the page to the top as the Settings tray opens. */
-export function glideSettingsPageToTop(ms = 360): void {
+function writeScrollTop(next: number): void {
+  const root = document.scrollingElement;
+  if (root) root.scrollTop = next;
+  document.documentElement.scrollTop = next;
+  document.body.scrollTop = next;
+}
+
+/** One cubic-out glide from the current scroll position to the top. */
+export function glideSettingsPageToTop(ms = 300): void {
   if (typeof window === "undefined") return;
-  if (pageScrollTop() <= 0) return;
-  window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+  if (glideFrame) window.clearInterval(glideFrame);
   const start = pageScrollTop();
-  const started = performance.now();
-  const step = (now: number) => {
-    if (saved) return;
-    const t = Math.min(1, (now - started) / ms);
-    const next = Math.round(start * (1 - t));
-    const root = document.scrollingElement;
-    if (root) root.scrollTop = next;
-    if (t < 1 && pageScrollTop() > 0) window.requestAnimationFrame(step);
+  if (start <= 0) {
+    glideActive = false;
+    return;
+  }
+  glideActive = true;
+  let progress = 0;
+  let last = start;
+  const step = () => {
+    if (saved) {
+      glideActive = false;
+      window.clearInterval(glideFrame);
+      glideFrame = 0;
+      return;
+    }
+    progress = Math.min(1, progress + 16 / ms);
+    const eased = 1 - (1 - progress) ** 3;
+    const next = progress >= 1 ? 0 : Math.min(last, Math.max(0, Math.round(start * (1 - eased))));
+    last = next;
+    writeScrollTop(next);
+    if (progress < 1) return;
+    window.clearInterval(glideFrame);
+    glideFrame = 0;
+    glideActive = false;
+    writeScrollTop(0);
   };
+  glideFrame = window.setInterval(step, 16);
   window.requestAnimationFrame(step);
+}
+
+export function settingsScrollGliding(): boolean {
+  return glideActive;
 }
 
 export function settingsPageAtTop(): boolean {
@@ -81,19 +111,44 @@ function drumOrKnob(target: EventTarget | null): boolean {
 }
 
 function blockBackgroundTouch(event: TouchEvent): void {
-  if (!saved) return;
+  if (!saved && !guardArmed) return;
   if (drumOrKnob(event.target)) return;
   if (event.cancelable) event.preventDefault();
 }
 
-/** Freeze mobile page scroll under the open Settings tray. */
+function blockBackgroundWheel(event: WheelEvent): void {
+  if (!saved && !guardArmed) return;
+  if (drumOrKnob(event.target)) return;
+  if (event.cancelable) event.preventDefault();
+}
+
+/** Block user scrolling as soon as Settings starts opening, before the fixed lock. */
+export function armSettingsScrollGuard(): void {
+  if (typeof window === "undefined" || guardArmed) return;
+  guardArmed = true;
+  document.documentElement.style.overscrollBehavior = "none";
+  window.addEventListener("touchmove", blockBackgroundTouch, { passive: false });
+  window.addEventListener("wheel", blockBackgroundWheel, { passive: false });
+}
+
+function releaseSettingsScrollGuard(): void {
+  if (!guardArmed) return;
+  guardArmed = false;
+  window.removeEventListener("touchmove", blockBackgroundTouch);
+  window.removeEventListener("wheel", blockBackgroundWheel);
+}
+
+/** Freeze mobile page scroll under the open Settings tray. Call only once scrollY is 0. */
 export function lockSettingsPageScroll(): void {
   if (typeof window === "undefined" || saved) return;
+  if (pageScrollTop() > 0) return;
+  if (glideFrame) window.clearInterval(glideFrame);
+  glideFrame = 0;
+  glideActive = false;
   const html = document.documentElement;
   const body = document.body;
-  const scrollY = pendingScrollY ?? pageScrollTop();
+  const scrollY = pendingScrollY ?? 0;
   pendingScrollY = null;
-  if (pageScrollTop() > 0) jumpSettingsPageToTop();
   saved = {
     scrollY,
     htmlOverflow: html.style.overflow,
@@ -130,20 +185,25 @@ export function lockSettingsPageScroll(): void {
   html.style.width = "100%";
   body.style.width = "100%";
   pausePageScroll();
-  window.addEventListener("touchmove", blockBackgroundTouch, { passive: false });
+  armSettingsScrollGuard();
 }
 
 /** Put the page scroll styles back after the Settings tray closes. */
 export function unlockSettingsPageScroll(): void {
   if (typeof window === "undefined") return;
+  if (glideFrame) window.clearInterval(glideFrame);
+  glideFrame = 0;
+  glideActive = false;
   if (!saved) {
     const restore = pendingScrollY;
     pendingScrollY = null;
+    releaseSettingsScrollGuard();
     if (restore != null) window.scrollTo(0, restore);
     return;
   }
   const previous = saved;
   saved = null;
+  releaseSettingsScrollGuard();
   const html = document.documentElement;
   const body = document.body;
   html.style.overflow = previous.htmlOverflow;
@@ -162,7 +222,6 @@ export function unlockSettingsPageScroll(): void {
   body.style.right = previous.bodyRight;
   html.style.width = previous.htmlWidth;
   body.style.width = previous.bodyWidth;
-  window.removeEventListener("touchmove", blockBackgroundTouch);
   resumePageScroll();
   jumpSettingsPageToTop();
   window.scrollTo(0, previous.scrollY);
