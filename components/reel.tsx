@@ -2838,6 +2838,7 @@ export function Reel({
   lampIndexRef.current = lampIndex;
   const kineticsGate = useRef({ raf: 0, pending: null as { position: number; velocity: number } | null });
   const [stretchFrame, setStretchFrame] = useState<StretchFrame | null>(null);
+  const [reelMoving, setReelMoving] = useState(false);
   // Live target only. Carrying the previous face through the 200ms fade painted
   // that glow on the next centered stop for ~216ms, including an existing 76.
   const rimOpacity = stretchFrame?.rim.opacity ?? 0;
@@ -2877,7 +2878,10 @@ export function Reel({
 
   useEffect(() => {
     listenerRef.current.onIndex = onIndex;
-    listenerRef.current.onMotion = onMotion;
+    listenerRef.current.onMotion = (moving) => {
+      setReelMoving(moving);
+      onMotion(moving);
+    };
     listenerRef.current.onGestureMotion = onGestureMotion;
     listenerRef.current.onCruise = onCruise;
     listenerRef.current.onFreeSpin = onFreeSpin;
@@ -3078,7 +3082,7 @@ export function Reel({
       : label;
 
   return (
-    <div className="reel-column" data-testid={`reel-${label.toLowerCase()}`}>
+    <div className="reel-column" data-testid={`reel-${label.toLowerCase()}`} data-moving={reelMoving ? "true" : "false"}>
       <div className="reel-name">{label}</div>
       {debug ? (
         <p className="reel-debug">

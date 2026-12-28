@@ -559,25 +559,28 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
   await page.locator(".stack-swipe").nth(1).waitFor();
   const silver = page.locator('[data-swipe-id="line-silver-1"]');
   await swipeEdit(page, silver);
-  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
-  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", /pop|drift|shuffle/, { timeout: 8000 });
-  const scale = await page.evaluate(() => new Promise<number>((resolve) => {
+  const liftedPromise = page.evaluate(() => new Promise<{ scale: number; shadow: string }>((resolve) => {
     let best = 1;
+    let shadow = "none";
     const started = performance.now();
     const tick = () => {
       const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
       const win = document.querySelector('[data-swipe-id="line-silver-1"] .stack-swipe-window');
       if (win instanceof HTMLElement && (phase === "pop" || phase === "drift" || phase === "shuffle")) {
-        const transform = getComputedStyle(win).transform;
-        const next = transform === "none" ? 1 : new DOMMatrix(transform).a;
+        const style = getComputedStyle(win);
+        const next = style.transform === "none" ? 1 : new DOMMatrix(style.transform).a;
         if (next > best) best = next;
+        if (style.boxShadow !== "none") shadow = style.boxShadow;
       }
-      if (best > 1.01 || phase === "editing" || performance.now() - started > 6000) resolve(best);
+      if ((best > 1.01 && shadow !== "none") || phase === "editing" || performance.now() - started > 6000) resolve({ scale: best, shadow });
       else requestAnimationFrame(tick);
     };
     tick();
   }));
-  expect(scale).toBeGreaterThan(1.01);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  const lifted = await liftedPromise;
+  expect(lifted.scale).toBeGreaterThan(1.01);
+  expect(lifted.shadow).not.toBe("none");
   const lift = await page.evaluate(() => {
     const card = document.querySelector('[data-swipe-id="line-silver-1"]');
     const gold = document.querySelector('[data-swipe-id="line-gold-1"]');
@@ -585,7 +588,6 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
     const goldWin = gold?.querySelector(".stack-swipe-window");
     if (!(card instanceof HTMLElement) || !(gold instanceof HTMLElement) || !(win instanceof HTMLElement) || !(goldWin instanceof HTMLElement)) return null;
     return {
-      shadow: getComputedStyle(win).boxShadow,
       z: Number(getComputedStyle(win).zIndex),
       goldZ: Number(getComputedStyle(goldWin).zIndex) || 0,
       goldOpacity: getComputedStyle(gold).opacity,
@@ -593,7 +595,6 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
     };
   });
   expect(lift).not.toBeNull();
-  expect(lift!.shadow).not.toBe("none");
   expect(lift!.z).toBeGreaterThan(lift!.goldZ);
   expect(lift!.goldOpacity).toBe("1");
   expect(lift!.goldVisible).toBe(true);
@@ -1093,16 +1094,118 @@ test("Edit Mode reel stage glows Pack-Ice evenly on all four inner edges", async
   expect(glow.frame).not.toMatch(/110,\s*187,\s*232|6ebbe8|pack-ice/i);
 });
 
+async function settledDescription(page: Page) {
+  await expect.poll(async () => page.locator("[data-desc-board]").evaluate((board) => {
+    const text = board.getAttribute("data-desc-text") ?? "";
+    const faces = [...board.querySelectorAll(".desc-board-text .flap-top span")].map((node) => node.textContent || "").join("");
+    const flipping = document.getAnimations().some((anim) => {
+      const target = anim.effect && "target" in anim.effect ? anim.effect.target : null;
+      return target instanceof Element && target.closest(".desc-board-text") != null && anim.playState === "running";
+    });
+    return text.length > 0 && faces === text && !flipping;
+  })).toBe(true);
+}
+
+async function reelSpinHold(page: Page, spin: () => Promise<void>) {
+  const board = page.locator("[data-desc-board]");
+  await settledDescription(page);
+  const before = await board.evaluate((node) => ({
+    text: node.getAttribute("data-desc-text") ?? "",
+    faces: [...node.querySelectorAll(".desc-board-text .flap-top span")].map((face) => face.textContent || "").join(""),
+  }));
+  const pending = spin();
+  const started = Date.now();
+  let sawMotion = false;
+  let updatedAfterSettle = false;
+  while (Date.now() - started < 10000) {
+    const sample = await page.evaluate(() => {
+      const boardNode = document.querySelector("[data-desc-board]");
+      const moving = [...document.querySelectorAll(".reel-column")].some((reel) => reel.getAttribute("data-moving") === "true");
+      const flipping = document.getAnimations().some((anim) => {
+        const target = anim.effect && "target" in anim.effect ? anim.effect.target : null;
+        return target instanceof Element && target.closest(".desc-board-text") != null && anim.playState === "running";
+      });
+      return {
+        moving,
+        flipping,
+        text: boardNode?.getAttribute("data-desc-text") ?? "",
+        faces: [...(boardNode?.querySelectorAll(".desc-board-text .flap-top span") ?? [])].map((face) => face.textContent || "").join(""),
+      };
+    });
+    if (sample.moving) {
+      sawMotion = true;
+      expect(sample.text).toBe(before.text);
+      expect(sample.faces).toBe(before.faces);
+      expect(sample.flipping).toBe(false);
+    } else if (sawMotion && !sample.moving) {
+      const metal = await page.locator('[aria-label="Metal reel"]').getAttribute("aria-valuetext");
+      const landed = (metal ?? "").split(" ").slice(1).join(" ").toUpperCase();
+      if (!landed || sample.text === landed || sample.text !== before.text) {
+        updatedAfterSettle = sample.text === landed || sample.text !== before.text;
+        if (updatedAfterSettle) break;
+      }
+    }
+    await page.waitForTimeout(40);
+  }
+  await pending;
+  expect(sawMotion).toBe(true);
+  expect(updatedAfterSettle).toBe(true);
+}
+
 test("description flaps hold still while a reel is spinning", async ({ page }) => {
   await page.goto("/");
-  const board = page.locator("[data-desc-board]");
-  await board.waitFor();
-  const before = await board.getAttribute("data-desc-text");
+  await page.locator("[data-desc-board]").waitFor();
   const metal = page.getByRole("slider", { name: "Metal reel" });
   await metal.focus();
-  const pending = metal.press("ArrowDown");
-  await page.waitForTimeout(60);
-  expect(await board.getAttribute("data-desc-text")).toBe(before);
-  await pending;
-  await expect.poll(async () => board.getAttribute("data-desc-text")).not.toBe(before);
+  await reelSpinHold(page, () => metal.press("ArrowDown"));
+
+  await seedStack(page, [
+    { id: "line-pall-1", symbol: "XPD", mark: "Pd", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Palladium" },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const pall = page.locator('[data-swipe-id="line-pall-1"]');
+  await swipeEdit(page, pall);
+  await page.getByRole("button", { name: "Edit Palladium" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  await metal.focus();
+  await reelSpinHold(page, () => metal.press("ArrowDown"));
+});
+
+test("description flaps hold still during a reel drag and a handle pull", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.locator("[data-desc-board]").waitFor();
+  const reel = page.locator('[data-testid="reel-metal"]');
+  await reelSpinHold(page, async () => {
+    const box = await reel.boundingBox();
+    if (!box) throw new Error("missing metal reel");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.45);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.45 - 130, { steps: 8 });
+    await page.mouse.up();
+  });
+  await page.goto("/");
+  await page.locator(".brass-shutter").waitFor();
+  const opener = page.locator(".pull-ball");
+  await opener.scrollIntoViewIfNeeded();
+  const openBox = await opener.boundingBox();
+  if (!openBox) throw new Error("missing pull ball");
+  await page.mouse.move(openBox.x + openBox.width / 2, openBox.y + openBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(openBox.x + openBox.width / 2, openBox.y + openBox.height / 2 + 260, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator(".brass-shutter")).toHaveAttribute("data-shutter", "open", { timeout: 8000 });
+  await settledDescription(page);
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await reelSpinHold(page, async () => {
+    const box = await ball.boundingBox();
+    if (!box) throw new Error("missing pull ball");
+    const pullPx = Math.min(340, Math.max(220, (page.viewportSize()?.height ?? 915) - (box.y + box.height) - 8));
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + pullPx, { steps: 14 });
+    await page.mouse.up();
+  });
 });
