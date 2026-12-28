@@ -1341,3 +1341,120 @@ test("SAVE handle pull spins the reels before releasing the saved card", async (
   expect(saved[0].weightLabel).toBeTruthy();
   expect(before).toBeTruthy();
 });
+
+type TravelSample = {
+  phase: string;
+  windowZ: number;
+  slotZ: number;
+  opacity: number;
+  overlap: boolean;
+  cardInFront: boolean;
+  headerOnTop: boolean;
+  cardTop: number;
+  wellTop: number;
+  wellBottom: number;
+};
+
+async function startTravelRecorder(page: Page) {
+  await page.evaluate(() => {
+    const host = window as unknown as { __travelSamples: TravelSample[]; __travelStop?: boolean };
+    host.__travelSamples = [];
+    host.__travelStop = false;
+    const read = (): TravelSample | null => {
+      const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+      const feed = document.querySelector(".stack-swipe.is-feed");
+      const windowNode = feed?.querySelector(".stack-swipe-window");
+      const slot = feed?.querySelector(".mock-slot") ?? document.querySelector(".stack-swipe.is-wait-well .mock-slot");
+      const head = document.querySelector(".split-stack-head");
+      if (!(windowNode instanceof HTMLElement) || !(slot instanceof HTMLElement) || !(head instanceof HTMLElement)) return null;
+      const face = feed?.querySelector(".stack-card") ?? windowNode;
+      const card = face.getBoundingClientRect();
+      const well = slot.getBoundingClientRect();
+      const header = head.getBoundingClientRect();
+      const left = Math.max(card.left, well.left);
+      const right = Math.min(card.right, well.right);
+      const top = Math.max(card.top, well.top);
+      const bottom = Math.min(card.bottom, well.bottom);
+      const x = (left + right) / 2;
+      const y = (top + bottom) / 2;
+      const previousPointer = slot.style.pointerEvents;
+      slot.style.pointerEvents = "auto";
+      const hit = document.elementFromPoint(x, y);
+      slot.style.pointerEvents = previousPointer;
+      const headerHit = document.elementFromPoint(header.left + header.width / 2, header.top + header.height / 2);
+      const cardOpacity = face instanceof HTMLElement ? Number(getComputedStyle(face).opacity) : 0;
+      return {
+        phase,
+        windowZ: Number(getComputedStyle(windowNode).zIndex),
+        slotZ: Number(getComputedStyle(slot).zIndex),
+        opacity: Math.min(Number(getComputedStyle(windowNode).opacity), cardOpacity),
+        overlap: right - left > 8 && bottom - top > 8,
+        cardInFront: Boolean(hit && windowNode.contains(hit)),
+        headerOnTop: Boolean(headerHit && head.contains(headerHit)),
+        cardTop: card.top,
+        wellTop: well.top,
+        wellBottom: well.bottom,
+      };
+    };
+    const tick = () => {
+      if (host.__travelStop) return;
+      const sample = read();
+      if (sample) host.__travelSamples.push(sample);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+async function stopTravelRecorder(page: Page) {
+  return page.evaluate(() => {
+    const host = window as unknown as { __travelSamples: TravelSample[]; __travelStop?: boolean };
+    host.__travelStop = true;
+    return host.__travelSamples ?? [];
+  });
+}
+
+function midTravel(samples: TravelSample[], phase: string) {
+  const moving = samples.filter((sample) => sample.phase === phase && sample.overlap && sample.cardTop < sample.wellTop - 8);
+  moving.sort((a, b) => Math.abs(a.cardTop - (a.wellTop - 30)) - Math.abs(b.cardTop - (b.wellTop - 30)));
+  return moving[0] ?? null;
+}
+
+test("tuck and save keep the sliding card in front of the crystal well", async ({ page }) => {
+  test.setTimeout(120000);
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await startTravelRecorder(page);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  const tuckFrames = await stopTravelRecorder(page);
+  const tuck = midTravel(tuckFrames, "tuck");
+  expect(tuck).not.toBeNull();
+  expect(tuck!.phase).toBe("tuck");
+  expect(tuck!.windowZ).toBeGreaterThan(tuck!.slotZ);
+  expect(tuck!.opacity).toBeGreaterThanOrEqual(0.9);
+  expect(tuck!.overlap).toBe(true);
+  expect(tuck!.cardInFront).toBe(true);
+  expect(tuck!.headerOnTop).toBe(true);
+  expect(tuck!.cardTop).toBeLessThan(tuck!.wellTop + 8);
+  expect(tuck!.cardTop).toBeGreaterThan(tuck!.wellTop - 80);
+
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await startTravelRecorder(page);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  const saving = midTravel(await stopTravelRecorder(page), "saving");
+  expect(saving).not.toBeNull();
+  expect(saving!.phase).toBe("saving");
+  expect(saving!.windowZ).toBeGreaterThan(saving!.slotZ);
+  expect(saving!.opacity).toBeGreaterThanOrEqual(0.9);
+  expect(saving!.overlap).toBe(true);
+  expect(saving!.cardInFront).toBe(true);
+  expect(saving!.headerOnTop).toBe(true);
+});

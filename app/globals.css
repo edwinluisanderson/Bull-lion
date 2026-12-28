@@ -8652,7 +8652,15 @@ html.is-desc-keyboard body {
 
 .split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .stack-swipe-window,
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-window,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-window {
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-dock .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-tuck .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-saving .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-canceling .stack-swipe.is-feed .stack-swipe-window,
+.stack-swipe.is-feed-dock .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-saving .stack-swipe-window,
+.stack-swipe.is-feed-canceling .stack-swipe-window {
   z-index: 20;
 }
 
@@ -8682,11 +8690,25 @@ html.is-desc-keyboard body {
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-tuck .stack-swipe-window,
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
 .stack-swipe.is-feed-tuck .stack-swipe-window,
-.stack-swipe.is-feed-editing .stack-swipe-window,
-.stack-card.is-edit-tucked {
+.stack-swipe.is-feed-editing .stack-swipe-window {
   transform: translateY(calc(var(--face-shift, 0px) - 100% - 36px));
-  opacity: 0.02;
   transition: transform var(--feed-tuck-ms, 1200ms) ease, opacity var(--feed-tuck-ms, 1200ms) ease;
+}
+
+.stack-card.is-edit-tucked {
+  transform: none;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-card.is-edit-tucked {
+  opacity: 1;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
+.stack-swipe.is-feed-editing .stack-swipe-window,
+.split-stack.is-feed-editing .stack-card.is-edit-tucked {
+  opacity: 0.02;
 }
 
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-saving .stack-swipe-window,
@@ -8696,7 +8718,12 @@ html.is-desc-keyboard body {
   transform: translateY(var(--face-shift, 0px)) scale(1);
   box-shadow: none;
   opacity: 1;
-  transition: transform var(--feed-exit-ms, 1500ms) ease, opacity var(--feed-exit-ms, 1500ms) ease;
+  transition: transform var(--feed-exit-ms, 1500ms) ease;
+}
+
+.split-stack.is-feed-saving .stack-swipe.is-feed .stack-card,
+.split-stack.is-feed-canceling .stack-swipe.is-feed .stack-card {
+  opacity: 1;
 }
 
 .stack-swipe.is-feed-tuck .stack-swipe-window,
@@ -8708,6 +8735,15 @@ html.is-desc-keyboard body {
 .split-stack.is-feed-tuck .stack-swipe.is-wait-well .stack-swipe-window,
 .split-stack.is-feed-tuck .stack-swipe.is-wait-well .stack-swipe-face {
   pointer-events: none;
+}
+
+.split-stack.is-feed-tuck .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-feed-tuck .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-feed-saving .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-feed-saving .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-feed-canceling .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-feed-canceling .stack-swipe.is-feed .stack-swipe-face {
+  pointer-events: auto;
 }
 
 .stack-swipe.is-wait-well .stack-swipe-edit,
