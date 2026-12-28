@@ -8,7 +8,7 @@ const STACK = [
   { id: "line-plat-1", symbol: "XPT", mark: "Pt", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Plat 1 oz" },
 ];
 
-async function seedStack(page: Page, lines = STACK) {
+async function seedStack(page: Page, lines: Array<(typeof STACK)[number] & { purity?: number }> = STACK) {
   await page.addInitScript((rows) => {
     localStorage.setItem("bull-lion-stack", JSON.stringify(rows));
   }, lines);
@@ -1735,4 +1735,130 @@ test("SAVE ball sits above the Pack-Ice reel glow", async ({ page }) => {
   expect(hit.glowEvents).toBe("none");
   expect(hit.onBall, JSON.stringify(hit)).toBe(true);
 });
+
+async function setMachineSpeed(page: Page, ms: number) {
+  await page.addInitScript((value) => {
+    localStorage.setItem("bull-lion.edit-speeds.v1", JSON.stringify({ v: 1, values: { climbMs: 425, machineMs: value } }));
+  }, ms);
+}
+
+test("slow machine suck-up travels upward on card #1 and card #2 without a frame-1 snap", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await setMachineSpeed(page, 2200);
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+
+  async function tuckTravel(id: string, editName: string) {
+    const card = page.locator(`[data-swipe-id="${id}"]`);
+    await swipeEdit(page, card);
+    await page.evaluate(() => {
+      const host = window as unknown as { __tuckSamples: { phase: string; top: number; rowsTop: number }[]; __tuckStop?: boolean };
+      host.__tuckSamples = [];
+      host.__tuckStop = false;
+      const read = () => {
+        const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+        const win = document.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+        const rows = document.querySelector(".split-rows");
+        if (!(win instanceof HTMLElement) || !(rows instanceof HTMLElement)) return;
+        host.__tuckSamples.push({ phase, top: win.getBoundingClientRect().top, rowsTop: rows.getBoundingClientRect().top });
+      };
+      const tick = () => {
+        if (host.__tuckStop) return;
+        read();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await card.getByRole("button", { name: editName }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+    const samples = await page.evaluate(() => {
+      const host = window as unknown as { __tuckSamples: { phase: string; top: number; rowsTop: number }[]; __tuckStop?: boolean };
+      host.__tuckStop = true;
+      return host.__tuckSamples;
+    });
+    const tuckMs = await page.locator(".split-stack").evaluate((node) => Number.parseFloat(getComputedStyle(node).getPropertyValue("--feed-tuck-ms")));
+    expect(tuckMs).toBe(2200);
+    const tuck = samples.filter((sample) => sample.phase === "tuck");
+    expect(tuck.length).toBeGreaterThanOrEqual(6);
+    const start = tuck[0]!;
+    const end = tuck[tuck.length - 1]!;
+    expect(start.top - end.top).toBeGreaterThan(40);
+    expect(Math.abs(tuck[1]!.top - start.top)).toBeLessThan(24);
+    for (let index = 1; index < tuck.length; index += 1) {
+      expect(tuck[index]!.top).toBeLessThanOrEqual(tuck[index - 1]!.top + 1.5);
+    }
+    const distinct = new Set(tuck.map((sample) => Math.round(sample.top)));
+    expect(distinct.size).toBeGreaterThanOrEqual(4);
+    if (id !== "line-gold-1") {
+      const tuckRows = tuck.map((sample) => sample.rowsTop);
+      expect(Math.max(...tuckRows) - Math.min(...tuckRows)).toBeLessThan(2);
+    }
+    await page.locator(".stack-swipe.is-feed .stack-swipe-edit, .split-edit-well .stack-swipe-edit").first().click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  }
+
+  await tuckTravel("line-gold-1", "Edit Gold 1 oz");
+  await tuckTravel("line-silver-1", "Edit Silver 1 oz");
+});
+
+test("Edit Mode syncs the Purity dial, restores it on Cancel, and SAVE keeps a new purity", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page, [
+    { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz", purity: 0.75 },
+    { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz", purity: 0.925 },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
+  const restGlow = await page.locator('.mk-unit[data-unit="purity"] .mk-pane').first().evaluate((node) => getComputedStyle(node, "::after").boxShadow);
+  expect(restGlow === "none" || restGlow === "").toBe(true);
+
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "18k");
+  await expect(page.locator("[data-desc-board]")).toHaveAttribute("data-desc-purity", "18K");
+  const editGlow = await page.locator('.mk-unit[data-unit="purity"] .mk-pane').first().evaluate((node) => getComputedStyle(node, "::after").boxShadow);
+  expect(editGlow).toMatch(/125,\s*211,\s*252/);
+  const meltBefore = await page.locator(".melt-figure").innerText();
+
+  const knob = page.getByRole("button", { name: "Purity knob" });
+  await knob.scrollIntoViewIfNeeded();
+  await knob.focus();
+  await knob.press("ArrowDown");
+  await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-purity", "18k");
+  const live = await page.locator(".melt-controls").getAttribute("data-purity");
+  expect(live).toBeTruthy();
+  await expect(page.locator("[data-desc-board]")).toHaveAttribute("data-desc-purity", (live ?? "").toUpperCase());
+  await expect.poll(async () => page.locator(".melt-figure").innerText()).not.toBe(meltBefore);
+
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
+  const canceled = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
+  expect(canceled[0].purity).toBe(0.75);
+
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "18k");
+  await knob.focus();
+  await knob.press("ArrowDown");
+  await expect(page.locator(".melt-controls")).not.toHaveAttribute("data-purity", "18k");
+  const savedLabel = await page.locator(".melt-controls").getAttribute("data-purity");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
+  expect(saved[0].purity).not.toBe(0.75);
+  expect(savedLabel).toBeTruthy();
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", savedLabel ?? "");
+});
+
 

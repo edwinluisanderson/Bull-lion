@@ -8563,6 +8563,22 @@ html[data-shutter-awake="1"] .hp-logo-lids {
     inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
 }
 
+.mk-unit[data-unit="purity"] .mk-pane::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: none;
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .mk-unit[data-unit="purity"] .mk-pane::after {
+  box-shadow:
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
+}
+
 html.is-desc-keyboard,
 html.is-desc-keyboard body {
   padding-bottom: var(--desc-keyboard-slack, 0px);
@@ -8722,7 +8738,7 @@ html.is-desc-keyboard body {
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
 .stack-swipe.is-feed-tuck .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window {
-  transform: translateY(calc(var(--face-shift, 0px) - 100% - 36px));
+  transform: translateY(calc(var(--face-shift, 0px) - 100% - 36px)) scale(1);
   transition: transform var(--feed-tuck-ms, 1200ms) ease, opacity var(--feed-tuck-ms, 1200ms) ease;
 }
 

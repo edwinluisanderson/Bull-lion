@@ -860,17 +860,47 @@ export function StackTable({
           const snapTimer = window.setTimeout(() => setFeedSnap(false), reduced ? 0 : 32);
           feedTimers.current.push(snapTimer);
         }
-        if (phase === "editing") {
-          const scrollTimer = window.setTimeout(() => {
-            if (feedRef.current?.phase !== "editing") return;
-            const ball = document.querySelector(".pull-ball");
-            if (ball instanceof HTMLElement) {
-              const top = ball.getBoundingClientRect().top + window.scrollY;
-              scrollPageTo(Math.max(0, top - 12), reduced ? 0 : 280);
+        if (phase === "tuck") {
+          const settleTuck = (previousTop: number | null, attempt: number) => {
+            const currentFeed = feedRef.current;
+            if (!currentFeed || currentFeed.id !== id || (currentFeed.phase !== "dock" && currentFeed.phase !== "seat")) return;
+            setFeedSnap(false);
+            const stack = boardRef.current;
+            stack?.classList.remove("is-feed-snap");
+            const rows = stack?.querySelector(".split-rows");
+            const docked = stack?.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+            const top = rows instanceof HTMLElement ? rows.getBoundingClientRect().top : 0;
+            if (docked instanceof HTMLElement) void docked.getBoundingClientRect();
+            const lift = stack ? Number.parseFloat(getComputedStyle(stack).getPropertyValue("--dock-lift")) || 8 : 8;
+            const shifted = rows instanceof HTMLElement ? new DOMMatrixReadOnly(getComputedStyle(rows).transform).m42 : -lift;
+            const dockedRows = Math.abs(shifted + lift) < 0.5;
+            const moving = previousTop != null && Math.abs(top - previousTop) > 0.4;
+            if (!reduced && (!dockedRows || moving || previousTop == null) && attempt < 40) {
+              const retry = window.setTimeout(() => settleTuck(top, attempt + 1), 16);
+              feedTimers.current.push(retry);
+              return;
             }
-          }, reduced ? 0 : 1400);
-          feedTimers.current.push(scrollTimer);
+            publishFeed({ ...currentFeed, phase: "tuck" });
+            const editTimer = window.setTimeout(() => {
+              const editingFeed = feedRef.current;
+              if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+              publishFeed({ ...editingFeed, phase: "editing" });
+              const scrollTimer = window.setTimeout(() => {
+                if (feedRef.current?.phase !== "editing") return;
+                const ball = document.querySelector(".pull-ball");
+                if (ball instanceof HTMLElement) {
+                  const ballTop = ball.getBoundingClientRect().top + window.scrollY;
+                  scrollPageTo(Math.max(0, ballTop - 12), reduced ? 0 : 280);
+                }
+              }, reduced ? 0 : 1400);
+              feedTimers.current.push(scrollTimer);
+            }, reduced ? 0 : timing.tuck);
+            feedTimers.current.push(editTimer);
+          };
+          settleTuck(null, 0);
+          return;
         }
+        if (phase === "editing") return;
         publishFeed({ ...current, phase });
       }, wait);
       feedTimers.current.push(timer);
@@ -894,6 +924,7 @@ export function StackTable({
       finishFeed();
       return;
     }
+    document.documentElement.dataset.editExit = "cancel";
     publishFeed({ ...current, phase: "canceling" });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timing = editFeedTiming(current.fromIndex);
@@ -919,6 +950,7 @@ export function StackTable({
     phaseRef.current = { ...phaseRef.current, lines: next };
     setLines(next);
     clearFeedTimers();
+    document.documentElement.dataset.editExit = "save";
     publishFeed({ ...current, phase: "saving" });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timing = editFeedTiming(current.fromIndex);
@@ -1476,7 +1508,7 @@ export function StackTable({
         </button>
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
-      {feed && feed.fromIndex > 0 && (feed.phase === "tuck" || feed.phase === "editing") ? (
+      {feed && feed.fromIndex > 0 && (feed.phase === "dock" || feed.phase === "tuck" || feed.phase === "editing") ? (
         <div className="split-edit-well is-wait-well is-edit is-edit-mode qz-on qz-lit" data-base-well="crystal">
           <span className="mock-plate" aria-hidden="true" />
           <span className="mock-slot" data-base-well="crystal">

@@ -67,7 +67,7 @@ import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
-import { finePurityStop, purityAfterMetalLand, purityLabel } from "@/lib/purity-haggle";
+import { finePurityStop, linePurityFactor, purityAfterMetalLand, purityLabel } from "@/lib/purity-haggle";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -140,6 +140,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const landedMetalRef = useRef<string | null>(metal?.symbol ?? null);
   const metalIndexRef = useRef(metalIndex);
   const purityRef = useRef(purity);
+  const restingPurityRef = useRef<number | null>(null);
+  const editPurityRef = useRef<number | null>(null);
+  const editSymbolRef = useRef<string | null>(null);
   const listedWeight = WEIGHTS[weightIndex] ?? WEIGHTS[DEFAULT_WEIGHT_INDEX];
   const customFace = customGrams == null ? null : weightStretchLabel(customGrams);
   const weight =
@@ -216,7 +219,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     if (!symbol) return;
     const previous = landedMetalRef.current;
     landedMetalRef.current = symbol;
-    const nextPurity = purityAfterMetalLand(previous, symbol, purityRef.current);
+    const editingCard = editSymbolRef.current != null && symbol === editSymbolRef.current && editPurityRef.current != null;
+    const nextPurity = editingCard ? editPurityRef.current! : purityAfterMetalLand(previous, symbol, purityRef.current);
     if (nextPurity !== purityRef.current) {
       purityRef.current = nextPurity;
       setPurity(nextPurity);
@@ -416,13 +420,21 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
 
   useEffect(() => {
     const onSession = (event: Event) => {
-      const detail = (event as CustomEvent<{ phase: EditFeedPhase; line?: { symbol: string; grams: number; qty: number; description: string } | null } | null>).detail;
+      const detail = (event as CustomEvent<{ phase: EditFeedPhase; line?: { symbol: string; grams: number; qty: number; description: string; purity?: number } | null } | null>).detail;
       if (!detail) {
         setEditPhase("idle");
         setHeldWeightStop(null);
         setHeldCountStop(null);
         setCustomGrams(null);
         setCustomPieces(null);
+        if (document.documentElement.dataset.editExit === "cancel" && restingPurityRef.current != null) {
+          purityRef.current = restingPurityRef.current;
+          setPurity(restingPurityRef.current);
+        }
+        restingPurityRef.current = null;
+        editPurityRef.current = null;
+        editSymbolRef.current = null;
+        delete document.documentElement.dataset.editExit;
         const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
         const next = openDescDraft(name);
         descDraftRef.current = next;
@@ -451,6 +463,12 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           setCustomPieces(null);
           setHeldCountStop(null);
         }
+        if (restingPurityRef.current == null) restingPurityRef.current = purityRef.current;
+        const cardPurity = linePurityFactor({ symbol: detail.line.symbol, purity: detail.line.purity });
+        editSymbolRef.current = detail.line.symbol;
+        editPurityRef.current = cardPurity;
+        purityRef.current = cardPurity;
+        setPurity(cardPurity);
         setReverseToken((token) => token + 1);
         const metalName = bookRef.current.metals[metalAt]?.name ?? "Gold";
         const weightLabel = WEIGHTS[weightAt]?.face ?? weightStretchLabel(detail.line.grams).mark;
@@ -523,6 +541,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               haggle={haggle}
               onPurity={(factor) => {
                 purityRef.current = factor;
+                if (editPurityRef.current != null) editPurityRef.current = factor;
                 setPurity(factor);
               }}
               onHaggle={setHaggle}
