@@ -62,36 +62,35 @@ export const EDIT_FEED_MS: Record<Exclude<EditFeedPhase, "idle" | "editing">, nu
   canceling: 720,
 };
 
-/** Base climb for Card #1, plus this many ms for each card the edited row must pass. */
-export const EDIT_CLIMB_BASE_MS = 520;
-export const EDIT_CLIMB_PER_CARD_MS = 240;
-export const EDIT_CLIMB_CAP_MS = 1700;
+/** Steady climb: each slot the lifted flop board passes takes this long. */
+export const EDIT_CLIMB_BASE_MS = 0;
+export const EDIT_CLIMB_PER_CARD_MS = 425;
+export const EDIT_CLIMB_CAP_MS = 4250;
+export const EDIT_BUMP_MS = 180;
 
 export type EditFeedTiming = Record<Exclude<EditFeedPhase, "idle" | "editing">, number> & {
   climb: number;
 };
 
-/** Constant physical climb speed: deeper cards take longer, capped for huge stacks. */
+/** Constant physical climb speed: deeper cards take longer, one slot at a time. */
 export function editClimbMs(fromIndex: number): number {
   const passed = Math.max(0, Math.floor(fromIndex));
-  return Math.min(EDIT_CLIMB_CAP_MS, EDIT_CLIMB_BASE_MS + passed * EDIT_CLIMB_PER_CARD_MS);
+  return Math.min(EDIT_CLIMB_CAP_MS, passed * EDIT_CLIMB_PER_CARD_MS);
 }
 
 export function editFeedTiming(fromIndex: number): EditFeedTiming {
   const climb = editClimbMs(fromIndex);
-  const shuffle = fromIndex > 0 ? Math.round(climb * 0.33) : 0;
-  const drift = fromIndex > 0 ? Math.round(climb * 0.34) : Math.round(climb * 0.55);
-  const dock = Math.max(160, climb - drift - shuffle);
+  const drift = fromIndex > 0 ? climb : Math.round(EDIT_FEED_MS.pop * 0.7);
   return {
     pop: EDIT_FEED_MS.pop,
     drift,
-    shuffle,
-    dock,
+    shuffle: 0,
+    dock: EDIT_FEED_MS.dock,
     seat: EDIT_FEED_MS.seat,
     tuck: EDIT_FEED_MS.tuck,
     saving: EDIT_FEED_MS.saving,
     canceling: EDIT_FEED_MS.canceling,
-    climb: drift + shuffle + dock,
+    climb,
   };
 }
 
@@ -160,10 +159,8 @@ export function layoutDescBoard(
 }
 
 export function feedPlan(fromIndex: number): EditFeedPhase[] {
-  const phases: EditFeedPhase[] = ["pop", "drift"];
-  if (fromIndex > 0) phases.push("shuffle");
-  phases.push("dock", "seat", "tuck", "editing");
-  return phases;
+  if (fromIndex <= 0) return ["pop", "drift", "dock", "tuck", "editing"];
+  return ["pop", "drift", "seat", "dock", "tuck", "editing"];
 }
 
 /** Original-slot quill stays visible until the neighbor above covers that well. */
@@ -180,7 +177,7 @@ export function neighborCoversOriginal(fromIndex: number, phase: EditFeedPhase):
 }
 
 export function chainsDocked(phase: EditFeedPhase): boolean {
-  return phase === "seat" || phase === "tuck" || phase === "editing";
+  return phase === "dock" || phase === "tuck" || phase === "editing" || phase === "saving" || phase === "canceling";
 }
 
 export function cardTucked(phase: EditFeedPhase): boolean {

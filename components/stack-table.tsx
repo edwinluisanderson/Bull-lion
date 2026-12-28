@@ -166,6 +166,8 @@ export function StackTable({
   const [feed, setFeed] = useState<EditSession | null>(null);
   const [feedGeom, setFeedGeom] = useState({ rise: 0, pitch: 80, dockLift: 8 });
   const [feedMs, setFeedMs] = useState<EditFeedTiming>(() => editFeedTiming(0));
+  const [feedPassed, setFeedPassed] = useState(0);
+  const [feedSnap, setFeedSnap] = useState(false);
   const feedRef = useRef<EditSession | null>(null);
   const feedTimers = useRef<number[]>([]);
   const descTextRef = useRef(descText);
@@ -806,12 +808,28 @@ export function StackTable({
     setFeedMs(timing);
     const plan = feedPlan(fromIndex).filter((phase) => phase !== "pop");
     let wait = reduced ? 0 : timing.pop;
+    setFeedPassed(0);
+    setFeedSnap(false);
+    if (fromIndex > 0 && !reduced) {
+      for (let step = 0; step < fromIndex; step += 1) {
+        const bumpAt = timing.pop + Math.round((step + 0.5) * (timing.climb / fromIndex));
+        const bumpTimer = window.setTimeout(() => {
+          if (feedRef.current?.id !== id) return;
+          setFeedPassed(step + 1);
+        }, bumpAt);
+        feedTimers.current.push(bumpTimer);
+      }
+    } else if (fromIndex > 0) {
+      setFeedPassed(fromIndex);
+    }
     for (const phase of plan) {
       const timer = window.setTimeout(() => {
         const current = feedRef.current;
         if (!current || current.id !== id) return;
         if (phase === "seat") {
           playSeatClick();
+          setFeedSnap(true);
+          setFeedPassed(current.fromIndex);
           if (current.fromIndex > 0) {
             setLines((rows) => {
               const at = rows.findIndex((line) => line.id === id);
@@ -823,6 +841,8 @@ export function StackTable({
               return next;
             });
           }
+          const snapTimer = window.setTimeout(() => setFeedSnap(false), reduced ? 0 : 32);
+          feedTimers.current.push(snapTimer);
         }
         if (phase === "editing") {
           const scrollTimer = window.setTimeout(() => {
@@ -845,6 +865,8 @@ export function StackTable({
   function finishFeed() {
     clearFeedTimers();
     stopPeacefulMusic();
+    setFeedPassed(0);
+    setFeedSnap(false);
     publishFeed(null);
   }
 
@@ -1377,7 +1399,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms` }} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
@@ -1529,7 +1551,11 @@ export function StackTable({
               locked={deleteRowLocked(shift !== null, blank, cover?.id ?? null, line?.id ?? null)}
               canReorder={line != null && shift == null && cover == null && reorder == null && (feed == null || feed.id !== line.id || feed.phase === "canceling" || feed.phase === "saving")}
               reordering={reorder != null}
-              reorderShift={neighborShift}
+              reorderShift={
+                feed && line && line.id !== feed.id && feed.fromIndex > 0 && index >= feed.fromIndex - feedPassed && index < feed.fromIndex && feed.phase !== "seat" && feed.phase !== "dock" && feed.phase !== "tuck" && feed.phase !== "editing" && feed.phase !== "saving" && feed.phase !== "canceling"
+                  ? feedGeom.pitch
+                  : neighborShift
+              }
               reorderRole={moving == null ? (holeCard ? "hole" : "idle") : moving.settling ? "settling" : "lifted"}
               reorderDrag={moving == null ? 0 : moving.dragY}
               reorderDragX={moving == null ? 0 : moving.dragX}
@@ -1544,11 +1570,9 @@ export function StackTable({
               waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
               feedShift={0}
               faceShift={
-                feed && line && line.id === feed.id && feed.fromIndex > 0 && index > 0 && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock" || feed.phase === "seat")
+                feed && line && line.id === feed.id && feed.fromIndex > 0 && index > 0 && (feed.phase === "drift" || feed.phase === "shuffle")
                   ? feedGeom.rise
-                  : feed && line && line.id !== feed.id && feed.fromIndex > 0 && index < feed.fromIndex && (feed.phase === "drift" || feed.phase === "shuffle" || feed.phase === "dock" || feed.phase === "seat")
-                    ? feedGeom.pitch
-                    : 0
+                  : 0
               }
               onBeginEdit={beginEdit}
               onCancelEdit={() => cancelEdit()}

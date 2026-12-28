@@ -41,11 +41,11 @@ const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.ur
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
 
-test("v8.17 preview badge uses round 15", () => {
+test("v8.17 preview badge uses round 16", () => {
   assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 15);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-15");
-  assert.equal(appVersionBadge("preview"), "v8.17-15");
+  assert.equal(PREVIEW_ROUND, 16);
+  assert.equal(APP_PREVIEW_VERSION, "v8.17-16");
+  assert.equal(appVersionBadge("preview"), "v8.17-16");
   assert.equal(appVersionBadge("production"), "v8.17");
   assert.equal(appVersionBadge(""), "v8.17");
 });
@@ -96,16 +96,17 @@ test("autofill follows the reels until the user types custom text", () => {
 });
 
 test("reverse-feed keeps the original quill visible until the neighbor covers it", () => {
-  assert.deepEqual(feedPlan(0), ["pop", "drift", "dock", "seat", "tuck", "editing"]);
-  assert.deepEqual(feedPlan(2), ["pop", "drift", "shuffle", "dock", "seat", "tuck", "editing"]);
+  assert.deepEqual(feedPlan(0), ["pop", "drift", "dock", "tuck", "editing"]);
+  assert.deepEqual(feedPlan(2), ["pop", "drift", "seat", "dock", "tuck", "editing"]);
   assert.equal(quillHeldUntilCovered(2, "pop"), true);
   assert.equal(quillHeldUntilCovered(2, "drift"), true);
   assert.equal(quillHeldUntilCovered(2, "shuffle"), false);
   assert.equal(neighborCoversOriginal(2, "shuffle"), true);
   assert.equal(quillHeldUntilCovered(0, "editing"), true);
-  assert.equal(chainsDocked("dock"), false);
-  assert.equal(chainsDocked("seat"), true);
+  assert.equal(chainsDocked("dock"), true);
+  assert.equal(chainsDocked("seat"), false);
   assert.equal(chainsDocked("editing"), true);
+  assert.equal(chainsDocked("canceling"), true);
   assert.match(card, /is-quill-held/);
   assert.match(card, /playRewindSound/);
   assert.match(card, /startPeacefulMusic/);
@@ -122,7 +123,7 @@ test("Pack-Ice Edit Mode lights the reels, trough, waiting well, and SAVE ball",
   assert.equal(PACK_ICE_DARK, "#154566");
   assert.equal(SAVE_WORD, "SAVE");
   assert.equal(SAVE_WORD_SPHERE, 0.81);
-  assert.match(css, /\.cabinet\[data-edit-phase\]:not\(\[data-edit-phase="idle"\]\) \.window-frame/);
+  assert.equal(css.includes('.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .window-frame'), false);
   assert.match(css, /\.cabinet\[data-edit-phase\]:not\(\[data-edit-phase="idle"\]\) \.desc-board-trough/);
   assert.match(css, /\.pull-ball\.is-save/);
   assert.match(css, /var\(--pack-ice\)/);
@@ -216,10 +217,10 @@ test("locked gold ends size the editable middle and drop the fineness dot", () =
 });
 
 test("edit climb duration scales with cards passed and stays capped", () => {
-  assert.equal(editClimbMs(0), 520);
-  assert.equal(editClimbMs(1), 760);
-  assert.equal(editClimbMs(3), 1240);
-  assert.equal(editClimbMs(20), 1700);
+  assert.equal(editClimbMs(0), 0);
+  assert.equal(editClimbMs(1), 425);
+  assert.equal(editClimbMs(3), 1275);
+  assert.equal(editClimbMs(20), 4250);
   const near = editFeedTiming(1);
   const deep = editFeedTiming(4);
   assert.ok(near.pop >= 380 && near.pop <= 420);
@@ -227,9 +228,10 @@ test("edit climb duration scales with cards passed and stays capped", () => {
   assert.ok(near.saving >= 680 && near.saving <= 750);
   assert.ok(near.canceling >= 680 && near.canceling <= 750);
   assert.ok(deep.climb > near.climb);
-  assert.equal(near.climb, near.drift + near.shuffle + near.dock);
+  assert.equal(near.climb, near.drift);
   assert.ok(Math.abs(deep.climb - editClimbMs(4)) <= 2);
   assert.match(table, /editFeedTiming\(fromIndex\)/);
   assert.match(css, /--feed-climb-ms/);
-  assert.match(css, /var\(--feed-climb-ms, 520ms\)/);
+  assert.match(css, /var\(--feed-climb-ms, 425ms\) linear/);
+  assert.equal(css.includes("transition: transform 80ms ease, box-shadow 80ms ease, filter 80ms ease"), false);
 });

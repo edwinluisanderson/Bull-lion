@@ -585,8 +585,8 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
     if (!(card instanceof HTMLElement) || !(gold instanceof HTMLElement) || !(win instanceof HTMLElement)) return null;
     return {
       shadow: getComputedStyle(win).boxShadow,
-      z: Number(getComputedStyle(card).zIndex),
-      goldZ: Number(getComputedStyle(gold).zIndex) || 0,
+      z: Number(getComputedStyle(win).zIndex),
+      goldZ: Number(getComputedStyle(gold.querySelector(".stack-swipe-window")).zIndex) || 0,
       goldOpacity: getComputedStyle(gold).opacity,
       goldVisible: gold.getBoundingClientRect().height > 40 && (gold.textContent || "").includes("Gold"),
     };
@@ -783,8 +783,55 @@ test("deeper cards take longer to climb than card #2", async ({ page }) => {
 
   const near = await climbMs("line-silver-1", "Edit Silver 1 oz");
   const deep = await climbMs("line-pall-1", "Edit Pall 1 oz");
-  expect(near).toBeGreaterThan(1400);
-  expect(deep).toBeGreaterThan(near + 200);
+  expect(near).toBeGreaterThan(900);
+  expect(deep).toBeGreaterThan(near + 400);
+});
+
+test("slot #4 climb glides one slot at a time and keeps passed cards readable", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page, [
+    { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+    { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz" },
+    { id: "line-plat-1", symbol: "XPT", mark: "Pt", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Plat 1 oz" },
+    { id: "line-pall-1", symbol: "XPD", mark: "Pd", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Pall 1 oz" },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(3).waitFor();
+  const pall = page.locator('[data-swipe-id="line-pall-1"]');
+  await swipeEdit(page, pall);
+  await pall.getByRole("button", { name: "Edit Pall 1 oz" }).click();
+  const samples: { t: number; pallTop: number; readable: number; brass: string }[] = [];
+  const started = Date.now();
+  while (Date.now() - started < 1600) {
+    const sample = await page.evaluate(() => {
+      const face = (id: string) => {
+        const card = document.querySelector(`[data-swipe-id="${id}"]`);
+        const win = card?.querySelector(".stack-swipe-window");
+        const text = (win?.textContent || "").replace(/\s+/g, "");
+        return { top: win instanceof HTMLElement ? win.getBoundingClientRect().top : 0, text };
+      };
+      const frame = document.querySelector(".window-frame");
+      return {
+        pallTop: face("line-pall-1").top,
+        readable: ["line-gold-1", "line-silver-1", "line-plat-1", "line-pall-1"].filter((id) => face(id).text.length > 2).length,
+        brass: frame instanceof HTMLElement ? getComputedStyle(frame).boxShadow : "",
+      };
+    });
+    samples.push({ t: Date.now() - started, ...sample });
+    await page.waitForTimeout(120);
+  }
+  expect(samples.some((sample) => sample.readable === 4)).toBe(true);
+  expect(samples.every((sample) => sample.readable >= 3)).toBe(true);
+  const early = samples.find((sample) => sample.t >= 200 && sample.t <= 450);
+  const mid = samples.find((sample) => sample.t >= 700 && sample.t <= 1000);
+  expect(early && mid ? early.pallTop - mid.pallTop : 0).toBeGreaterThan(20);
+  expect(samples.every((sample) => !/110,\s*187,\s*232|pack-ice|6ebbe8/i.test(sample.brass))).toBe(true);
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 8000 });
+  const seated = await page.locator('[data-swipe-id="line-pall-1"] .stack-swipe-window').evaluate((node) => node.getBoundingClientRect().top);
+  expect(seated).toBeGreaterThan(0);
+  await page.locator(".split-edit-well.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 8000 });
+  await expect(page.locator(".stack-swipe").first()).toHaveAttribute("data-swipe-id", "line-pall-1");
 });
 
 test("locked gold ends leave nine editable flaps for 1 oz and 24K", async ({ page }) => {
