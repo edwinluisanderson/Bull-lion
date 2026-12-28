@@ -356,7 +356,7 @@ export function HeaderNameplate() {
   }, []);
 
   function toggleSettings() {
-    if (settingsBusy.current) return;
+    if (settingsBusy.current && !settingsOpenRef.current) return;
     if (infoOpen) return;
     settingsBusy.current = true;
     const reduce = prefersReducedMotion();
