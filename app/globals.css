@@ -8513,7 +8513,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
     rgba(72, 159, 212, 0.5) 96%,
     rgba(72, 159, 212, 0) 100%);
 }
-.settings-tray.is-docked::before {
+.settings-tray.is-settled::before {
   opacity: 1;
 }
 .settings-tray-body {
@@ -9018,7 +9018,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 .settings-delete-open {
   position: absolute;
   left: -0.39px;
-  top: -78px;
+  top: -15.41px;
   width: 108.80px;
   height: 133.53px;
   z-index: 6;
@@ -9037,7 +9037,7 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   height: 100%;
   display: block;
   object-fit: fill;
-    opacity: 0.55;
+    opacity: 1;
   filter: drop-shadow(0 1.8px 2px rgba(0, 0, 0, 0.72));
 }
 .settings-delete-open .delete-open-glow {
@@ -9210,7 +9210,7 @@ html[data-zoom="1"] {
   }
   .settings-delete-open {
     left: 0.16px;
-    top: -64px;
+    top: -14.50px;
     width: 83.69px;
     height: 102.11px;
   }

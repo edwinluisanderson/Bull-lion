@@ -132,6 +132,8 @@ export function HeaderNameplate() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** The tray has finished the 350ms slide and notched into the gear coin. */
   const [settingsDocked, setSettingsDocked] = useState(false);
+  /** True only after the tray slide finishes, so the gear-notch glow stays off during the slide. */
+  const [settingsSettled, setSettingsSettled] = useState(false);
   /** Stays through the underglow fade so the rim and the glow leave together. */
   const [settingsRaised, setSettingsRaised] = useState(false);
   const [gearPin, setGearPin] = useState<{ left: number; top: number; size: number } | null>(null);
@@ -345,6 +347,7 @@ export function HeaderNameplate() {
       setSettingsOpen(true);
       if (reduce) {
         setSettingsDocked(true);
+        setSettingsSettled(true);
         setInfoStowed(true);
         settingsBusy.current = false;
         return;
@@ -353,6 +356,7 @@ export function HeaderNameplate() {
         setSettingsDocked(true);
         afterPlateSlide(settingsRef.current, () => {
           if (!settingsOpenRef.current) return;
+          setSettingsSettled(true);
           setInfoStowed(true);
           settingsBusy.current = false;
         });
@@ -360,6 +364,7 @@ export function HeaderNameplate() {
       return;
     }
     settingsOpenRef.current = false;
+    setSettingsSettled(false);
     setInfoStowed(false);
     if (reduce) {
       setSettingsDocked(false);
@@ -669,7 +674,7 @@ export function HeaderNameplate() {
         <span className="rivet" data-corner="br" />
       </div>
       {settingsOpen ? (
-        <SettingsTray id={settingsId} docked={settingsDocked} plateRef={settingsRef} onClose={closeSettingsTray} />
+        <SettingsTray id={settingsId} docked={settingsDocked} settled={settingsSettled} plateRef={settingsRef} onClose={closeSettingsTray} />
       ) : null}
     </div>
   );

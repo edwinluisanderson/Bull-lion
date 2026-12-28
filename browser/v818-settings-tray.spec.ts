@@ -473,23 +473,26 @@ test("lifted DELETE ALL cover closes on a real mouse tap at 412px", async ({ pag
       bezel: bezel.getBoundingClientRect().width,
     };
   });
-  expect(clearance?.gap ?? 99, "open glass overlaps the DELETE ALL tag").toBeLessThan(0);
+  expect(clearance?.gap ?? -99, "open assembly stays aligned under the DELETE ALL tag").toBeGreaterThan(-8);
   expect(clearance?.height ?? 0, "open cover tap target height").toBeGreaterThanOrEqual(26);
-  const dome = await page.evaluate(() => {
-    const cover = document.querySelector(".settings-delete-open.is-open");
+  const aligned = await page.evaluate(() => {
+    const open = document.querySelector(".settings-delete-open.is-open");
+    const bezel = document.querySelector(".settings-delete-bezel");
     const button = document.querySelector(".settings-delete");
-    const tag = document.querySelector(".settings-row-4 .settings-action:last-child .settings-nameplate");
-    if (!(cover instanceof HTMLElement) || !(button instanceof HTMLElement) || !(tag instanceof HTMLElement)) return null;
-    const coverBox = cover.getBoundingClientRect();
+    const img = document.querySelector(".settings-delete-open img");
+    if (!(open instanceof HTMLElement) || !(bezel instanceof HTMLElement) || !(button instanceof HTMLElement) || !(img instanceof HTMLElement)) return null;
+    const openBox = open.getBoundingClientRect();
+    const bezelBox = bezel.getBoundingClientRect();
     const buttonBox = button.getBoundingClientRect();
-    const tagBox = tag.getBoundingClientRect();
     return {
-      belowTag: coverBox.top - tagBox.bottom,
-      aboveButton: buttonBox.top - coverBox.bottom,
+      opacity: getComputedStyle(img).opacity,
+      bezelShift: Math.abs((openBox.top + openBox.height * 0.62) - (bezelBox.top + bezelBox.height / 2)),
+      buttonBelow: buttonBox.bottom - openBox.bottom,
     };
   });
-  expect(dome?.belowTag ?? 99, "flipped glass covers the lower DELETE ALL tag").toBeLessThan(0);
-  expect(dome?.aboveButton ?? -1).toBeGreaterThan(-40);
+  expect(aligned?.opacity).toBe("1");
+  expect(aligned?.bezelShift ?? 99, "open brass ring locks onto the closed bezel").toBeLessThan(18);
+  expect(aligned?.buttonBelow ?? 99, "no floating red circle below the open assembly").toBeLessThan(8);
   const openArt = await page.evaluate(async () => {
     const unlit = document.querySelector(".settings-delete-open img");
     const glow = document.querySelector(".settings-delete-open .delete-open-glow");

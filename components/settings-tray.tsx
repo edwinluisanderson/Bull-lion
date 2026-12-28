@@ -134,11 +134,13 @@ function currencyFace(code: DisplayCurrency): string {
 export function SettingsTray({
   id,
   docked,
+  settled,
   plateRef,
   onClose,
 }: {
   id: string;
   docked: boolean;
+  settled: boolean;
   plateRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
 }) {
@@ -514,7 +516,7 @@ export function SettingsTray({
     <div
       ref={plateRef}
       id={id}
-      className={`settings-tray${docked ? " is-docked" : ""}`}
+      className={`settings-tray${docked ? " is-docked" : ""}${settled ? " is-settled" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
