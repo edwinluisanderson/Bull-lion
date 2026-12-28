@@ -1861,4 +1861,64 @@ test("Edit Mode syncs the Purity dial, restores it on Cancel, and SAVE keeps a n
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", savedLabel ?? "");
 });
 
+test("cross-metal Cancel keeps the Purity dial, description, and melt on the same purity", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page, [
+    { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz", purity: 1 },
+    { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz", purity: 0.925 },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const purity = page.getByRole("button", { name: "Purity knob" });
+  await purity.focus();
+  await purity.press("ArrowDown");
+  await purity.press("ArrowDown");
+  await purity.press("ArrowDown");
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "14k");
+
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", ".925");
+  await page.locator(".split-edit-well.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+
+  await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", ".999");
+  await expect(page.locator("[data-desc-board]")).toHaveAttribute("data-desc-purity", "999");
+  const matched = await page.evaluate(() => {
+    const controls = document.querySelector(".melt-controls");
+    const board = document.querySelector("[data-desc-board]");
+    const faces = [...(board?.querySelectorAll('[data-locked="purity"] .flap-top span') ?? [])].map((node) => node.textContent || "").join("");
+    return {
+      dial: controls?.getAttribute("data-purity") ?? "",
+      board: board?.getAttribute("data-desc-purity") ?? "",
+      faces,
+      melt: document.querySelector(".melt-wheels")?.getAttribute("data-value") ?? "",
+    };
+  });
+  expect(matched.dial).toBe(".999");
+  expect(matched.board).toBe("999");
+  expect(matched.faces).toBe("999");
+  expect(matched.board).not.toBe("400");
+  const prices = await page.evaluate(async () => {
+    const response = await fetch("/api/prices", { cache: "no-store" });
+    return response.json();
+  });
+  const silverPrice = prices.metals.find((metal: { symbol: string; usdPerTroyOz: number }) => metal.symbol === "XAG")?.usdPerTroyOz;
+  expect(silverPrice).toBeGreaterThan(0);
+  const expectedMelt = silverPrice * 1;
+  const shownMelt = Number(matched.melt.replace(/[^0-9.]/g, ""));
+  expect(shownMelt, matched.melt).toBeGreaterThan(0);
+  expect(Math.abs(shownMelt - expectedMelt), `${matched.melt} vs ${expectedMelt}`).toBeLessThan(1);
+
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
+  const silverCard = stored.find((line: { id: string }) => line.id === "line-silver-1");
+  expect(silverCard.purity).toBe(0.925);
+  const restGlow = await page.locator('.mk-unit[data-unit="purity"] .mk-pane').first().evaluate((node) => getComputedStyle(node, "::after").boxShadow);
+  expect(restGlow === "none" || restGlow === "").toBe(true);
+});
+
+
 

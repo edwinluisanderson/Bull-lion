@@ -143,6 +143,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const restingPurityRef = useRef<number | null>(null);
   const editPurityRef = useRef<number | null>(null);
   const editSymbolRef = useRef<string | null>(null);
+  const cancelPurityByMetalRef = useRef<Record<string, number> | null>(null);
   const listedWeight = WEIGHTS[weightIndex] ?? WEIGHTS[DEFAULT_WEIGHT_INDEX];
   const customFace = customGrams == null ? null : weightStretchLabel(customGrams);
   const weight =
@@ -220,7 +221,12 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     const previous = landedMetalRef.current;
     landedMetalRef.current = symbol;
     const editingCard = editSymbolRef.current != null && symbol === editSymbolRef.current && editPurityRef.current != null;
-    const nextPurity = editingCard ? editPurityRef.current! : purityAfterMetalLand(previous, symbol, purityRef.current);
+    const remembered = cancelPurityByMetalRef.current?.[symbol];
+    const nextPurity = editingCard
+      ? editPurityRef.current!
+      : remembered != null
+        ? remembered
+        : purityAfterMetalLand(previous, symbol, purityRef.current);
     if (nextPurity !== purityRef.current) {
       purityRef.current = nextPurity;
       setPurity(nextPurity);
@@ -348,6 +354,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     lastPull.current = now;
     wakeMachine();
     const saving = editPhase === "editing" || document.documentElement.dataset.editPhase === "editing";
+    if (!saving) cancelPurityByMetalRef.current = null;
     if (saving) {
       saveSpin.current = true;
       saveSpinSeen.current = false;
@@ -428,8 +435,13 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         setCustomGrams(null);
         setCustomPieces(null);
         if (document.documentElement.dataset.editExit === "cancel" && restingPurityRef.current != null) {
-          purityRef.current = restingPurityRef.current;
-          setPurity(restingPurityRef.current);
+          const symbol = bookRef.current.metals[metalIndexRef.current]?.symbol;
+          const remembered = symbol ? cancelPurityByMetalRef.current?.[symbol] : undefined;
+          const restored = remembered ?? (symbol ? finePurityStop(symbol).factor : restingPurityRef.current);
+          purityRef.current = restored;
+          setPurity(restored);
+        } else {
+          cancelPurityByMetalRef.current = null;
         }
         restingPurityRef.current = null;
         editPurityRef.current = null;
@@ -463,7 +475,11 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           setCustomPieces(null);
           setHeldCountStop(null);
         }
-        if (restingPurityRef.current == null) restingPurityRef.current = purityRef.current;
+        if (restingPurityRef.current == null) {
+          restingPurityRef.current = purityRef.current;
+          const restingSymbol = bookRef.current.metals[metalIndexRef.current]?.symbol;
+          cancelPurityByMetalRef.current = restingSymbol ? { [restingSymbol]: purityRef.current } : {};
+        }
         const cardPurity = linePurityFactor({ symbol: detail.line.symbol, purity: detail.line.purity });
         editSymbolRef.current = detail.line.symbol;
         editPurityRef.current = cardPurity;
@@ -542,6 +558,10 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               onPurity={(factor) => {
                 purityRef.current = factor;
                 if (editPurityRef.current != null) editPurityRef.current = factor;
+                const symbol = bookRef.current.metals[metalIndexRef.current]?.symbol;
+                if (symbol && cancelPurityByMetalRef.current && editPurityRef.current == null) {
+                  cancelPurityByMetalRef.current[symbol] = factor;
+                }
                 setPurity(factor);
               }}
               onHaggle={setHaggle}
