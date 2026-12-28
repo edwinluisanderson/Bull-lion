@@ -9189,6 +9189,13 @@ html[data-zoom="1"] {
   }
 }
 
+@media (max-height: 760px) {
+  .settings-panel {
+    padding-top: 18px;
+    padding-bottom: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .settings-tray,
   .settings-tray.is-docked,

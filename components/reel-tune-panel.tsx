@@ -157,6 +157,7 @@ export function ReelTunePanel() {
   const dockRef = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<number | null>(null);
   const copyTimer = useRef<number | null>(null);
+  const openTuneAfterSettings = useRef(false);
 
   useLayoutEffect(() => {
     const dock = dockRef.current;
@@ -249,6 +250,18 @@ export function ReelTunePanel() {
   }, [open, drawer]);
 
   useEffect(() => {
+    const openWhenSettingsCloses = () => {
+      if (!openTuneAfterSettings.current) return;
+      if (document.documentElement.dataset.settingsOpen === "1") return;
+      openTuneAfterSettings.current = false;
+      setOpen(true);
+    };
+    const watch = new MutationObserver(openWhenSettingsCloses);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-settings-open"] });
+    return () => watch.disconnect();
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
     };
@@ -265,6 +278,13 @@ export function ReelTunePanel() {
       copied={copied}
       onStep={(dir) => setIndex((i) => (i + dir + PANEL_FIELDS.length) % PANEL_FIELDS.length)}
       onToggle={() => {
+        if (!open && document.documentElement.dataset.settingsOpen === "1") {
+          openTuneAfterSettings.current = true;
+          window.dispatchEvent(new Event("bull-lion-close-settings"));
+          setDrawer(null);
+          setCopied(false);
+          return;
+        }
         setOpen((value) => toggleReelPanel(value));
         setDrawer(null);
         setCopied(false);

@@ -288,6 +288,14 @@ export function HeaderNameplate() {
     setGearOpen(false);
   }
 
+  useEffect(() => {
+    const closeForTune = () => {
+      if (settingsOpenRef.current) closeSettingsTray();
+    };
+    window.addEventListener("bull-lion-close-settings", closeForTune);
+    return () => window.removeEventListener("bull-lion-close-settings", closeForTune);
+  }, []);
+
   function toggleSettings() {
     if (infoOpen) return;
     settingsBusy.current = true;

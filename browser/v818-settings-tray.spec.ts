@@ -641,6 +641,13 @@ for (const [width, height] of [
     expect(fit.fogBottom).toBeLessThanOrEqual(fit.height + 1);
     expect(fit.delBottom).toBeLessThanOrEqual(fit.height + 1);
     expect(fit.titleTop - fit.trayTop).toBeGreaterThan(28);
+    if (height <= 760) {
+      const panel = await page.locator(".settings-panel").evaluate((node) => ({
+        scroll: node.scrollHeight,
+        client: node.clientHeight,
+      }));
+      expect(panel.scroll).toBeLessThanOrEqual(panel.client);
+    }
     expect(fit.tuneZ).toBeGreaterThan(fit.trayZ);
     const tuneHit = await page.evaluate(() => {
       const tune = document.querySelector(".reel-tune-toggle");
@@ -690,30 +697,79 @@ test("volume locks onto OFF with a haptic only at that detent", async ({ page })
   await page.goto("/");
   await openSettings(page);
   await page.evaluate(() => {
-    const bag = window as Window & { __vibrates?: Array<number | number[]> };
+    const bag = window as Window & { __vibrates?: Array<number | number[]>; __tones?: number[] };
     bag.__vibrates = [];
+    bag.__tones = [];
     navigator.vibrate = ((pattern: number | number[]) => {
       bag.__vibrates?.push(pattern);
       return true;
     }) as typeof navigator.vibrate;
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      const osc = create.call(this);
+      const setValue = osc.frequency.setValueAtTime.bind(osc.frequency);
+      osc.frequency.setValueAtTime = ((value: number, startTime: number) => {
+        bag.__tones?.push(value);
+        return setValue(value, startTime);
+      }) as typeof osc.frequency.setValueAtTime;
+      return osc;
+    };
   });
   const volume = page.getByRole("slider", { name: "VOLUME" });
+  const knob = await volume.boundingBox();
+  if (!knob) throw new Error("missing VOLUME knob");
+  const x = knob.x + knob.width / 2;
+  const y = knob.y + knob.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(280);
+  await expect(volume).toHaveClass(/is-popped/);
+  await page.mouse.move(x, y + 128, { steps: 12 });
+  await page.mouse.move(x, y + 32, { steps: 12 });
+  await page.mouse.up();
+  await expect(volume).not.toHaveAttribute("aria-valuenow", "0");
+  expect(Number(await volume.getAttribute("aria-valuenow"))).toBeGreaterThan(20);
+  expect(await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? [])).toEqual([]);
+
   await volume.focus();
   await page.keyboard.press("ArrowLeft");
   await page.waitForTimeout(40);
-  expect(await page.evaluate(() => (window as Window & { __vibrates?: number[] }).__vibrates ?? [])).toEqual([]);
+  expect(await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? [])).toEqual([]);
   await page.keyboard.press("Home");
   await expect(volume).toHaveAttribute("aria-valuenow", "0");
   const turn = await page.locator(".settings-knob-img").evaluate((node) => (node as HTMLElement).style.transform);
   expect(turn).toBe("rotate(-48deg)");
   const locked = await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? []);
   expect(locked.length).toBeGreaterThan(0);
+  const lockTones = await page.evaluate(() => (window as Window & { __tones?: number[] }).__tones ?? []);
+  expect(lockTones).toEqual(expect.arrayContaining([190, 920]));
+
+  await page.evaluate(() => {
+    (window as Window & { __tones?: number[] }).__tones = [];
+  });
+  await volume.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(volume).not.toHaveAttribute("aria-valuenow", "0");
+  const unlockTones = await page.evaluate(() => (window as Window & { __tones?: number[] }).__tones ?? []);
+  expect(unlockTones).toEqual(expect.arrayContaining([190, 920]));
+
   await page.getByRole("switch", { name: "HAPTICS" }).click();
   await page.evaluate(() => {
     (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates = [];
   });
   await volume.focus();
-  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Home");
   expect(await page.evaluate(() => (window as Window & { __vibrates?: Array<number | number[]> }).__vibrates ?? [])).toEqual([]);
+});
+
+test("tapping Tune closes the Settings Tray before the Tune panel opens", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 740 });
+  await page.goto("/");
+  await openSettings(page);
+  await expect(page.locator("html")).toHaveAttribute("data-settings-open", "1");
+  await page.getByRole("button", { name: "Tune" }).click();
+  await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2000 });
+  await expect(page.locator("html")).not.toHaveAttribute("data-settings-open", "1");
+  await expect(page.locator(".reel-tune-dock")).toHaveAttribute("data-open", "true");
+  await expect(page.locator(".settings-tray")).toHaveCount(0);
 });

@@ -308,7 +308,6 @@ export function SettingsTray({
     state.last = state.origin;
     setKnobPopped(true);
     playKnobPop();
-    hapticPressTick();
     lockDialPageScroll();
     try {
       state.node?.setPointerCapture(state.pointerId);
