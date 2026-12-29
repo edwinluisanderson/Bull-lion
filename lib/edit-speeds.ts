@@ -17,15 +17,20 @@ export const EDIT_CLIMB_DEFAULT_MS = 425;
 export const EDIT_MACHINE_DEFAULT_MS = 1500;
 export const EDIT_TUCK_DEFAULT_MS = 1200;
 export const EDIT_EXIT_DEFAULT_MS = 1500;
+/** Pack-Ice glow fade after a save pull. Stays under the last reel stop. */
+export const EDIT_GLOW_FADE_DEFAULT_MS = 1200;
+export const EDIT_GLOW_FADE_MAX_MS = 2400;
 
 export type EditSpeeds = {
   climbMs: number;
   machineMs: number;
+  glowFadeMs: number;
 };
 
 export const EDIT_SPEED_DEFAULTS: EditSpeeds = {
   climbMs: EDIT_CLIMB_DEFAULT_MS,
   machineMs: EDIT_MACHINE_DEFAULT_MS,
+  glowFadeMs: EDIT_GLOW_FADE_DEFAULT_MS,
 };
 
 export type EditSpeedStorage = {
@@ -44,11 +49,18 @@ export function clampEditSpeedMs(value: unknown, fallback: number): number {
   return Math.min(EDIT_SPEED_MAX_MS, Math.max(EDIT_SPEED_MIN_MS, roundStep(numeric)));
 }
 
+export function clampGlowFadeMs(value: unknown, fallback = EDIT_GLOW_FADE_DEFAULT_MS): number {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  return Math.min(EDIT_GLOW_FADE_MAX_MS, Math.max(EDIT_SPEED_MIN_MS, roundStep(numeric)));
+}
+
 export function clampEditSpeeds(input: Partial<EditSpeeds> | null | undefined): EditSpeeds {
   const source = input ?? {};
   return {
     climbMs: clampEditSpeedMs(source.climbMs ?? EDIT_SPEED_DEFAULTS.climbMs, EDIT_SPEED_DEFAULTS.climbMs),
     machineMs: clampEditSpeedMs(source.machineMs ?? EDIT_SPEED_DEFAULTS.machineMs, EDIT_SPEED_DEFAULTS.machineMs),
+    glowFadeMs: clampGlowFadeMs(source.glowFadeMs ?? EDIT_SPEED_DEFAULTS.glowFadeMs),
   };
 }
 

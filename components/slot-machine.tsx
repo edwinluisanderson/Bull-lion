@@ -68,6 +68,7 @@ import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
 import { finePurityStop, linePurityFactor, purityAfterMetalLand, purityLabel } from "@/lib/purity-haggle";
+import { getEditSpeeds } from "@/lib/edit-speeds";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -358,6 +359,10 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     if (saving) {
       saveSpin.current = true;
       saveSpinSeen.current = false;
+      const fadeMs = getEditSpeeds().glowFadeMs;
+      document.documentElement.style.setProperty("--glow-fade-ms", `${fadeMs}ms`);
+      document.documentElement.dataset.saveGlow = "fade";
+      window.dispatchEvent(new Event("bull-lion-commit-edit"));
     } else {
       setPullSerial((serial) => serial + 1);
       pullHold.current = holdForPull(pullHold.current);
@@ -446,6 +451,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         restingPurityRef.current = null;
         editPurityRef.current = null;
         editSymbolRef.current = null;
+        delete document.documentElement.dataset.saveGlow;
         delete document.documentElement.dataset.editExit;
         const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
         const next = openDescDraft(name);

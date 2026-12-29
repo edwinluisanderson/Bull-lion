@@ -179,13 +179,34 @@ export function StackTable({
   const payoutRef = useRef(payoutMs);
   payoutRef.current = payoutMs;
   useEffect(() => {
+    if (!feed || feed.fromIndex <= 0 || (feed.phase !== "drift" && feed.phase !== "shuffle")) {
+      if (!feed || feed.phase === "idle" || feed.phase === "pop") setClimbProgress(0);
+      return;
+    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || feedMs.climb <= 0) {
+      setClimbProgress(1);
+      return;
+    }
+    const started = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const next = Math.min(1, (now - started) / feedMs.climb);
+      setClimbProgress(next);
+      if (next < 1) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [feed, feedMs.climb]);
+  useEffect(() => {
     const current = feedRef.current;
     if (!current) return;
     setFeedMs(editFeedTiming(current.fromIndex));
   }, [editSpeeds]);
-  const [feedPassed, setFeedPassed] = useState(0);
+  const [climbProgress, setClimbProgress] = useState(0);
   const [feedSnap, setFeedSnap] = useState(false);
   const feedRef = useRef<EditSession | null>(null);
+  const saveCommitted = useRef(false);
   const feedTimers = useRef<number[]>([]);
   const descTextRef = useRef(descText);
   descTextRef.current = descText;
@@ -826,20 +847,7 @@ export function StackTable({
     setFeedMs(timing);
     const plan = feedPlan(fromIndex).filter((phase) => phase !== "pop");
     let wait = reduced ? 0 : timing.pop;
-    setFeedPassed(0);
     setFeedSnap(false);
-    if (fromIndex > 0 && !reduced) {
-      for (let step = 0; step < fromIndex; step += 1) {
-        const bumpAt = timing.pop + Math.round((step + 0.5) * (timing.climb / fromIndex));
-        const bumpTimer = window.setTimeout(() => {
-          if (feedRef.current?.id !== id) return;
-          setFeedPassed(step + 1);
-        }, bumpAt);
-        feedTimers.current.push(bumpTimer);
-      }
-    } else if (fromIndex > 0) {
-      setFeedPassed(fromIndex);
-    }
     for (const phase of plan) {
       const timer = window.setTimeout(() => {
         const current = feedRef.current;
@@ -847,7 +855,6 @@ export function StackTable({
         if (phase === "seat") {
           playSeatClick();
           setFeedSnap(true);
-          setFeedPassed(current.fromIndex);
           if (current.fromIndex > 0) {
             setLines((rows) => {
               const at = rows.findIndex((line) => line.id === id);
@@ -918,12 +925,13 @@ export function StackTable({
     }
     clearFeedTimers();
     stopPeacefulMusic();
-    setFeedPassed(0);
     setFeedSnap(false);
+    saveCommitted.current = false;
     publishFeed(null);
   }
 
   function cancelEdit() {
+    if (saveCommitted.current) return;
     const current = feedRef.current;
     if (!current) return;
     clearFeedTimers();
@@ -940,10 +948,10 @@ export function StackTable({
     feedTimers.current.push(timer);
   }
 
-  function saveEdit() {
+  function writeEditedLine() {
     const current = feedRef.current;
     const shown = selectionRef.current;
-    if (!current || current.phase !== "editing" || !shown) return;
+    if (!current || current.phase !== "editing" || !shown) return false;
     const description = saveDescription(descTextRef.current, current.originalDescription);
     const next = updateLine(linesRef.current, current.id, {
       symbol: shown.symbol,
@@ -956,6 +964,20 @@ export function StackTable({
     });
     phaseRef.current = { ...phaseRef.current, lines: next };
     setLines(next);
+    return true;
+  }
+
+  function commitEdit() {
+    if (saveCommitted.current) return;
+    if (!writeEditedLine()) return;
+    saveCommitted.current = true;
+  }
+
+  function saveEdit() {
+    const current = feedRef.current;
+    if (!current || current.phase !== "editing") return;
+    if (!saveCommitted.current && !writeEditedLine()) return;
+    saveCommitted.current = false;
     clearFeedTimers();
     document.documentElement.dataset.editExit = "save";
     publishFeed({ ...current, phase: "saving" });
@@ -978,9 +1000,14 @@ export function StackTable({
   }, [pullSerial, ready]);
 
   useEffect(() => {
+    const onCommit = () => commitEdit();
     const onSave = () => saveEdit();
+    window.addEventListener("bull-lion-commit-edit", onCommit);
     window.addEventListener("bull-lion-save-edit", onSave);
-    return () => window.removeEventListener("bull-lion-save-edit", onSave);
+    return () => {
+      window.removeEventListener("bull-lion-commit-edit", onCommit);
+      window.removeEventListener("bull-lion-save-edit", onSave);
+    };
   });
 
   useEffect(() => () => clearFeedTimers(), []);
@@ -1610,11 +1637,7 @@ export function StackTable({
               locked={deleteRowLocked(shift !== null, blank, cover?.id ?? null, line?.id ?? null)}
               canReorder={line != null && shift == null && cover == null && reorder == null && (feed == null || feed.id !== line.id || feed.phase === "canceling" || feed.phase === "saving")}
               reordering={reorder != null}
-              reorderShift={
-                feed && line && line.id !== feed.id && feed.fromIndex > 0 && index >= feed.fromIndex - feedPassed && index < feed.fromIndex && feed.phase !== "seat" && feed.phase !== "dock" && feed.phase !== "tuck" && feed.phase !== "editing" && feed.phase !== "saving" && feed.phase !== "canceling"
-                  ? feedGeom.pitch
-                  : neighborShift
-              }
+              reorderShift={neighborShift}
               reorderRole={moving == null ? (holeCard ? "hole" : "idle") : moving.settling ? "settling" : "lifted"}
               reorderDrag={moving == null ? 0 : moving.dragY}
               reorderDragX={moving == null ? 0 : moving.dragX}
@@ -1627,12 +1650,18 @@ export function StackTable({
               feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
               holdQuill={!!feed && !!line && line.id === feed.id && quillHeldUntilCovered(feed.fromIndex, feed.phase)}
               waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
-              feedShift={0}
-              faceShift={
-                feed && line && line.id === feed.id && feed.fromIndex > 0 && index > 0 && (feed.phase === "drift" || feed.phase === "shuffle")
-                  ? feedGeom.rise
-                  : 0
-              }
+              feedShift={(() => {
+                if (!feed || !line || feed.fromIndex <= 0 || (feed.phase !== "drift" && feed.phase !== "shuffle")) return 0;
+                const risePx = feedGeom.pitch * feed.fromIndex * climbProgress;
+                if (index >= feed.fromIndex) return -risePx;
+                const riseSlots = feed.fromIndex * climbProgress;
+                if (riseSlots < feed.fromIndex - index) return 0;
+                const passedNewer = feed.fromIndex - index - 1;
+                const followerTail = shown.length - 1 - riseSlots;
+                const target = followerTail + 1 + passedNewer;
+                return (target - index) * feedGeom.pitch;
+              })()}
+              faceShift={0}
               onBeginEdit={beginEdit}
               onCancelEdit={() => cancelEdit()}
               onFeedRelease={() => {

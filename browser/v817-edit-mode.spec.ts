@@ -1,6 +1,60 @@
 import { expect, test, type Page } from "@playwright/test";
+import { inflateSync } from "node:zlib";
 
 import { APP_VERSION } from "../lib/version";
+
+function icyPixelsInClimbGap(png: Buffer): number {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const idat: Buffer[] = [];
+  let offset = 8;
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.subarray(offset + 4, offset + 8).toString("ascii");
+    if (type === "IDAT") idat.push(png.subarray(offset + 8, offset + 8 + length));
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const colorType = png[25];
+  const bpp = colorType === 6 ? 4 : 3;
+  const stride = width * bpp;
+  const rows: Buffer[] = [];
+  let src = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[src]!;
+    src += 1;
+    const row = Buffer.from(raw.subarray(src, src + stride));
+    src += stride;
+    const prev = rows[y - 1];
+    for (let i = 0; i < stride; i += 1) {
+      const left = i >= bpp ? row[i - bpp]! : 0;
+      const up = prev ? prev[i]! : 0;
+      const upLeft = prev && i >= bpp ? prev[i - bpp]! : 0;
+      if (filter === 1) row[i] = (row[i]! + left) & 255;
+      else if (filter === 2) row[i] = (row[i]! + up) & 255;
+      else if (filter === 3) row[i] = (row[i]! + Math.floor((left + up) / 2)) & 255;
+      else if (filter === 4) {
+        const p = left + up - upLeft;
+        const pa = Math.abs(p - left);
+        const pb = Math.abs(p - up);
+        const pc = Math.abs(p - upLeft);
+        row[i] = (row[i]! + (pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft)) & 255;
+      }
+    }
+    rows.push(row);
+  }
+  let icy = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = x * bpp;
+      const r = rows[y]![i]!;
+      const g = rows[y]![i + 1]!;
+      const b = rows[y]![i + 2]!;
+      if (b > 140 && g > 110 && b > r + 40 && g > r + 20) icy += 1;
+    }
+  }
+  return icy;
+}
 
 const STACK = [
   { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
@@ -1997,6 +2051,168 @@ for (const view of [
     const card2Save = await settleTops("card 2 save");
 
     expect([card1Cancel, card1Save, card2Cancel, card2Save].every((delta) => delta <= 0.5)).toBe(true);
+  });
+}
+
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`card #5 climb closes the gap and sucks up like card #1 at ${view.width}x${view.height}`, async ({ page }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize(view);
+    await page.addInitScript(() => localStorage.removeItem("bull-lion.edit-speeds.v1"));
+    await seedStack(page, [
+      { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+      { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz" },
+      { id: "line-plat-1", symbol: "XPT", mark: "Pt", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Plat 1 oz" },
+      { id: "line-pall-1", symbol: "XPD", mark: "Pd", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Pall 1 oz" },
+      { id: "line-copper-1", symbol: "HG", mark: "Cu", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Copper 1 oz" },
+      { id: "line-gold-2", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 2 oz" },
+    ]);
+    await page.goto("/");
+    await page.locator(".stack-swipe").nth(4).waitFor();
+
+    async function climbSample(id: string, editName: string) {
+      const card = page.locator(`[data-swipe-id="${id}"]`);
+      await card.scrollIntoViewIfNeeded();
+      await swipeEdit(page, card);
+      await page.evaluate((cardId) => {
+        const host = window as unknown as { __climb: { phase: string; gap: number; top: number; visible: boolean; icy: boolean; dockHit: string }[]; __climbStop?: boolean };
+        host.__climb = [];
+        host.__climbStop = false;
+        const tick = () => {
+          if (host.__climbStop) return;
+          const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+          const climber = document.querySelector(`[data-swipe-id="${cardId}"]`);
+          const face = climber?.querySelector(".stack-swipe-window");
+          const climberBox = face instanceof HTMLElement ? face.getBoundingClientRect() : null;
+          const next = climber?.nextElementSibling?.querySelector(".stack-swipe-window");
+          const nextBox = next instanceof HTMLElement ? next.getBoundingClientRect() : null;
+          const gap = climberBox && nextBox ? nextBox.top - climberBox.bottom : 0;
+          let icy = false;
+          if (climberBox && nextBox && gap > 1) {
+            const x = climberBox.left + climberBox.width / 2;
+            const y = (climberBox.bottom + nextBox.top) / 2;
+            const hit = document.elementFromPoint(x, y);
+            icy = Boolean(hit?.closest(".mock-slot, .qz"));
+          }
+          let dockHit = "";
+          if (phase === "dock" && climberBox) {
+            const hit = document.elementFromPoint(climberBox.left + climberBox.width / 2, climberBox.top + climberBox.height / 2);
+            dockHit = hit?.closest("[data-swipe-id]")?.getAttribute("data-swipe-id") ?? "";
+          }
+          host.__climb.push({
+            phase,
+            gap,
+            top: climberBox?.top ?? 0,
+            visible: Boolean(climberBox && climberBox.height > 20 && getComputedStyle(climber as HTMLElement).opacity !== "0"),
+            icy,
+            dockHit,
+          });
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }, id);
+      const restGap = await page.evaluate(() => {
+        const faces = [...document.querySelectorAll(".stack-swipe-window")].map((node) => node.getBoundingClientRect());
+        return faces[1]!.top - faces[0]!.bottom;
+      });
+      await card.getByRole("button", { name: editName }).click();
+      if (id === "line-copper-1") {
+        await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "drift", { timeout: 10000 });
+        await page.waitForTimeout(500);
+        const band = await page.evaluate(() => {
+          const copper = document.querySelector('[data-swipe-id="line-copper-1"] .stack-swipe-window')!.getBoundingClientRect();
+          const next = document.querySelector('[data-swipe-id="line-gold-2"] .stack-swipe-window')!.getBoundingClientRect();
+          return { x: copper.left + 24, y: copper.bottom, width: copper.width - 48, height: Math.max(1, next.top - copper.bottom) };
+        });
+        const shot = await page.screenshot({ clip: band });
+        expect(icyPixelsInClimbGap(shot)).toBe(0);
+      }
+      await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+      const samples = await page.evaluate(() => {
+        const host = window as unknown as { __climb: { phase: string; gap: number; top: number; visible: boolean; icy: boolean; dockHit: string }[]; __climbStop?: boolean };
+        host.__climbStop = true;
+        return host.__climb;
+      });
+      const climbing = samples.filter((sample) => sample.phase === "drift");
+      if (id === "line-copper-1") {
+        expect(climbing.length).toBeGreaterThan(4);
+        for (const sample of climbing) {
+          expect(Math.abs(sample.gap - restGap), JSON.stringify({ sample, restGap })).toBeLessThanOrEqual(1);
+          expect(sample.icy, JSON.stringify(sample)).toBe(false);
+        }
+        const docked = samples.filter((sample) => sample.phase === "dock");
+        expect(docked.length).toBeGreaterThan(0);
+        expect(docked.some((sample) => sample.dockHit === "line-copper-1")).toBe(true);
+      }
+      const tuck = samples.filter((sample) => sample.phase === "tuck");
+      expect(tuck.length).toBeGreaterThanOrEqual(4);
+      expect(tuck.some((sample) => sample.visible)).toBe(true);
+      const tuckMs = await page.locator(".split-stack").evaluate((node) => Number.parseFloat(getComputedStyle(node).getPropertyValue("--feed-tuck-ms")));
+      return { tuckMs, tuckFrames: tuck.length };
+    }
+
+    const card1 = await climbSample("line-gold-1", "Edit Gold 1 oz");
+    await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+    const card5 = await climbSample("line-copper-1", "Edit Copper 1 oz");
+    expect(card5.tuckMs).toBe(card1.tuckMs);
+    expect(card5.tuckFrames).toBeGreaterThanOrEqual(4);
+  });
+
+  test(`save commits at the lever execution point and the Pack-Ice glow fades before the reels stop at ${view.width}x${view.height}`, async ({ page }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize(view);
+    await page.addInitScript(() => localStorage.removeItem("bull-lion.edit-speeds.v1"));
+    await seedStack(page);
+    await page.goto("/");
+    await page.locator(".stack-swipe").first().waitFor();
+    const gold = page.locator('[data-swipe-id="line-gold-1"]');
+    await swipeEdit(page, gold);
+    await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+    await page.locator("[data-desc-board] .desc-board-trough").click();
+    await page.locator(".desc-board-key").focus();
+    await page.keyboard.type("EA");
+    await page.evaluate(() => {
+      const host = window as unknown as { __saveWatch: { saved: boolean; spinning: boolean; glow: number }[]; __saveStop?: boolean };
+      host.__saveWatch = [];
+      host.__saveStop = false;
+      const tick = () => {
+        if (host.__saveStop) return;
+        const stored = localStorage.getItem("bull-lion-stack") ?? "";
+        const glow = document.querySelector(".reel-stage");
+          host.__saveWatch.push({
+          saved: stored.includes("EA") || stored.toUpperCase().includes("EA"),
+          spinning: [...document.querySelectorAll(".reel-column")].some((node) => node.getAttribute("data-moving") === "true"),
+          glow: glow instanceof HTMLElement ? Number(getComputedStyle(glow, "::before").opacity) : 1,
+        });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const ball = page.locator(".pull-ball");
+    await ball.scrollIntoViewIfNeeded();
+    await ball.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+    const samples = await page.evaluate(() => {
+      const host = window as unknown as { __saveWatch: { saved: boolean; spinning: boolean; glow: number }[]; __saveStop?: boolean };
+      host.__saveStop = true;
+      return host.__saveWatch;
+    });
+    const savedAt = samples.findIndex((sample) => sample.saved);
+    expect(savedAt).toBeGreaterThanOrEqual(0);
+    expect(samples[savedAt]?.spinning).toBe(true);
+    const glowSteps = samples.map((sample) => sample.glow);
+    const fading = glowSteps.some((value, index) => index > 0 && value < glowSteps[index - 1]! - 0.02 && value > 0.02);
+    expect(fading, JSON.stringify(glowSteps.filter((_, index) => index % 4 === 0).slice(0, 40))).toBe(true);
+    const zeroAt = glowSteps.findIndex((value) => value <= 0.02);
+    expect(zeroAt).toBeGreaterThan(0);
+    expect(samples[Math.max(0, zeroAt - 1)]?.spinning || samples[zeroAt]?.spinning).toBe(true);
+    expect(zeroAt - savedAt).toBeLessThan(180);
   });
 }
 

@@ -1160,7 +1160,7 @@ export function SwipeCard({
   return (
     <li
       ref={cardRef}
-      className={`stack-swipe${feedLocked && !open && !dragging ? "" : (Math.abs(liveSwipe) > 0.5 || editOpen || (editMode && feedPhase !== "idle") || leaving ? " is-raised" : "") + (closing ? " is-raised" : "")}${editing ? " is-edit" : ""}${feedPhase !== "idle" && feedPhase !== "canceling" && feedPhase !== "saving" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${waitWell ? " is-wait-well" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${reorderShift !== 0 ? " is-slot-shifted" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
+      className={`stack-swipe${feedLocked && !open && !dragging ? "" : (Math.abs(liveSwipe) > 0.5 || editOpen || (editMode && feedPhase !== "idle") || leaving ? " is-raised" : "") + (closing ? " is-raised" : "")}${editing ? " is-edit" : ""}${feedPhase !== "idle" && feedPhase !== "canceling" && feedPhase !== "saving" ? " is-edit-mode" : ""}${holdQuill ? " is-quill-held" : ""}${waitWell ? " is-wait-well" : ""}${feedPhase !== "idle" ? ` is-feed is-feed-${feedPhase}` : ""}${holeWell ? " is-hole" : ""}${leaving ? " is-departing" : ""}${paying ? " is-paying" : ""}${lowering ? " is-lowering" : ""}${cover === "arm" || cover === "over" || shell ? " is-remnant" : ""}${cover === "arm" || cover === "over" ? " is-cover-ready" : ""}${cover === "over" ? " is-covering" : ""}${cover === "front" ? " is-cover-front" : ""}${shell ? " is-collapsing is-reeled" : ""}${rising ? " is-rising" : ""}${reelCard ? " is-reel-card" : ""}${reorderRole === "lifted" || reorderRole === "settling" ? " is-lifted" : ""}${reorderRole === "settling" ? " is-settling" : ""}${reorderShift !== 0 ? " is-slot-shifted" : ""}${feedShift < 0 ? " is-climb-follow" : ""}${feedShift > 0 ? " is-climb-drop" : ""}${wellOn ? " qz-on" : ""} qz-lit${closing && editing ? " is-edit-closing" : ""}${editOpen && !closing && !editMode ? " is-edit-locked" : ""}`}
       data-swipe-id={id}
       data-open={open ? "true" : "false"}
       data-alarm={alarm}
@@ -1186,8 +1186,8 @@ export function SwipeCard({
         ["--zone-down" as string]: `${zone.down}px`,
         ["--drag-y" as string]: `${reorderDrag}px`,
         ["--drag-x" as string]: `${reorderDragX}px`,
-        ["--slot-shift" as string]: `${reorderShift}px`,
-        ["--feed-shift" as string]: `${feedShift}px`,
+        ["--slot-shift" as string]: `${reorderShift < 0 ? 0 : reorderShift}px`,
+        ["--feed-shift" as string]: `${reorderShift < 0 ? reorderShift : feedShift}px`,
         ["--face-shift" as string]: `${faceShift}px`,
         ["--cover" as string]: cover === "arm" || cover === "over" ? `${coverShift}px` : undefined,
         ["--reel" as string]: shell ? `${shell.lift && shell.lift > 0 ? shell.lift + shell.height : shell.height}px` : undefined,

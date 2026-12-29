@@ -1,4 +1,4 @@
-import { getEditSpeeds, machineDurations } from "@/lib/edit-speeds";
+import { getEditSpeeds, machineDurations, type EditSpeeds } from "@/lib/edit-speeds";
 import { compactWeight } from "@/lib/stack-face";
 import { flapText, padFlap } from "@/lib/split-flap";
 
@@ -81,7 +81,7 @@ export function editClimbMs(fromIndex: number, perCardMs = getEditSpeeds().climb
   return passed * step;
 }
 
-export function editFeedTiming(fromIndex: number, speeds = getEditSpeeds()): EditFeedTiming {
+export function editFeedTiming(fromIndex: number, speeds: Pick<EditSpeeds, "climbMs" | "machineMs"> = getEditSpeeds()): EditFeedTiming {
   const climb = editClimbMs(fromIndex, speeds.climbMs);
   const drift = fromIndex > 0 ? climb : Math.round(EDIT_FEED_MS.pop * 0.7);
   const machine = machineDurations(speeds.machineMs);

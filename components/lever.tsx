@@ -353,6 +353,10 @@ export function PullBall({
               </clipPath>
             </defs>
             <g clipPath="url(#pull-legend-clip)">
+              <g
+                opacity={roll.opacity.toFixed(3)}
+                transform={`translate(0 ${roll.shift.toFixed(2)}) translate(50 50) scale(1 ${roll.scaleY.toFixed(4)}) translate(-50 -50)`}
+              >
               {saveMode ? (
                 <g transform={`translate(${50 + PULL_OPTICAL_NUDGE} 51) scale(${PULL_WORD_SCALE}) translate(-50 -50)`}>
                   <path id="save-word-arc" d="M 7 64 Q 50 30 93 64" fill="none" />
@@ -375,16 +379,14 @@ export function PullBall({
                   </text>
                 </g>
               ) : (
-              <g
-                opacity={roll.opacity.toFixed(3)}
-                transform={`translate(0 ${roll.shift.toFixed(2)}) translate(50 50) scale(1 ${roll.scaleY.toFixed(4)}) translate(-50 -50)`}
-              >
+              <g>
                 <g transform={`translate(${50 + PULL_OPTICAL_NUDGE} 51) scale(${PULL_WORD_SCALE}) translate(-50 -50)`}>
                   <path d={PULL_WORD_PATH} fill="none" style={{ stroke: "var(--pull-legend-edge, #021a1c)" }} strokeWidth="6" strokeLinejoin="round" opacity="0.9" />
                   <path d={PULL_WORD_PATH} fill="url(#pull-legend-ink)" fillRule="nonzero" />
                 </g>
               </g>
               )}
+              </g>
             </g>
           </svg>
         </button>

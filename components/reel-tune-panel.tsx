@@ -36,6 +36,7 @@ import {
 import { APP_VERSION } from "@/lib/version";
 import {
   EDIT_SPEED_DEFAULTS,
+  EDIT_GLOW_FADE_MAX_MS,
   EDIT_SPEED_MAX_MS,
   EDIT_SPEED_MIN_MS,
   EDIT_SPEED_STEP_MS,
@@ -466,6 +467,24 @@ export function ReelTuneDock({
                 aria-valuenow={speeds.machineMs}
                 aria-label="Machine suck-up and push-out speed"
                 onChange={(event) => onSpeeds?.({ machineMs: Number(event.target.value) })}
+              />
+              <label className="reel-tune-speed-row" htmlFor="edit-speed-glow">
+                <span>Pack-Ice glow fade</span>
+                <strong>{speeds.glowFadeMs} ms</strong>
+              </label>
+              <input
+                id="edit-speed-glow"
+                className="reel-tune-speed-slider"
+                type="range"
+                min={EDIT_SPEED_MIN_MS}
+                max={EDIT_GLOW_FADE_MAX_MS}
+                step={EDIT_SPEED_STEP_MS}
+                value={speeds.glowFadeMs}
+                aria-valuemin={EDIT_SPEED_MIN_MS}
+                aria-valuemax={EDIT_GLOW_FADE_MAX_MS}
+                aria-valuenow={speeds.glowFadeMs}
+                aria-label="Pack-Ice glow fade speed"
+                onChange={(event) => onSpeeds?.({ glowFadeMs: Number(event.target.value) })}
               />
               <button
                 type="button"
