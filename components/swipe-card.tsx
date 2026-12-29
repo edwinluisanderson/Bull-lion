@@ -1244,21 +1244,26 @@ export function SwipeCard({
                 return;
               }
               playRewindSound();
-              editModeRef.current = true;
-              setEditMode(true);
-              setEditOpen(true);
+              // Close the swipe before the climb. Edit Mode stays off until the card is at #1.
+              editModeRef.current = false;
+              setEditMode(false);
+              setEditOpen(false);
+              setClosing(false);
               setOffset(0);
               drag.current.offset = 0;
+              drag.current.mode = "idle";
               const host = cardRef.current;
               const face = faceRef.current;
               if (host) {
-                host.classList.add("is-edit-mode", "is-quill-held", "qz-on", "qz-lit");
+                host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-quill-held", "is-raised");
+                host.classList.add("qz-lit");
                 host.style.setProperty("--swipe", "0px");
               }
               if (face) {
                 face.style.transition = "none";
                 face.style.transform = "translateX(0px)";
               }
+              onClose();
               onBeginEdit?.(id);
             }}
           >

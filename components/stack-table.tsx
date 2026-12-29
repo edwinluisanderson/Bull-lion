@@ -315,6 +315,7 @@ export function StackTable({
   const dropTimer = useRef(0);
   const editClimbFrame = useRef(0);
   const editClimbOwned = useRef(false);
+  const pendingEdit = useRef<{ id: string; fromIndex: number; originalDescription: string } | null>(null);
   const [reorder, setReorder] = useState<{
     id: string;
     from: number;
@@ -801,11 +802,108 @@ export function StackTable({
     window.dispatchEvent(new CustomEvent("bull-lion-edit-session", { detail: { ...next, line } }));
   }
 
+  function measureFeedGeom(fromIndex: number) {
+    const cards = [...(boardRef.current?.querySelectorAll<HTMLElement>(".stack-swipe") ?? [])];
+    const first = cards[0]?.getBoundingClientRect();
+    const edited = cards[fromIndex]?.getBoundingClientRect();
+    const head = headRef.current?.getBoundingClientRect();
+    const pitch = cards[1] && first ? cards[1].getBoundingClientRect().top - first.top : (first?.height ?? 72) + 8;
+    setFeedGeom({
+      rise: first && edited ? first.top - edited.top : 0,
+      pitch,
+      dockLift: chainHoldRef.current ? feedGeom.dockLift : head && first ? Math.max(0, first.top - head.bottom) : 8,
+    });
+  }
+
+  function beginDockAfterClimb(pending: { id: string; fromIndex: number; originalDescription: string }) {
+    const { id, fromIndex, originalDescription } = pending;
+    clearFeedTimers();
+    measureFeedGeom(0);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timing = editFeedTiming(fromIndex);
+    setFeedMs(timing);
+    setFeedSnap(false);
+    publishFeed({ id, fromIndex, phase: "seat", originalDescription });
+    playSeatClick();
+    setFeedSnap(true);
+    const snapTimer = window.setTimeout(() => setFeedSnap(false), reduced ? 0 : 32);
+    feedTimers.current.push(snapTimer);
+    const dockTimer = window.setTimeout(() => {
+      const live = feedRef.current;
+      if (!live || live.id !== id) return;
+      publishFeed({ ...live, phase: "dock" });
+    }, reduced ? 0 : timing.seat);
+    feedTimers.current.push(dockTimer);
+    const tuckTimer = window.setTimeout(() => {
+      const settleTuck = (previousTop: number | null, attempt: number) => {
+        const currentFeed = feedRef.current;
+        if (!currentFeed || currentFeed.id !== id) return;
+        if (currentFeed.phase !== "dock" && currentFeed.phase !== "seat") {
+          if (attempt < 500) {
+            const retry = window.setTimeout(() => settleTuck(previousTop, attempt + 1), 16);
+            feedTimers.current.push(retry);
+          }
+          return;
+        }
+        setFeedSnap(false);
+        const stack = boardRef.current;
+        stack?.classList.remove("is-feed-snap");
+        const rows = stack?.querySelector(".split-rows");
+        const docked = stack?.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+        const top = rows instanceof HTMLElement ? rows.getBoundingClientRect().top : 0;
+        if (docked instanceof HTMLElement) void docked.getBoundingClientRect();
+        const lift = stack ? Number.parseFloat(getComputedStyle(stack).getPropertyValue("--dock-lift")) || 8 : 8;
+        const shifted = rows instanceof HTMLElement ? new DOMMatrixReadOnly(getComputedStyle(rows).transform).m42 : -lift;
+        const dockedRows = Math.abs(shifted + lift) < 0.5;
+        const moving = previousTop != null && Math.abs(top - previousTop) > 0.4;
+        if (!reduced && (!dockedRows || moving || previousTop == null) && attempt < 40) {
+          const retry = window.setTimeout(() => settleTuck(top, attempt + 1), 16);
+          feedTimers.current.push(retry);
+          return;
+        }
+        publishFeed({ ...currentFeed, phase: "tuck" });
+        const editTimer = window.setTimeout(() => {
+          const editingFeed = feedRef.current;
+          if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+          publishFeed({ ...editingFeed, phase: "editing" });
+          const scrollTimer = window.setTimeout(() => {
+            if (feedRef.current?.phase !== "editing") return;
+            const ball = document.querySelector(".pull-ball");
+            if (ball instanceof HTMLElement) {
+              const ballTop = ball.getBoundingClientRect().top + window.scrollY;
+              scrollPageTo(Math.max(0, ballTop - 12), reduced ? 0 : 280);
+            }
+          }, reduced ? 0 : 1400);
+          feedTimers.current.push(scrollTimer);
+        }, reduced ? 0 : timing.tuck);
+        feedTimers.current.push(editTimer);
+      };
+      settleTuck(null, 0);
+    }, reduced ? 0 : timing.seat + timing.dock);
+    feedTimers.current.push(tuckTimer);
+  }
+
   function beginEdit(id: string) {
     const fromIndex = linesRef.current.findIndex((line) => line.id === id);
     const line = linesRef.current[fromIndex];
     if (!line || fromIndex < 0) return;
     clearFeedTimers();
+    if (fromIndex > 0) {
+      // Plain long-press reorder. Edit Mode stays off until the session ends at #1.
+      setOpenId(null);
+      const pickup = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"]`);
+      const pickupBox = pickup instanceof HTMLElement ? pickup.getBoundingClientRect() : null;
+      const clientY = pickupBox ? pickupBox.top + pickupBox.height / 2 : 0;
+      onReorderStart(id, clientY);
+      if (!reorderRef.current || reorderRef.current.id !== id) return;
+      pendingEdit.current = { id, fromIndex, originalDescription: line.description };
+      editClimbOwned.current = true;
+      document.documentElement.dataset.editClimbPath = "reorder";
+      const timing = editFeedTiming(fromIndex);
+      setFeedMs(timing);
+      driveEditClimb(id, timing.drift);
+      return;
+    }
     const start: EditSession = {
       id,
       fromIndex,
@@ -823,11 +921,6 @@ export function StackTable({
       dockLift: chainHoldRef.current ? feedGeom.dockLift : head && first ? Math.max(0, first.top - head.bottom) : 8,
     });
     publishFeed(start);
-    const pickup = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"]`);
-    const pickupBox = pickup instanceof HTMLElement ? pickup.getBoundingClientRect() : null;
-    const picked = startReorderSession(id, pickupBox ? pickupBox.top + pickupBox.height / 2 : 0, true);
-    editClimbOwned.current = picked;
-    if (picked) document.documentElement.dataset.editClimbPath = "reorder";
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timing = editFeedTiming(fromIndex);
     setFeedMs(timing);
@@ -838,7 +931,6 @@ export function StackTable({
       const timer = window.setTimeout(() => {
         const current = feedRef.current;
         if (!current || current.id !== id) return;
-        if (phase === "drift") driveEditClimb(id, timing.drift);
         if (phase === "seat" || phase === "dock") {
           const startedWait = performance.now();
           const afterClimb = () => {
@@ -1329,9 +1421,9 @@ export function StackTable({
     });
   }
 
-  function startReorderSession(id: string, clientY: number, keepFeed = false) {
+  function startReorderSession(id: string, clientY: number) {
     if (reorderRef.current || shiftRef.current || coverRef.current) return false;
-    if (feedRef.current && !keepFeed) finishFeed();
+    if (feedRef.current) finishFeed();
     const rows = linesRef.current;
     const from = rows.findIndex((line) => line.id === id);
     if (from < 0) return false;
@@ -1483,15 +1575,25 @@ export function StackTable({
       reorderRef.current = null;
       reorderPin.current?.();
       setReorder(null);
-      if (!latest || latest.from === latest.hole) return;
-      const at = linesRef.current.findIndex((line) => line.id === latest.id);
-      const next = reorderLines(linesRef.current, at < 0 ? latest.from : at, latest.hole);
-      linesRef.current = next;
-      phaseRef.current = { ...phaseRef.current, lines: next };
-      setLines(next);
-      window.requestAnimationFrame(() => {
-        if (liveWindow instanceof HTMLElement) liveWindow.style.transition = "";
-      });
+      const pending = pendingEdit.current;
+      if (latest && latest.from !== latest.hole) {
+        const at = linesRef.current.findIndex((line) => line.id === latest.id);
+        const next = reorderLines(linesRef.current, at < 0 ? latest.from : at, latest.hole);
+        linesRef.current = next;
+        phaseRef.current = { ...phaseRef.current, lines: next };
+        setLines(next);
+        window.requestAnimationFrame(() => {
+          if (liveWindow instanceof HTMLElement) liveWindow.style.transition = "";
+        });
+      } else if (liveWindow instanceof HTMLElement) {
+        window.requestAnimationFrame(() => {
+          liveWindow.style.transition = "";
+        });
+      }
+      if (pending && latest && pending.id === latest.id) {
+        pendingEdit.current = null;
+        beginDockAfterClimb(pending);
+      }
     }, reducedMotion ? 0 : REORDER_SLIDE_MS);
   }
 
@@ -1502,6 +1604,7 @@ export function StackTable({
   function stopEditClimb() {
     if (editClimbFrame.current) window.cancelAnimationFrame(editClimbFrame.current);
     editClimbFrame.current = 0;
+    pendingEdit.current = null;
     if (!editClimbOwned.current) return;
     editClimbOwned.current = false;
     const session = reorderRef.current;
@@ -1524,7 +1627,7 @@ export function StackTable({
     const duration = reduced ? 0 : Math.max(0, climbMs);
     const tick = (now: number) => {
       const live = reorderRef.current;
-      if (!live || live.id !== id || feedRef.current?.id !== id) {
+      if (!live || live.id !== id) {
         editClimbOwned.current = false;
         return;
       }
@@ -1533,14 +1636,14 @@ export function StackTable({
       const endTop = live.slots[0]?.top ?? startTop;
       const t = duration <= 0 ? 1 : Math.min(1, (now - started) / duration);
       const desiredTop = startTop + (endTop - startTop) * t;
-      moveReorderSession(id, anchorY + (desiredTop - startTop), anchorX);
+      onReorderMove(id, anchorY + (desiredTop - startTop), anchorX);
       document.documentElement.dataset.editClimbPath = "reorder";
       if (t < 1) {
         editClimbFrame.current = window.requestAnimationFrame(tick);
         return;
       }
       editClimbFrame.current = 0;
-      endReorderSession(id);
+      onReorderEnd(id);
       editClimbOwned.current = false;
     };
     editClimbFrame.current = window.requestAnimationFrame(tick);
