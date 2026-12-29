@@ -8842,39 +8842,30 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   filter: hue-rotate(160deg) saturate(1.4) brightness(1.15);
 }
 
-/* Neighbor faces slide off their wells during the climb. Keep those wells open and lit. */
-.split-stack.is-edit-feed .stack-swipe > .mock-slot .qz {
-  background:
-    radial-gradient(ellipse 78% 88% at 50% 42%, #e7f7ff 0%, #9ad4f2 36%, #3d96c4 70%, #1d6a94 100%);
+/* Edit climb reuses the long-press reorder session. Passed cards keep their faces.
+   A feed transform on a card creates a stacking context. Neighbor plates and
+   windows then paint above the climbing face, so the passed slot reads as a well.
+   Drop that transform for the open reorder session. The lifted face stays above
+   the passed cards through its own window layer, and a face sliding into the
+   vacated slot still covers that slot's well. */
+.split-stack.is-edit-feed.is-reordering .stack-swipe,
+.split-stack.is-edit-feed.is-reordering .stack-swipe.is-feed {
+  transform: none;
 }
 
-.split-stack.is-edit-feed .stack-swipe > .mock-slot .qz-svg,
-.split-stack.is-edit-feed .stack-swipe > .mock-slot .qz svg {
-  transform: translateZ(0);
+.split-stack.is-edit-feed.is-reordering .stack-swipe:not(.is-hole):not(.is-lifted) > .mock-slot {
+  z-index: -1;
+  inset: 9px 11px;
+  overflow: hidden;
+  border-radius: 5px;
 }
 
-.split-stack.is-edit-feed .stack-swipe.is-slot-shifted:not(.is-raised):not(.is-lifted):not(.is-edit):not(.is-edit-mode):not(.is-hole):not(.is-edit-closing) > .mock-slot {
-  inset: var(--pw);
-  z-index: 2;
-  overflow: visible;
-  border-radius: 3px;
+.split-stack.is-edit-feed.is-reordering .stack-swipe:not(.is-hole):not(.is-lifted) > .mock-glow {
+  display: none;
 }
 
-.split-stack.is-edit-feed .stack-swipe.is-slot-shifted > .mock-slot .qz,
-.split-stack.is-edit-feed .stack-swipe.is-slot-shifted > .mock-slot .qz-svg {
-  visibility: visible;
-}
-
-.split-stack.is-edit-feed .stack-swipe.is-slot-shifted:not(.is-edit):not(.is-edit-mode):not(.is-hole):not(.is-lifted) > .mock-glow {
-  display: block;
-  inset: var(--pw);
-  z-index: 2;
-  border-radius: 3px;
-  mix-blend-mode: screen;
-  box-shadow:
-    0 0 3px 0.5px rgba(209, 236, 250, 0.45),
-    0 0 10px 1px rgba(110, 187, 232, 0.3),
-    0 -4px 12px 2px rgba(72, 159, 212, 0.26);
+.split-stack.is-edit-feed.is-reordering .stack-swipe:not(.is-lifted) .stack-swipe-window {
+  z-index: 9;
 }
 
 .stack-swipe.is-feed:not(.is-quill-held):not(.is-wait-well) .mock-slot .qz > .stack-swipe-edit.is-flush {
