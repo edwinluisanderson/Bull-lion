@@ -8730,8 +8730,8 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
 
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-window,
 .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-window {
-  transform: scale(1.04);
-  /* Keep the lifted face's bottom edge on the unscaled card so the gap below stays the stack spacing. */
+  /* Keep the climbing face the same height as the card it passes, so a sliver of that card stays drawn. */
+  transform: none;
   transform-origin: center bottom;
 }
 
@@ -8777,24 +8777,33 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
 }
 
 @keyframes climb-rise {
-  from { transform: translateY(0); }
-  to { transform: translateY(var(--feed-shift, 0px)); }
+  /* Hold while the cards above slide down into the open slot, then climb through the packed stack. */
+  0%, 30% { transform: translateY(0); }
+  100% { transform: translateY(var(--feed-shift, 0px)); }
 }
 
 @keyframes climb-drop {
-  from { transform: translateY(0); }
-  to { transform: translateY(var(--feed-shift, 0px)); }
+  0% { transform: translateY(0); }
+  32%, 100% { transform: translateY(var(--feed-shift, 0px)); }
 }
 
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
 .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed {
+  /* Above the dropping cards, whose own transform makes a stacking context. */
+  z-index: 22;
   animation: climb-rise var(--feed-climb-ms, 425ms) linear both;
 }
 
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed),
 .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) {
-  /* backwards holds the start pose during the delay, so a card above waits until the climber reaches it. */
-  animation: climb-drop var(--climb-step-ms, 425ms) linear var(--climb-drop-delay, 0ms) both;
+  /* Cards above slide down under the held climber, then stay put while it climbs through them. */
+  animation: climb-drop var(--feed-climb-ms, 425ms) linear both;
+  z-index: 14;
+}
+
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed) .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) .stack-swipe-window {
+  z-index: 14;
 }
 
 @media (prefers-reduced-motion: reduce) {

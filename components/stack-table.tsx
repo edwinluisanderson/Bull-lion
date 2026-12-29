@@ -1637,13 +1637,9 @@ export function StackTable({
                 return feedGeom.pitch;
               })()}
               faceShift={0}
-              climbDelayMs={
-                feed && line && feed.fromIndex > 0 && index < feed.fromIndex && (feed.phase === "drift" || feed.phase === "shuffle")
-                  ? Math.round(((feed.fromIndex - index - 1) * feedMs.climb) / feed.fromIndex)
-                  : 0
-              }
+              climbDelayMs={0}
               climbStepMs={
-                feed && feed.fromIndex > 0 ? Math.round(feedMs.climb / feed.fromIndex) : 0
+                feed && feed.fromIndex > 0 ? feedMs.climb : 0
               }
               onBeginEdit={beginEdit}
               onCancelEdit={() => cancelEdit()}

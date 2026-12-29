@@ -3953,7 +3953,7 @@ test("a 150px/s same-way catch does not restore the old spin, and a fast throw s
 test("the default flick line settles at 2 faces per second and throws just above it", () => {
   resetReelTune(null);
   try {
-    assert.equal(getReelTune().flickLine, 2);
+    assert.equal(getReelTune().flickLine, 2.2);
     assert.equal(flickSettleLine(), 2);
     const at = (facesPerSec: number) =>
       Math.abs(

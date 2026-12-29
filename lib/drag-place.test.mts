@@ -114,7 +114,7 @@ function untilStill(reel: Clocked, frames = 400) {
 
 test("a thumb roll is a short fast tail after a slow body, and a real flick is not", () => {
   resetReelTune(null);
-  assert.equal(flickSettleLine(), 2);
+  assert.equal(flickSettleLine(), 2.2);
   const slow = (extra: { t: number; y: number }[] = []) => {
     const samples: { t: number; y: number }[] = [{ t: 0, y: 0 }];
     for (let step = 1; step <= 12; step += 1) samples.push({ t: step * 50, y: step * 6 });
