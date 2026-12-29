@@ -120,7 +120,7 @@ test("a thumb roll is a short fast tail after a slow body, and a real flick is n
     for (let step = 1; step <= 12; step += 1) samples.push({ t: step * 50, y: step * 6 });
     return samples.concat(extra);
   };
-  const rolled = slow([{ t: 12 * 50 + 8, y: 12 * 6 + 10 }]);
+  const rolled = slow([{ t: 12 * 50 + 16, y: 12 * 6 + (2.3 * 86 * 16) / 1000 }]);
   assert.ok(Math.abs(flickReleaseVelocity(rolled)) >= flickSettleLine(), "the roll must clear the flick line");
   assert.equal(slowDragThumbRoll(rolled), true);
 

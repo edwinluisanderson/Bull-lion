@@ -8680,23 +8680,19 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   transform: translateY(var(--face-shift, 0px));
 }
 
-.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-pop .stack-swipe-window,
-.split-stack.is-edit-feed .stack-swipe.is-edit-mode.is-feed-pop .stack-swipe-window,
-.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-drift .stack-swipe-window,
-.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-shuffle .stack-swipe-window {
-  z-index: 16;
-  transform: translateY(var(--face-shift, 0px)) scale(1.04);
-  box-shadow:
-    0 18px 22px rgba(0, 0, 0, 0.58),
-    0 4px 8px rgba(0, 0, 0, 0.42);
-  /* A filter on the climbing face composites the wells underneath as dark navy. */
-  filter: none;
-  opacity: 1;
-  transition: transform var(--feed-climb-ms, 425ms) linear, box-shadow 180ms ease;
-}
+/* The edit pickup uses the reorder lift. No separate pop scale or shadow. */
 
 .split-stack.is-edit-feed .stack-swipe.is-edit-mode .stack-swipe-window {
   filter: none;
+}
+
+.split-stack.is-edit-feed.is-reordering .stack-swipe.is-lifted .stack-swipe-window {
+  /* Edit pickup and climb use the reorder lift, including its scale and shadow. */
+  transition: none;
+  transform: translate(var(--drag-x, 0px), var(--drag-y, 0px)) scale(1.04);
+  filter:
+    drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
+    drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
 }
 
 .split-stack.is-edit-feed.is-feed-pop .stack-swipe,
@@ -8720,13 +8716,6 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   transition: transform 180ms cubic-bezier(0.22, 1.28, 0.36, 1);
 }
 
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed,
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-follow,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-follow {
-  transition: transform var(--feed-climb-ms, 425ms) linear;
-  transform: translateY(var(--feed-shift, 0px));
-}
 
 .split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .stack-swipe-face,
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-face,
@@ -8736,30 +8725,6 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   transition: none;
 }
 
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-window,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-window {
-  /* Keep the climbing face the same height as the card it passes, so a sliver of that card stays drawn. */
-  transform: none;
-  transform-origin: center bottom;
-}
-
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-follow:not(.is-feed) .stack-swipe-window,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-follow:not(.is-feed) .stack-swipe-window {
-  transform: none;
-  transition: none;
-}
-
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop {
-  transition: transform 180ms linear;
-  transform: translateY(var(--feed-shift, 0px));
-}
-
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop .stack-swipe-window,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop .stack-swipe-window {
-  transform: none;
-  transition: none;
-}
 
 .split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .stack-swipe-window,
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-window,
@@ -8775,55 +8740,6 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   z-index: 20;
 }
 
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-follow,
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-follow,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop {
-  transition: none !important;
-}
-
-@keyframes climb-rise {
-  /* One steady climb. Each slot takes one step, and the card in that slot drops with it. */
-  0% { transform: translateY(0); }
-  100% { transform: translateY(var(--feed-shift, 0px)); }
-}
-
-@keyframes climb-drop {
-  /* Stay in the slot while the climber rises over this card, then drop one slot as the pass finishes. */
-  0%, 74% { transform: translateY(0); }
-  100% { transform: translateY(var(--feed-shift, 0px)); }
-}
-
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed {
-  /* Above the dropping cards, whose own transform makes a stacking context. */
-  z-index: 22;
-  animation: climb-rise var(--feed-climb-ms, 425ms) linear both;
-}
-
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed),
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) {
-  /* Each card above stays put until the climber passes over it, then drops one slot. */
-  animation: climb-drop var(--climb-step-ms, 425ms) linear both;
-  animation-delay: var(--climb-drop-delay, 0ms);
-  z-index: 14;
-}
-
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed) .stack-swipe-window,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) .stack-swipe-window {
-  z-index: 14;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
-  .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed,
-  .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed),
-  .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) {
-    animation: none;
-  }
-}
 
 .split-stack.is-feed-snap .stack-swipe,
 .split-stack.is-feed-snap .stack-swipe-window {

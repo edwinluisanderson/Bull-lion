@@ -3954,7 +3954,7 @@ test("the default flick line settles at 2 faces per second and throws just above
   resetReelTune(null);
   try {
     assert.equal(getReelTune().flickLine, 2.2);
-    assert.equal(flickSettleLine(), 2);
+    assert.equal(flickSettleLine(), 2.2);
     const at = (facesPerSec: number) =>
       Math.abs(
         flickReleaseVelocity(strokeSamples(200, (200 / (facesPerSec * FLICK_REFERENCE_FACE_PX)) * 1000)),

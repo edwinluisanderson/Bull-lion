@@ -2668,6 +2668,35 @@ for (const view of [
   });
 }
 
+test("edit climb goes through the reorder path and lands at slot #1", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => localStorage.removeItem("bull-lion.edit-speeds.v1"));
+  await seedStack(page, CLIMB_STACK);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(5).waitFor();
+  const before = await page.evaluate(() => [...document.querySelectorAll(".stack-swipe")].map((node) => node.getAttribute("data-swipe-id") ?? ""));
+  const card = page.locator('[data-swipe-id="line-au-1"]');
+  await card.scrollIntoViewIfNeeded();
+  await swipeEdit(page, card);
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    root.dataset.editClimbSawReorder = "0";
+    const watch = () => {
+      if (root.dataset.editClimbPath === "reorder" && document.querySelector(".split-stack.is-reordering .stack-swipe.is-lifted")) {
+        root.dataset.editClimbSawReorder = "1";
+      }
+    };
+    const timer = window.setInterval(watch, 40);
+    window.setTimeout(() => window.clearInterval(timer), 12000);
+  });
+  await card.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-edit-climb-saw-reorder", "1", { timeout: 8000 });
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  const after = await page.evaluate(() => [...document.querySelectorAll(".stack-swipe")].map((node) => node.getAttribute("data-swipe-id") ?? ""));
+  expect(after[0]).toBe("line-au-1");
+  expect(after.slice(1)).toEqual(before.filter((id) => id !== "line-au-1"));
+});
+
 
 
 
