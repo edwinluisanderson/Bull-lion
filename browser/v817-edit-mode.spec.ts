@@ -2560,21 +2560,41 @@ for (const view of [
           window.scrollBy(0, last.getBoundingClientRect().bottom - window.innerHeight + 8);
         }
       });
-      const restGap = await page.evaluate(() => {
-        const faces = [...document.querySelectorAll(".stack-swipe-window")].map((node) => node.getBoundingClientRect());
-        return faces[1]!.top - faces[0]!.bottom;
-      });
+      const rest = await page.evaluate((cardId) => {
+        const faces = [...document.querySelectorAll(".stack-swipe")].map((node) => {
+          const face = node.querySelector(".stack-swipe-window");
+          const box = face instanceof HTMLElement ? face.getBoundingClientRect() : null;
+          return { id: node.getAttribute("data-swipe-id") ?? "", top: box?.top ?? 0, bottom: box?.bottom ?? 0 };
+        });
+        const header = document.querySelector(".split-stack-head");
+        const hoard = document.querySelector(".split-total");
+        const headerBottom = header instanceof HTMLElement ? header.getBoundingClientRect().bottom : faces[0]!.top;
+        const hoardTop = hoard instanceof HTMLElement ? hoard.getBoundingClientRect().top : faces[faces.length - 1]!.bottom;
+        return {
+          gap: faces[1]!.top - faces[0]!.bottom,
+          headerGap: faces[0]!.top - headerBottom,
+          hoardGap: hoardTop - faces[faces.length - 1]!.bottom,
+          pitch: faces[1]!.top - faces[0]!.top,
+          fromIndex: faces.findIndex((face) => face.id === cardId),
+          tops: Object.fromEntries(faces.map((face) => [face.id, face.top])),
+          climberTop: faces.find((face) => face.id === cardId)?.top ?? 0,
+        };
+      }, id);
+      const restGap = rest.gap;
       await card.getByRole("button", { name: editName }).click();
-      const samples: { phase: string; emptyBand: number; covered: string[] }[] = [];
+      const samples: { phase: string; emptyBand: number; headerBand: number; cardBand: number; hoardBand: number; covered: string[]; held: { id: string; delta: number }[] }[] = [];
       const sampleUntil = Date.now() + 30000;
       while (Date.now() < sampleUntil) {
-        const sample = await page.evaluate((cardId) => {
+        const sample = await page.evaluate(({ cardId, rest }) => {
           const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
           const climber = document.querySelector(`[data-swipe-id="${cardId}"] .stack-swipe-window`);
           const climberBox = climber instanceof HTMLElement ? climber.getBoundingClientRect() : null;
           const drawn: { top: number; bottom: number }[] = [];
           const covered: string[] = [];
-          for (const node of document.querySelectorAll(".stack-swipe")) {
+          const held: { id: string; delta: number }[] = [];
+          const climbed = climberBox ? rest.climberTop - climberBox.top : 0;
+          const cards = [...document.querySelectorAll(".stack-swipe")];
+          for (const node of cards) {
             const face = node.querySelector(".stack-swipe-window");
             if (face instanceof HTMLElement) {
               const box = face.getBoundingClientRect();
@@ -2584,17 +2604,38 @@ for (const view of [
                 const visible = Math.max(0, Math.min(box.bottom, climberBox.top) - box.top) + Math.max(0, box.bottom - Math.max(box.top, climberBox.bottom));
                 if (visible < 2) covered.push(swipeId);
               }
+              const index = cards.indexOf(node);
+              const stepsBefore = rest.fromIndex - 1 - index;
+              if (index >= 0 && index < rest.fromIndex && climbed < stepsBefore * rest.pitch - 1) {
+                held.push({ id: swipeId, delta: Math.abs(box.top - (rest.tops[swipeId] ?? box.top)) });
+              }
             }
           }
           drawn.sort((a, b) => a.top - b.top);
+          const header = document.querySelector(".split-stack-head");
+          const hoard = document.querySelector(".split-total");
           let emptyBand = 0;
+          if (header instanceof HTMLElement && drawn[0]) {
+            emptyBand = Math.max(emptyBand, drawn[0].top - header.getBoundingClientRect().bottom);
+          }
           let cursor = drawn[0]?.bottom ?? 0;
           for (const box of drawn.slice(1)) {
             if (box.top > cursor) emptyBand = Math.max(emptyBand, box.top - cursor);
             cursor = Math.max(cursor, box.bottom);
           }
-          return { phase, emptyBand, covered };
-        }, id);
+          if (hoard instanceof HTMLElement && drawn.length > 0) {
+            emptyBand = Math.max(emptyBand, hoard.getBoundingClientRect().top - cursor);
+          }
+          const headerBand = header instanceof HTMLElement && drawn[0] ? drawn[0].top - header.getBoundingClientRect().bottom : 0;
+          const hoardBand = hoard instanceof HTMLElement && drawn.length > 0 ? hoard.getBoundingClientRect().top - cursor : 0;
+          let cardBand = 0;
+          let cardCursor = drawn[0]?.bottom ?? 0;
+          for (const box of drawn.slice(1)) {
+            if (box.top > cardCursor) cardBand = Math.max(cardBand, box.top - cardCursor);
+            cardCursor = Math.max(cardCursor, box.bottom);
+          }
+          return { phase, emptyBand, headerBand, cardBand, hoardBand, covered, held };
+        }, { cardId: id, rest });
         samples.push(sample);
         if (sample.phase === "editing") break;
       }
@@ -2603,7 +2644,12 @@ for (const view of [
       expect(climbing.length, `${id} climb frames`).toBeGreaterThan(4);
       const coverRun = new Map<string, number>();
       for (const sample of climbing) {
-        expect(sample.emptyBand, `${id} empty band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(restGap + 2);
+        expect(sample.headerBand, `${id} header band ${JSON.stringify(sample)} rest ${rest.headerGap}`).toBeLessThanOrEqual(rest.headerGap + 2);
+        expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(restGap + 2);
+        expect(sample.hoardBand, `${id} hoard band ${JSON.stringify(sample)} rest ${rest.hoardGap}`).toBeLessThanOrEqual(rest.hoardGap + 2);
+        for (const cardHold of sample.held) {
+          expect(cardHold.delta, `${id} ${cardHold.id} moved before the climber reached it`).toBeLessThanOrEqual(1);
+        }
         const seen = new Set(sample.covered);
         for (const swipeId of seen) coverRun.set(swipeId, (coverRun.get(swipeId) ?? 0) + 1);
         for (const swipeId of [...coverRun.keys()]) {

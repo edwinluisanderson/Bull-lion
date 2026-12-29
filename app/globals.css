@@ -8728,6 +8728,14 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   transform: translateY(var(--feed-shift, 0px));
 }
 
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-face {
+  /* Close the edit swipe before the climb, and keep the face at x = 0 while it passes cards. */
+  transform: translateX(0);
+  transition: none;
+}
+
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-window,
 .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-window {
   /* Keep the climbing face the same height as the card it passes, so a sliver of that card stays drawn. */
@@ -8777,14 +8785,15 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
 }
 
 @keyframes climb-rise {
-  /* Hold while the cards above slide down into the open slot, then climb through the packed stack. */
-  0%, 30% { transform: translateY(0); }
+  /* One steady climb. Each slot takes one step, and the card in that slot drops with it. */
+  0% { transform: translateY(0); }
   100% { transform: translateY(var(--feed-shift, 0px)); }
 }
 
 @keyframes climb-drop {
-  0% { transform: translateY(0); }
-  32%, 100% { transform: translateY(var(--feed-shift, 0px)); }
+  /* Stay in the slot while the climber rises over this card, then drop one slot as the pass finishes. */
+  0%, 74% { transform: translateY(0); }
+  100% { transform: translateY(var(--feed-shift, 0px)); }
 }
 
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
@@ -8796,8 +8805,9 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
 
 .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed),
 .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) {
-  /* Cards above slide down under the held climber, then stay put while it climbs through them. */
-  animation: climb-drop var(--feed-climb-ms, 425ms) linear both;
+  /* Each card above stays put until the climber passes over it, then drops one slot. */
+  animation: climb-drop var(--climb-step-ms, 425ms) linear both;
+  animation-delay: var(--climb-drop-delay, 0ms);
   z-index: 14;
 }
 
@@ -8952,6 +8962,15 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
 }
 
 .stack-swipe.is-feed:not(.is-quill-held):not(.is-wait-well) .mock-slot .qz > .stack-swipe-edit.is-flush {
+  visibility: hidden !important;
+  display: none !important;
+  pointer-events: none;
+}
+
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .mock-slot .qz > .stack-swipe-edit.is-flush,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .mock-slot .qz > .stack-swipe-edit.is-flush,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .mock-slot .qz > .stack-swipe-edit.is-flush {
+  /* The edit swipe closes during the pop, and the quill stays hidden for the climb. */
   visibility: hidden !important;
   display: none !important;
   pointer-events: none;

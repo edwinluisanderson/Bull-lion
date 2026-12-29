@@ -1256,7 +1256,7 @@ export function SwipeCard({
                 host.style.setProperty("--swipe", "0px");
               }
               if (face) {
-                face.style.transition = "";
+                face.style.transition = "none";
                 face.style.transform = "translateX(0px)";
               }
               onBeginEdit?.(id);
