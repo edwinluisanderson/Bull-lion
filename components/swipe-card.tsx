@@ -125,6 +125,8 @@ export function SwipeCard({
   waitWell = false,
   feedShift = 0,
   faceShift = 0,
+  climbDelayMs = 0,
+  climbStepMs = 0,
   onBeginEdit,
   onCancelEdit,
   onFeedRelease,
@@ -153,6 +155,8 @@ export function SwipeCard({
   waitWell?: boolean;
   feedShift?: number;
   faceShift?: number;
+  climbDelayMs?: number;
+  climbStepMs?: number;
   onFeedRelease?: () => void;
   onBeginEdit?: (id: string) => void;
   onCancelEdit?: (id: string) => void;
@@ -1188,6 +1192,8 @@ export function SwipeCard({
         ["--drag-x" as string]: `${reorderDragX}px`,
         ["--slot-shift" as string]: `${reorderShift < 0 ? 0 : reorderShift}px`,
         ["--feed-shift" as string]: `${reorderShift < 0 ? reorderShift : feedShift}px`,
+        ["--climb-drop-delay" as string]: `${climbDelayMs}ms`,
+        ["--climb-step-ms" as string]: `${climbStepMs}ms`,
         ["--face-shift" as string]: `${faceShift}px`,
         ["--cover" as string]: cover === "arm" || cover === "over" ? `${coverShift}px` : undefined,
         ["--reel" as string]: shell ? `${shell.lift && shell.lift > 0 ? shell.lift + shell.height : shell.height}px` : undefined,

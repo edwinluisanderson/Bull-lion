@@ -8776,6 +8776,36 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   transition: none !important;
 }
 
+@keyframes climb-rise {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--feed-shift, 0px)); }
+}
+
+@keyframes climb-drop {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--feed-shift, 0px)); }
+}
+
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed {
+  animation: climb-rise var(--feed-climb-ms, 425ms) linear both;
+}
+
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed),
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) {
+  /* backwards holds the start pose during the delay, so a card above waits until the climber reaches it. */
+  animation: climb-drop var(--climb-step-ms, 425ms) linear var(--climb-drop-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
+  .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed,
+  .split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-climb-drop:not(.is-feed),
+  .split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-climb-drop:not(.is-feed) {
+    animation: none;
+  }
+}
+
 .split-stack.is-feed-snap .stack-swipe,
 .split-stack.is-feed-snap .stack-swipe-window {
   transition: none !important;

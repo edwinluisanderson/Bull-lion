@@ -179,31 +179,10 @@ export function StackTable({
   const payoutRef = useRef(payoutMs);
   payoutRef.current = payoutMs;
   useEffect(() => {
-    if (!feed || feed.fromIndex <= 0 || (feed.phase !== "drift" && feed.phase !== "shuffle")) {
-      if (!feed || feed.phase === "idle" || feed.phase === "pop") setClimbProgress(0);
-      return;
-    }
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced || feedMs.climb <= 0) {
-      setClimbProgress(1);
-      return;
-    }
-    const started = performance.now();
-    let frame = 0;
-    const tick = (now: number) => {
-      const next = Math.min(1, (now - started) / feedMs.climb);
-      setClimbProgress(next);
-      if (next < 1) frame = window.requestAnimationFrame(tick);
-    };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [feed, feedMs.climb]);
-  useEffect(() => {
     const current = feedRef.current;
     if (!current) return;
     setFeedMs(editFeedTiming(current.fromIndex));
   }, [editSpeeds]);
-  const [climbProgress, setClimbProgress] = useState(0);
   const [feedSnap, setFeedSnap] = useState(false);
   const feedRef = useRef<EditSession | null>(null);
   const saveCommitted = useRef(false);
@@ -1652,16 +1631,20 @@ export function StackTable({
               waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
               feedShift={(() => {
                 if (!feed || !line || feed.fromIndex <= 0 || (feed.phase !== "drift" && feed.phase !== "shuffle")) return 0;
-                const risePx = feedGeom.pitch * feed.fromIndex * climbProgress;
-                if (index >= feed.fromIndex) return -risePx;
-                const riseSlots = feed.fromIndex * climbProgress;
-                if (riseSlots < feed.fromIndex - index) return 0;
-                const passedNewer = feed.fromIndex - index - 1;
-                const followerTail = shown.length - 1 - riseSlots;
-                const target = followerTail + 1 + passedNewer;
-                return (target - index) * feedGeom.pitch;
+                // Final climb offsets. CSS animates to these so the climb does not depend on frame-by-frame React renders.
+                if (index === feed.fromIndex) return -feed.fromIndex * feedGeom.pitch;
+                if (index > feed.fromIndex) return 0;
+                return feedGeom.pitch;
               })()}
               faceShift={0}
+              climbDelayMs={
+                feed && line && feed.fromIndex > 0 && index < feed.fromIndex && (feed.phase === "drift" || feed.phase === "shuffle")
+                  ? Math.round(((feed.fromIndex - index - 1) * feedMs.climb) / feed.fromIndex)
+                  : 0
+              }
+              climbStepMs={
+                feed && feed.fromIndex > 0 ? Math.round(feedMs.climb / feed.fromIndex) : 0
+              }
               onBeginEdit={beginEdit}
               onCancelEdit={() => cancelEdit()}
               onFeedRelease={() => {

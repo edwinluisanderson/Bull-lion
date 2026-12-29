@@ -3,7 +3,7 @@ import { inflateSync } from "node:zlib";
 
 import { APP_VERSION } from "../lib/version";
 
-function icyPixelsInClimbGap(png: Buffer): number {
+function icyPixelsInClimbGap(png: Buffer, box?: { x: number; y: number; width: number; height: number }): number {
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
   const idat: Buffer[] = [];
@@ -43,9 +43,13 @@ function icyPixelsInClimbGap(png: Buffer): number {
     }
     rows.push(row);
   }
+  const left = Math.max(0, Math.floor(box?.x ?? 0));
+  const top = Math.max(0, Math.floor(box?.y ?? 0));
+  const right = Math.min(width, Math.ceil((box?.x ?? 0) + (box?.width ?? width)));
+  const bottom = Math.min(height, Math.ceil((box?.y ?? 0) + (box?.height ?? height)));
   let icy = 0;
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) {
       const i = x * bpp;
       const r = rows[y]![i]!;
       const g = rows[y]![i + 1]!;
@@ -54,6 +58,95 @@ function icyPixelsInClimbGap(png: Buffer): number {
     }
   }
   return icy;
+}
+
+type ClimbImage = { width: number; height: number; bpp: number; rows: Buffer[] };
+
+function decodeClimbPng(png: Buffer): ClimbImage {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const idat: Buffer[] = [];
+  let offset = 8;
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.subarray(offset + 4, offset + 8).toString("ascii");
+    if (type === "IDAT") idat.push(png.subarray(offset + 8, offset + 8 + length));
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const bpp = png[25] === 6 ? 4 : 3;
+  const stride = width * bpp;
+  const rows: Buffer[] = [];
+  let src = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[src]!;
+    src += 1;
+    const row = Buffer.from(raw.subarray(src, src + stride));
+    src += stride;
+    const prev = rows[y - 1];
+    for (let i = 0; i < stride; i += 1) {
+      const left = i >= bpp ? row[i - bpp]! : 0;
+      const up = prev ? prev[i]! : 0;
+      const upLeft = prev && i >= bpp ? prev[i - bpp]! : 0;
+      if (filter === 1) row[i] = (row[i]! + left) & 255;
+      else if (filter === 2) row[i] = (row[i]! + up) & 255;
+      else if (filter === 3) row[i] = (row[i]! + Math.floor((left + up) / 2)) & 255;
+      else if (filter === 4) {
+        const p = left + up - upLeft;
+        const pa = Math.abs(p - left);
+        const pb = Math.abs(p - up);
+        const pc = Math.abs(p - upLeft);
+        row[i] = (row[i]! + (pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft)) & 255;
+      }
+    }
+    rows.push(row);
+  }
+  return { width, height, bpp, rows };
+}
+
+function cropClimbTemplate(img: ClimbImage, box: { x: number; y: number; width: number; height: number }) {
+  const rows: Buffer[] = [];
+  for (let y = 0; y < box.height; y += 1) {
+    const row = img.rows[box.y + y];
+    if (!row) throw new Error("template outside frame");
+    rows.push(row.subarray(box.x * img.bpp, (box.x + box.width) * img.bpp));
+  }
+  return { width: box.width, height: box.height, rows };
+}
+
+function matchClimbTemplateY(
+  img: ClimbImage,
+  templ: { width: number; height: number; rows: Buffer[] },
+  x: number,
+  y0: number,
+  y1: number,
+) {
+  let bestY = y0;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (let y = y0; y <= y1; y += 1) {
+    let err = 0;
+    let n = 0;
+    for (let ty = 0; ty < templ.height; ty += 2) {
+      const row = img.rows[y + ty];
+      const templRow = templ.rows[ty];
+      if (!row || !templRow) {
+        err = Number.POSITIVE_INFINITY;
+        break;
+      }
+      for (let tx = 0; tx < templ.width; tx += 3) {
+        const si = (x + tx) * img.bpp;
+        const ti = tx * img.bpp;
+        err += Math.abs(row[si]! - templRow[ti]!) + Math.abs(row[si + 1]! - templRow[ti + 1]!) + Math.abs(row[si + 2]! - templRow[ti + 2]!);
+        n += 1;
+      }
+    }
+    const score = n ? err / n : Number.POSITIVE_INFINITY;
+    if (score < bestScore) {
+      bestScore = score;
+      bestY = y;
+    }
+  }
+  return { y: bestY, score: bestScore };
 }
 
 const STACK = [
@@ -2213,6 +2306,202 @@ for (const view of [
     expect(zeroAt).toBeGreaterThan(0);
     expect(samples[Math.max(0, zeroAt - 1)]?.spinning || samples[zeroAt]?.spinning).toBe(true);
     expect(zeroAt - savedAt).toBeLessThan(180);
+  });
+}
+
+const CLIMB_STACK = [
+  { id: "line-cu-1", symbol: "HG", mark: "Cu", weightLabel: "1/4 oz", grams: 7.7758692, qty: 20, description: "Copper 1/4 oz" },
+  { id: "line-au-9", symbol: "XAU", mark: "Au", weightLabel: "9 oz", grams: 279.9312912, qty: 300, description: "Gold 9 oz" },
+  { id: "line-ag-1", symbol: "XAG", mark: "Ag", weightLabel: "1 kg", grams: 1000, qty: 25, description: "Silver 1 kg" },
+  { id: "line-tth", symbol: "XAU", mark: "Au", weightLabel: "9 oz", grams: 279.9312912, qty: 500, description: "Gold 9 oz TTH" },
+  { id: "line-au-5", symbol: "XAU", mark: "Au", weightLabel: "5 oz", grams: 155.517384, qty: 5, description: "Gold 5 oz" },
+  { id: "line-au-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+];
+
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`only the edited card climbs and cards below stay put at ${view.width}x${view.height}`, async ({ page }) => {
+    test.setTimeout(360000);
+    await page.setViewportSize(view);
+    await page.addInitScript(() => localStorage.removeItem("bull-lion.edit-speeds.v1"));
+    await seedStack(page, CLIMB_STACK);
+    await page.goto("/");
+    await page.locator(".stack-swipe").nth(5).waitFor();
+
+    async function climbAlone(id: string, editName: string) {
+      await page.goto("/");
+      await page.locator(".stack-swipe").nth(5).waitFor();
+      const card = page.locator(`[data-swipe-id="${id}"]`);
+      await card.scrollIntoViewIfNeeded();
+      await swipeEdit(page, card);
+      await page.locator(".split-stack").evaluate((node) => {
+        const stack = node.getBoundingClientRect();
+        const delta = stack.top - 8;
+        window.scrollBy(0, delta);
+        const last = document.querySelector(".stack-swipe:last-of-type");
+        if (last instanceof HTMLElement && last.getBoundingClientRect().bottom > window.innerHeight - 4) {
+          window.scrollBy(0, last.getBoundingClientRect().bottom - window.innerHeight + 8);
+        }
+      });
+      const order = await page.evaluate(() => [...document.querySelectorAll(".stack-swipe")].map((node) => node.getAttribute("data-swipe-id") ?? ""));
+      const fromIndex = order.indexOf(id);
+      const below = order.slice(fromIndex + 1);
+      const rest = await page.evaluate((ids) => {
+        const boxes: Record<string, { top: number; left: number; width: number; height: number; linkTop: number; linkBottom: number; linkHeight: number }> = {};
+        for (const swipeId of ids) {
+          const face = document.querySelector(`[data-swipe-id="${swipeId}"] .stack-swipe-window`);
+          const link = document.querySelector(`[data-swipe-id="${swipeId}"] .mock-link`);
+          const box = face instanceof HTMLElement ? face.getBoundingClientRect() : null;
+          const linkBox = link instanceof HTMLElement ? link.getBoundingClientRect() : null;
+          boxes[swipeId] = {
+            top: box?.top ?? 0,
+            left: box?.left ?? 0,
+            width: box?.width ?? 0,
+            height: box?.height ?? 0,
+            linkTop: linkBox?.top ?? 0,
+            linkBottom: linkBox?.bottom ?? 0,
+            linkHeight: linkBox?.height ?? 0,
+          };
+        }
+        return boxes;
+      }, order);
+
+      const client = await page.context().newCDPSession(page);
+      const frames: Buffer[] = [];
+      client.on("Page.screencastFrame", (event) => {
+        frames.push(Buffer.from(event.data, "base64"));
+        void client.send("Page.screencastFrameAck", { sessionId: event.sessionId });
+      });
+      await client.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+      await expect.poll(() => frames.length).toBeGreaterThan(0);
+      await card.getByRole("button", { name: editName }).click();
+      await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+      await client.send("Page.stopScreencast");
+      await client.detach();
+      expect(frames.length, `${id} screencast`).toBeGreaterThan(8);
+
+      const images = frames.map((png) => decodeClimbPng(png));
+      const scaleX = images[0]!.width / view.width;
+      const scaleY = images[0]!.height / view.height;
+      const templates = below.map((belowId) => {
+        const box = rest[belowId]!;
+        const crop = {
+          x: Math.round((box.left + 16) * scaleX),
+          y: Math.round(box.top * scaleY),
+          width: Math.max(8, Math.round((box.width - 32) * scaleX)),
+          height: Math.max(8, Math.round(Math.min(28, box.height) * scaleY)),
+        };
+        expect(crop.y, `${id} ${belowId} rest visible`).toBeGreaterThan(0);
+        expect(crop.y + crop.height, `${id} ${belowId} rest in frame`).toBeLessThan(images[0]!.height);
+        const restHit = matchClimbTemplateY(images[0]!, cropClimbTemplate(images[0]!, crop), crop.x, crop.y, crop.y);
+        expect(restHit.score, `${id} ${belowId} rest match ${restHit.score}`).toBeLessThan(8);
+        return { id: belowId, crop, templ: cropClimbTemplate(images[0]!, crop), restY: crop.y };
+      });
+
+      const stackTop = Math.round(Math.min(...order.map((swipeId) => rest[swipeId]!.top)) * scaleY);
+      const stackBottom = Math.round(Math.max(...order.map((swipeId) => rest[swipeId]!.top + rest[swipeId]!.height)) * scaleY);
+      const stackLeft = Math.round((rest[order[0]!]!.left + 20) * scaleX);
+      const stackWidth = Math.round((rest[order[0]!]!.width - 40) * scaleX);
+      const stackIcy = (png: Buffer) => icyPixelsInClimbGap(png, {
+        x: stackLeft,
+        y: stackTop,
+        width: stackWidth,
+        height: Math.max(1, stackBottom - stackTop),
+      });
+
+      const climbFrames: { index: number; belowY: Record<string, number> }[] = [];
+      let dockStarted = false;
+      let climbOpen = false;
+      for (let index = 1; index < images.length; index += 1) {
+        const img = images[index]!;
+        const icy = stackIcy(frames[index]!);
+        if (!climbOpen) {
+          if (icy === 0) climbOpen = true;
+          else continue;
+        } else if (icy > 8) {
+          dockStarted = true;
+          break;
+        }
+        const belowY: Record<string, number> = {};
+        let moved = false;
+        for (const item of templates) {
+          const hit = matchClimbTemplateY(img, item.templ, item.crop.x, Math.max(0, item.restY - 8), Math.min(img.height - item.templ.height - 1, item.restY + 24));
+          belowY[item.id] = hit.y;
+          if (hit.score > 18 || Math.abs(hit.y - item.restY) > 1 * scaleY) moved = true;
+        }
+        if (moved) {
+          dockStarted = true;
+          break;
+        }
+        climbFrames.push({ index, belowY });
+      }
+      expect(climbFrames.length, `${id} climb frames`).toBeGreaterThan(4);
+      expect(dockStarted, `${id} dock observed`).toBe(true);
+
+      for (const frame of climbFrames) {
+        for (const item of templates) {
+          expect(Math.abs(frame.belowY[item.id]! - item.restY), `${id} ${item.id} moved`).toBeLessThanOrEqual(Math.max(1, scaleY));
+        }
+        expect(stackIcy(frames[frame.index]!), `${id} icy climb frame ${frame.index}`).toBeLessThanOrEqual(8);
+        for (let pair = 0; pair < below.length - 1; pair += 1) {
+          const upper = rest[below[pair]!]!;
+          const lower = rest[below[pair + 1]!]!;
+          expect(lower.linkHeight, `${id} rest ring`).toBeGreaterThan(4);
+          const ring = {
+            x: Math.round((lower.left + lower.width * 0.2) * scaleX),
+            y: Math.round(lower.linkTop * scaleY),
+            width: Math.max(4, Math.round(lower.width * 0.12 * scaleX)),
+            height: Math.max(4, Math.round(lower.linkHeight * scaleY)),
+          };
+          const nowRing = cropClimbTemplate(images[frame.index]!, ring);
+          let bright = 0;
+          for (let y = 0; y < nowRing.height; y += 1) {
+            for (let x = 0; x < nowRing.width; x += 1) {
+              const i = x * images[frame.index]!.bpp;
+              const r = nowRing.rows[y]![i]!;
+              const g = nowRing.rows[y]![i + 1]!;
+              const b = nowRing.rows[y]![i + 2]!;
+              if (r + g + b > 220) bright += 1;
+            }
+          }
+          expect(bright, `${id} ring ${below[pair]}-${below[pair + 1]} frame ${frame.index}`).toBeGreaterThan(4);
+          expect(lower.top - (upper.top + upper.height), `${id} neighbor gap`).toBeGreaterThan(2);
+        }
+      }
+
+      const dockIndex = climbFrames.length ? climbFrames[climbFrames.length - 1]!.index + 1 : 1;
+      if (below.length && dockIndex < images.length) {
+        let previous = climbFrames[climbFrames.length - 1]!.belowY;
+        for (let index = dockIndex; index < Math.min(images.length, dockIndex + 8); index += 1) {
+          const img = images[index]!;
+          const next: Record<string, number> = {};
+          for (const item of templates) {
+            const hit = matchClimbTemplateY(img, item.templ, item.crop.x, Math.max(0, item.restY - 16), Math.min(img.height - item.templ.height - 1, item.restY + 24));
+            next[item.id] = hit.y;
+            const jump = Math.abs(hit.y - (previous[item.id] ?? item.restY));
+            expect(jump, `${id} ${item.id} dock jump ${jump}`).toBeLessThanOrEqual(Math.max(12, 12 * scaleY));
+          }
+          previous = next;
+        }
+      }
+
+      const settled = await page.evaluate(() => [...document.querySelectorAll(".stack-swipe")].map((node) => node.getAttribute("data-swipe-id") ?? ""));
+      expect(settled[0], `${id} docked at top`).toBe(id);
+
+      if (id === "line-tth") {
+        await expect(page.getByRole("slider", { name: "Count reel" })).toHaveAttribute("data-count", "×500");
+        await expect(page.getByRole("slider", { name: "Count reel" })).toHaveAttribute("aria-valuetext", "×500 pieces");
+      }
+
+      await page.locator(".split-edit-well.is-wait-well .stack-swipe-edit").click();
+      await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+    }
+
+    await climbAlone("line-tth", "Edit Gold 9 oz TTH");
+    await climbAlone("line-au-9", "Edit Gold 9 oz");
+    await climbAlone("line-au-1", "Edit Gold 1 oz");
   });
 }
 

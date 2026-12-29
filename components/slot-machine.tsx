@@ -507,6 +507,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     const symbol = metal?.symbol;
     const symbolChanged = metalSymbolRef.current !== symbol;
     metalSymbolRef.current = symbol;
+    // Edit Mode rewinds the count reel to the card. A metal change during that
+    // rewind used to cancel the count roll, so the dial stayed on the previous quantity.
+    if (editPhase !== "idle") return;
     const next = copperCountAdjustment({
       holding: countGuardHold,
       metalSymbol: symbol,
@@ -531,7 +534,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     if (next.customPieces !== customPieces) setCustomPieces(next.customPieces);
     if (next.countIndex !== countIndex) setCountIndex(next.countIndex);
     if (next.guard) setCountGuard((token) => token + 1);
-  }, [countGuardHold, metal?.symbol, metal?.usdPerTroyOz, weight.grams, countIndex, customPieces]);
+  }, [countGuardHold, metal?.symbol, metal?.usdPerTroyOz, weight.grams, countIndex, customPieces, editPhase]);
 
   return (
     <div className="workshop">
