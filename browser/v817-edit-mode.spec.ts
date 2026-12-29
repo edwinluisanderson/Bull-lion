@@ -1920,5 +1920,86 @@ test("cross-metal Cancel keeps the Purity dial, description, and melt on the sam
   expect(restGlow === "none" || restGlow === "").toBe(true);
 });
 
+for (const view of [
+  { width: 412, height: 915 },
+  { width: 320, height: 640 },
+]) {
+  test(`Save and Cancel settle into idle without moving My Stack cards at ${view.width}x${view.height}`, async ({ page }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize(view);
+    await seedStack(page);
+    await page.goto("/");
+    await page.locator(".stack-swipe").nth(1).waitFor();
+
+    async function settleTops(label: string) {
+      await page.evaluate(() => {
+        const host = window as unknown as { __idleTops: { phase: string; tops: number[] }[]; __idleStop?: boolean };
+        host.__idleTops = [];
+        host.__idleStop = false;
+        const tick = () => {
+          if (host.__idleStop) return;
+          const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+          const tops = [...document.querySelectorAll(".stack-swipe")].map((node) => node.getBoundingClientRect().top);
+          host.__idleTops.push({ phase, tops });
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+      await page.waitForTimeout(240);
+      const samples = await page.evaluate(() => {
+        const host = window as unknown as { __idleTops: { phase: string; tops: number[] }[]; __idleStop?: boolean };
+        host.__idleStop = true;
+        return host.__idleTops;
+      });
+      const idleAt = samples.findIndex((sample) => sample.phase === "idle");
+      expect(idleAt, label).toBeGreaterThan(0);
+      const before = samples[idleAt - 1]!;
+      expect(before.phase, label).not.toBe("idle");
+      const deltas = samples.slice(idleAt).flatMap((sample) => sample.tops.map((top, index) => Math.abs(top - (before.tops[index] ?? top))));
+      const worst = Math.max(0, ...deltas);
+      expect(worst, `${label} ${JSON.stringify({ before: before.tops, idle: samples[idleAt]?.tops, worst })}`).toBeLessThanOrEqual(0.5);
+      return worst;
+    }
+
+    const gold = page.locator('[data-swipe-id="line-gold-1"]');
+    await swipeEdit(page, gold);
+    await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+    await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+    const card1Cancel = await settleTops("card 1 cancel");
+
+    await swipeEdit(page, gold);
+    await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+    const ball = page.locator(".pull-ball");
+    await ball.scrollIntoViewIfNeeded();
+    await ball.focus();
+    await page.keyboard.press("Enter");
+    const card1Save = await settleTops("card 1 save");
+
+    const silver = page.locator('[data-swipe-id="line-silver-1"]');
+    await page.locator(".split-stack").scrollIntoViewIfNeeded();
+    await swipeEdit(page, silver);
+    await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+    await page.locator(".split-edit-well.is-wait-well .stack-swipe-edit").click();
+    const card2Cancel = await settleTops("card 2 cancel");
+
+    await page.locator(".split-stack").scrollIntoViewIfNeeded();
+    const silverAgain = page.locator('[data-swipe-id="line-silver-1"]');
+    await swipeEdit(page, silverAgain);
+    await silverAgain.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
+    await ball.scrollIntoViewIfNeeded();
+    await ball.focus();
+    await page.keyboard.press("Enter");
+    const card2Save = await settleTops("card 2 save");
+
+    expect([card1Cancel, card1Save, card2Cancel, card2Save].every((delta) => delta <= 0.5)).toBe(true);
+  });
+}
+
+
 
 

@@ -171,6 +171,8 @@ export function StackTable({
   const [editing, setEditing] = useState<string | null>(null);
   const [feed, setFeed] = useState<EditSession | null>(null);
   const [feedGeom, setFeedGeom] = useState({ rise: 0, pitch: 80, dockLift: 8 });
+  const [chainHold, setChainHold] = useState(false);
+  const chainHoldRef = useRef(false);
   const [feedMs, setFeedMs] = useState<EditFeedTiming>(() => editFeedTiming(0));
   const editSpeeds = useSyncExternalStore(subscribeEditSpeeds, clientEditSpeeds, () => EDIT_SPEED_DEFAULTS);
   const payoutMs = editPayoutMs(editSpeeds.machineMs);
@@ -816,7 +818,7 @@ export function StackTable({
     setFeedGeom({
       rise: first && edited ? first.top - edited.top : 0,
       pitch,
-      dockLift: head && first ? Math.max(0, first.top - head.bottom) : 8,
+      dockLift: chainHoldRef.current ? feedGeom.dockLift : head && first ? Math.max(0, first.top - head.bottom) : 8,
     });
     publishFeed(start);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -909,6 +911,11 @@ export function StackTable({
   }
 
   function finishFeed() {
+    const phase = feedRef.current?.phase;
+    if (phase && chainsDocked(phase)) {
+      chainHoldRef.current = true;
+      setChainHold(true);
+    }
     clearFeedTimers();
     stopPeacefulMusic();
     setFeedPassed(0);
@@ -1451,7 +1458,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${feed && chainsDocked(feed.phase) ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase)) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}

@@ -8726,6 +8726,10 @@ html.is-desc-keyboard body {
   opacity: 0;
 }
 
+.split-stack.is-chains-docked[data-edit-phase="idle"] .split-rows {
+  transition: none;
+}
+
 .stack-swipe.is-feed-dock .stack-swipe-window,
 .stack-swipe.is-feed-seat .stack-swipe-window {
   transform: translateY(var(--face-shift, 0px)) scale(1);
