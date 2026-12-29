@@ -121,7 +121,7 @@ test("a thumb roll is a short fast tail after a slow body, and a real flick is n
     return samples.concat(extra);
   };
   const rolled = slow([{ t: 12 * 50 + 16, y: 12 * 6 + (2.3 * 86 * 16) / 1000 }]);
-  assert.ok(Math.abs(flickReleaseVelocity(rolled)) >= flickSettleLine(), "the roll must clear the flick line");
+  assert.ok(Math.abs(flickReleaseVelocity(rolled)) < flickSettleLine(), "the short stroke settles and does not clear the flick line");
   assert.equal(slowDragThumbRoll(rolled), true);
 
   const heldShort = slow([

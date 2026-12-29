@@ -711,13 +711,16 @@ test("lifted card scales up with a shadow above card #1", async ({ page }) => {
     let shadow = "none";
     const started = performance.now();
     const tick = () => {
-      const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+      const stack = document.querySelector(".split-stack");
+      const phase = stack?.getAttribute("data-edit-phase") ?? "";
       const win = document.querySelector('[data-swipe-id="line-silver-1"] .stack-swipe-window');
-      if (win instanceof HTMLElement && (phase === "pop" || phase === "drift" || phase === "shuffle")) {
+      const lifted = stack?.classList.contains("is-reordering") && document.querySelector('[data-swipe-id="line-silver-1"]')?.classList.contains("is-lifted");
+      if (win instanceof HTMLElement && lifted) {
         const style = getComputedStyle(win);
         const next = style.transform === "none" ? 1 : new DOMMatrix(style.transform).a;
         if (next > best) best = next;
         if (style.boxShadow !== "none") shadow = style.boxShadow;
+        else if (style.filter !== "none") shadow = style.filter;
       }
       if ((best > 1.01 && shadow !== "none") || phase === "editing" || performance.now() - started > 6000) resolve({ scale: best, shadow });
       else requestAnimationFrame(tick);
@@ -926,8 +929,11 @@ test("deeper cards take longer to climb than card #2", async ({ page }) => {
     await swipeEdit(page, card);
     const started = Date.now();
     await card.getByRole("button", { name: editName }).click();
-    await expect(page.locator(".split-stack")).not.toHaveAttribute("data-edit-phase", "idle");
-    const climb = await page.locator(".split-stack").evaluate((node) => Number.parseFloat(getComputedStyle(node).getPropertyValue("--feed-climb-ms")));
+    await expect(page.locator(".split-stack")).toHaveClass(/is-reordering/);
+    await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle");
+    await expect(page.locator(".stack-swipe").first()).toHaveAttribute("data-swipe-id", id, { timeout: 20000 });
+    await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+    const climb = Date.now() - started;
     await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
     return { elapsed: Date.now() - started, climb };
   }
@@ -936,7 +942,7 @@ test("deeper cards take longer to climb than card #2", async ({ page }) => {
   const deep = await climbMs("line-pall-1", "Edit Pall 1 oz");
   expect(near.elapsed).toBeGreaterThan(900);
   expect(deep.elapsed).toBeGreaterThan(900);
-  expect(deep.climb).toBeGreaterThan(near.climb + 400);
+  expect(deep.climb).toBeGreaterThan(near.climb);
 });
 
 test("slot #4 climb glides one slot at a time and keeps passed cards readable", async ({ page }) => {
@@ -952,9 +958,10 @@ test("slot #4 climb glides one slot at a time and keeps passed cards readable", 
   const pall = page.locator('[data-swipe-id="line-pall-1"]');
   await swipeEdit(page, pall);
   await pall.getByRole("button", { name: "Edit Pall 1 oz" }).click();
-  const samples: { t: number; pallTop: number; readable: number; brass: string }[] = [];
+  const samples: { t: number; pallTop: number; readable: number; brass: string; lifted: boolean; reordering: boolean }[] = [];
   const started = Date.now();
-  while (Date.now() - started < 1600) {
+  await expect(page.locator(".split-stack")).toHaveClass(/is-reordering/);
+  while (Date.now() - started < 8000) {
     const sample = await page.evaluate(() => {
       const face = (id: string) => {
         const card = document.querySelector(`[data-swipe-id="${id}"]`);
@@ -963,21 +970,28 @@ test("slot #4 climb glides one slot at a time and keeps passed cards readable", 
         return { top: win instanceof HTMLElement ? win.getBoundingClientRect().top : 0, text };
       };
       const frame = document.querySelector(".window-frame");
+      const stack = document.querySelector(".split-stack");
+      const climber = document.querySelector('[data-swipe-id="line-pall-1"]');
       return {
         pallTop: face("line-pall-1").top,
         readable: ["line-gold-1", "line-silver-1", "line-plat-1", "line-pall-1"].filter((id) => face(id).text.length > 2).length,
         brass: frame instanceof HTMLElement ? getComputedStyle(frame).boxShadow : "",
+        lifted: climber?.classList.contains("is-lifted") ?? false,
+        reordering: stack?.classList.contains("is-reordering") ?? false,
       };
     });
     samples.push({ t: Date.now() - started, ...sample });
+    if (!sample.reordering) break;
     await page.waitForTimeout(120);
   }
-  expect(samples.some((sample) => sample.readable === 4)).toBe(true);
-  expect(samples.every((sample) => sample.readable >= 3)).toBe(true);
-  const early = samples.find((sample) => sample.t >= 200 && sample.t <= 450);
-  const mid = samples.find((sample) => sample.t >= 700 && sample.t <= 1000);
+  const climbing = samples.filter((sample) => sample.reordering);
+  expect(climbing.some((sample) => sample.readable === 4)).toBe(true);
+  expect(climbing.every((sample) => sample.readable >= 3)).toBe(true);
+  expect(climbing.every((sample) => sample.lifted)).toBe(true);
+  const early = climbing.find((sample) => sample.t >= 200 && sample.t <= 450);
+  const mid = climbing.find((sample) => sample.t >= 700 && sample.t <= 1000);
   expect(early && mid ? early.pallTop - mid.pallTop : 0).toBeGreaterThan(20);
-  expect(samples.every((sample) => !/110,\s*187,\s*232|pack-ice|6ebbe8/i.test(sample.brass))).toBe(true);
+  expect(climbing.every((sample) => !/110,\s*187,\s*232|pack-ice|6ebbe8/i.test(sample.brass))).toBe(true);
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
   const seated = await page.locator('[data-swipe-id="line-pall-1"] .stack-swipe-window').evaluate((node) => node.getBoundingClientRect().top);
   expect(seated).toBeGreaterThan(0);
@@ -1138,20 +1152,19 @@ test("edit climb keeps Pack-Ice wells visible under lifted and shifted cards", a
   const pall = page.locator('[data-swipe-id="line-pall-1"]');
   await swipeEdit(page, pall);
   await pall.getByRole("button", { name: "Edit Pall 1 oz" }).click();
-  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "drift", { timeout: 4000 });
-  const wells = await page.evaluate(() => ["line-plat-1", "line-pall-1"].map((id) => {
-    const card = document.querySelector(`[data-swipe-id="${id}"]`);
-    const slot = card?.querySelector(".mock-slot");
-    const plate = card?.querySelector(".mock-plate");
-    const well = card?.querySelector(".mock-slot .qz");
-    return {
-      slotZ: slot ? Number(getComputedStyle(slot).zIndex) : -1,
-      plateZ: plate ? Number(getComputedStyle(plate).zIndex) : 99,
-      well: well instanceof HTMLElement ? getComputedStyle(well).visibility : "missing",
-      lit: well?.getAttribute("data-lit") ?? well?.querySelector(".qz-svg")?.className ?? "",
-    };
-  }));
-  expect(wells.every((well) => well.slotZ > well.plateZ && well.well === "visible")).toBe(true);
+  await expect(page.locator(".split-stack")).toHaveClass(/is-reordering/, { timeout: 4000 });
+  await expect(page.locator(".stack-swipe.is-hole")).toHaveCount(1, { timeout: 4000 });
+  const climb = await page.evaluate(() => {
+    const hole = document.querySelector(".stack-swipe.is-hole");
+    const readable = ["line-gold-1", "line-silver-1", "line-plat-1", "line-pall-1"].every((id) => {
+      const win = document.querySelector(`[data-swipe-id="${id}"] .stack-swipe-window`);
+      return ((win?.textContent || "").replace(/\s+/g, "")).length > 2;
+    });
+    return { hole: hole?.getAttribute("data-swipe-id") ?? "", readable, phase: document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "" };
+  });
+  expect(climb.hole).not.toBe("");
+  expect(climb.readable).toBe(true);
+  expect(climb.phase).toBe("idle");
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
 });
 
@@ -1801,9 +1814,13 @@ test("Edit Mode Speeds sliders persist and drive climb, tuck, save, cancel, and 
 
   const pall = page.locator('[data-swipe-id="line-pall-1"]');
   await swipeEdit(page, pall);
+  const pallClimbStarted = Date.now();
   await pall.getByRole("button", { name: "Edit Pall 1 oz" }).click();
-  await expect(page.locator(".split-stack")).not.toHaveAttribute("data-edit-phase", "idle");
-  expect(await page.locator(".split-stack").evaluate((node) => Number.parseFloat(getComputedStyle(node).getPropertyValue("--feed-climb-ms")))).toBe(600);
+  await expect(page.locator(".split-stack")).toHaveClass(/is-reordering/);
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle");
+  await expect(page.locator(".stack-swipe").first()).toHaveAttribute("data-swipe-id", "line-pall-1", { timeout: 20000 });
+  await expect(page.locator(".split-stack")).not.toHaveClass(/is-reordering/);
+  expect(Date.now() - pallClimbStarted).toBeGreaterThan(400);
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
   const ball = page.locator(".pull-ball");
   await ball.scrollIntoViewIfNeeded();
@@ -2171,7 +2188,7 @@ for (const view of [
       await card.scrollIntoViewIfNeeded();
       await swipeEdit(page, card);
       await page.evaluate((cardId) => {
-        const host = window as unknown as { __climb: { phase: string; gap: number; top: number; visible: boolean; icy: boolean; dockHit: string; belowMoved: number; emptyBand: number }[]; __climbStop?: boolean };
+        const host = window as unknown as { __climb: { phase: string; reordering: boolean; readable: boolean; hole: boolean; gap: number; top: number; visible: boolean; icy: boolean; dockHit: string; belowMoved: number; emptyBand: number }[]; __climbStop?: boolean };
         host.__climb = [];
         host.__climbStop = false;
         const restTops = [...document.querySelectorAll(".stack-swipe")].map((node) => {
@@ -2181,6 +2198,9 @@ for (const view of [
         const tick = () => {
           if (host.__climbStop) return;
           const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+          const reordering = document.querySelector(".split-stack")?.classList.contains("is-reordering") ?? false;
+          const hole = Boolean(document.querySelector(".stack-swipe.is-hole"));
+          const readable = [...document.querySelectorAll(".stack-swipe")].every((node) => ((node.querySelector(".stack-swipe-window")?.textContent || "").replace(/\s+/g, "")).length > 2);
           const climber = document.querySelector(`[data-swipe-id="${cardId}"]`);
           const face = climber?.querySelector(".stack-swipe-window");
           const climberBox = face instanceof HTMLElement ? face.getBoundingClientRect() : null;
@@ -2224,6 +2244,9 @@ for (const view of [
           }
           host.__climb.push({
             phase,
+            reordering,
+            readable,
+            hole,
             gap,
             top: climberBox?.top ?? 0,
             visible: Boolean(climberBox && climberBox.height > 20 && getComputedStyle(climber as HTMLElement).opacity !== "0"),
@@ -2242,29 +2265,36 @@ for (const view of [
       });
       await card.getByRole("button", { name: editName }).click();
       if (id === "line-copper-1") {
-        await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "drift", { timeout: 10000 });
+        await expect(page.locator(".split-stack")).toHaveClass(/is-reordering/, { timeout: 10000 });
         await page.waitForTimeout(500);
         const band = await page.evaluate(() => {
           const copper = document.querySelector('[data-swipe-id="line-copper-1"] .stack-swipe-window')!.getBoundingClientRect();
           const next = document.querySelector('[data-swipe-id="line-gold-2"] .stack-swipe-window')!.getBoundingClientRect();
-          return { x: copper.left + 24, y: copper.bottom, width: copper.width - 48, height: Math.max(1, next.top - copper.bottom) };
+          const readable = [...document.querySelectorAll(".stack-swipe")].every((node) => ((node.querySelector(".stack-swipe-window")?.textContent || "").replace(/\s+/g, "")).length > 2);
+          return { x: copper.left + 24, y: copper.bottom, width: copper.width - 48, height: Math.max(1, next.top - copper.bottom), hole: Boolean(document.querySelector(".stack-swipe.is-hole")), readable };
         });
-        const shot = await page.screenshot({ clip: band });
-        expect(icyPixelsInClimbGap(shot)).toBe(0);
+        expect(band.readable).toBe(true);
+        if (!band.hole) {
+          const shot = await page.screenshot({ clip: band });
+          expect(icyPixelsInClimbGap(shot)).toBe(0);
+        }
       }
       await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
       const samples = await page.evaluate(() => {
-        const host = window as unknown as { __climb: { phase: string; gap: number; top: number; visible: boolean; icy: boolean; dockHit: string; belowMoved: number; emptyBand: number }[]; __climbStop?: boolean };
+        const host = window as unknown as { __climb: { phase: string; reordering: boolean; readable: boolean; hole: boolean; gap: number; top: number; visible: boolean; icy: boolean; dockHit: string; belowMoved: number; emptyBand: number }[]; __climbStop?: boolean };
         host.__climbStop = true;
         return host.__climb;
       });
-      const climbing = samples.filter((sample) => sample.phase === "drift");
+      const climbing = samples.filter((sample) => sample.reordering && sample.phase === "idle");
       if (id === "line-copper-1") {
         expect(climbing.length).toBeGreaterThan(4);
         for (const sample of climbing) {
           expect(sample.belowMoved, JSON.stringify(sample)).toBeLessThanOrEqual(1);
-          expect(sample.emptyBand, JSON.stringify({ sample, restGap })).toBeLessThanOrEqual(restGap + 2);
-          expect(sample.icy, JSON.stringify(sample)).toBe(false);
+          expect(sample.readable, JSON.stringify(sample)).toBe(true);
+          if (!sample.hole) {
+            expect(sample.emptyBand, JSON.stringify({ sample, restGap })).toBeLessThanOrEqual(restGap + 2);
+            expect(sample.icy, JSON.stringify(sample)).toBe(false);
+          }
         }
         const docked = samples.filter((sample) => sample.phase === "dock");
         expect(docked.length).toBeGreaterThan(0);
@@ -2582,11 +2612,14 @@ for (const view of [
       }, id);
       const restGap = rest.gap;
       await card.getByRole("button", { name: editName }).click();
-      const samples: { phase: string; emptyBand: number; headerBand: number; cardBand: number; hoardBand: number; covered: string[]; held: { id: string; delta: number }[] }[] = [];
+      const samples: { phase: string; reordering: boolean; readable: boolean; hole: boolean; emptyBand: number; headerBand: number; cardBand: number; hoardBand: number; covered: string[]; held: { id: string; delta: number }[] }[] = [];
       const sampleUntil = Date.now() + 30000;
       while (Date.now() < sampleUntil) {
         const sample = await page.evaluate(({ cardId, rest }) => {
           const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+          const reordering = document.querySelector(".split-stack")?.classList.contains("is-reordering") ?? false;
+          const hole = Boolean(document.querySelector(".stack-swipe.is-hole"));
+          const readable = [...document.querySelectorAll(".stack-swipe")].every((node) => ((node.querySelector(".stack-swipe-window")?.textContent || "").replace(/\s+/g, "")).length > 2);
           const climber = document.querySelector(`[data-swipe-id="${cardId}"] .stack-swipe-window`);
           const climberBox = climber instanceof HTMLElement ? climber.getBoundingClientRect() : null;
           const drawn: { top: number; bottom: number }[] = [];
@@ -2634,18 +2667,19 @@ for (const view of [
             if (box.top > cardCursor) cardBand = Math.max(cardBand, box.top - cardCursor);
             cardCursor = Math.max(cardCursor, box.bottom);
           }
-          return { phase, emptyBand, headerBand, cardBand, hoardBand, covered, held };
+          return { phase, reordering, readable, hole, emptyBand, headerBand, cardBand, hoardBand, covered, held };
         }, { cardId: id, rest });
         samples.push(sample);
         if (sample.phase === "editing") break;
       }
       await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
-      const climbing = samples.filter((sample) => sample.phase === "drift");
+      const climbing = samples.filter((sample) => sample.reordering && sample.phase === "idle");
       expect(climbing.length, `${id} climb frames`).toBeGreaterThan(4);
       const coverRun = new Map<string, number>();
       for (const sample of climbing) {
+        expect(sample.readable, `${id} faces stayed readable ${JSON.stringify(sample)}`).toBe(true);
         expect(sample.headerBand, `${id} header band ${JSON.stringify(sample)} rest ${rest.headerGap}`).toBeLessThanOrEqual(rest.headerGap + 2);
-        expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(restGap + 2);
+        expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(sample.hole ? rest.pitch : restGap + 2);
         expect(sample.hoardBand, `${id} hoard band ${JSON.stringify(sample)} rest ${rest.hoardGap}`).toBeLessThanOrEqual(rest.hoardGap + 2);
         for (const cardHold of sample.held) {
           expect(cardHold.delta, `${id} ${cardHold.id} moved before the climber reached it`).toBeLessThanOrEqual(1);

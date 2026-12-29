@@ -244,7 +244,8 @@ test("edit climb duration scales with cards passed and stays capped", () => {
   assert.equal(near.climb, near.drift);
   assert.ok(Math.abs(deep.climb - editClimbMs(4)) <= 2);
   assert.match(table, /editFeedTiming\(fromIndex\)/);
-  assert.match(css, /--feed-climb-ms/);
-  assert.match(css, /var\(--feed-climb-ms, 425ms\) linear/);
+  assert.match(table, /onReorderStart\(id, clientY\)/);
+  assert.match(table, /driveEditClimb\(id, timing\.drift\)/);
+  assert.equal(table.includes("keepFeed"), false);
   assert.equal(css.includes("transition: transform 80ms ease, box-shadow 80ms ease, filter 80ms ease"), false);
 });

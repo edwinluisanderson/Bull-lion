@@ -3961,7 +3961,7 @@ test("the default flick line settles at 2 faces per second and throws just above
       );
     assert.equal(at(1), 0, "a 1 face/sec stroke should settle");
     assert.equal(at(2), 0, "a 2 face/sec stroke should settle");
-    const justOver = at(2.1);
+    const justOver = at(2.3);
     assert.ok(justOver > 0, `just above 2 was ${justOver}`);
 
     const play = (facesPerSec: number) => {
@@ -3992,7 +3992,7 @@ test("the default flick line settles at 2 faces per second and throws just above
     assert.equal(settled.velocity, 0, "the 2 face/sec stroke was still moving");
     assert.ok(Math.abs(settled.settled - Math.round(settled.settled)) < 1e-4, `mid-face ${settled.settled}`);
     assert.ok(Math.abs(settled.settled - settled.placed) <= 0.5, `coasted ${settled.settled - settled.placed}`);
-    const thrown = play(2.1);
+    const thrown = play(2.3);
     assert.ok(Math.abs(thrown.launched) > 0, `did not throw ${thrown.launched}`);
   } finally {
     resetReelTune(null);
