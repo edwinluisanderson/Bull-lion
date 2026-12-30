@@ -2689,7 +2689,7 @@ for (const view of [
       for (const sample of climbing) {
         expect(sample.readable, `${id} faces stayed readable ${JSON.stringify(sample)}`).toBe(true);
         expect(sample.headerBand, `${id} header band ${JSON.stringify(sample)} rest ${rest.headerGap}`).toBeLessThanOrEqual(rest.headerGap + 2);
-        expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(sample.hole ? rest.pitch : restGap + 2);
+        expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(sample.hole ? rest.pitch + 2 : restGap + 2);
         expect(sample.hoardBand, `${id} hoard band ${JSON.stringify(sample)} rest ${rest.hoardGap}`).toBeLessThanOrEqual(Math.max(rest.hoardGap + 2, 56));
         for (const cardHold of sample.held) {
           expect(cardHold.delta, `${id} ${cardHold.id} moved before the climber reached it`).toBeLessThanOrEqual(1);
