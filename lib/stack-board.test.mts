@@ -229,7 +229,10 @@ test("My Stack sits between the cabinet and the scrap plate", () => {
   assert.equal(plate.includes("<Gear"), false);
   const scrap = machine.slice(panel);
   assert.equal(scrap.includes("<StackTable"), false);
-  assert.match(scrap, /className="scrap-clear"/);
+  assert.equal(scrap.includes('className="scrap-clear"'), false);
+  const tray = readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8");
+  assert.match(tray, /CLEAR_STACK_EVENT/);
+  assert.match(tray, /DELETE ALL/);
   assert.equal(scrap.includes("scrap-readout"), false);
   assert.equal(scrap.includes("RollingPrice"), false);
   assert.equal(plate.includes('className="rivet"'), false);
@@ -247,7 +250,8 @@ test("My Stack sits between the cabinet and the scrap plate", () => {
 
 test("the split-flap stack keeps its board and the flaps stay quiet when sound is off", () => {
   assert.match(machine, /<StackTable/);
-  assert.match(machine, /className="scrap-clear"/);
+  assert.equal(machine.includes('className="scrap-clear"'), false);
+  assert.match(readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8"), /DELETE ALL/);
   assert.equal(table.includes("Add to stack"), false);
   assert.equal(table.includes("stack-add"), false);
   assert.equal(table.includes("addCurrent"), false);

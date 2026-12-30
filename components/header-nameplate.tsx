@@ -4,10 +4,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
+import { SettingsTray } from "@/components/settings-tray";
 import { BullLionLids } from "@/components/bull-lion-lids";
 import { CoinFace } from "@/components/coin-face";
 import { hydrateMachineWake, useShutterPhase } from "@/lib/machine-wake";
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
+import { applyTraySlideMs, traySlideMs } from "@/lib/edit-speeds";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
@@ -51,7 +53,37 @@ function afterGearSlide(gear: HTMLElement | null, done: () => void) {
 }
 
 function afterPlateSlide(plate: HTMLElement | null, done: () => void) {
-  afterTransform(plate, PLATE_SLIDE_MS, done);
+  const ms = traySlideMs(prefersReducedMotion());
+  applyTraySlideMs(plate, ms);
+  afterTransform(plate, ms || PLATE_SLIDE_MS, done);
+}
+
+/** The Info coin is back in its rest pose after the unstow slide. */
+function infoCoinUnstowed(el: HTMLElement | null) {
+  if (!el || el.hasAttribute("data-stowed")) return false;
+  const transform = getComputedStyle(el).transform;
+  if (!transform || transform === "none") return true;
+  const matrix = new DOMMatrix(transform);
+  return Math.abs(matrix.m42) < 1 && Math.abs(matrix.a - 1) < 0.02;
+}
+
+/** Wait for the Info coin's unstow transform, ignoring the earlier stow transition. */
+function afterInfoUnstow(el: HTMLElement | null, done: () => void) {
+  let finished = false;
+  const started = performance.now();
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    el?.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(net);
+    const remain = Math.max(0, GEAR_SLIDE_MS - (performance.now() - started));
+    window.setTimeout(done, remain);
+  };
+  const onEnd = (event: TransitionEvent) => {
+    if (event.target === el && event.propertyName === "transform" && infoCoinUnstowed(el)) finish();
+  };
+  el?.addEventListener("transitionend", onEnd);
+  const net = window.setTimeout(finish, GEAR_SLIDE_MS + 600);
 }
 
 /** Two frames so the plate can paint off-screen before the docked class starts the slide. */
@@ -103,6 +135,8 @@ export function HeaderNameplate() {
   const [infoGlow, setInfoGlow] = useState(false);
   /** The gear coin is down behind the plate (or on its way there). */
   const [gearStowed, setGearStowed] = useState(false);
+  /** The Info coin is down behind the Settings tray, the same way the gear stows behind the Info plate. */
+  const [infoStowed, setInfoStowed] = useState(false);
   /** Sunk face while the gear coin itself is sliding behind the plate. Not the Settings press. */
   const [gearPressed, setGearPressed] = useState(false);
   /** Pointer is on the Info coin. Cleared on release, cancel, leave, or lost capture. */
@@ -116,17 +150,30 @@ export function HeaderNameplate() {
   const [settingsPointer, setSettingsPointer] = useState(false);
   /** Visual toggle only. No Settings tray yet. The face stays put; is-raised is the floating rim. */
   const [gearOpen, setGearOpen] = useState(false);
+  /** The Settings tray is mounted (sliding up, docked, or sliding down). */
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The tray has finished the 350ms slide and notched into the gear coin. */
+  const [settingsDocked, setSettingsDocked] = useState(false);
+  /** True only after the tray slide finishes, so the gear-notch glow stays off during the slide. */
+  const [settingsSettled, setSettingsSettled] = useState(false);
   /** Stays through the underglow fade so the rim and the glow leave together. */
   const [settingsRaised, setSettingsRaised] = useState(false);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
   const gearRef = useRef<HTMLButtonElement | null>(null);
+  const infoRef = useRef<HTMLButtonElement | null>(null);
   const glintTimer = useRef(0);
   const savedScroll = useRef(0);
   const [infoGlint, setInfoGlint] = useState(false);
   const plateRef = useRef<HTMLDivElement | null>(null);
+  const settingsRef = useRef<HTMLDivElement | null>(null);
   const infoId = useId();
+  const settingsId = useId();
+  const settingsBusy = useRef(false);
+  const settingsOpenRef = useRef(false);
+  const settingsGenRef = useRef(0);
+  const settingsCloseTimer = useRef(0);
   const infoRaiseGen = useRef(0);
   const infoSnap = useRef(0);
   const infoSnapGen = useRef(0);
@@ -160,6 +207,27 @@ export function HeaderNameplate() {
     pausePageScroll();
     return () => resumePageScroll();
   }, [infoOpen]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    document.documentElement.dataset.settingsOpen = "1";
+    pausePageScroll();
+    return () => {
+      delete document.documentElement.dataset.settingsOpen;
+      resumePageScroll();
+    };
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    if (gearOpen === settingsOpenRef.current) return;
+    if (settingsBusy.current && !settingsOpenRef.current) {
+      setGearOpen(false);
+      return;
+    }
+    toggleSettings();
+    // toggleSettings reads the latest refs; gearOpen is the tap that should open or close the tray.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gearOpen]);
 
   useEffect(
     () => () => {
@@ -223,6 +291,86 @@ export function HeaderNameplate() {
     if ((event.buttons & 1) === 0) return;
     armInfoSnap();
   }
+  function closeSettingsTray() {
+    setGearOpen(false);
+  }
+
+  useEffect(() => {
+    const closeForTune = () => {
+      if (settingsOpenRef.current) closeSettingsTray();
+    };
+    window.addEventListener("bull-lion-close-settings", closeForTune);
+    return () => window.removeEventListener("bull-lion-close-settings", closeForTune);
+  }, []);
+
+  function toggleSettings() {
+    if (settingsBusy.current && !settingsOpenRef.current) return;
+    if (infoOpen) return;
+    settingsBusy.current = true;
+    const reduce = prefersReducedMotion();
+    if (!settingsOpenRef.current) {
+      const gen = settingsGenRef.current + 1;
+      settingsGenRef.current = gen;
+      window.clearTimeout(settingsCloseTimer.current);
+      savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
+      settingsOpenRef.current = true;
+      setSettingsDocked(() => false);
+      setSettingsSettled(false);
+      setSettingsOpen(true);
+      if (reduce) {
+        setSettingsDocked(true);
+        setSettingsSettled(true);
+        setInfoStowed(true);
+        settingsBusy.current = false;
+        scrollLogo(0);
+        return;
+      }
+      const dock = () => {
+        if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
+        if (!settingsRef.current) {
+          window.requestAnimationFrame(dock);
+          return;
+        }
+        void settingsRef.current.getBoundingClientRect();
+        setSettingsDocked(true);
+        scrollLogo(traySlideMs());
+        afterPlateSlide(settingsRef.current, () => {
+          if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
+          setSettingsSettled(true);
+          setInfoStowed(true);
+          afterTransform(infoRef.current, GEAR_SLIDE_MS, () => {
+            if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
+            settingsBusy.current = false;
+          });
+        });
+      };
+      afterPaint(dock);
+      return;
+    }
+    const closeGen = settingsGenRef.current + 1;
+    settingsGenRef.current = closeGen;
+    settingsOpenRef.current = false;
+    setSettingsSettled(false);
+    setInfoStowed(false);
+    scrollPageTo(savedScroll.current, traySlideMs(reduce));
+    if (reduce) {
+      setSettingsDocked(false);
+      setSettingsOpen(false);
+      settingsBusy.current = false;
+      return;
+    }
+    window.clearTimeout(settingsCloseTimer.current);
+    afterInfoUnstow(infoRef.current, () => {
+      if (settingsGenRef.current !== closeGen || settingsOpenRef.current) return;
+      setSettingsDocked(false);
+      afterPlateSlide(settingsRef.current, () => {
+        if (settingsGenRef.current !== closeGen || settingsOpenRef.current) return;
+        setSettingsOpen(false);
+        settingsBusy.current = false;
+      });
+    });
+  }
+
   function restoreInfoRaised(event: PointerEvent<HTMLButtonElement>) {
     infoPress.onPointerLeave(event);
     endInfoSnap();
@@ -284,9 +432,10 @@ export function HeaderNameplate() {
 
   function toggleInfo() {
     if (infoBusy.current) return;
+    if (settingsOpenRef.current) closeSettingsTray();
     infoBusy.current = true;
     const reduce = prefersReducedMotion();
-    const ms = reduce ? 0 : PLATE_SLIDE_MS;
+    const ms = traySlideMs(reduce);
     if (!openRef.current) {
       openRef.current = true;
       infoRaiseGen.current += 1;
@@ -344,9 +493,12 @@ export function HeaderNameplate() {
   }
 
   return (
-    <div ref={crestRef} className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}`}>
+    <div ref={crestRef} className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}${settingsOpen ? " is-dropped is-settings-open" : ""}`}>
       {infoOpen ? (
         <BlurVeil open={plateDocked} onBlockedTap={pulseInfo} lift={[crestRef]} />
+      ) : null}
+      {settingsOpen ? (
+        <BlurVeil open={settingsDocked} onBlockedTap={() => undefined} lift={[crestRef, settingsRef]} />
       ) : null}
       <div
         className="hp-fit"
@@ -374,12 +526,16 @@ export function HeaderNameplate() {
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
+              ref={infoRef}
               className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}${infoIce ? " is-ice" : ""}${infoRaised ? " is-raised" : ""}`}
+              data-stowed={infoStowed ? "" : undefined}
               data-glint={infoGlint ? "" : undefined}
               aria-label="Operator's Manual"
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
               aria-controls={infoOpen ? infoId : undefined}
+              aria-hidden={settingsOpen || undefined}
+              disabled={settingsOpen}
               {...infoPress}
               onPointerDown={(event) => {
                 noteCoinScrollStart(event);
@@ -444,6 +600,9 @@ export function HeaderNameplate() {
               </span>
             </button>
             {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} glow={infoGlow} plateRef={plateRef} /> : null}
+            {settingsOpen ? (
+              <SettingsTray id={settingsId} docked={settingsDocked} settled={settingsSettled} plateRef={settingsRef} onClose={closeSettingsTray} />
+            ) : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
             <span className="pack-ice-spill is-info" aria-hidden="true" />

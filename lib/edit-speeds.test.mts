@@ -6,6 +6,7 @@ import {
   EDIT_SPEED_DEFAULTS,
   clampEditSpeeds,
   machineDurations,
+  traySlideMs,
 } from "@/lib/edit-speeds";
 
 test("edit speed defaults keep the current climb and machine timings", () => {
@@ -22,6 +23,15 @@ test("edit speed defaults keep the current climb and machine timings", () => {
     canceling: 1500,
     payout: 1500,
   });
+});
+
+test("tray slide speed defaults to 350 ms and stays inside 150 to 2000", () => {
+  assert.equal(traySlideMs(true), 0);
+  assert.equal(EDIT_SPEED_DEFAULTS.traySlideMs, 350);
+  assert.equal(clampEditSpeeds({}).traySlideMs, 350);
+  assert.equal(clampEditSpeeds({ traySlideMs: 80 }).traySlideMs, 150);
+  assert.equal(clampEditSpeeds({ traySlideMs: 2400 }).traySlideMs, 2000);
+  assert.equal(clampEditSpeeds({ traySlideMs: 512 }).traySlideMs, 500);
 });
 
 test("tuned climb scales with cards passed and machine travel uses the slider", () => {

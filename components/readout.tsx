@@ -7,6 +7,9 @@ import { NameDrum } from "@/components/name-drum";
 import { RoundedLight } from "@/components/rounded-light";
 import { SilverNameTag } from "@/components/silver-name-tag";
 import { WheelReadout } from "@/components/wheel-readout";
+import { subscribeAppSettings } from "@/lib/app-settings";
+import { armDisplayMoney } from "@/lib/format";
+import { subscribeFxBook } from "@/lib/fx-rates";
 import { meltWheelFace, type MeltWheelPhase } from "@/lib/melt-wheels";
 import {
   LIVE_WIRE_TICK_MS,
@@ -51,6 +54,18 @@ export function Readout({
   onPurity: (factor: number) => void;
   onHaggle: (value: number) => void;
 }) {
+  const [, setMoneyTick] = useState(0);
+  useEffect(() => {
+    armDisplayMoney();
+    const bump = () => setMoneyTick((tick) => tick + 1);
+    const stopSettings = subscribeAppSettings(bump);
+    const stopFx = subscribeFxBook(bump);
+    bump();
+    return () => {
+      stopSettings();
+      stopFx();
+    };
+  }, []);
   const total = meltValue(metal.usdPerTroyOz, weight.grams, pieces) * purity * (1 + haggle / 100);
   const face = meltWheelFace(total);
   const [exactOpen, setExactOpen] = useState(false);

@@ -9,7 +9,7 @@ function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
   return touchTargetCanScroll(target, deltaY);
 }
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
-import { PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { applyTraySlideMs, traySlideMs } from "@/lib/edit-speeds";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { downloadComboScrollTop, downloadTrayFloor } from "@/lib/page-floor";
 import { syncPageFloor } from "@/components/page-floor";
@@ -111,6 +111,9 @@ import {
   type EditSession,
 } from "@/lib/edit-mode";
 import { playSeatClick, stopPeacefulMusic } from "@/lib/edit-sound";
+import { subscribeAppSettings } from "@/lib/app-settings";
+import { armDisplayMoney } from "@/lib/format";
+import { subscribeFxBook } from "@/lib/fx-rates";
 
 export type StackSelection = {
   symbol: string;
@@ -168,6 +171,7 @@ export function StackTable({
 }) {
   const [lines, setLines] = useState<StackLine[]>([]);
   const [ready, setReady] = useState(false);
+  const [moneyKey, setMoneyKey] = useState("USD");
   const [editing, setEditing] = useState<string | null>(null);
   const [feed, setFeed] = useState<EditSession | null>(null);
   const [feedGeom, setFeedGeom] = useState({ rise: 0, pitch: 80, dockLift: 8 });
@@ -210,6 +214,7 @@ export function StackTable({
   const cascadeTimers = useRef(new Map<string, number>());
   const quoteSeen = useRef<string | null>(null);
   const linesSeen = useRef<string | null>(null);
+  const moneySeen = useRef<string | null>(null);
   const beginRef = useRef<(id: string) => void>(() => {});
   const [cascadeSlots, setCascadeSlots] = useState<CascadeSlot[] | null>(null);
   const decidedCards = useRef(new Set<string>());
@@ -223,6 +228,9 @@ export function StackTable({
   const [loweringId, setLoweringId] = useState<string | null>(null);
   /** The Download panel is mounted: sliding up, docked, or sliding down. */
   const [exportOpen, setExportOpen] = useState(false);
+  useLayoutEffect(() => {
+    applyTraySlideMs(exportPanel.current, traySlideMs(prefersReducedMotion()));
+  }, [editSpeeds.traySlideMs, exportOpen]);
   /** The panel has slid up and sits on the nameplate. */
   const [exportDocked, setExportDocked] = useState(false);
   /** The notch crescent. Stays off while the panel is sliding, then fades in. */
@@ -470,6 +478,7 @@ export function StackTable({
     if (quoteSeen.current === null) {
       quoteSeen.current = quoteKey;
       linesSeen.current = lineKey;
+      moneySeen.current = moneyKey;
       const seeded = seedCascade(boards).map((slot) => ({ ...slot, animate: slot.visible }));
       slotsRef.current = seeded;
       setCascadeSlots(seeded);
@@ -479,18 +488,32 @@ export function StackTable({
     const linesChanged = linesSeen.current !== lineKey;
     quoteSeen.current = quoteKey;
     linesSeen.current = lineKey;
-    if (!quoteChanged && !linesChanged) return;
-    const step = quoteChanged
+    const moneyChanged = moneySeen.current !== moneyKey;
+    moneySeen.current = moneyKey;
+    if (!quoteChanged && !linesChanged && !moneyChanged) return;
+    const step = quoteChanged || moneyChanged
       ? priceCascade(slotsRef.current ?? [], boards, now, motionReduced())
       : syncCascadeLines(slotsRef.current ?? [], boards);
     adoptCascade(step.slots, step.effects, now);
-  }, [ready, quoteKey, lineKey, buildBoards, adoptCascade]);
+  }, [ready, quoteKey, lineKey, moneyKey, buildBoards, adoptCascade]);
 
   useEffect(() => {
     const stored = readStack(window.localStorage);
     phaseRef.current = { ...phaseRef.current, lines: stored };
     setLines(stored);
     setReady(true);
+  }, []);
+
+  useEffect(() => {
+    armDisplayMoney();
+    const bump = () => setMoneyKey(`${Date.now()}`);
+    const stopSettings = subscribeAppSettings(bump);
+    const stopFx = subscribeFxBook(bump);
+    bump();
+    return () => {
+      stopSettings();
+      stopFx();
+    };
   }, []);
 
   useEffect(() => {
@@ -1124,7 +1147,7 @@ export function StackTable({
       if (event.target === panel && event.propertyName === "transform") finish();
     };
     panel?.addEventListener("transitionend", onEnd);
-    const net = window.setTimeout(finish, PLATE_SLIDE_MS + 600);
+    const net = window.setTimeout(finish, traySlideMs(prefersReducedMotion()) + 600);
   }
 
   /** The nameplate's push, in px. The head's own `--push` drives the lettering, the top section and the stretch. */
@@ -1159,7 +1182,7 @@ export function StackTable({
   }
 
   function alignStack(opening: boolean, attempt = 0) {
-    const ms = prefersReducedMotion() ? 0 : PLATE_SLIDE_MS;
+    const ms = traySlideMs(prefersReducedMotion());
     if (!opening) {
       syncPageFloor(0, 0);
       scrollPageTo(savedScroll.current, ms);

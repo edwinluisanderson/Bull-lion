@@ -363,23 +363,23 @@ for (const view of [
     await seedStack(page);
     await page.setViewportSize(view);
     await page.goto("/");
-    await page.locator(".scrap-same").scrollIntoViewIfNeeded();
+    await page.locator(".scrap-plate-tag").scrollIntoViewIfNeeded();
     const floor = await page.evaluate(() => {
       const root = document.scrollingElement;
       if (!root) return null;
       root.scrollTop = root.scrollHeight;
       const panel = document.querySelector(".gear-panel");
-      const same = document.querySelector(".scrap-same");
+      const tag = document.querySelector(".scrap-plate-tag");
       const panelBox = panel instanceof HTMLElement ? panel.getBoundingClientRect() : null;
-      const sameBox = same instanceof HTMLElement ? same.getBoundingClientRect() : null;
+      const tagBox = tag instanceof HTMLElement ? tag.getBoundingClientRect() : null;
       return {
         panelBottom: panelBox?.bottom ?? 9999,
-        sameBottom: sameBox?.bottom ?? 9999,
+        tagBottom: tagBox?.bottom ?? 9999,
         view: window.innerHeight,
       };
     });
     expect(floor).toBeTruthy();
-    expect(floor!.sameBottom).toBeLessThanOrEqual(floor!.view - 24);
+    expect(floor!.tagBottom).toBeLessThanOrEqual(floor!.view - 24);
     expect(floor!.panelBottom).toBeLessThanOrEqual(floor!.view - 24);
   });
 }

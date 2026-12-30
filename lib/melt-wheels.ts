@@ -1,5 +1,10 @@
-import { formatWholeDollars } from "@/lib/format";
+import { CURRENCY_MARK, displayCurrency, formatDisplayMoney, formatWheelMoney } from "@/lib/format";
+import { convertUsd } from "@/lib/fx-rates";
 import { presentMoney } from "@/lib/melt-abbrev";
+
+function convertUsdSafe(value: number): number {
+  return convertUsd(value);
+}
 
 /** Fixed odometer. The ones place is always the last wheel. */
 export const WHEEL_COUNT = 11;
@@ -43,6 +48,10 @@ export const ODOMETER_STRIP = [
   "9",
   "0",
   ...SUFFIX_GLYPHS,
+  "€",
+  "£",
+  "¥",
+  "₣",
 ] as const;
 
 /** First "0" on the digit run. Free-spin loops 0 through 9 from here. */
@@ -125,6 +134,10 @@ export type DominoLock = {
 export function odometerCell(char: string): number {
   if (char === "") return 2;
   if (char === "$") return 3;
+  if (char === "€" || char === "£" || char === "¥" || char === "₣") {
+    const at = ODOMETER_STRIP.indexOf(char);
+    return at >= 0 ? at : 2;
+  }
   if (char === ",") return 4;
   if (char >= "0" && char <= "9") return DIGIT_SPIN_START + Number(char);
   const suffix = SUFFIX_GLYPHS.indexOf(char as (typeof SUFFIX_GLYPHS)[number]);
@@ -162,9 +175,37 @@ export function isMeltDigit(glyph: string): boolean {
   return glyph >= "0" && glyph <= "9";
 }
 
+const WHEEL_MARKS = [...new Set(Object.values(CURRENCY_MARK))].sort((a, b) => b.length - a.length);
+
+/** Split a money face so a multi-letter currency mark stays on one wheel. */
+export function tokenizeWheelValue(value: string): string[] {
+  if (value === "—" || value === "") return [];
+  let rest = value;
+  let prefix = "";
+  let suffix = "";
+  for (const mark of WHEEL_MARKS) {
+    if (mark && rest.startsWith(mark) && rest.length > mark.length) {
+      prefix = mark;
+      rest = rest.slice(mark.length);
+      break;
+    }
+  }
+  if (!prefix) {
+    for (const mark of WHEEL_MARKS) {
+      if (mark && rest.endsWith(mark) && rest.length > mark.length) {
+        suffix = mark;
+        rest = rest.slice(0, rest.length - mark.length);
+        break;
+      }
+    }
+  }
+  const chars = [...rest].filter((char) => /[0-9$,.KMBVERO¢€£¥₣]/.test(char));
+  return [...(prefix ? [prefix] : []), ...chars, ...(suffix ? [suffix] : [])];
+}
+
 /** Right-locked slots. Unused wheels on the left stay blank. The row never recentres. */
 export function layoutWheels(value: string, count = WHEEL_COUNT): string[] {
-  const chars = value === "—" ? [] : [...value].filter((char) => /[0-9$,.KMBVERO¢]/.test(char));
+  const chars = tokenizeWheelValue(value);
   const len = Math.min(chars.length, count);
   const shown = chars.slice(chars.length - len);
   const start = count - len;
@@ -187,13 +228,28 @@ export function meltWheelFace(value: number): MeltWheelFace {
   if (!Number.isFinite(value)) {
     return { text: "—", wheels: layoutWheels("—"), rounded: false, exact: "—", bulb: false };
   }
+  const currency = displayCurrency();
+  if (currency !== "USD") {
+    const converted = Math.max(0, Math.round(convertUsdSafe(value)));
+    const exact = formatDisplayMoney(value);
+    const text = formatWheelMoney(value);
+    if (converted <= MELT_WHEEL_MAX) {
+      return { text, wheels: layoutWheels(text), rounded: false, exact, bulb: false };
+    }
+    if (converted >= MELT_WHEEL_BILLION_CUTOFF) {
+      return { text: "OVER", wheels: layoutWheels("OVER"), rounded: true, exact, bulb: true };
+    }
+    const fit = presentMoney(value, WHEEL_COUNT);
+    const fitted = fit.text.includes("T") ? "OVER" : fit.text;
+    return { text: fitted, wheels: layoutWheels(fitted), rounded: true, exact: fit.exact, bulb: true };
+  }
   const cents = nearestMeltCents(value);
   if (cents < 100) {
     const text = `${cents}${CENT_MARK}`;
     return { text, wheels: layoutWheels(text), rounded: false, exact: text, bulb: false };
   }
   const dollars = Math.max(0, Math.round(value));
-  const exact = formatWholeDollars(dollars);
+  const exact = formatDisplayMoney(dollars);
   if (dollars <= MELT_WHEEL_MAX) {
     return { text: exact, wheels: layoutWheels(exact), rounded: false, exact, bulb: false };
   }

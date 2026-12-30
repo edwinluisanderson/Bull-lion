@@ -1,4 +1,4 @@
-import { formatWholeDollars } from "@/lib/format";
+import { formatDisplayMoney } from "@/lib/format";
 import { finePurityStop, linePurityFactor } from "@/lib/purity-haggle";
 import { meltValue } from "@/lib/value";
 
@@ -178,7 +178,7 @@ export function grandTotal(melts: readonly (number | null)[]): number | null {
 
 export function flapMoney(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return "-";
-  return formatWholeDollars(value);
+  return formatDisplayMoney(value);
 }
 
 type StorageLike = {

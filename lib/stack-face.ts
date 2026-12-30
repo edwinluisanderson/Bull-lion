@@ -1,5 +1,5 @@
 import { presentMoney, type MoneyFit } from "@/lib/melt-abbrev";
-import { FLAP_DETAIL, FLAP_G, FLAP_KG, FLAP_OZ, flapText, padFlap } from "@/lib/split-flap";
+import { FLAP_DETAIL, FLAP_G, FLAP_KG, FLAP_OZ, flapMoney, flapText, padFlap } from "@/lib/split-flap";
 
 /** Flat paint for the double-wide metal cell. No sheen. */
 export type MetalTone = "gold" | "silver" | "platinum" | "palladium" | "copper";
@@ -212,7 +212,7 @@ export function cardRowLayout(
 /** Quantity on the left, melt on the right, blanks between them. */
 export function cardBottom(qty: number, melt: string, width = FLAP_DETAIL): string {
   const left = flapText(String(Math.max(0, Math.round(qty))));
-  const right = flapText(melt);
+  const right = flapMoney(melt);
   if (left.length + right.length > width) {
     const room = Math.max(0, width - right.length);
     return `${left.slice(0, room)}${right}`.slice(-width).padStart(width, " ");

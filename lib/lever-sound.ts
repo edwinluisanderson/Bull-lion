@@ -1,3 +1,4 @@
+import { hapticLeverTick, hapticsEnabled } from "@/lib/haptics";
 import { reelAudioContext } from "@/lib/reel-click";
 import { mixerBus } from "@/lib/sound-mixer";
 
@@ -27,12 +28,8 @@ function noise(ctx: AudioContext, seconds: number): AudioBuffer {
 }
 
 function vibrate(pattern: number): void {
-  try {
-    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
-    navigator.vibrate(pattern);
-  } catch {
-    /* Haptics are optional. */
-  }
+  if (!hapticsEnabled()) return;
+  hapticLeverTick(pattern);
 }
 
 /** Softer than the lever tick. A page passing a stop. */

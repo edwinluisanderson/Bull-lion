@@ -39,6 +39,7 @@ const EASE_SETTLE = bezier(0.4, 0, 0.3, 1);
 
 function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spinning: boolean }) {
   const strip = wheelStrip(slot);
+  const customMark = char !== "" && !strip.includes(char);
   const cell = wheelCell(char, slot);
   const faces = useRef<(HTMLSpanElement | null)[]>([]);
   const ridges = useRef<(HTMLSpanElement | null)[]>([]);
@@ -69,8 +70,9 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
     const nearest = Math.round(position);
     const angle = ((nearest - position) * WHEEL_STEP_DEG * Math.PI) / 180;
     const cosine = Math.cos(angle);
-    const text = strip[nearest] ?? "";
-    const transform = `translateY(${(RADIUS_EM * Math.sin(angle)).toFixed(4)}em) scaleY(${cosine.toFixed(4)})`;
+    const text = customMark ? char : (strip[nearest] ?? "");
+    const markScale = customMark ? ([...char].length >= 4 ? 0.4 : [...char].length === 3 ? 0.5 : 0.62) : 1;
+    const transform = `translateY(${(RADIUS_EM * Math.sin(angle)).toFixed(4)}em) scaleY(${cosine.toFixed(4)}) scale(${markScale})`;
     [nxGlow.current, nxFil.current].forEach((el, index) => {
       if (!el) return;
       if (el.textContent !== text) el.textContent = text;
@@ -136,6 +138,8 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
       className="melt-wheel"
       data-blank={char === "" ? "true" : "false"}
       data-char={char}
+      data-mark={customMark ? "true" : "false"}
+      data-mark-len={customMark ? String([...char].length) : undefined}
       data-spinning={spinning ? "true" : "false"}
       style={{ perspective: `${PERSPECTIVE_EM}em` }}
     >
@@ -146,7 +150,7 @@ function CurvedWheel({ char, slot, spinning }: { char: string; slot: number; spi
         ))}
         {strip.map((glyph, index) => (
           <span key={index} ref={(el) => { faces.current[index] = el; }} className="melt-face" style={{ visibility: "hidden" }}>
-            <span className="melt-glyph">{glyph === "" ? "\u00a0" : glyph}</span>
+            <span className="melt-glyph">{customMark && index === cell ? char : glyph === "" ? "\u00a0" : glyph}</span>
           </span>
         ))}
       </span>

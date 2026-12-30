@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
+import { applyTraySlideMs, clientEditSpeeds, subscribeEditSpeeds } from "@/lib/edit-speeds";
+import { prefersReducedMotion } from "@/lib/coin-press";
 import { PLATE_BOTTOM_GAP, PLATE_HEADROOM, infoPlateSvg } from "@/lib/info-plate";
 import { touchTargetCanScroll } from "@/lib/page-scroll-lock";
 import { STAGE_ORIGIN, STAGE_W } from "@/lib/header-plate";
@@ -29,6 +31,11 @@ export function AssayPanel({
 }) {
   const box = plateRef;
   const [h, setH] = useState(MIN_PLATE_H);
+  const slideMs = useSyncExternalStore(subscribeEditSpeeds, () => clientEditSpeeds().traySlideMs, () => 350);
+
+  useLayoutEffect(() => {
+    applyTraySlideMs(box.current, prefersReducedMotion() ? 0 : slideMs);
+  }, [box, slideMs]);
 
   useLayoutEffect(() => {
     const measure = () => {

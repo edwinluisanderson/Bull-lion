@@ -47,6 +47,27 @@ export function setHapticsEnabled(open: boolean): void {
   hapticsOpen = open;
 }
 
+/** Stop the motor immediately. Used when the HAPTICS switch turns off. */
+export function cancelHaptics(): void {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    navigator.vibrate(0);
+  } catch {
+    /* Haptics are optional. */
+  }
+}
+
+/** Lever ratchet buzz. Silent when the HAPTICS switch is off. */
+export function hapticLeverTick(pattern: number): void {
+  if (!hapticsOpen) return;
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    navigator.vibrate(pattern);
+  } catch {
+    /* Haptics are optional. */
+  }
+}
+
 export function reelTicksOpen(): boolean {
   return ticksOpen;
 }

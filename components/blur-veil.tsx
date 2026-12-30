@@ -60,6 +60,7 @@ export function holdInertBehind(lifted: readonly Element[]): () => void {
   const visit = (parent: Element) => {
     for (const child of parent.children) {
       if (child.classList.contains("blur-veil")) continue;
+      if (child.classList.contains("reel-tune-dock")) continue;
       if (roots.has(child)) continue;
       if (keep.has(child)) {
         visit(child);

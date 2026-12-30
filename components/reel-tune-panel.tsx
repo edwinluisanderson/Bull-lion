@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { createPortal } from "react-dom";
 
 import { MixerRow, SoundMixer } from "@/components/sound-mixer";
 import { scrollPageTo } from "@/components/page-snap";
@@ -40,6 +41,9 @@ import {
   EDIT_SPEED_MAX_MS,
   EDIT_SPEED_MIN_MS,
   EDIT_SPEED_STEP_MS,
+  TRAY_SLIDE_MAX_MS,
+  TRAY_SLIDE_MIN_MS,
+  TRAY_SLIDE_STEP_MS,
   clientEditSpeeds,
   resetEditSpeeds,
   setEditSpeeds,
@@ -156,16 +160,37 @@ export function ReelTunePanel() {
   const dockRef = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<number | null>(null);
   const copyTimer = useRef<number | null>(null);
+  const openTuneAfterSettings = useRef(false);
 
   useLayoutEffect(() => {
     const dock = dockRef.current;
     if (!dock) return;
+    const liftTune = () => {
+      if (document.documentElement.dataset.settingsOpen === "1") {
+        dock.dataset.aboveVeil = "";
+        dock.removeAttribute("inert");
+      } else {
+        delete dock.dataset.aboveVeil;
+      }
+    };
+    liftTune();
+    const liftWatch = new MutationObserver(liftTune);
+    liftWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-settings-open"] });
+    liftWatch.observe(dock, { attributes: true, attributeFilter: ["inert"] });
     if (open) {
       delete dock.dataset.clear;
-      return;
+      return () => liftWatch.disconnect();
+    }
+    if (document.documentElement.dataset.settingsOpen === "1") {
+      dock.dataset.clear = "true";
+      return () => liftWatch.disconnect();
     }
     const update = () => {
       frame = 0;
+      if (document.documentElement.dataset.settingsOpen === "1") {
+        dock.dataset.clear = "true";
+        return;
+      }
       const button = dock.querySelector(".reel-tune-toggle");
       if (!(button instanceof HTMLElement)) return;
       const box = button.getBoundingClientRect();
@@ -198,10 +223,14 @@ export function ReelTunePanel() {
     update();
     document.addEventListener("scroll", schedule, { capture: true, passive: true });
     window.addEventListener("resize", schedule);
+    const settingsWatch = new MutationObserver(schedule);
+    settingsWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-settings-open"] });
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       document.removeEventListener("scroll", schedule, { capture: true });
       window.removeEventListener("resize", schedule);
+      settingsWatch.disconnect();
+      liftWatch.disconnect();
     };
   }, [open]);
 
@@ -224,12 +253,24 @@ export function ReelTunePanel() {
   }, [open, drawer]);
 
   useEffect(() => {
+    const openWhenSettingsCloses = () => {
+      if (!openTuneAfterSettings.current) return;
+      if (document.documentElement.dataset.settingsOpen === "1") return;
+      openTuneAfterSettings.current = false;
+      setOpen(true);
+    };
+    const watch = new MutationObserver(openWhenSettingsCloses);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-settings-open"] });
+    return () => watch.disconnect();
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
     };
   }, []);
 
-  return (
+  const dock = (
     <ReelTuneDock
       dockRef={dockRef}
       open={open}
@@ -240,6 +281,13 @@ export function ReelTunePanel() {
       copied={copied}
       onStep={(dir) => setIndex((i) => (i + dir + PANEL_FIELDS.length) % PANEL_FIELDS.length)}
       onToggle={() => {
+        if (!open && document.documentElement.dataset.settingsOpen === "1") {
+          openTuneAfterSettings.current = true;
+          window.dispatchEvent(new Event("bull-lion-close-settings"));
+          setDrawer(null);
+          setCopied(false);
+          return;
+        }
         setOpen((value) => toggleReelPanel(value));
         setDrawer(null);
         setCopied(false);
@@ -262,6 +310,8 @@ export function ReelTunePanel() {
       }}
     />
   );
+  if (typeof document === "undefined") return dock;
+  return createPortal(dock, document.body);
 }
 
 export function ReelTuneDock({
@@ -485,6 +535,24 @@ export function ReelTuneDock({
                 aria-valuenow={speeds.glowFadeMs}
                 aria-label="Pack-Ice glow fade speed"
                 onChange={(event) => onSpeeds?.({ glowFadeMs: Number(event.target.value) })}
+              />
+              <label className="reel-tune-speed-row" htmlFor="edit-speed-tray">
+                <span>Tray slide speed</span>
+                <strong>{speeds.traySlideMs} ms</strong>
+              </label>
+              <input
+                id="edit-speed-tray"
+                className="reel-tune-speed-slider"
+                type="range"
+                min={TRAY_SLIDE_MIN_MS}
+                max={TRAY_SLIDE_MAX_MS}
+                step={TRAY_SLIDE_STEP_MS}
+                value={speeds.traySlideMs}
+                aria-valuemin={TRAY_SLIDE_MIN_MS}
+                aria-valuemax={TRAY_SLIDE_MAX_MS}
+                aria-valuenow={speeds.traySlideMs}
+                aria-label="Tray slide speed"
+                onChange={(event) => onSpeeds?.({ traySlideMs: Number(event.target.value) })}
               />
               <button
                 type="button"

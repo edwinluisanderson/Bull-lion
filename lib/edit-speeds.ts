@@ -18,17 +18,24 @@ export const EDIT_EXIT_DEFAULT_MS = 1500;
 /** Pack-Ice glow fade after a save pull. Stays under the last reel stop. */
 export const EDIT_GLOW_FADE_DEFAULT_MS = 1200;
 export const EDIT_GLOW_FADE_MAX_MS = 2400;
+/** Shared Info, Settings, Download, and later Upload tray slide. Matches PLATE_SLIDE_MS. */
+export const TRAY_SLIDE_DEFAULT_MS = 350;
+export const TRAY_SLIDE_MIN_MS = 150;
+export const TRAY_SLIDE_MAX_MS = 2000;
+export const TRAY_SLIDE_STEP_MS = 25;
 
 export type EditSpeeds = {
   climbMs: number;
   machineMs: number;
   glowFadeMs: number;
+  traySlideMs: number;
 };
 
 export const EDIT_SPEED_DEFAULTS: EditSpeeds = {
   climbMs: EDIT_CLIMB_DEFAULT_MS,
   machineMs: EDIT_MACHINE_DEFAULT_MS,
   glowFadeMs: EDIT_GLOW_FADE_DEFAULT_MS,
+  traySlideMs: TRAY_SLIDE_DEFAULT_MS,
 };
 
 export type EditSpeedStorage = {
@@ -53,13 +60,33 @@ export function clampGlowFadeMs(value: unknown, fallback = EDIT_GLOW_FADE_DEFAUL
   return Math.min(EDIT_GLOW_FADE_MAX_MS, Math.max(EDIT_SPEED_MIN_MS, roundStep(numeric)));
 }
 
+export function clampTraySlideMs(value: unknown, fallback = TRAY_SLIDE_DEFAULT_MS): number {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  const stepped = Math.round(numeric / TRAY_SLIDE_STEP_MS) * TRAY_SLIDE_STEP_MS;
+  return Math.min(TRAY_SLIDE_MAX_MS, Math.max(TRAY_SLIDE_MIN_MS, stepped));
+}
+
 export function clampEditSpeeds(input: Partial<EditSpeeds> | null | undefined): EditSpeeds {
   const source = input ?? {};
   return {
     climbMs: clampEditSpeedMs(source.climbMs ?? EDIT_SPEED_DEFAULTS.climbMs, EDIT_SPEED_DEFAULTS.climbMs),
     machineMs: clampEditSpeedMs(source.machineMs ?? EDIT_SPEED_DEFAULTS.machineMs, EDIT_SPEED_DEFAULTS.machineMs),
     glowFadeMs: clampGlowFadeMs(source.glowFadeMs ?? EDIT_SPEED_DEFAULTS.glowFadeMs),
+    traySlideMs: clampTraySlideMs(source.traySlideMs ?? EDIT_SPEED_DEFAULTS.traySlideMs),
   };
+}
+
+/** Live tray slide duration. Reduced motion snaps to 0. Future trays read this same value. */
+export function traySlideMs(reduce = false): number {
+  if (reduce) return 0;
+  return clientEditSpeeds().traySlideMs;
+}
+
+/** Paint the shared slide duration onto a tray. Reduced-motion CSS still wins with transition: none. */
+export function applyTraySlideMs(el: HTMLElement | null, ms = traySlideMs()): void {
+  if (!el) return;
+  el.style.transitionDuration = `${ms}ms`;
 }
 
 /** Tuck, save, cancel, and pull push-out. The default slider keeps each current duration. */

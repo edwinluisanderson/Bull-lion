@@ -1,12 +1,15 @@
+import { currencyMark, displayCurrency } from "@/lib/format";
 import { presentMoney } from "@/lib/melt-abbrev";
 
 /** One flap each. Painted as g, kg, and oz, not as separate letters. */
 export const FLAP_G = "\uE000";
 export const FLAP_KG = "\uE001";
 export const FLAP_OZ = "\uE002";
+/** One flap for the active currency mark, including multi-letter marks. */
+export const FLAP_CURRENCY = "\uE003";
 
 /** Train-board alphabet. Unknown marks fall back to a blank. */
-export const FLAP_ALPHABET = ` ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$.,/-+'!%${FLAP_G}${FLAP_KG}${FLAP_OZ}`;
+export const FLAP_ALPHABET = ` ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$€£¥₣.,/-+'!%${FLAP_G}${FLAP_KG}${FLAP_OZ}${FLAP_CURRENCY}`;
 
 const FLAP_UNIT_LABEL: Record<string, string> = {
   [FLAP_G]: "g",
@@ -16,12 +19,30 @@ const FLAP_UNIT_LABEL: Record<string, string> = {
 
 /** The letters drawn on one flap. Unit faces are g, kg, or oz. */
 export function flapFace(char: string): string {
+  if (char === FLAP_CURRENCY) return liveCurrencyMark();
   return FLAP_UNIT_LABEL[char] ?? (char === " " ? "" : char);
 }
 
 /** oz and kg share one flap, so they paint a little smaller. g is one letter. */
 export function flapUnitTight(char: string): boolean {
   return flapFace(char).length > 1;
+}
+
+function liveCurrencyMark(): string {
+  try {
+    const currency = displayCurrency();
+    return currencyMark(currency);
+  } catch {
+    return "$";
+  }
+}
+
+/** Keep a currency mark on one flap, then filter the digits the usual way. */
+export function flapMoney(text: string): string {
+  const mark = liveCurrencyMark();
+  const needsToken = mark.length !== 1 || !FLAP_ALPHABET.includes(mark.toUpperCase());
+  const packed = needsToken && mark && text.includes(mark) ? text.replace(mark, FLAP_CURRENCY) : text;
+  return flapText(packed);
 }
 
 /** A card row. The first cell is two columns wide; the rest are single flaps. */
@@ -83,6 +104,10 @@ const FLAP_EM: Record<string, number> = {
   "8": 0.603,
   "9": 0.63,
   $: 0.558,
+  "€": 0.62,
+  "£": 0.58,
+  "¥": 0.58,
+  "₣": 0.62,
   ".": 0.222,
   ",": 0.23,
   "/": 0.426,
@@ -94,6 +119,7 @@ const FLAP_EM: Record<string, number> = {
   [FLAP_G]: 0.62,
   [FLAP_KG]: 0.72,
   [FLAP_OZ]: 0.72,
+  [FLAP_CURRENCY]: 0.72,
 };
 
 export function flapEm(char: string): number {
@@ -129,13 +155,13 @@ export function rightFlap(text: string, width: number): string {
  * the field shows the largest amount it can: a dollar sign and nines.
  */
 export function fitFlapMoney(text: string, width: number): string {
-  const grouped = flapText(text);
+  const grouped = flapMoney(text);
   if (grouped.length <= width) return grouped.padStart(width, " ");
   const plain = grouped.replaceAll(",", "");
   if (plain.length <= width) return plain.padStart(width, " ");
   const numeric = Number(String(text).replace(/[^0-9.-]/g, ""));
   const fitted = presentMoney(Number.isFinite(numeric) ? numeric : null, width);
-  return flapText(fitted.text).slice(0, width).padStart(width, " ");
+  return flapMoney(fitted.text).slice(0, width).padStart(width, " ");
 }
 
 /** The letters painted on the description row. Extra characters are dropped. */

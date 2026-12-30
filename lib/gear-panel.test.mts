@@ -13,7 +13,13 @@ test("the scrap plate is blank wood under the machine", () => {
   assert.equal(panel.includes("gear-panel-bg"), false);
   assert.equal(panel.includes("RollingPrice"), false);
   assert.equal(panel.includes("scrap-readout"), false);
-  assert.match(panel, /className="scrap-clear"/);
+  assert.equal(panel.includes('className="scrap-clear"'), false);
+  assert.equal(panel.includes('className="scrap-same"'), false);
+  assert.equal(panel.includes("SteamHintReset"), false);
+  const tray = readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8");
+  assert.match(tray, /DELETE ALL/);
+  assert.match(tray, /FOG RESET/);
+  assert.match(tray, /RANDOM/);
   assert.match(css, /\.gear-panel \{[^}]*border-radius:\s*var\(--cabinet-radius\)/);
   assert.match(css, /\.nameplate \{[^}]*border-radius:\s*14px/);
   assert.match(css, /\.nameplate \{[^}]*inset 0 1px 0 rgba\(255, 255, 255, 0\.7\)/);

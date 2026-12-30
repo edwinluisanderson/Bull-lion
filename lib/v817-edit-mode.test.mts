@@ -31,7 +31,6 @@ import {
 import { updateLine } from "@/lib/stack-board";
 import { cardRowLayout } from "@/lib/stack-face";
 import { FLAP_OZ } from "@/lib/split-flap";
-import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
@@ -40,15 +39,6 @@ const table = readFileSync(new URL("../components/stack-table.tsx", import.meta.
 const card = readFileSync(new URL("../components/swipe-card.tsx", import.meta.url), "utf8");
 const lever = readFileSync(new URL("../components/lever.tsx", import.meta.url), "utf8");
 const reel = readFileSync(new URL("../components/reel.tsx", import.meta.url), "utf8");
-
-test("v8.17 preview badge uses round 31", () => {
-  assert.equal(APP_VERSION, "v8.17");
-  assert.equal(PREVIEW_ROUND, 31);
-  assert.equal(APP_PREVIEW_VERSION, "v8.17-31");
-  assert.equal(appVersionBadge("preview"), "v8.17-31");
-  assert.equal(appVersionBadge("production"), "v8.17");
-  assert.equal(appVersionBadge(""), "v8.17");
-});
 
 test("the calculator flop board is 14 flaps under the dyno tubes", () => {
   assert.equal(DESC_FLAP_COUNT, 14);

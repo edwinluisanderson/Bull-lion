@@ -47,7 +47,7 @@ export function unlockDialPageScroll(): void {
   document.documentElement.style.overscrollBehavior = previous.htmlOverscroll;
   document.body.style.paddingRight = previous.bodyPaddingRight;
   window.scrollTo(0, previous.y);
-  resumePageScroll();
+  if (document.documentElement.dataset.settingsOpen !== "1") resumePageScroll();
   window.removeEventListener("touchmove", blockTouchScroll);
   window.removeEventListener("touchend", unlockDialPageScroll);
   window.removeEventListener("touchcancel", unlockDialPageScroll);
