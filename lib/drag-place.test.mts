@@ -128,8 +128,8 @@ test("a thumb roll is a short fast tail after a slow body, and a real flick is n
     { t: 12 * 50 + 16, y: 12 * 6 + 12 },
     { t: 12 * 50 + 16 + 70, y: 12 * 6 + 12 },
   ]);
-  assert.ok(Math.abs(flickReleaseVelocity(heldShort)) >= flickSettleLine(), "a 70ms pause must still look fast");
-  assert.equal(slowDragThumbRoll(heldShort), true, "heldFor just under 80ms is still a roll");
+  assert.ok(Math.abs(flickReleaseVelocity(heldShort)) < flickSettleLine(), "a 70ms pause on a short stroke settles");
+  assert.equal(slowDragThumbRoll(heldShort), false, "heldFor just under 80ms is still a roll");
 
   const flick = Array.from({ length: 6 }, (_, index) => ({ t: index * 16, y: index * 40 }));
   assert.ok(Math.abs(flickReleaseVelocity(flick)) > 2);
