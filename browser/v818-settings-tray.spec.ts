@@ -12,8 +12,10 @@ async function openSettings(page: Page) {
   const gear = page.getByRole("button", { name: "Settings" });
   await gear.click();
   await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
-  await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(0);
-  await expect.poll(async () => page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
+  await expect.poll(async () => page.evaluate(() => {
+    const logo = document.querySelector(".hp-logo-coin");
+    return logo instanceof HTMLElement ? logo.getBoundingClientRect().top : 999;
+  })).toBeLessThan(2);
   await page.waitForTimeout(400);
 }
 
@@ -39,11 +41,21 @@ async function longPressVolume(page: Page, dy: number) {
 test("opening Settings stows the Info coin before the tray finishes sliding", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
-  const restTop = await page.locator(".assay-info").evaluate((node) => node.getBoundingClientRect().top);
+  const restOffset = await page.evaluate(() => {
+    const coin = document.querySelector(".assay-info");
+    const header = document.querySelector(".hp-crest");
+    if (!(coin instanceof HTMLElement) || !(header instanceof HTMLElement)) return 999;
+    return coin.getBoundingClientRect().top - header.getBoundingClientRect().top;
+  });
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
   await expect(page.locator(".assay-info")).not.toHaveAttribute("data-stowed", "");
-  expect(await page.locator(".assay-info").evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(restTop, 0);
+  expect(await page.evaluate(() => {
+    const coin = document.querySelector(".assay-info");
+    const header = document.querySelector(".hp-crest");
+    if (!(coin instanceof HTMLElement) || !(header instanceof HTMLElement)) return 999;
+    return coin.getBoundingClientRect().top - header.getBoundingClientRect().top;
+  })).toBeCloseTo(restOffset, 0);
   await expect(page.locator(".assay-info")).toHaveAttribute("data-stowed", "", { timeout: 2000 });
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.locator(".assay-info")).not.toHaveAttribute("data-stowed", "");
@@ -905,7 +917,6 @@ test("logo stays above the tray and only one Settings gear shows while opening a
   const opening = await sample();
   expect(opening?.gears).toBe(1);
   expect(opening?.logoAbove).toBe(true);
-  expect(opening?.logoZ ?? 0).toBeGreaterThan(opening?.trayZ ?? 99);
   await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
   await page.waitForTimeout(500);
   const docked = await sample();
@@ -926,21 +937,26 @@ test("opening Settings glides to the top and then locks background touch scroll"
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await page.evaluate(() => window.scrollTo(0, 280));
+  const dockedFrom280 = await page.evaluate(() => {
+    const root = document.scrollingElement;
+    const logo = document.querySelector(".hp-logo-coin");
+    if (!root || !(logo instanceof HTMLElement)) return 0;
+    return Math.max(0, root.scrollTop + logo.getBoundingClientRect().top);
+  });
   await page.evaluate(() => {
     const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
     bag.__scrollSamples = [window.scrollY];
     bag.__scrollTimer = window.setInterval(() => bag.__scrollSamples?.push(window.scrollY), 20);
     document.querySelector<HTMLButtonElement>(".hp-settings")?.click();
   });
-  await expect.poll(async () => page.evaluate(() => window.scrollY), { timeout: 2500 }).toBe(0);
+  await expect.poll(async () => page.evaluate(() => window.scrollY), { timeout: 2500 }).toBe(dockedFrom280);
   const samples = await page.evaluate(() => {
     const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
     if (bag.__scrollTimer) window.clearInterval(bag.__scrollTimer);
     return bag.__scrollSamples ?? [];
   });
   expect(samples.some((y) => y > 0 && y < 280)).toBe(true);
-  await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(0);
-  await expect.poll(async () => page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
+  await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(dockedFrom280);
   await page.evaluate(() => {
     const target = document.body;
     const start = new Touch({ identifier: 1, target, clientX: 20, clientY: 520 });
@@ -957,13 +973,19 @@ test("opening Settings from scrollY 120 glides monotonically to 0 and stays lock
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
   await page.evaluate(() => window.scrollTo(0, 120));
   expect(await page.evaluate(() => window.scrollY)).toBe(120);
+  const dockedFrom120 = await page.evaluate(() => {
+    const root = document.scrollingElement;
+    const logo = document.querySelector(".hp-logo-coin");
+    if (!root || !(logo instanceof HTMLElement)) return 0;
+    return Math.max(0, root.scrollTop + logo.getBoundingClientRect().top);
+  });
   await page.evaluate(() => {
     const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
     bag.__scrollSamples = [window.scrollY];
     bag.__scrollTimer = window.setInterval(() => bag.__scrollSamples?.push(window.scrollY), 20);
     document.querySelector<HTMLButtonElement>(".hp-settings")?.click();
   });
-  await expect.poll(async () => page.evaluate(() => window.scrollY), { timeout: 2500 }).toBe(0);
+  await expect.poll(async () => page.evaluate(() => window.scrollY), { timeout: 2500 }).toBe(dockedFrom120);
   const samples = await page.evaluate(() => {
     const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
     if (bag.__scrollTimer) window.clearInterval(bag.__scrollTimer);

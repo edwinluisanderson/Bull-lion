@@ -161,8 +161,8 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(dockedOpen, /setInfoStowed\(true\)/);
   assert.ok(openBlock.indexOf("setSettingsOpen(true)") < openBlock.indexOf("afterPlateSlide"));
   assert.ok(openBlock.indexOf("setInfoStowed(false)") < openBlock.indexOf("setSettingsDocked(false)"));
-  assert.match(header, /lockSettingsPageScroll/);
-  assert.match(header, /unlockSettingsPageScroll/);
+  assert.match(header, /scrollLogo\(PLATE_SLIDE_MS\)/);
+  assert.match(header, /scrollPageTo\(savedScroll\.current/);
   assert.match(tray, /preloadDeleteOpenArt/);
   assert.match(tray, /delete-open-unlit\.png/);
   assert.match(css, /\.settings-delete-open\.is-open/);
@@ -171,7 +171,6 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(lock, /setInterval\(step, 16\)/);
   assert.match(lock, /armSettingsScrollGuard/);
   assert.equal(header.includes("window.scrollTo(0, 0)"), false);
-  assert.match(header, /logoPin/);
   assert.match(header, /hp-logo-coin/);
   assert.match(lock, /position = "fixed"/);
   assert.match(lock, /touchmove/);
