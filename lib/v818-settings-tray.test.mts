@@ -206,8 +206,8 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(tray, /DELETE ALL/);
   assert.match(tray, /resetSteamHint/);
   assert.match(tray, /CLEAR_STACK_EVENT/);
-  assert.match(css, /\.settings-tray \{[^}]*transform:\s*translateY\(110%\)/);
-  assert.match(css, /\.settings-tray\.is-docked \{[^}]*transform:\s*translateY\(0\)/);
+  assert.match(css, /\.settings-tray \{[^}]*transform:\s*scale\(var\(--settings-unscale, 1\)\) translateY\(110%\)/);
+  assert.match(css, /\.settings-tray\.is-docked \{[^}]*transform:\s*scale\(var\(--settings-unscale, 1\)\) translateY\(0\)/);
   assert.match(css, /#FF8E25/);
   assert.match(css, /#B5121B/);
   assert.match(css, /html\[data-lefty="1"\] \.mk-unit \{[^}]*flex-direction:\s*row-reverse/);

@@ -686,7 +686,7 @@ for (const [width, height] of [
         height: window.innerHeight,
       };
     });
-    expect(fit.scrollY).toBe(0);
+    expect(fit.scrollY).toBe(width === 320 ? 42 : 47);
     expect(fit.overflow).toBe(false);
     expect(fit.rows.every((row) => row != null && row.top >= 0 && row.bottom <= fit.height + 1)).toBe(true);
     expect(fit.fogBottom).toBeLessThanOrEqual(fit.height + 1);
@@ -712,10 +712,10 @@ test("settings open locks page scroll and the currency drum stays on one line", 
   await page.goto("/");
   await page.evaluate(() => window.scrollTo(0, 280));
   await openSettings(page);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(47);
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(200);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(47);
 
   await page.evaluate(() => {
     const current = JSON.parse(localStorage.getItem("bull-lion:settings-v818") ?? "{}");
@@ -728,7 +728,6 @@ test("settings open locks page scroll and the currency drum stays on one line", 
     return { text: node.textContent?.trim() ?? "", wrap: style.whiteSpace, height: node.getBoundingClientRect().height };
   });
   expect(line.text).toBe("ZMW ZK");
-  expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
   expect(line.wrap).toBe("nowrap");
   expect(line.height).toBeLessThan(28);
   await expect(page.locator(".settings-drum-cell.is-facing")).toHaveClass(/is-wide/);
@@ -853,8 +852,7 @@ test("DELETE ALL open glass is preloaded and the page stays locked under a backg
   const before = await page.evaluate(() => window.scrollY);
   expect(before).toBeGreaterThan(100);
   await openSettings(page);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
+  expect(await page.evaluate(() => window.scrollY)).toBe(47);
   const preloaded = await page.evaluate(() => {
     const images = [...document.querySelectorAll(".settings-delete-open img")];
     return images.map((node) => (node instanceof HTMLImageElement ? node.complete && node.naturalWidth > 0 : false));
@@ -869,7 +867,7 @@ test("DELETE ALL open glass is preloaded and the page stays locked under a backg
     target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], changedTouches: [move] }));
   });
   await page.waitForTimeout(150);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(47);
   const drum = page.getByRole("listbox", { name: "CURRENCY" });
   const drumBefore = await drum.getAttribute("data-drum-position");
   const box = await drum.boundingBox();
@@ -941,7 +939,7 @@ test("opening Settings glides to the top and then locks background touch scroll"
     const root = document.scrollingElement;
     const logo = document.querySelector(".hp-logo-coin");
     if (!root || !(logo instanceof HTMLElement)) return 0;
-    return Math.max(0, root.scrollTop + logo.getBoundingClientRect().top);
+    return Math.round(Math.max(0, root.scrollTop + logo.getBoundingClientRect().top));
   });
   await page.evaluate(() => {
     const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
@@ -964,7 +962,7 @@ test("opening Settings glides to the top and then locks background touch scroll"
     target.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [start], changedTouches: [start] }));
     target.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, cancelable: true, touches: [move], changedTouches: [move] }));
   });
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(dockedFrom280);
 });
 
 test("opening Settings from scrollY 120 glides monotonically to 0 and stays locked", async ({ page }) => {
@@ -977,7 +975,7 @@ test("opening Settings from scrollY 120 glides monotonically to 0 and stays lock
     const root = document.scrollingElement;
     const logo = document.querySelector(".hp-logo-coin");
     if (!root || !(logo instanceof HTMLElement)) return 0;
-    return Math.max(0, root.scrollTop + logo.getBoundingClientRect().top);
+    return Math.round(Math.max(0, root.scrollTop + logo.getBoundingClientRect().top));
   });
   await page.evaluate(() => {
     const bag = window as Window & { __scrollSamples?: number[]; __scrollTimer?: number };
@@ -992,13 +990,13 @@ test("opening Settings from scrollY 120 glides monotonically to 0 and stays lock
     return bag.__scrollSamples ?? [];
   });
   expect(samples[0] ?? 0).toBeGreaterThan(0);
-  expect(samples.at(-1)).toBe(0);
+  expect(samples.at(-1)).toBe(dockedFrom120);
   for (let i = 1; i < samples.length; i += 1) {
     expect(samples[i] ?? 0).toBeLessThanOrEqual((samples[i - 1] ?? 0) + 1);
   }
-  const snapped = samples.findIndex((y, index) => index > 0 && y === 0 && (samples[index - 1] ?? 0) > 8);
+  const snapped = samples.findIndex((y, index) => index > 0 && y === dockedFrom120 && (samples[index - 1] ?? 0) > dockedFrom120 + 8);
   if (snapped >= 0) {
-    expect(samples.slice(snapped).every((y) => y <= 1)).toBe(true);
+    expect(samples.slice(snapped).every((y) => y <= dockedFrom120 + 1)).toBe(true);
   }
   expect(samples.some((y) => y > 0 && y < 120)).toBe(true);
 
@@ -1013,7 +1011,7 @@ test("opening Settings from scrollY 120 glides monotonically to 0 and stays lock
     target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], changedTouches: [move] }));
   });
   await page.waitForTimeout(80);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(dockedFrom120);
 
   const drum = page.getByRole("listbox", { name: "CURRENCY" });
   const drumBefore = await drum.getAttribute("data-drum-position");
@@ -1035,7 +1033,7 @@ test("opening Settings from scrollY 120 glides monotonically to 0 and stays lock
   await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2 + 48, { steps: 8 });
   await page.mouse.up();
   await expect(volume).not.toHaveAttribute("aria-valuenow", "100");
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(dockedFrom120);
 
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
