@@ -7,21 +7,20 @@ import {
   clampEditSpeeds,
   machineDurations,
 } from "@/lib/edit-speeds";
-import { STACK_LOWER_MS } from "@/lib/stack-motion";
 
 test("edit speed defaults keep the current climb and machine timings", () => {
   assert.deepEqual(clampEditSpeeds(null), EDIT_SPEED_DEFAULTS);
   assert.equal(editClimbMs(1), 425);
   assert.equal(editClimbMs(3), 1275);
   const timing = editFeedTiming(2);
-  assert.equal(timing.tuck, 1200);
+  assert.equal(timing.tuck, 1500);
   assert.equal(timing.saving, 1500);
   assert.equal(timing.canceling, 1500);
   assert.deepEqual(machineDurations(1500), {
-    tuck: 1200,
+    tuck: 1500,
     saving: 1500,
     canceling: 1500,
-    payout: STACK_LOWER_MS,
+    payout: 1500,
   });
 });
 

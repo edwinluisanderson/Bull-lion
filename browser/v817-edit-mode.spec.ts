@@ -1977,8 +1977,8 @@ test("Edit Mode syncs the Purity dial, restores it on Cancel, and SAVE keeps a n
   await page.goto("/");
   await page.locator(".stack-swipe").first().waitFor();
   await expect(page.locator(".melt-controls")).toHaveAttribute("data-purity", "24k");
-  const restGlow = await page.locator('.mk-unit[data-unit="purity"] .mk-pane').first().evaluate((node) => getComputedStyle(node, "::after").boxShadow);
-  expect(restGlow === "none" || restGlow === "").toBe(true);
+  const restGlow = await page.locator('.mk-unit[data-unit="purity"] .mk-pane').first().evaluate((node) => getComputedStyle(node, "::after").opacity);
+  expect(restGlow).toBe("0");
 
   const gold = page.locator('[data-swipe-id="line-gold-1"]');
   await swipeEdit(page, gold);
@@ -2080,8 +2080,8 @@ test("cross-metal Cancel keeps the Purity dial, description, and melt on the sam
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bull-lion-stack") ?? "[]"));
   const silverCard = stored.find((line: { id: string }) => line.id === "line-silver-1");
   expect(silverCard.purity).toBe(0.925);
-  const restGlow = await page.locator('.mk-unit[data-unit="purity"] .mk-pane').first().evaluate((node) => getComputedStyle(node, "::after").boxShadow);
-  expect(restGlow === "none" || restGlow === "").toBe(true);
+  const restGlow = await page.locator('.mk-unit[data-unit="purity"] .mk-pane').first().evaluate((node) => getComputedStyle(node, "::after").opacity);
+  expect(restGlow).toBe("0");
 });
 
 for (const view of [

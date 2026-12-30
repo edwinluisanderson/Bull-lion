@@ -237,7 +237,7 @@ test("edit climb duration scales with cards passed and stays capped", () => {
   const near = editFeedTiming(1);
   const deep = editFeedTiming(4);
   assert.ok(near.pop >= 380 && near.pop <= 420);
-  assert.ok(near.tuck >= 1100 && near.tuck <= 1300);
+  assert.ok(near.tuck >= 1400 && near.tuck <= 1600);
   assert.ok(near.saving >= 1400 && near.saving <= 1600);
   assert.ok(near.canceling >= 1400 && near.canceling <= 1600);
   assert.ok(deep.climb > near.climb);
