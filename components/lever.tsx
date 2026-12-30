@@ -466,7 +466,18 @@ export function PullBall({
             </clipPath>
             <g clipPath="url(#pull-legend-clip)">
               <path id="save-word-arc" d="M 7 64 Q 50 30 93 64" fill="none" />
-              <text className="save-word">
+              <text
+                className="save-word"
+                fill="url(#pull-legend-ink)"
+                stroke="#021a1c"
+                strokeWidth="6"
+                strokeLinejoin="round"
+                paintOrder="stroke fill"
+                fontFamily="Cinzel, Palatino, serif"
+                fontWeight="700"
+                fontSize="29"
+                letterSpacing="0.4"
+              >
                 <textPath href="#save-word-arc" startOffset="50%" textAnchor="middle">
                   SAVE
                 </textPath>

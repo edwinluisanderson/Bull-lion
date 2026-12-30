@@ -1848,8 +1848,8 @@ export function StackTable({
               onReorderEnd={onReorderEnd}
               onReorderCancel={onReorderCancel}
               feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
-              holdQuill={!!feed && !!line && line.id === feed.id && (quillHeldUntilCovered(feed.fromIndex, feed.phase) || feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "canceling" || feed.phase === "saving")}
-              waitWell={!!feed && !!line && line.id === feed.id && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
+              holdQuill={!!feed && !!line && line.id === feed.id && (quillHeldUntilCovered(feed.fromIndex, feed.phase) || feed.phase === "tuck" || feed.phase === "canceling" || feed.phase === "saving")}
+              waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
               feedShift={0}
               faceShift={0}
               onBeginEdit={beginEdit}
