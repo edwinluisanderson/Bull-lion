@@ -2284,6 +2284,11 @@ html[data-ball="cobalt"] .pull-ball {
   overflow: visible;
 }
 
+.split-stack.is-feed-canceling .split-rows,
+.split-stack.is-feed-saving .split-rows {
+  overflow: hidden;
+}
+
 /* The dock lift transforms the rows into their own stacking context. Keep that
    context above the slot-1 well so the arrived card stays painted on top. */
 .split-stack.is-edit-feed.is-feed-dock .split-rows,
@@ -8582,18 +8587,17 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: none;
+  opacity: 0;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
+  box-shadow:
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
 }
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-trough {
   box-shadow: none;
 }
 
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-trough::after {
-  box-shadow:
-    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
-    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
-}
 
 .mk-unit[data-unit="purity"] .mk-pane::after {
   content: "";
@@ -8602,14 +8606,13 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: none;
-}
-
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .mk-unit[data-unit="purity"] .mk-pane::after {
+  opacity: 0;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
   box-shadow:
     inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
     inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
 }
+
 
 html.is-desc-keyboard,
 html.is-desc-keyboard body {
@@ -8623,7 +8626,11 @@ html.is-desc-keyboard body {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: none;
+  opacity: 0;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
+  box-shadow:
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
 }
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::after {
@@ -8639,22 +8646,18 @@ html.is-desc-keyboard body {
 
 .cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::before {
   z-index: 9;
-  opacity: 1;
-  transition: opacity var(--glow-fade-ms, 1200ms) ease;
-  box-shadow:
-    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
-    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
 }
 
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .mk-unit[data-unit="purity"] .mk-pane::after,
-.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-trough::after {
+html[data-pack-glow="in"] .cabinet .reel-stage::before,
+html[data-pack-glow="in"] .cabinet .mk-unit[data-unit="purity"] .mk-pane::after,
+html[data-pack-glow="in"] .cabinet .desc-board-trough::after {
   opacity: 1;
   transition: opacity var(--glow-fade-ms, 1200ms) ease;
 }
 
-html[data-save-glow="fade"] .cabinet[data-edit-phase] .reel-stage::before,
-html[data-save-glow="fade"] .cabinet[data-edit-phase] .mk-unit[data-unit="purity"] .mk-pane::after,
-html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after {
+html[data-save-glow="fade"] .cabinet .reel-stage::before,
+html[data-save-glow="fade"] .cabinet .mk-unit[data-unit="purity"] .mk-pane::after,
+html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   opacity: 0;
   transition: opacity var(--glow-fade-ms, 1200ms) ease;
 }
@@ -8809,7 +8812,7 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
 .stack-swipe.is-feed-editing .stack-swipe-window,
 .split-stack.is-feed-editing .stack-card.is-edit-tucked {
-  opacity: 0.02;
+  opacity: 1;
 }
 
 .split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-saving .stack-swipe-window,
@@ -8819,7 +8822,7 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   transform: translateY(var(--face-shift, 0px)) scale(1);
   box-shadow: none;
   opacity: 1;
-  transition: transform var(--feed-exit-ms, 1500ms) ease;
+  transition: transform var(--feed-exit-ms, 1500ms) ease, opacity var(--feed-exit-ms, 1500ms) ease;
 }
 
 .split-stack.is-feed-saving .stack-swipe.is-feed .stack-card,

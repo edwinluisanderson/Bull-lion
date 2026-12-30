@@ -3,8 +3,6 @@
  * Defaults keep today's climb, tuck, save, cancel, and pull push-out timings.
  */
 
-import { STACK_LOWER_MS } from "@/lib/stack-motion";
-
 export const EDIT_SPEED_STORAGE_KEY = "bull-lion.edit-speeds.v1";
 
 export const EDIT_SPEED_MIN_MS = 100;
@@ -72,14 +70,6 @@ export function machineDurations(machineMs: number): {
   payout: number;
 } {
   const ms = clampEditSpeedMs(machineMs, EDIT_MACHINE_DEFAULT_MS);
-  if (ms === EDIT_MACHINE_DEFAULT_MS) {
-    return {
-      tuck: EDIT_TUCK_DEFAULT_MS,
-      saving: EDIT_EXIT_DEFAULT_MS,
-      canceling: EDIT_EXIT_DEFAULT_MS,
-      payout: STACK_LOWER_MS,
-    };
-  }
   return { tuck: ms, saving: ms, canceling: ms, payout: ms };
 }
 

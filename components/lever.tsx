@@ -27,10 +27,12 @@ export function PullBall({
   onCommit,
   onBend,
   saveMode = false,
+  legendSave = false,
 }: {
   onCommit: () => void;
   onBend: (degrees: number) => void;
   saveMode?: boolean;
+  legendSave?: boolean;
 }) {
   /** Ball progress, 0 at rest to 1 at the bottom. Dips below 0 during the return bounce. */
   const [progress, setProgress] = useState(0);
@@ -228,6 +230,7 @@ export function PullBall({
   const blueRef = useRef<HTMLSpanElement>(null);
   const spinRef = useRef<BallSpinState>(ballSpinToSave(0));
   const saveModeRef = useRef(saveMode);
+  const legendSaveRef = useRef(legendSave);
   const spinFrame = useRef(0);
   const saveSpinHold = useRef(false);
   const pendingHome = useRef<boolean | null>(null);
@@ -328,12 +331,16 @@ export function PullBall({
   }, [progress]);
 
   useEffect(() => {
-    const wasSave = saveModeRef.current;
     saveModeRef.current = saveMode;
-    if (!wasSave && saveMode) runSpin(true);
-    else if (wasSave && !saveMode && spinRef.current.word !== "PULL") runSpin(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saveMode]);
+
+  useEffect(() => {
+    const wasLegend = legendSaveRef.current;
+    legendSaveRef.current = legendSave;
+    if (!wasLegend && legendSave) runSpin(true);
+    else if (wasLegend && !legendSave && !saveModeRef.current && spinRef.current.word !== "PULL") runSpin(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [legendSave]);
 
   const collarSide = arm.scaleY >= 0 ? 1 : -1;
   const collarReach = Math.abs(arm.scaleY);

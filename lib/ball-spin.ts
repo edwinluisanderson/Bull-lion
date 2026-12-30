@@ -312,9 +312,9 @@ export function drawBallLegend(canvas: HTMLCanvasElement, opts: BallLegendOpts) 
   void sphereR;
 }
 
-export const BALL_SPIN_MS = 1450;
-/** Mockup B holds the lever down and spins SAVE back to PULL in 0.72 s. */
-export const BALL_SAVE_SPIN_MS = 720;
+export const BALL_SPIN_MS = 1900;
+/** Reverse spin uses the same slower glide so blue returns to red through purple. */
+export const BALL_SAVE_SPIN_MS = 1900;
 
 function spinEaseA(t: number) {
   t = clamp(t, 0, 1);
@@ -345,7 +345,7 @@ export type BallSpinState = {
   word: "PULL" | "SAVE" | "";
 };
 
-/** PULL to SAVE. `t` is 0..1 across the 1.45 s spin. */
+/** PULL to SAVE. `t` is 0..1 across the 1.90 s spin. */
 export function ballSpinToSave(t: number): BallSpinState {
   if (t <= 0) return { blue: 0, spin: 0, blur: 0, pullAlpha: 1, saveAlpha: 0, pullLon: 0, saveLon: Math.PI, word: "PULL" };
   if (t >= 1) return { blue: 1, spin: 0, blur: 0, pullAlpha: 0, saveAlpha: 1, pullLon: 0, saveLon: 0, word: "SAVE" };
@@ -354,10 +354,11 @@ export function ballSpinToSave(t: number): BallSpinState {
   const spd = spinSpeedA(t);
   const pullAlpha = angle < Math.PI * 0.92 ? 1 : 0;
   const saveAlpha = angle > Math.PI * 2.35 ? 1 : 0;
+  const wrapping = pullAlpha > 0 || saveAlpha > 0;
   return {
-    blue: smooth((t - 0.10) / 0.36),
+    blue: smooth((t - 0.08) / 0.5),
     spin: angle,
-    blur: clamp(spd * 0.55, 0, 0.85),
+    blur: wrapping ? 0 : clamp(spd * 0.12, 0, 0.18),
     pullAlpha,
     saveAlpha,
     pullLon: 0,
@@ -375,10 +376,11 @@ export function ballSpinToPull(t: number): BallSpinState {
   const spd = Math.sin(Math.PI * t);
   const saveAlpha = angle < Math.PI * 0.95 ? 1 : 0;
   const pullAlpha = angle > Math.PI * 2.35 ? 1 : 0;
+  const wrapping = pullAlpha > 0 || saveAlpha > 0;
   return {
-    blue: 1 - smooth((t - 0.18) / 0.42),
+    blue: 1 - smooth((t - 0.08) / 0.5),
     spin: angle,
-    blur: spd * 0.9,
+    blur: wrapping ? 0 : clamp(spd * 0.12, 0, 0.18),
     pullAlpha,
     saveAlpha,
     pullLon: Math.PI,

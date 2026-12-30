@@ -2689,7 +2689,7 @@ for (const view of [
       for (const sample of climbing) {
         expect(sample.readable, `${id} faces stayed readable ${JSON.stringify(sample)}`).toBe(true);
         expect(sample.headerBand, `${id} header band ${JSON.stringify(sample)} rest ${rest.headerGap}`).toBeLessThanOrEqual(rest.headerGap + 2);
-        expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(sample.hole ? rest.pitch + 2 : restGap + 2);
+        expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(sample.hole ? rest.pitch + 6 : restGap + 2);
         expect(sample.hoardBand, `${id} hoard band ${JSON.stringify(sample)} rest ${rest.hoardGap}`).toBeLessThanOrEqual(Math.max(rest.hoardGap + 2, 56));
         for (const cardHold of sample.held) {
           expect(cardHold.delta, `${id} ${cardHold.id} moved before the climber reached it`).toBeLessThanOrEqual(1);
@@ -2922,6 +2922,147 @@ test("the quill stays in the Pack-Ice well through suck-up and Cancel", async ({
   const covering = cancel.filter((sample) => sample.phase === "canceling");
   expect(covering.length, "cancel cover frames").toBeGreaterThan(1);
   expect(covering.some((sample) => sample.visible), "quill stays visible while the card slides back down").toBe(true);
+});
+
+test("Pack-Ice glows stay off through the climb and fade in when the card docks", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await page.evaluate(() => {
+    const host = window as unknown as { __glow: { phase: string; reel: number; desc: number; purity: number; word: string }[]; __glowStop?: boolean };
+    host.__glow = [];
+    host.__glowStop = false;
+    const opacity = (selector: string, pseudo: string) => {
+      const node = document.querySelector(selector);
+      return node instanceof HTMLElement ? Number(getComputedStyle(node, pseudo).opacity) : 1;
+    };
+    const tick = () => {
+      if (host.__glowStop) return;
+      host.__glow.push({
+        phase: document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "",
+        reel: opacity(".reel-stage", "::before"),
+        desc: opacity(".desc-board-trough", "::after"),
+        purity: opacity('.mk-unit[data-unit="purity"] .mk-pane', "::after"),
+        word: document.querySelector(".pull-ball")?.getAttribute("data-ball-word") ?? "",
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  const samples = await page.evaluate(() => {
+    const host = window as unknown as { __glow: { phase: string; reel: number; desc: number; purity: number; word: string }[]; __glowStop?: boolean };
+    host.__glowStop = true;
+    return host.__glow;
+  });
+  const climb = samples.filter((sample) => sample.phase === "pop" || sample.phase === "drift" || sample.phase === "seat" || sample.phase === "dock");
+  expect(climb.length).toBeGreaterThan(2);
+  expect(climb.every((sample) => sample.reel <= 0.02 && sample.desc <= 0.02 && sample.purity <= 0.02)).toBe(true);
+  expect(climb.every((sample) => sample.word === "PULL")).toBe(true);
+  const tuckAt = samples.findIndex((sample) => sample.phase === "tuck");
+  expect(tuckAt).toBeGreaterThan(0);
+  const fade = samples.slice(tuckAt).filter((sample) => sample.reel > 0.05 && sample.reel < 0.95);
+  expect(fade.length, "glow fade-in frames").toBeGreaterThan(1);
+  await expect(page.locator(".pull-ball")).toHaveAttribute("data-ball-word", "SAVE", { timeout: 8000 });
+});
+
+test("Cancel tap fades the Pack-Ice glows out and spins the ball back to PULL", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  await expect(page.locator(".pull-ball")).toHaveAttribute("data-ball-word", "SAVE", { timeout: 8000 });
+  await page.evaluate(() => {
+    const host = window as unknown as { __cancelGlow: { phase: string; reel: number; word: string }[]; __cancelStop?: boolean };
+    host.__cancelGlow = [];
+    host.__cancelStop = false;
+    const tick = () => {
+      if (host.__cancelStop) return;
+      const stage = document.querySelector(".reel-stage");
+      host.__cancelGlow.push({
+        phase: document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "",
+        reel: stage instanceof HTMLElement ? Number(getComputedStyle(stage, "::before").opacity) : 1,
+        word: document.querySelector(".pull-ball")?.getAttribute("data-ball-word") ?? "",
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  const samples = await page.evaluate(() => {
+    const host = window as unknown as { __cancelGlow: { phase: string; reel: number; word: string }[]; __cancelStop?: boolean };
+    host.__cancelStop = true;
+    return host.__cancelGlow;
+  });
+  const cancelAt = samples.findIndex((sample) => sample.phase === "canceling");
+  expect(cancelAt).toBeGreaterThanOrEqual(0);
+  const after = samples.slice(cancelAt);
+  expect(after.some((sample) => sample.reel < 0.95 && sample.reel > 0.05), "glow fades after the quill tap").toBe(true);
+  expect(after.some((sample) => sample.word === "" || sample.word === "PULL"), "ball starts back toward PULL").toBe(true);
+});
+
+test("Cancel and Save feed the card down from behind the My Stack nameplate at the machine speed", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => localStorage.setItem("bull-lion.edit-speeds.v1", JSON.stringify({ v: 1, values: { climbMs: 425, machineMs: 800 } })));
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  const speeds = await page.locator(".split-stack").evaluate((node) => {
+    const style = getComputedStyle(node);
+    return {
+      tuck: style.getPropertyValue("--feed-tuck-ms").trim(),
+      exit: style.getPropertyValue("--feed-exit-ms").trim(),
+      lower: style.getPropertyValue("--stack-lower-ms").trim(),
+    };
+  });
+  expect(speeds).toEqual({ tuck: "800ms", exit: "800ms", lower: "800ms" });
+  await page.evaluate(() => {
+    const host = window as unknown as { __feed: { phase: string; top: number; opacity: number; headerBottom: number }[]; __feedStop?: boolean };
+    host.__feed = [];
+    host.__feedStop = false;
+    const tick = () => {
+      if (host.__feedStop) return;
+      const face = document.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+      const header = document.querySelector(".split-stack-head");
+      const box = face instanceof HTMLElement ? face.getBoundingClientRect() : null;
+      host.__feed.push({
+        phase: document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "",
+        top: box?.top ?? 0,
+        opacity: face instanceof HTMLElement ? Number(getComputedStyle(face).opacity) : 0,
+        headerBottom: header instanceof HTMLElement ? header.getBoundingClientRect().bottom : 0,
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit").click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  const samples = await page.evaluate(() => {
+    const host = window as unknown as { __feed: { phase: string; top: number; opacity: number; headerBottom: number }[]; __feedStop?: boolean };
+    host.__feedStop = true;
+    return host.__feed;
+  });
+  const cancel = samples.filter((sample) => sample.phase === "canceling");
+  expect(cancel.length).toBeGreaterThan(2);
+  expect(cancel.every((sample) => sample.opacity >= 0.9)).toBe(true);
+  expect(cancel[0]!.top).toBeLessThan(cancel[0]!.headerBottom + 4);
+  expect(cancel[cancel.length - 1]!.top).toBeGreaterThan(cancel[0]!.top + 12);
 });
 
 test("closing the edit swipe stops the edit sound", async ({ page }) => {

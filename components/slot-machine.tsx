@@ -451,8 +451,13 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         restingPurityRef.current = null;
         editPurityRef.current = null;
         editSymbolRef.current = null;
-        delete document.documentElement.dataset.saveGlow;
+        delete document.documentElement.dataset.packGlow;
         delete document.documentElement.dataset.editExit;
+        window.setTimeout(() => {
+          if (document.documentElement.dataset.editPhase === "idle" || !document.documentElement.dataset.editPhase) {
+            delete document.documentElement.dataset.saveGlow;
+          }
+        }, getEditSpeeds().glowFadeMs);
         const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
         const next = openDescDraft(name);
         descDraftRef.current = next;
@@ -460,6 +465,17 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
         return;
       }
       setEditPhase(detail.phase);
+      if (detail.phase === "tuck" || detail.phase === "editing") {
+        const fadeMs = getEditSpeeds().glowFadeMs;
+        document.documentElement.style.setProperty("--glow-fade-ms", `${fadeMs}ms`);
+        delete document.documentElement.dataset.saveGlow;
+        document.documentElement.dataset.packGlow = "in";
+      } else if (detail.phase === "canceling") {
+        const fadeMs = getEditSpeeds().glowFadeMs;
+        document.documentElement.style.setProperty("--glow-fade-ms", `${fadeMs}ms`);
+        delete document.documentElement.dataset.packGlow;
+        document.documentElement.dataset.saveGlow = "fade";
+      }
       if (detail.phase === "tuck" && detail.line) {
         const metalAt = bookRef.current.metals.findIndex((entry) => entry.symbol === detail.line?.symbol);
         const weightAt = WEIGHTS.findIndex((entry) => Math.abs(entry.grams - (detail.line?.grams ?? 0)) < 1e-6);
@@ -754,7 +770,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 aria-hidden="true"
               />
             </div>
-            <PullBall onCommit={pull} onBend={setBendDegrees} saveMode={editPhase === "editing" || editPhase === "saving"} />
+            <PullBall onCommit={pull} onBend={setBendDegrees} saveMode={editPhase === "editing" || editPhase === "saving"} legendSave={editPhase === "tuck" || editPhase === "editing"} />
           </div>
 
           <div className="cabinet-gears" aria-hidden="true">
