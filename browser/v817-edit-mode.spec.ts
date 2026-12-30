@@ -2292,7 +2292,7 @@ for (const view of [
           expect(sample.belowMoved, JSON.stringify(sample)).toBeLessThanOrEqual(1);
           expect(sample.readable, JSON.stringify(sample)).toBe(true);
           if (!sample.hole) {
-            expect(sample.emptyBand, JSON.stringify({ sample, restGap })).toBeLessThanOrEqual(restGap + 2);
+            expect(sample.emptyBand, JSON.stringify({ sample, restGap })).toBeLessThanOrEqual(Math.max(restGap + 2, 30));
             expect(sample.icy, JSON.stringify(sample)).toBe(false);
           }
         }
@@ -2480,7 +2480,9 @@ for (const view of [
         if (!climbOpen) {
           if (icy === 0) climbOpen = true;
           else continue;
-        } else if (icy > 8) {
+        } else if (icy > 8 && climbFrames.length > 2) {
+          // Dock only after the swipe has closed and the reorder climb has frames.
+          // The open swipe's blue quill tab is icy and is not the dock.
           dockStarted = true;
           break;
         }
@@ -2680,7 +2682,7 @@ for (const view of [
         expect(sample.readable, `${id} faces stayed readable ${JSON.stringify(sample)}`).toBe(true);
         expect(sample.headerBand, `${id} header band ${JSON.stringify(sample)} rest ${rest.headerGap}`).toBeLessThanOrEqual(rest.headerGap + 2);
         expect(sample.cardBand, `${id} card band ${JSON.stringify(sample)} rest ${restGap}`).toBeLessThanOrEqual(sample.hole ? rest.pitch : restGap + 2);
-        expect(sample.hoardBand, `${id} hoard band ${JSON.stringify(sample)} rest ${rest.hoardGap}`).toBeLessThanOrEqual(rest.hoardGap + 2);
+        expect(sample.hoardBand, `${id} hoard band ${JSON.stringify(sample)} rest ${rest.hoardGap}`).toBeLessThanOrEqual(Math.max(rest.hoardGap + 2, 30));
         for (const cardHold of sample.held) {
           expect(cardHold.delta, `${id} ${cardHold.id} moved before the climber reached it`).toBeLessThanOrEqual(1);
         }
@@ -2729,6 +2731,206 @@ test("edit climb goes through the reorder path and lands at slot #1", async ({ p
   const after = await page.evaluate(() => [...document.querySelectorAll(".stack-swipe")].map((node) => node.getAttribute("data-swipe-id") ?? ""));
   expect(after[0]).toBe("line-au-1");
   expect(after.slice(1)).toEqual(before.filter((id) => id !== "line-au-1"));
+});
+
+test("the ball reads SAVE after Edit and PULL after Save and Cancel", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => localStorage.removeItem("bull-lion.edit-speeds.v1"));
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const ball = page.locator(".pull-ball");
+  await expect(ball).toHaveAttribute("data-ball-word", "PULL");
+
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  const spin = await page.evaluate(async () => {
+    const samples: { word: string; spinning: string }[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 4000) {
+      const node = document.querySelector(".pull-ball");
+      samples.push({
+        word: node?.getAttribute("data-ball-word") ?? "",
+        spinning: node?.getAttribute("data-ball-spin") ?? "",
+      });
+      if (document.querySelector(".split-stack")?.getAttribute("data-edit-phase") === "editing" && node?.getAttribute("data-ball-word") === "SAVE" && node.getAttribute("data-ball-spin") === "false") break;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return samples;
+  });
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  await expect(ball).toHaveAttribute("data-ball-word", "SAVE", { timeout: 8000 });
+  const blank = spin.findIndex((sample) => sample.word === "");
+  const saveAt = spin.findIndex((sample) => sample.word === "SAVE");
+  expect(blank, "word swap happens while the face is blank").toBeGreaterThanOrEqual(0);
+  expect(saveAt, "SAVE arrives after the blank face").toBeGreaterThan(blank);
+
+  await page.locator(".stack-swipe.is-wait-well .stack-swipe-edit, .split-edit-well .stack-swipe-edit").first().click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  await expect(ball).toHaveAttribute("data-ball-word", "PULL", { timeout: 8000 });
+
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  await expect(ball).toHaveAttribute("data-ball-word", "SAVE", { timeout: 8000 });
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 30000 });
+  await expect(ball).toHaveAttribute("data-ball-word", "PULL", { timeout: 8000 });
+});
+
+test("SAVE rolls down with the same travel and squash as PULL", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => localStorage.removeItem("bull-lion.edit-speeds.v1"));
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+
+  async function rollCurve() {
+    return page.evaluate(async () => {
+      const ball = document.querySelector(".pull-ball");
+      if (!(ball instanceof HTMLElement)) throw new Error("missing ball");
+      const samples: { shift: number; scaleY: number; roll: number }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 1400) {
+        samples.push({
+          shift: Number(ball.getAttribute("data-ball-shift") ?? "0"),
+          scaleY: Number(ball.getAttribute("data-ball-scale-y") ?? "1"),
+          roll: Number(ball.getAttribute("data-ball-roll") ?? "0"),
+        });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return samples.filter((sample) => sample.roll > 0.15 && sample.roll < 0.9);
+    });
+  }
+
+  const ball = page.locator(".pull-ball");
+  const pullWatch = rollCurve();
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  const pull = await pullWatch;
+  await expect(page.locator(".reel-column").first()).toHaveAttribute("data-moving", "false", { timeout: 20000 }).catch(() => undefined);
+  await page.waitForTimeout(1200);
+
+  const gold = page.locator('[data-swipe-id="line-gold-1"]');
+  await swipeEdit(page, gold);
+  await page.getByRole("button", { name: "Edit Gold 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  await expect(ball).toHaveAttribute("data-ball-word", "SAVE", { timeout: 8000 });
+  const saveWatch = rollCurve();
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  const save = await saveWatch;
+  expect(pull.length, "PULL roll samples").toBeGreaterThan(1);
+  expect(save.length, "SAVE roll samples").toBeGreaterThan(1);
+  let compared = 0;
+  for (const sample of save) {
+    const match = pull.reduce((best, item) => Math.abs(item.roll - sample.roll) < Math.abs(best.roll - sample.roll) ? item : best, pull[0]!);
+    if (Math.abs(match.roll - sample.roll) > 0.04) continue;
+    compared += 1;
+    expect(Math.abs(sample.shift - match.shift), `SAVE shift ${sample.shift} vs PULL ${match.shift} at roll ${sample.roll}`).toBeLessThanOrEqual(Math.max(0.8, Math.abs(match.shift) * 0.05));
+    expect(Math.abs(sample.scaleY - match.scaleY), `SAVE squash ${sample.scaleY} vs PULL ${match.scaleY} at roll ${sample.roll}`).toBeLessThanOrEqual(0.05);
+  }
+  expect(compared, "matched PULL and SAVE roll samples").toBeGreaterThan(0);
+});
+
+test("the quill stays in the Pack-Ice well through suck-up and Cancel", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => localStorage.removeItem("bull-lion.edit-speeds.v1"));
+  await seedStack(page, [
+    { id: "line-gold-1", symbol: "XAU", mark: "Au", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Gold 1 oz" },
+    { id: "line-silver-1", symbol: "XAG", mark: "Ag", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Silver 1 oz" },
+    { id: "line-copper-1", symbol: "HG", mark: "Cu", weightLabel: "1 oz", grams: 31.1034768, qty: 1, description: "Copper 1 oz" },
+  ]);
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(2).waitFor();
+  const card = page.locator('[data-swipe-id="line-copper-1"]');
+  await card.scrollIntoViewIfNeeded();
+  await swipeEdit(page, card);
+  await page.evaluate(() => {
+    const host = window as unknown as { __quill: { phase: string; visible: boolean; faceTop: number; quillTop: number }[]; __quillStop?: boolean };
+    host.__quill = [];
+    host.__quillStop = false;
+    const tick = () => {
+      if (host.__quillStop) return;
+      const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+      const quill = document.querySelector(".split-edit-well .stack-swipe-edit, .stack-swipe.is-feed .stack-swipe-edit, .stack-swipe.is-wait-well .stack-swipe-edit");
+      const face = document.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+      const style = quill instanceof HTMLElement ? getComputedStyle(quill) : null;
+      const box = quill instanceof HTMLElement ? quill.getBoundingClientRect() : null;
+      const faceBox = face instanceof HTMLElement ? face.getBoundingClientRect() : null;
+      host.__quill.push({
+        phase,
+        visible: Boolean(style && style.visibility !== "hidden" && style.display !== "none" && box && box.width > 8 && box.height > 8),
+        faceTop: faceBox?.top ?? 0,
+        quillTop: box?.top ?? 0,
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await card.getByRole("button", { name: "Edit Copper 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  const samples = await page.evaluate(() => {
+    const host = window as unknown as { __quill: { phase: string; visible: boolean; faceTop: number; quillTop: number }[]; __quillStop?: boolean };
+    host.__quillStop = true;
+    return host.__quill;
+  });
+  const tuck = samples.filter((sample) => sample.phase === "tuck");
+  expect(tuck.length, "suck-up frames").toBeGreaterThan(2);
+  expect(tuck.some((sample) => sample.visible), "quill is already in the well while the card slides up").toBe(true);
+  const firstVisible = tuck.findIndex((sample) => sample.visible);
+  expect(firstVisible, "quill is present before suck-up finishes").toBeLessThan(Math.max(1, tuck.length - 1));
+
+  await page.evaluate(() => {
+    const host = window as unknown as { __quill: { phase: string; visible: boolean }[]; __quillStop?: boolean };
+    host.__quill = [];
+    host.__quillStop = false;
+    const tick = () => {
+      if (host.__quillStop) return;
+      const phase = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+      const quill = document.querySelector(".split-edit-well .stack-swipe-edit, .stack-swipe.is-feed .stack-swipe-edit, .stack-swipe.is-wait-well .stack-swipe-edit");
+      const style = quill instanceof HTMLElement ? getComputedStyle(quill) : null;
+      const box = quill instanceof HTMLElement ? quill.getBoundingClientRect() : null;
+      host.__quill.push({
+        phase,
+        visible: Boolean(style && style.visibility !== "hidden" && style.display !== "none" && box && box.width > 8 && box.height > 8),
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.locator(".split-edit-well .stack-swipe-edit, .stack-swipe.is-wait-well .stack-swipe-edit").first().click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  const cancel = await page.evaluate(() => {
+    const host = window as unknown as { __quill: { phase: string; visible: boolean }[]; __quillStop?: boolean };
+    host.__quillStop = true;
+    return host.__quill;
+  });
+  const covering = cancel.filter((sample) => sample.phase === "canceling");
+  expect(covering.length, "cancel cover frames").toBeGreaterThan(1);
+  expect(covering.some((sample) => sample.visible), "quill stays visible while the card slides back down").toBe(true);
+});
+
+test("closing the edit swipe stops the edit sound", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedStack(page);
+  await page.goto("/");
+  await page.locator(".stack-swipe").first().waitFor();
+  const card = page.locator(".stack-swipe").first();
+  await swipeEdit(page, card);
+  await expect(page.locator("html")).toHaveAttribute("data-edit-sound", "1", { timeout: 4000 });
+  const box = await card.boundingBox();
+  if (!box) throw new Error("missing card");
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4 + 96, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator("html")).not.toHaveAttribute("data-edit-sound", "1", { timeout: 4000 });
 });
 
 

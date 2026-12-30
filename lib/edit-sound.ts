@@ -4,6 +4,12 @@ import { spinSoundEnabled } from "@/lib/spin-overlay";
 
 let peace: { stop: () => void } | null = null;
 
+function markEditSound(on: boolean) {
+  if (typeof document === "undefined") return;
+  if (on) document.documentElement.dataset.editSound = "1";
+  else delete document.documentElement.dataset.editSound;
+}
+
 function bus(): AudioNode | null {
   const ctx = reelAudioContext();
   if (!ctx) return null;
@@ -17,6 +23,7 @@ export function startPeacefulMusic(): void {
   const ctx = reelAudioContext();
   const dest = bus();
   if (!ctx || !dest) return;
+  markEditSound(true);
   const now = ctx.currentTime;
   const master = ctx.createGain();
   master.gain.setValueAtTime(0.0001, now);
@@ -57,6 +64,12 @@ export function startPeacefulMusic(): void {
 export function stopPeacefulMusic(): void {
   peace?.stop();
   peace = null;
+  markEditSound(false);
+}
+
+/** True while the Edit Quill chord is held. */
+export function peacefulMusicPlaying(): boolean {
+  return peace != null;
 }
 
 /** Reverse/rewind cue when the Edit Quill is tapped. */

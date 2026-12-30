@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { blurVeilBlocks, subscribeBlurVeil } from "@/components/blur-veil";
 import { pullStage, stageBendDegrees, type PullStage } from "@/lib/drum";
@@ -19,6 +19,7 @@ import { leverRelease, leverTick } from "@/lib/lever-sound";
 import { onPinchRelease } from "@/lib/pinch-zoom";
 import { PULL_RING_PAD_PX, pullBallReelClip, pullReelCutPx } from "@/lib/pull-cut";
 import { PULL_OPTICAL_NUDGE, PULL_WORD_PATH, PULL_WORD_SCALE } from "@/lib/pull-word";
+import { BALL_LEGEND_PX, BALL_SAVE_SPIN_MS, BALL_SPIN_MS, ballSpinToPull, ballSpinToSave, drawBallLegend, type BallSpinState } from "@/lib/ball-spin";
 import { unlockReelClick, reelSnap } from "@/lib/reel-click";
 import { armSpinOverlay } from "@/lib/spin-overlay";
 
@@ -121,6 +122,7 @@ export function PullBall({
     onBend(0);
     leverRelease();
     onCommit();
+    if (saveModeRef.current) beginSaveSpin();
   }
 
   function stopFrame() {
@@ -137,13 +139,18 @@ export function PullBall({
   }
 
   function glideHome(afterCommit: boolean) {
+    if (saveSpinHold.current) {
+      pendingHome.current = afterCommit;
+      return;
+    }
     stopFrame();
     const from = travelRef.current;
     const fromBend = afterCommit ? 0 : stageBendDegrees(from);
     const duration = reduced() ? 0 : LEVER_RETURN_MS;
     setMotion("return");
-    const start = performance.now();
+    let start = 0;
     const step = (now: number) => {
+      if (start === 0) start = now;
       const t = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
       const left = leverReturnCurve(t);
       setTravelValue(from * left);
@@ -198,8 +205,9 @@ export function PullBall({
     }
     stopFrame();
     setMotion("drag");
-    const start = performance.now();
+    let start = 0;
     const step = (now: number) => {
+      if (start === 0) start = now;
       const t = Math.min(1, (now - start) / LEVER_PULL_MS);
       dragTo(t);
       if (t >= 1) {
@@ -216,7 +224,117 @@ export function PullBall({
   const drop = progress * throwPx;
   const gap = Math.max(1, midlineGap);
   const arm = armPose(gap, drop);
-  const roll = saveMode ? { phi: 0, shift: 0, scaleY: 1, opacity: 1 } : legendRoll(progress);
+  const legendRef = useRef<HTMLCanvasElement>(null);
+  const blueRef = useRef<HTMLSpanElement>(null);
+  const spinRef = useRef<BallSpinState>(ballSpinToSave(0));
+  const saveModeRef = useRef(saveMode);
+  const spinFrame = useRef(0);
+  const saveSpinHold = useRef(false);
+  const pendingHome = useRef<boolean | null>(null);
+  const spinningRef = useRef(false);
+
+  function paintLegend(state: BallSpinState, rollProgress: number) {
+    const canvas = legendRef.current;
+    if (!canvas) return;
+    drawBallLegend(canvas, {
+      spin: state.spin,
+      blur: state.blur,
+      roll: rollProgress,
+      pullAlpha: state.pullAlpha,
+      saveAlpha: state.saveAlpha,
+      pullLon: state.pullLon,
+      saveLon: state.saveLon,
+    });
+    if (blueRef.current) blueRef.current.style.opacity = String(state.blue);
+    const ball = ballRef.current;
+    if (ball) {
+      const rolled = legendRoll(rollProgress);
+      ball.setAttribute("data-ball-word", state.word);
+      ball.setAttribute("data-ball-spin", spinningRef.current ? "true" : "false");
+      ball.setAttribute("data-ball-roll", rollProgress.toFixed(4));
+      ball.setAttribute("data-ball-shift", rolled.shift.toFixed(2));
+      ball.setAttribute("data-ball-scale-y", rolled.scaleY.toFixed(4));
+    }
+  }
+
+  function runSpin(toSave: boolean, duration = BALL_SPIN_MS, done?: () => void) {
+    window.cancelAnimationFrame(spinFrame.current);
+    if (reduced()) {
+      const state = toSave ? ballSpinToSave(1) : ballSpinToPull(1);
+      spinRef.current = state;
+      spinningRef.current = false;
+      paintLegend(state, travelRef.current);
+      done?.();
+      return;
+    }
+    spinningRef.current = true;
+    const startState = toSave ? ballSpinToSave(0) : ballSpinToPull(0);
+    spinRef.current = startState;
+    paintLegend(startState, travelRef.current);
+    let started = 0;
+    let sawBlank = false;
+    const tick = (now: number) => {
+      if (started === 0) started = now;
+      const t = Math.min(1, (now - started) / duration);
+      const state = toSave ? ballSpinToSave(t) : ballSpinToPull(t);
+      if (state.word === "") sawBlank = true;
+      if (!sawBlank && state.word !== "" && state.word !== startState.word) {
+        const blankAt = 0.45;
+        const blank = toSave ? ballSpinToSave(blankAt) : ballSpinToPull(blankAt);
+        sawBlank = true;
+        spinRef.current = blank;
+        paintLegend(blank, travelRef.current);
+        spinFrame.current = window.requestAnimationFrame(tick);
+        return;
+      }
+      spinRef.current = state;
+      if (t >= 1) spinningRef.current = false;
+      paintLegend(state, travelRef.current);
+      if (t < 1) spinFrame.current = window.requestAnimationFrame(tick);
+      else done?.();
+    };
+    spinFrame.current = window.requestAnimationFrame(tick);
+  }
+
+  function beginSaveSpin() {
+    if (saveSpinHold.current || spinRef.current.word === "PULL") return;
+    saveSpinHold.current = true;
+    runSpin(false, BALL_SAVE_SPIN_MS, () => {
+      saveSpinHold.current = false;
+      const home = pendingHome.current;
+      pendingHome.current = null;
+      if (home !== null) glideHome(home);
+    });
+  }
+
+  useEffect(() => {
+    const canvas = legendRef.current;
+    if (canvas) {
+      canvas.width = BALL_LEGEND_PX;
+      canvas.height = BALL_LEGEND_PX;
+    }
+    ballRef.current?.setAttribute("data-ball-word", "PULL");
+    ballRef.current?.setAttribute("data-ball-spin", "false");
+    if (blueRef.current) blueRef.current.style.opacity = "0";
+    paintLegend(spinRef.current, progress);
+    return () => window.cancelAnimationFrame(spinFrame.current);
+    // Rest pose only. Later frames are painted by the spin and the lever roll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (spinningRef.current) return;
+    paintLegend(spinRef.current, progress);
+  }, [progress]);
+
+  useEffect(() => {
+    const wasSave = saveModeRef.current;
+    saveModeRef.current = saveMode;
+    if (!wasSave && saveMode) runSpin(true);
+    else if (wasSave && !saveMode && spinRef.current.word !== "PULL") runSpin(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveMode]);
+
   const collarSide = arm.scaleY >= 0 ? 1 : -1;
   const collarReach = Math.abs(arm.scaleY);
 
@@ -340,55 +458,25 @@ export function PullBall({
           }}
         >
           <span className="pull-ball-hit" aria-hidden="true" style={reelClip ? { clipPath: reelClip } : undefined} />
-          <span className="pull-gloss" aria-hidden="true" />
-          <svg className="pull-word" viewBox="0 0 100 100" aria-hidden="true">
-            <defs>
-              <linearGradient id="pull-legend-ink" x1="0" x2="0" y1="0.3" y2="0.7">
-                <stop offset="0" stopColor="#fff4d2" />
-                <stop offset="0.55" stopColor="#f3d488" />
-                <stop offset="1" stopColor="#c4963e" />
-              </linearGradient>
-              <clipPath id="pull-legend-clip">
-                <circle cx="50" cy="50" r="48" />
-              </clipPath>
-            </defs>
+          <span ref={blueRef} className="pull-ball-blue" aria-hidden="true" />
+          <canvas ref={legendRef} className="pull-ball-legend" width={BALL_LEGEND_PX} height={BALL_LEGEND_PX} aria-hidden="true" />
+          <svg className="pull-word" viewBox="0 0 100 100" aria-hidden="true" style={{ display: "none" }}>
+            <clipPath id="pull-legend-clip">
+              <circle cx="50" cy="50" r="48" />
+            </clipPath>
             <g clipPath="url(#pull-legend-clip)">
-              <g
-                opacity={roll.opacity.toFixed(3)}
-                transform={`translate(0 ${roll.shift.toFixed(2)}) translate(50 50) scale(1 ${roll.scaleY.toFixed(4)}) translate(-50 -50)`}
-              >
-              {saveMode ? (
-                <g transform={`translate(${50 + PULL_OPTICAL_NUDGE} 51) scale(${PULL_WORD_SCALE}) translate(-50 -50)`}>
-                  <path id="save-word-arc" d="M 7 64 Q 50 30 93 64" fill="none" />
-                  <text
-                    className="save-word"
-                    fill="url(#pull-legend-ink)"
-                    stroke="#021a1c"
-                    strokeWidth="6"
-                    strokeLinejoin="round"
-                    paintOrder="stroke fill"
-                    fontFamily="Cinzel, Palatino, serif"
-                    fontWeight="700"
-                    fontSize="29"
-                    letterSpacing="0.4"
-                    opacity="1"
-                  >
-                    <textPath href="#save-word-arc" startOffset="50%" textAnchor="middle">
-                      SAVE
-                    </textPath>
-                  </text>
-                </g>
-              ) : (
-              <g>
-                <g transform={`translate(${50 + PULL_OPTICAL_NUDGE} 51) scale(${PULL_WORD_SCALE}) translate(-50 -50)`}>
-                  <path d={PULL_WORD_PATH} fill="none" style={{ stroke: "var(--pull-legend-edge, #021a1c)" }} strokeWidth="6" strokeLinejoin="round" opacity="0.9" />
-                  <path d={PULL_WORD_PATH} fill="url(#pull-legend-ink)" fillRule="nonzero" />
-                </g>
-              </g>
-              )}
+              <path id="save-word-arc" d="M 7 64 Q 50 30 93 64" fill="none" />
+              <text className="save-word">
+                <textPath href="#save-word-arc" startOffset="50%" textAnchor="middle">
+                  SAVE
+                </textPath>
+              </text>
+              <g transform={`translate(${50 + PULL_OPTICAL_NUDGE} 51) scale(${PULL_WORD_SCALE}) translate(-50 -50)`}>
+                <path d={PULL_WORD_PATH} fill="none" fillRule="nonzero" />
               </g>
             </g>
           </svg>
+          <span className="pull-gloss" aria-hidden="true" />
         </button>
       </div>
     </>

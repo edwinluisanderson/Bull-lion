@@ -45,10 +45,16 @@ function reorderScrollOpen(): boolean {
 }
 
 let scrollPageDriver: ((to: number, ms: number) => void) | null = null;
+let releaseScrollPin: (() => void) | null = null;
 
 /** Move the page by driving the snap pin, so a pause cannot pull the scroll back. */
 export function scrollPageTo(to: number, ms: number): void {
   scrollPageDriver?.(to, ms);
+}
+
+/** Drop the rest pin so a later programmatic scroll is not yanked back. */
+export function releasePageScrollPin(): void {
+  releaseScrollPin?.();
 }
 
 function snapPoints(root: Element): { points: SnapMark[]; maxScroll: number; top: number } {
@@ -287,6 +293,9 @@ export function bindPageSnap(): () => void {
       held = root.scrollTop;
     };
     let scrollFrame = 0;
+    releaseScrollPin = () => {
+      stop();
+    };
     scrollPageDriver = (to, ms) => {
       if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(scrollFrame);
       const from = root.scrollTop;
@@ -673,6 +682,7 @@ export function bindPageSnap(): () => void {
       stop();
       if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(scrollFrame);
       scrollPageDriver = null;
+      releaseScrollPin = null;
       unsubscribePause();
       document.removeEventListener("scroll", onScroll);
       document.removeEventListener("scrollend", onSettled);

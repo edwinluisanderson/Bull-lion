@@ -13,7 +13,7 @@ import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { downloadComboScrollTop, downloadTrayFloor } from "@/lib/page-floor";
 import { syncPageFloor } from "@/components/page-floor";
-import { scrollPageTo } from "@/components/page-snap";
+import { releasePageScrollPin, scrollPageTo } from "@/components/page-snap";
 import { DownloadList } from "@/components/download-list";
 import { CoinFace } from "@/components/coin-face";
 import { RoundedLight } from "@/components/rounded-light";
@@ -1022,6 +1022,7 @@ export function StackTable({
     setFeedSnap(false);
     saveCommitted.current = false;
     publishFeed(null);
+    releasePageScrollPin();
   }
 
   function cancelEdit() {
@@ -1741,7 +1742,7 @@ export function StackTable({
         </button>
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
-      {feed && feed.fromIndex > 0 && (feed.phase === "dock" || feed.phase === "tuck" || feed.phase === "editing") ? (
+      {feed && feed.fromIndex > 0 && (feed.phase === "dock" || feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "canceling" || feed.phase === "saving") ? (
         <div className="split-edit-well is-wait-well is-edit is-edit-mode qz-on qz-lit" data-base-well="crystal">
           <span className="mock-plate" aria-hidden="true" />
           <span className="mock-slot" data-base-well="crystal">
@@ -1847,8 +1848,8 @@ export function StackTable({
               onReorderEnd={onReorderEnd}
               onReorderCancel={onReorderCancel}
               feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
-              holdQuill={!!feed && !!line && line.id === feed.id && quillHeldUntilCovered(feed.fromIndex, feed.phase)}
-              waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
+              holdQuill={!!feed && !!line && line.id === feed.id && (quillHeldUntilCovered(feed.fromIndex, feed.phase) || feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "canceling" || feed.phase === "saving")}
+              waitWell={!!feed && !!line && line.id === feed.id && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
               feedShift={0}
               faceShift={0}
               onBeginEdit={beginEdit}

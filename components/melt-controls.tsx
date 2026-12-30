@@ -223,7 +223,7 @@ export function MeltKnob({
 const DIGITS = NIXIE_DIGITS as readonly Glyph[];
 const DIGITS_K = [...NIXIE_DIGITS, "k"] as readonly Glyph[];
 
-function purityCells(symbol: string, label: string, goldDecimal: boolean, percent = false): CellSpec[] {
+export function purityCells(symbol: string, label: string, goldDecimal: boolean, percent = false): CellSpec[] {
   if (symbol === "XAU" && !goldDecimal) {
     const digits = label.replace(/k$/i, "").padStart(2, "0");
     return [
@@ -634,7 +634,7 @@ export function MeltControls({
         ? altLabel
         : primaryLabel;
   const primaryCells = purityCells(symbol, stop.label, false, false);
-  const altCells = purityCells(symbol, stop.label, symbol === "XAU", percentLabel != null);
+  const altCells = purityCells(symbol, percentLabel ?? stop.label, symbol === "XAU", percentLabel != null);
   const baseAlt = fadeT == null ? altFace : !fadeToAlt;
   const haggleLamp = haggleLed(haggle);
 

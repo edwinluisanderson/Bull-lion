@@ -617,6 +617,7 @@ export function SwipeCard({
         reactTimer.current = window.setTimeout(() => {
           setEditOpen(false);
           if (ease) setClosing(true);
+          if (editOpen || heldClose) stopPeacefulMusic();
           onClose();
         }, 0);
       }
@@ -697,6 +698,7 @@ export function SwipeCard({
           setClosing(false);
         }
         setAlarmDisarmed(false);
+        if (sideNow === "edit" || editOpen) stopPeacefulMusic();
         onClose();
       }
     }, 0);
@@ -1223,6 +1225,7 @@ export function SwipeCard({
               if (waitWell || editModeRef.current || editMode || feedPhase !== "idle") {
                 const host = cardRef.current;
                 const face = faceRef.current;
+                const coverQuill = feedPhase === "editing" || feedPhase === "tuck" || feedPhase === "canceling" || feedPhase === "saving" || waitWell;
                 editModeRef.current = false;
                 setEditMode(false);
                 setEditOpen(false);
@@ -1231,8 +1234,10 @@ export function SwipeCard({
                 drag.current.offset = 0;
                 drag.current.mode = "idle";
                 if (host) {
-                  host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-quill-held", "is-raised");
-                  if (!cardTucked(feedPhase)) host.classList.remove("is-feed");
+                  host.classList.remove("is-edit", "is-edit-closing", "is-edit-locked", "is-edit-mode", "is-raised");
+                  if (coverQuill) host.classList.add("is-quill-held", "qz-on", "qz-lit");
+                  else host.classList.remove("is-quill-held");
+                  if (!cardTucked(feedPhase) && !coverQuill) host.classList.remove("is-feed");
                   host.style.setProperty("--swipe", "0px");
                 }
                 if (face) {
