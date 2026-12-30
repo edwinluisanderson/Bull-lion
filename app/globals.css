@@ -2292,7 +2292,9 @@ html[data-ball="cobalt"] .pull-ball {
 /* The dock lift transforms the rows into their own stacking context. Keep that
    context above the slot-1 well so the arrived card stays painted on top. */
 .split-stack.is-edit-feed.is-feed-dock .split-rows,
-.split-stack.is-edit-feed.is-feed-tuck .split-rows {
+.split-stack.is-edit-feed.is-feed-tuck .split-rows,
+.split-stack.is-edit-feed.is-feed-canceling .split-rows,
+.split-stack.is-edit-feed.is-feed-saving .split-rows {
   position: relative;
   z-index: 8;
 }

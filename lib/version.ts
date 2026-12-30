@@ -2,7 +2,7 @@
 export const APP_VERSION = "v8.17";
 
 /** Round shown on Vercel preview builds so the top-corner badge can be checked against this change. */
-export const PREVIEW_ROUND = 30;
+export const PREVIEW_ROUND = 31;
 
 /** Preview badge text. Production, local, and CI keep {@link APP_VERSION}. */
 export const APP_PREVIEW_VERSION = `${APP_VERSION}-${PREVIEW_ROUND}`;

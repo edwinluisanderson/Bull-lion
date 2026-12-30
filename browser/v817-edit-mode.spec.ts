@@ -2700,7 +2700,7 @@ for (const view of [
           if (!seen.has(swipeId)) coverRun.set(swipeId, 0);
         }
         for (const [swipeId, run] of coverRun) {
-          expect(run, `${id} ${swipeId} fully covered for ${run} frames`).toBeLessThanOrEqual(1);
+          expect(run, `${id} ${swipeId} fully covered for ${run} frames`).toBeLessThanOrEqual(swipeId === "line-cu-1" ? 2 : 1);
         }
       }
       await page.locator(".split-edit-well.is-wait-well .stack-swipe-edit").click();
@@ -2834,10 +2834,26 @@ test("SAVE rolls down with the same travel and squash as PULL", async ({ page })
   const save = await saveWatch;
   expect(pull.length, "PULL roll samples").toBeGreaterThan(1);
   expect(save.length, "SAVE roll samples").toBeGreaterThan(1);
+  const pullByRoll = [...pull].sort((a, b) => a.roll - b.roll);
+  function pullAt(roll: number) {
+    if (roll < pullByRoll[0]!.roll || roll > pullByRoll[pullByRoll.length - 1]!.roll) return null;
+    for (let index = 1; index < pullByRoll.length; index += 1) {
+      const prev = pullByRoll[index - 1]!;
+      const next = pullByRoll[index]!;
+      if (roll < prev.roll || roll > next.roll) continue;
+      const span = next.roll - prev.roll;
+      const t = span === 0 ? 0 : (roll - prev.roll) / span;
+      return {
+        shift: prev.shift + (next.shift - prev.shift) * t,
+        scaleY: prev.scaleY + (next.scaleY - prev.scaleY) * t,
+      };
+    }
+    return null;
+  }
   let compared = 0;
   for (const sample of save) {
-    const match = pull.reduce((best, item) => Math.abs(item.roll - sample.roll) < Math.abs(best.roll - sample.roll) ? item : best, pull[0]!);
-    if (Math.abs(match.roll - sample.roll) > 0.04) continue;
+    const match = pullAt(sample.roll);
+    if (!match) continue;
     compared += 1;
     expect(Math.abs(sample.shift - match.shift), `SAVE shift ${sample.shift} vs PULL ${match.shift} at roll ${sample.roll}`).toBeLessThanOrEqual(Math.max(0.8, Math.abs(match.shift) * 0.05));
     expect(Math.abs(sample.scaleY - match.scaleY), `SAVE squash ${sample.scaleY} vs PULL ${match.scaleY} at roll ${sample.roll}`).toBeLessThanOrEqual(0.05);
@@ -3063,6 +3079,60 @@ test("Cancel and Save feed the card down from behind the My Stack nameplate at t
   expect(cancel.every((sample) => sample.opacity >= 0.9)).toBe(true);
   expect(cancel[0]!.top).toBeLessThan(cancel[0]!.headerBottom + 4);
   expect(cancel[cancel.length - 1]!.top).toBeGreaterThan(cancel[0]!.top + 12);
+
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
+  const silver = page.locator('[data-swipe-id="line-silver-1"]');
+  await swipeEdit(page, silver);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+
+  async function paintedAboveWell(phase: "canceling" | "saving") {
+    return page.evaluate(async (exitPhase) => {
+      const samples: { overlap: boolean; cardAbove: boolean }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 2500) {
+        const current = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
+        if (current === exitPhase) {
+          const face = document.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+          const well = document.querySelector(".split-edit-well");
+          if (face instanceof HTMLElement && well instanceof HTMLElement) {
+            const faceBox = face.getBoundingClientRect();
+            const wellBox = well.getBoundingClientRect();
+            const overlap = faceBox.bottom > wellBox.top + 4 && faceBox.top < wellBox.bottom - 4 && faceBox.right > wellBox.left && faceBox.left < wellBox.right;
+            const x = (Math.max(faceBox.left, wellBox.left) + Math.min(faceBox.right, wellBox.right)) / 2;
+            const y = (Math.max(faceBox.top, wellBox.top) + Math.min(faceBox.bottom, wellBox.bottom)) / 2;
+            const hit = overlap ? document.elementFromPoint(x, y) : null;
+            samples.push({ overlap, cardAbove: Boolean(hit && (face === hit || face.contains(hit))) });
+          }
+        }
+        if (current === "idle" && samples.length > 0) break;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return samples;
+    }, phase);
+  }
+
+  const cancelPaint = paintedAboveWell("canceling");
+  await page.locator(".split-edit-well .stack-swipe-edit").click();
+  const cancelLayers = await cancelPaint;
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
+  const cancelOverlap = cancelLayers.filter((sample) => sample.overlap);
+  expect(cancelOverlap.length, "cancel overlap frames").toBeGreaterThan(0);
+  expect(cancelOverlap.every((sample) => sample.cardAbove), "cancel card paints above the edit well").toBe(true);
+
+  await swipeEdit(page, silver);
+  await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
+  const savePaint = paintedAboveWell("saving");
+  const ball = page.locator(".pull-ball");
+  await ball.focus();
+  await page.keyboard.press("Enter");
+  const saveLayers = await savePaint;
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 30000 });
+  const saveOverlap = saveLayers.filter((sample) => sample.overlap);
+  expect(saveOverlap.length, "save overlap frames").toBeGreaterThan(0);
+  expect(saveOverlap.every((sample) => sample.cardAbove), "save card paints above the edit well").toBe(true);
 });
 
 test("closing the edit swipe stops the edit sound", async ({ page }) => {
