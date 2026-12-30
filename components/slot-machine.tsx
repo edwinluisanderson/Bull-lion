@@ -9,6 +9,17 @@ import { SteampunkLight } from "@/components/steampunk-light";
 import { WheelLamps } from "@/components/wheel-lamps";
 import { pulseWheelLamp } from "@/lib/wheel-lamp";
 import { StackTable } from "@/components/stack-table";
+import { CustomDescription } from "@/components/custom-description";
+import {
+  layoutDescBoard,
+  openDescDraft,
+  draftFromCard,
+  syncDescDraft,
+  replaceDescDraft,
+  type DescDraft,
+  type EditFeedPhase,
+} from "@/lib/edit-mode";
+import { moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar } from "@/lib/flap-edit";
 import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
 import { SilverNameTag } from "@/components/silver-name-tag";
@@ -56,7 +67,8 @@ import { CLEAR_STACK_EVENT, TEMP_CLEAR_ALL } from "@/lib/stack-board";
 import { APP_VERSION, appVersionBadge } from "@/lib/version";
 import { meltWheelMotion } from "@/lib/melt-wheels";
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
-import { finePurityStop, purityAfterMetalLand } from "@/lib/purity-haggle";
+import { finePurityStop, linePurityFactor, purityAfterMetalLand, purityLabel } from "@/lib/purity-haggle";
+import { getEditSpeeds } from "@/lib/edit-speeds";
 import { meltValue } from "@/lib/value";
 import { LAMP_FULL, LAMP_LOW, LAMP_MEDIUM, LAMP_OFF } from "@/lib/steampunk-light";
 import {
@@ -110,12 +122,29 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
   const [pullSame, setPullSame] = useState(true);
   const pullHold = useRef(IDLE_COUNT_GUARD);
   const lastPull = useRef(0);
+  const saveSpin = useRef(false);
+  const saveSpinSeen = useRef(false);
+  const [descDraft, setDescDraft] = useState<DescDraft>({ text: "", custom: false });
+  const descDraftRef = useRef<DescDraft>({ text: "", custom: false });
+  const [descCursor, setDescCursor] = useState(0);
+  const [editPhase, setEditPhase] = useState<EditFeedPhase>("idle");
+  const [reverseToken, setReverseToken] = useState(0);
+  const [reverseMetal, setReverseMetal] = useState(-1);
+  const [reverseWeight, setReverseWeight] = useState(-1);
+  const [reverseCount, setReverseCount] = useState(-1);
+  const [heldWeightStop, setHeldWeightStop] = useState<number | null>(null);
+  const [heldCountStop, setHeldCountStop] = useState<number | null>(null);
+  const [heldBoard, setHeldBoard] = useState({ weight: "", purity: "", metal: "" });
 
   const metal = book.metals[metalIndex] ?? book.metals[0];
   const metalSymbolRef = useRef(metal?.symbol);
   const landedMetalRef = useRef<string | null>(metal?.symbol ?? null);
   const metalIndexRef = useRef(metalIndex);
   const purityRef = useRef(purity);
+  const restingPurityRef = useRef<number | null>(null);
+  const editPurityRef = useRef<number | null>(null);
+  const editSymbolRef = useRef<string | null>(null);
+  const cancelPurityByMetalRef = useRef<Record<string, number> | null>(null);
   const listedWeight = WEIGHTS[weightIndex] ?? WEIGHTS[DEFAULT_WEIGHT_INDEX];
   const customFace = customGrams == null ? null : weightStretchLabel(customGrams);
   const weight =
@@ -192,7 +221,13 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     if (!symbol) return;
     const previous = landedMetalRef.current;
     landedMetalRef.current = symbol;
-    const nextPurity = purityAfterMetalLand(previous, symbol, purityRef.current);
+    const editingCard = editSymbolRef.current != null && symbol === editSymbolRef.current && editPurityRef.current != null;
+    const remembered = cancelPurityByMetalRef.current?.[symbol];
+    const nextPurity = editingCard
+      ? editPurityRef.current!
+      : remembered != null
+        ? remembered
+        : purityAfterMetalLand(previous, symbol, purityRef.current);
     if (nextPurity !== purityRef.current) {
       purityRef.current = nextPurity;
       setPurity(nextPurity);
@@ -319,9 +354,20 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     if (!pullStartsSpin(now, lastPull.current)) return;
     lastPull.current = now;
     wakeMachine();
-    setPullSerial((serial) => serial + 1);
-    pullHold.current = holdForPull(pullHold.current);
-    setCountGuardHold(true);
+    const saving = editPhase === "editing" || document.documentElement.dataset.editPhase === "editing";
+    if (!saving) cancelPurityByMetalRef.current = null;
+    if (saving) {
+      saveSpin.current = true;
+      saveSpinSeen.current = false;
+      const fadeMs = getEditSpeeds().glowFadeMs;
+      document.documentElement.style.setProperty("--glow-fade-ms", `${fadeMs}ms`);
+      document.documentElement.dataset.saveGlow = "fade";
+      window.dispatchEvent(new Event("bull-lion-commit-edit"));
+    } else {
+      setPullSerial((serial) => serial + 1);
+      pullHold.current = holdForPull(pullHold.current);
+      setCountGuardHold(true);
+    }
     setBendDegrees(0);
     setSpinToken((token) => token + 1);
     if (spinOverlayFor("pull")) playSpinOverlay();
@@ -334,10 +380,152 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     setCountGuardHold(hold.holding);
   }, [spinToken]);
 
+  const purityMark = metal ? purityLabel(metal.symbol, purity) : "";
+  const liveBoard = { weight: weight.face, purity: purityMark, metal: metal?.name ?? "Gold" };
+  if (!spinning && (heldBoard.weight !== liveBoard.weight || heldBoard.purity !== liveBoard.purity || heldBoard.metal !== liveBoard.metal)) {
+    setHeldBoard(liveBoard);
+  }
+  const boardWeight = spinning && heldBoard.weight ? heldBoard.weight : liveBoard.weight;
+  const boardPurity = spinning && heldBoard.purity ? heldBoard.purity : liveBoard.purity;
+  const boardMetal = spinning && heldBoard.metal ? heldBoard.metal : liveBoard.metal;
+  const liveDraft = useMemo(() => {
+    const descCap = layoutDescBoard(boardWeight, descDraft.text, boardPurity).descriptionCap;
+    const syncedDraft = syncDescDraft(descDraft, boardMetal);
+    if (syncedDraft.custom && [...syncedDraft.text].length > descCap) {
+      return { text: [...syncedDraft.text].slice(0, descCap).join(""), custom: true };
+    }
+    return syncedDraft;
+  }, [descDraft, boardMetal, boardPurity, boardWeight]);
+  useEffect(() => {
+    descDraftRef.current = liveDraft;
+  }, [liveDraft]);
+
+  useEffect(() => {
+    if (pullSerial === 0) return;
+    if (saveSpin.current) return;
+    const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
+    const next = openDescDraft(name);
+    descDraftRef.current = next;
+    setDescDraft(next);
+    setDescCursor(0);
+  }, [pullSerial]);
+
+  useEffect(() => {
+    if (!saveSpin.current) return;
+    if (motion.some(Boolean)) {
+      saveSpinSeen.current = true;
+      return;
+    }
+    if (saveSpinSeen.current) {
+      saveSpin.current = false;
+      saveSpinSeen.current = false;
+      window.dispatchEvent(new Event("bull-lion-save-edit"));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!saveSpin.current || saveSpinSeen.current) return;
+      saveSpin.current = false;
+      window.dispatchEvent(new Event("bull-lion-save-edit"));
+    }, 1600);
+    return () => window.clearTimeout(timer);
+  }, [motion]);
+
+  useEffect(() => {
+    const onSession = (event: Event) => {
+      const detail = (event as CustomEvent<{ phase: EditFeedPhase; line?: { symbol: string; grams: number; qty: number; description: string; purity?: number } | null } | null>).detail;
+      if (!detail) {
+        setEditPhase("idle");
+        setHeldWeightStop(null);
+        setHeldCountStop(null);
+        setCustomGrams(null);
+        setCustomPieces(null);
+        if (document.documentElement.dataset.editExit === "cancel" && restingPurityRef.current != null) {
+          const symbol = bookRef.current.metals[metalIndexRef.current]?.symbol;
+          const remembered = symbol ? cancelPurityByMetalRef.current?.[symbol] : undefined;
+          const restored = remembered ?? (symbol ? finePurityStop(symbol).factor : restingPurityRef.current);
+          purityRef.current = restored;
+          setPurity(restored);
+        } else {
+          cancelPurityByMetalRef.current = null;
+        }
+        restingPurityRef.current = null;
+        editPurityRef.current = null;
+        editSymbolRef.current = null;
+        delete document.documentElement.dataset.packGlow;
+        delete document.documentElement.dataset.editExit;
+        window.setTimeout(() => {
+          if (document.documentElement.dataset.editPhase === "idle" || !document.documentElement.dataset.editPhase) {
+            delete document.documentElement.dataset.saveGlow;
+          }
+        }, getEditSpeeds().glowFadeMs);
+        const name = bookRef.current.metals[metalIndexRef.current]?.name ?? "Gold";
+        const next = openDescDraft(name);
+        descDraftRef.current = next;
+        setDescDraft(next);
+        return;
+      }
+      setEditPhase(detail.phase);
+      if (detail.phase === "tuck" || detail.phase === "editing") {
+        const fadeMs = getEditSpeeds().glowFadeMs;
+        document.documentElement.style.setProperty("--glow-fade-ms", `${fadeMs}ms`);
+        delete document.documentElement.dataset.saveGlow;
+        document.documentElement.dataset.packGlow = "in";
+      } else if (detail.phase === "canceling") {
+        const fadeMs = getEditSpeeds().glowFadeMs;
+        document.documentElement.style.setProperty("--glow-fade-ms", `${fadeMs}ms`);
+        delete document.documentElement.dataset.packGlow;
+        document.documentElement.dataset.saveGlow = "fade";
+      }
+      if (detail.phase === "tuck" && detail.line) {
+        const metalAt = bookRef.current.metals.findIndex((entry) => entry.symbol === detail.line?.symbol);
+        const weightAt = WEIGHTS.findIndex((entry) => Math.abs(entry.grams - (detail.line?.grams ?? 0)) < 1e-6);
+        const countAt = COUNTS.indexOf(detail.line.qty);
+        setReverseMetal(metalAt);
+        setReverseWeight(weightAt);
+        setReverseCount(countAt);
+        if (weightAt < 0 && detail.line.grams > 0) {
+          setCustomGrams(detail.line.grams);
+          setHeldWeightStop(detail.line.grams);
+        } else {
+          setCustomGrams(null);
+          setHeldWeightStop(null);
+        }
+        if (countAt < 0 && detail.line.qty > 0) {
+          setCustomPieces(detail.line.qty);
+          setHeldCountStop(detail.line.qty);
+        } else {
+          setCustomPieces(null);
+          setHeldCountStop(null);
+        }
+        if (restingPurityRef.current == null) {
+          restingPurityRef.current = purityRef.current;
+          const restingSymbol = bookRef.current.metals[metalIndexRef.current]?.symbol;
+          cancelPurityByMetalRef.current = restingSymbol ? { [restingSymbol]: purityRef.current } : {};
+        }
+        const cardPurity = linePurityFactor({ symbol: detail.line.symbol, purity: detail.line.purity });
+        editSymbolRef.current = detail.line.symbol;
+        editPurityRef.current = cardPurity;
+        purityRef.current = cardPurity;
+        setPurity(cardPurity);
+        setReverseToken((token) => token + 1);
+        const metalName = bookRef.current.metals[metalAt]?.name ?? "Gold";
+        const weightLabel = WEIGHTS[weightAt]?.face ?? weightStretchLabel(detail.line.grams).mark;
+        const loaded = draftFromCard(detail.line.description, metalName, weightLabel);
+        descDraftRef.current = loaded;
+        setDescDraft(loaded);
+      }
+    };
+    window.addEventListener("bull-lion-edit-session", onSession);
+    return () => window.removeEventListener("bull-lion-edit-session", onSession);
+  }, []);
+
   useEffect(() => {
     const symbol = metal?.symbol;
     const symbolChanged = metalSymbolRef.current !== symbol;
     metalSymbolRef.current = symbol;
+    // Edit Mode rewinds the count reel to the card. A metal change during that
+    // rewind used to cancel the count roll, so the dial stayed on the previous quantity.
+    if (editPhase !== "idle") return;
     const next = copperCountAdjustment({
       holding: countGuardHold,
       metalSymbol: symbol,
@@ -362,14 +550,14 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     if (next.customPieces !== customPieces) setCustomPieces(next.customPieces);
     if (next.countIndex !== countIndex) setCountIndex(next.countIndex);
     if (next.guard) setCountGuard((token) => token + 1);
-  }, [countGuardHold, metal?.symbol, metal?.usdPerTroyOz, weight.grams, countIndex, customPieces]);
+  }, [countGuardHold, metal?.symbol, metal?.usdPerTroyOz, weight.grams, countIndex, customPieces, editPhase]);
 
   return (
     <div className="workshop">
       <p className="app-version" aria-hidden="true">{APP_VERSION}{appVersionBadge().slice(APP_VERSION.length)}</p>
       <SteamHintBinder />
       <main className="machine-wrap">
-        <section className="cabinet" aria-label="Bullion slot machine">
+        <section className="cabinet" data-edit-phase={editPhase} aria-label="Bullion slot machine">
           <FastenerSkin />
           <span className="rivet" data-corner="tl" />
           <span className="rivet" data-corner="tr" />
@@ -394,6 +582,11 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               haggle={haggle}
               onPurity={(factor) => {
                 purityRef.current = factor;
+                if (editPurityRef.current != null) editPurityRef.current = factor;
+                const symbol = bookRef.current.metals[metalIndexRef.current]?.symbol;
+                if (symbol && cancelPurityByMetalRef.current && editPurityRef.current == null) {
+                  cancelPurityByMetalRef.current[symbol] = factor;
+                }
                 setPurity(factor);
               }}
               onHaggle={setHaggle}
@@ -456,6 +649,8 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   initialIndex={DEFAULT_METAL_INDEX}
                   spinToken={spinToken}
                   spinOrder={0}
+                  reverseToken={reverseToken}
+                  reverseIndex={reverseMetal}
                   bendDegrees={bendDegrees}
                   onIndex={(index) => {
                     pulseWheelLamp(0);
@@ -466,7 +661,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onGestureMotion={onMetalHandled}
                   onCruise={onMetalCruise}
                   onFreeSpin={onMetalSpin}
-                  pullSame={TEMP_PULL_SAME && pullSame}
+                  pullSame={(TEMP_PULL_SAME && pullSame) || editPhase === "editing" || editPhase === "saving"}
                 />
                 <Reel
                   lampIndex={1}
@@ -476,8 +671,11 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   initialIndex={DEFAULT_WEIGHT_INDEX}
                   spinToken={spinToken}
                   spinOrder={1}
+                  reverseToken={reverseToken}
+                  reverseIndex={reverseWeight}
                   bendDegrees={bendDegrees}
                   centerPieces={customGrams}
+                  holdStop={heldWeightStop}
                   stretch={{
                     stops: weightStops,
                     isValueEnabled: () => true,
@@ -504,7 +702,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onCruise={onWeightCruise}
                   onFreeSpin={onWeightSpin}
                   alternatePullStops
-                  pullSame={TEMP_PULL_SAME && pullSame}
+                  pullSame={(TEMP_PULL_SAME && pullSame) || editPhase === "editing" || editPhase === "saving"}
                 />
                 <Reel
                   lampIndex={2}
@@ -514,12 +712,15 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   initialIndex={DEFAULT_COUNT_INDEX}
                   spinToken={spinToken}
                   spinOrder={2}
+                  reverseToken={reverseToken}
+                  reverseIndex={reverseCount}
                   bendDegrees={bendDegrees}
                   guardToken={countGuard}
                   guardIndex={countIndex}
                   rollToken={countRoll}
                   rollIndex={countRollIndex}
                   centerPieces={customPieces}
+                  holdStop={heldCountStop}
                   stretch={{
                     stops: COUNTS,
                     isValueEnabled: (value) => {
@@ -549,7 +750,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                   onGestureMotion={onCountHandled}
                   onCruise={onCountCruise}
                   onFreeSpin={onCountSpin}
-                  pullSame={TEMP_PULL_SAME && pullSame}
+                  pullSame={(TEMP_PULL_SAME && pullSame) || editPhase === "editing" || editPhase === "saving"}
                 />
                 </div>
                 <div className="payline" aria-hidden="true" />
@@ -569,12 +770,70 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
                 aria-hidden="true"
               />
             </div>
-            <PullBall onCommit={pull} onBend={setBendDegrees} />
+            <PullBall onCommit={pull} onBend={setBendDegrees} saveMode={editPhase === "editing" || editPhase === "saving"} legendSave={editPhase === "tuck" || editPhase === "editing"} />
           </div>
 
           <div className="cabinet-gears" aria-hidden="true">
             <WheelLamps />
           </div>
+
+          <CustomDescription
+            weightLabel={boardWeight}
+            purityLabel={boardPurity}
+            draft={liveDraft}
+            editing={editPhase === "editing"}
+            cursor={descCursor}
+            onActivate={(index) => setDescCursor(moveFlapCursor(openFlapCursor(descDraftRef.current.text, layoutDescBoard(weight.face, descDraftRef.current.text, purityMark).descriptionCap, index), index).cursor)}
+            onMove={(index) => setDescCursor(moveFlapCursor(openFlapCursor(descDraftRef.current.text, layoutDescBoard(weight.face, descDraftRef.current.text, purityMark).descriptionCap, index), index).cursor)}
+            onType={(raw) => {
+              const current = descDraftRef.current;
+              const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
+              if (!current.custom) {
+                const next = replaceDescDraft(raw, true);
+                descDraftRef.current = next;
+                setDescDraft(next);
+                setDescCursor(Math.min(Math.max(0, cap - 1), [...next.text].length));
+                return;
+              }
+              let state = openFlapCursor(current.text, cap, descCursor);
+              for (const char of raw) state = typeFlapChar(state, char);
+              const next = { text: state.text, custom: true };
+              descDraftRef.current = next;
+              setDescDraft(next);
+              setDescCursor(state.cursor);
+            }}
+            onBackspace={() => {
+              const current = descDraftRef.current;
+              const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
+              const chars = [...current.text.padEnd(cap, " ")].slice(0, cap);
+              let at = Math.max(0, Math.min(Math.max(0, cap - 1), descCursor));
+              if (at > 0) {
+                chars[at - 1] = " ";
+                at -= 1;
+              } else if ((chars[0] ?? " ") !== " ") {
+                chars[0] = " ";
+              }
+              const next = { text: chars.join("").replace(/ +$/g, ""), custom: true };
+              descDraftRef.current = next;
+              setDescDraft(next);
+              setDescCursor(at);
+            }}
+            onBlur={() => {
+              if (descDraftRef.current.text.trim()) return;
+              const next = openDescDraft(boardMetal);
+              descDraftRef.current = next;
+              setDescDraft(next);
+            }}
+            onPaste={(raw) => {
+              const current = descDraftRef.current;
+              const cap = layoutDescBoard(weight.face, current.text, purityMark).descriptionCap;
+              const state = pasteFlaps(openFlapCursor(current.custom ? current.text : "", cap, current.custom ? descCursor : 0), raw);
+              const next = { text: state.text, custom: true };
+              descDraftRef.current = next;
+              setDescDraft(next);
+              setDescCursor(state.cursor);
+            }}
+          />
 
           {book.note === LIVE_SPOT_NOTE ? null : (
             <footer className="cabinet-foot">
@@ -599,6 +858,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             }
             quotes={book.metals.map((entry) => ({ symbol: entry.symbol, usdPerTroyOz: entry.usdPerTroyOz }))}
             pullSerial={pullSerial}
+            descText={liveDraft.text}
           />
         </div>
         <div className="gear-panel">

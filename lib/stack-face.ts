@@ -167,6 +167,48 @@ export function cardDetail(weightLabel: string, description: string, width = FLA
   return detailLayout(weightLabel, description, width).row;
 }
 
+function takeCompact(col: { at: number }, length: number): FlapSpan | null {
+  if (length <= 0) return null;
+  const start = col.at;
+  col.at += length;
+  return { start, length };
+}
+
+/**
+ * My Stack row 1 matches the customizable board: compact weight, the editable
+ * name padded so purity stays on the right, and purity with no leading dot.
+ */
+export function cardRowLayout(
+  weightLabel: string,
+  description: string,
+  purityMark: string,
+  width = FLAP_DETAIL,
+): DetailLayout {
+  const weight = compactWeight(weightLabel);
+  const purityRaw = flapText(purityMark).replace(/\s+/g, "");
+  const purityFace = purityRaw.startsWith(".") ? purityRaw.slice(1) : purityRaw;
+  const words = flapText(description).trim();
+  const cap = Math.max(0, width - [...weight].length - [...purityFace].length);
+  const shown = [...words].slice(0, cap).join("");
+  const col = { at: 1 };
+  const weightSpan = takeCompact(col, [...weight].length);
+  const descriptionSpan = cap > 0 ? takeCompact(col, cap) : null;
+  const puritySpan = takeCompact(col, [...purityFace].length);
+  return {
+    weight,
+    description: shown,
+    descriptionSource: words,
+    purity: purityFace,
+    descriptionCap: cap,
+    weightSpan,
+    leadGap: null,
+    descriptionSpan,
+    tailGap: null,
+    puritySpan,
+    row: padFlap(`${weight}${shown.padEnd(cap, " ")}${purityFace}`, width),
+  };
+}
+
 /** Quantity on the left, melt on the right, blanks between them. */
 export function cardBottom(qty: number, melt: string, width = FLAP_DETAIL): string {
   const left = flapText(String(Math.max(0, Math.round(qty))));

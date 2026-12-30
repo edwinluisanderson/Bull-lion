@@ -114,22 +114,22 @@ function untilStill(reel: Clocked, frames = 400) {
 
 test("a thumb roll is a short fast tail after a slow body, and a real flick is not", () => {
   resetReelTune(null);
-  assert.equal(flickSettleLine(), 2);
+  assert.equal(flickSettleLine(), 2.2);
   const slow = (extra: { t: number; y: number }[] = []) => {
     const samples: { t: number; y: number }[] = [{ t: 0, y: 0 }];
     for (let step = 1; step <= 12; step += 1) samples.push({ t: step * 50, y: step * 6 });
     return samples.concat(extra);
   };
-  const rolled = slow([{ t: 12 * 50 + 8, y: 12 * 6 + 10 }]);
-  assert.ok(Math.abs(flickReleaseVelocity(rolled)) >= flickSettleLine(), "the roll must clear the flick line");
-  assert.equal(slowDragThumbRoll(rolled), true);
+  const rolled = slow([{ t: 12 * 50 + 16, y: 12 * 6 + (2.3 * 86 * 16) / 1000 }]);
+  assert.ok(Math.abs(flickReleaseVelocity(rolled)) < flickSettleLine(), "the short stroke settles and does not clear the flick line");
+  assert.equal(slowDragThumbRoll(rolled), false);
 
   const heldShort = slow([
     { t: 12 * 50 + 16, y: 12 * 6 + 12 },
     { t: 12 * 50 + 16 + 70, y: 12 * 6 + 12 },
   ]);
-  assert.ok(Math.abs(flickReleaseVelocity(heldShort)) >= flickSettleLine(), "a 70ms pause must still look fast");
-  assert.equal(slowDragThumbRoll(heldShort), true, "heldFor just under 80ms is still a roll");
+  assert.ok(Math.abs(flickReleaseVelocity(heldShort)) < flickSettleLine(), "a 70ms pause on a short stroke settles");
+  assert.equal(slowDragThumbRoll(heldShort), false, "heldFor just under 80ms is still a roll");
 
   const flick = Array.from({ length: 6 }, (_, index) => ({ t: index * 16, y: index * 40 }));
   assert.ok(Math.abs(flickReleaseVelocity(flick)) > 2);

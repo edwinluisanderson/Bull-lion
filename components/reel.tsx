@@ -199,11 +199,15 @@ type Engine = {
   jump: (index: number) => void;
   /** Put the reel on `index` with no animation and no velocity. A pull already at rest stays still. */
   settleGuard: (index: number) => void;
+  /** Park a temporary stretched stop on the strip and land on it. Null removes that stop. */
+  holdGuest: (value: number | null) => void;
   /**
    * Roll through the cards to `index`. The current face stays put briefly so a
    * newly gray count can be read, then the cylinder eases to the stop.
    */
   rollTo: (index: number) => void;
+  /** Spin backward to `index`, even when the forward hop is shorter. */
+  rollReverse: (index: number) => void;
   /** Drop a metal-switch roll. A finger already on the reel is left where it is. */
   cancelRoll: () => void;
   lever: (order: number) => void;
@@ -286,6 +290,8 @@ export function createReelEngine(options: {
   /** This drag began as a stretch that ran out of in-between faces. */
   let handedOff = false;
   let guest: GuestCount | null = null;
+  /** Scripted turn onto a newly inserted stretch stop. The stop stays on the strip while it is out of view. */
+  let guestRoll = false;
   let popDirection: StretchDirection | null = null;
   let popsPlayed = 0;
   let audioSpin = false;
@@ -641,7 +647,7 @@ export function createReelEngine(options: {
     for (const stop of stopsCrossed(previous, next)) {
       if (!enabledIndex(stop)) playReelClick(audioSpin, true);
     }
-    if (runLeft && !(pullHoldGuest && pullClock && !pullSettled)) retireExpandedGuest();
+    if (runLeft && !guestRoll && !(pullHoldGuest && pullClock && !pullSettled)) retireExpandedGuest();
     const count = reelCount();
     const index = commitIndex(position, count, enabledExpanded);
     const landingNotch =
@@ -746,6 +752,7 @@ export function createReelEngine(options: {
     setAudioSpin(false);
     setPhase("idle");
     settleLanding();
+    guestRoll = false;
   }
 
   /**
@@ -778,6 +785,7 @@ export function createReelEngine(options: {
       parkSettledPosition();
       setPhase("idle");
       settleLanding();
+      guestRoll = false;
       return;
     }
     animFrom = position;
@@ -2458,6 +2466,47 @@ export function createReelEngine(options: {
       if (options.onIndex) options.onIndex(target);
       setPhase("idle");
     },
+    holdGuest(value) {
+      takeOverRoll();
+      const stops = options.getStretch()?.stops ?? [];
+      if (value == null || stops.some((stop) => Math.abs(stop - value) < 1e-6)) {
+        if (!guest) return;
+        const insertAfter = guest.insertAfter ?? Math.floor(guest.slot);
+        guest = null;
+        options.onGuest(null);
+        const target = Math.max(0, Math.min(Math.max(0, stops.length - 1), insertAfter + 1));
+        position = target;
+        committed = target;
+        velocity = 0;
+        options.setKinetics(target, 0);
+        options.onIndex(target);
+        return;
+      }
+      let insertAfter = -1;
+      for (let index = 0; index < stops.length; index += 1) {
+        if ((stops[index] ?? 0) < value) insertAfter = index;
+      }
+      const shown = position;
+      guest = { value, slot: insertAfter + 0.5, run: [value], insertAfter };
+      // Keep the face already in the window. The new stop is inserted on the strip,
+      // then the reel turns until that stop comes around from the back.
+      position = Math.round(shown) > insertAfter ? shown + 1 : shown;
+      committed = Math.round(position);
+      velocity = 0;
+      options.onGuest(guest);
+      options.setKinetics(position, 0);
+      const count = reelCount();
+      const guestIndex = insertAfter + 1;
+      const from = mod(Math.round(position), count);
+      let delta = guestIndex - from;
+      if (delta <= 0) delta += count;
+      const inWindow = Math.abs(mod(Math.round(position), count) - guestIndex) <= 1;
+      if (inWindow) delta += count;
+      const dest = Math.round(position) + delta;
+      autoRolling = true;
+      guestRoll = true;
+      animateTo(dest, options.isReduced() ? 0 : metalRollDurationMs(delta));
+    },
     jump(index) {
       takeOverRoll();
       if (pullSpin) return;
@@ -2534,6 +2583,31 @@ export function createReelEngine(options: {
       const target = mod(Math.round(picked), count);
       const from = mod(Math.round(position), count);
       const delta = target - from;
+      const dest = Math.round(position) + delta;
+      if (delta === 0 && Math.abs(position - dest) < 0.0001) return;
+      autoRolling = true;
+      const begin = () => {
+        rollTimer = undefined;
+        if (!autoRolling || phase === "drag" || pullClock) return;
+        animateTo(dest, options.isReduced() ? 0 : metalRollDurationMs(delta));
+      };
+      if (options.isReduced()) {
+        begin();
+        return;
+      }
+      rollTimer = setTimeout(begin, METAL_ROLL_GRAY_MS);
+    },
+    rollReverse(index) {
+      if (pullSpin || pullClock) return;
+      releasePullLatch();
+      takeOverRoll();
+      const count = options.getCount();
+      if (!(count > 0)) return;
+      const picked = enabledIndex(index) ? index : nearestEnabledSlot(index);
+      const target = mod(Math.round(picked), count);
+      const from = mod(Math.round(position), count);
+      let delta = target - from;
+      if (delta > 0) delta -= count;
       const dest = Math.round(position) + delta;
       if (delta === 0 && Math.abs(position - dest) < 0.0001) return;
       autoRolling = true;
@@ -2677,6 +2751,8 @@ export function Reel({
   guardIndex = 0,
   rollToken = 0,
   rollIndex = -1,
+  reverseToken = 0,
+  reverseIndex = -1,
   bendDegrees = 0,
   onIndex,
   onMotion,
@@ -2686,6 +2762,7 @@ export function Reel({
   onPieces,
   stretch = null,
   centerPieces = null,
+  holdStop = null,
   alternatePullStops = false,
   pullSame = false,
   driveNameDrum = false,
@@ -2703,6 +2780,9 @@ export function Reel({
   rollToken?: number;
   /** Count to roll to. Negative cancels a roll that is still running. */
   rollIndex?: number;
+  /** Bumps when Edit Mode should rewind this reel to a card face. */
+  reverseToken?: number;
+  reverseIndex?: number;
   bendDegrees?: number;
   onIndex: (index: number) => void;
   onMotion: (moving: boolean) => void;
@@ -2714,6 +2794,8 @@ export function Reel({
   onPieces?: (pieces: number) => void;
   stretch?: StretchConfig | null;
   centerPieces?: number | null;
+  /** Temporary stretched stop shown while Edit Mode holds a saved custom value. */
+  holdStop?: number | null;
   /** Weight, during a handle pull, sounds every other stop after the ice. */
   alternatePullStops?: boolean;
   /** Lever pull returns to the face showing when the lever was pulled. */
@@ -2749,6 +2831,7 @@ export function Reel({
   }>({ pullClock: false, pullSettled: false, owner: "idle" });
   const appliedGuard = useRef(0);
   const appliedRoll = useRef(0);
+  const appliedReverse = useRef(0);
   const countRef = useRef(items.length);
   const itemsRef = useRef(items);
   const disabledRef = useRef<Set<number>>(new Set());
@@ -2772,6 +2855,7 @@ export function Reel({
   lampIndexRef.current = lampIndex;
   const kineticsGate = useRef({ raf: 0, pending: null as { position: number; velocity: number } | null });
   const [stretchFrame, setStretchFrame] = useState<StretchFrame | null>(null);
+  const [reelMoving, setReelMoving] = useState(false);
   // Live target only. Carrying the previous face through the 200ms fade painted
   // that glow on the next centered stop for ~216ms, including an existing 76.
   const rimOpacity = stretchFrame?.rim.opacity ?? 0;
@@ -2811,7 +2895,10 @@ export function Reel({
 
   useEffect(() => {
     listenerRef.current.onIndex = onIndex;
-    listenerRef.current.onMotion = onMotion;
+    listenerRef.current.onMotion = (moving) => {
+      setReelMoving(moving);
+      onMotion(moving);
+    };
     listenerRef.current.onGestureMotion = onGestureMotion;
     listenerRef.current.onCruise = onCruise;
     listenerRef.current.onFreeSpin = onFreeSpin;
@@ -2935,6 +3022,20 @@ export function Reel({
     engineRef.current?.rollTo(rollIndex);
   }, [rollToken, rollIndex]);
 
+  useEffect(() => {
+    if (!shouldApplyGuard(reverseToken, appliedReverse.current)) return;
+    appliedReverse.current = reverseToken;
+    if (reverseIndex < 0) {
+      engineRef.current?.cancelRoll();
+      return;
+    }
+    engineRef.current?.rollReverse(reverseIndex);
+  }, [reverseToken, reverseIndex]);
+
+  useEffect(() => {
+    engineRef.current?.holdGuest(holdStop);
+  }, [holdStop]);
+
   const drawingGuest = Boolean(guestDraw) && !stretchFrame && stretch;
   const viewItems = drawingGuest && guestDraw ? insertGuest(items, guestDraw, stretch?.label) : items;
   const viewPosition =
@@ -2998,7 +3099,7 @@ export function Reel({
       : label;
 
   return (
-    <div className="reel-column" data-testid={`reel-${label.toLowerCase()}`}>
+    <div className="reel-column" data-testid={`reel-${label.toLowerCase()}`} data-moving={reelMoving ? "true" : "false"}>
       <div className="reel-name">{label}</div>
       {debug ? (
         <p className="reel-debug">

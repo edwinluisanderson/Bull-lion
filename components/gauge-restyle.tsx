@@ -2,6 +2,7 @@
 import { useId } from "react";
 import { GaugeNamePlate } from "@/components/gauge-nameplate";
 import { needlePivotStyle } from "@/lib/gauge-needle";
+import { svgRadius } from "@/lib/svg-radius";
 
 /* Steampunk restyle parts: brass bezel, ivory face, glass, black lance needle. */
 
@@ -77,7 +78,7 @@ function Needle({ cx, cy, len, angle, s, tail = 6, tracking = false }: { cx: num
         <path d={d} fill="#2b1a08" />
       </g>
       <path d={d} fill="#0d0b09" />
-      <circle cx={cx} cy={cy} r={(tail > 5 ? 2.1 : 1.5) * s} fill="#0d0b09" />
+      <circle cx={cx} cy={cy} r={svgRadius((tail > 5 ? 2.1 : 1.5) * s)} fill="#0d0b09" />
     </g>
   );
 }
@@ -188,9 +189,9 @@ function SegNeedle({ id, cx, cy, angle, variant, rIn, rOut, tracking = false }: 
           </>
         ) : null}
       </g>
-      <circle cx={cx} cy={cy} r={hubR + 0.6} fill="#fbf3df" opacity="0.6" />
-      <circle cx={cx} cy={cy} r={hubR} fill={`url(#${id}-hub)`} stroke="#3a2610" strokeWidth="0.7" />
-      <circle cx={cx} cy={cy} r={hubR * 0.42} fill={`url(#${id}-hub)`} stroke="#2a1a08" strokeWidth="0.35" />
+      <circle cx={cx} cy={cy} r={svgRadius(hubR + 0.6)} fill="#fbf3df" opacity="0.6" />
+      <circle cx={cx} cy={cy} r={svgRadius(hubR)} fill={`url(#${id}-hub)`} stroke="#3a2610" strokeWidth="0.7" />
+      <circle cx={cx} cy={cy} r={svgRadius(hubR * 0.42)} fill={`url(#${id}-hub)`} stroke="#2a1a08" strokeWidth="0.35" />
     </>
   );
 }
@@ -473,13 +474,13 @@ export function RoundGaugeRestyle({
     <div className={`gauge gauge--brass gauge-unit ${className}`} aria-hidden="true">
     <svg className="gauge-unit-face" viewBox="0 0 96 82">
       <Defs id={id} x1={18} y1={8} x2={78} y2={78} fcx={cx} fcy={cy} fr={faceR} />
-      <clipPath id={`${id}-face`}><circle cx={cx} cy={cy} r={faceR} /></clipPath>
-      <circle cx={cx} cy={cy} r={(outerR + faceR) / 2} fill="none" stroke={`url(#${id}-brass)`} strokeWidth={outerR - faceR} />
-      <circle cx={cx} cy={cy} r={outerR} fill="none" stroke="#2a1a08" strokeWidth="0.9" />
+      <clipPath id={`${id}-face`}><circle cx={cx} cy={cy} r={svgRadius(faceR)} /></clipPath>
+      <circle cx={cx} cy={cy} r={svgRadius((outerR + faceR) / 2)} fill="none" stroke={`url(#${id}-brass)`} strokeWidth={outerR - faceR} />
+      <circle cx={cx} cy={cy} r={svgRadius(outerR)} fill="none" stroke="#2a1a08" strokeWidth="0.9" />
       <path d={arcPath(cx, cy, outerR - 1.1, -95, 80)} fill="none" stroke="#fff6d6" strokeOpacity="0.75" strokeWidth="0.8" strokeLinecap="round" />
-      <circle cx={cx} cy={cy} r={faceR} fill={`url(#${id}-ivory)`} />
-      <circle cx={cx} cy={cy} r={faceR} fill={`url(#${id}-rim)`} />
-      <circle cx={cx} cy={cy} r={faceR} fill="none" stroke={`url(#${id}-bevel)`} strokeWidth="1.2" />
+      <circle cx={cx} cy={cy} r={svgRadius(faceR)} fill={`url(#${id}-ivory)`} />
+      <circle cx={cx} cy={cy} r={svgRadius(faceR)} fill={`url(#${id}-rim)`} />
+      <circle cx={cx} cy={cy} r={svgRadius(faceR)} fill="none" stroke={`url(#${id}-bevel)`} strokeWidth="1.2" />
       {segments ? <SegmentFace cx={cx} cy={cy} rIn={segIn} rOut={segOut} start={scaleStart} sweep={scaleSweep} segments={segments} /> : null}
       {segments || face === 4 ? null : <path d={arcPath(cx, cy, r - 8.3, scaleStart, scaleSweep)} fill="none" stroke="#3a2712" strokeWidth="0.55" />}
       {face === 4 && !segments ? <RingWedge cx={cx} cy={cy} start={scaleStart} sweep={scaleSweep} off={rampPos === "mid" ? RAMP_MID_SHIFT : 0} tone={rampTone ?? "blue"} /> : null}

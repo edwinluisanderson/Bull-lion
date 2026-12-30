@@ -1203,10 +1203,33 @@ html[data-ball="cobalt"] .pull-ball {
   --pull-legend-edge: #050f26;
 }
 
+.pull-ball-blue {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 34% 30%, #f4fbff 0%, #d1ecfa 10%, #6ebbe8 32%, #2283bf 62%, #154566 100%);
+  box-shadow:
+    inset -3px -5px 7px rgba(209, 236, 250, 0.45),
+    inset 0 -6px 9px rgba(8, 30, 48, 0.55),
+    inset 0 0 0 1px rgba(11, 40, 64, 0.55),
+    0 0 12px rgba(110, 187, 232, 0.7);
+}
+
+.pull-ball-legend {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* Fixed specular highlight. The legend rolls under it; the light does not move. */
 .pull-gloss {
   position: absolute;
-  z-index: 2;
+  z-index: 4;
   top: 9%;
   left: 18%;
   width: 34%;
@@ -2248,6 +2271,160 @@ html[data-ball="cobalt"] .pull-ball {
   z-index: 12;
 }
 
+.split-stack.is-edit-feed .split-rows {
+  overflow: hidden;
+}
+
+.split-stack.is-feed-pop .split-rows,
+.split-stack.is-feed-drift .split-rows,
+.split-stack.is-feed-shuffle .split-rows,
+.split-stack.is-feed-dock .split-rows,
+.split-stack.is-feed-seat .split-rows,
+.split-stack.is-feed-tuck .split-rows {
+  overflow: visible;
+}
+
+.split-stack.is-feed-canceling .split-rows,
+.split-stack.is-feed-saving .split-rows {
+  overflow: hidden;
+}
+
+/* The dock lift transforms the rows into their own stacking context. Keep that
+   context above the slot-1 well so the arrived card stays painted on top. */
+.split-stack.is-edit-feed.is-feed-dock .split-rows,
+.split-stack.is-edit-feed.is-feed-tuck .split-rows,
+.split-stack.is-edit-feed.is-feed-canceling .split-rows,
+.split-stack.is-edit-feed.is-feed-saving .split-rows {
+  position: relative;
+  z-index: 8;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed {
+  z-index: 14;
+}
+
+.split-stack.is-edit-feed .stack-swipe {
+  transition: transform var(--feed-climb-ms, 520ms) ease;
+  transform: translateY(var(--feed-shift, 0px));
+}
+
+.split-stack.is-edit-feed .stack-swipe:not(.is-feed):not(.is-wait-well) .stack-swipe-window {
+  z-index: 9;
+}
+
+.split-stack.is-edit-feed .stack-swipe > .mock-slot,
+.split-stack.is-reordering .stack-swipe > .mock-slot,
+.stack-swipe.is-lifted > .mock-slot {
+  z-index: 2;
+}
+
+.split-stack.is-edit-feed .split-stack-head {
+  z-index: 30;
+}
+
+.split-edit-well {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--nameplate-h, 72px);
+  z-index: 6;
+  height: calc(100cqw * 58.25 / 292.8);
+  border-radius: 8px;
+  pointer-events: none;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.split-edit-well .mock-plate {
+  z-index: 0;
+}
+
+.split-edit-well .mock-slot {
+  display: block;
+  inset: var(--pw);
+  z-index: 1;
+  border-radius: 3px;
+  background: none;
+  box-sizing: border-box;
+  border: 0;
+  box-shadow: none;
+  isolation: isolate;
+}
+
+.split-edit-well .mock-slot .qz {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  right: 0;
+  top: 0;
+  transform: none;
+  border-radius: 1.5px;
+  overflow: hidden;
+  background: #06141c;
+  box-shadow: none;
+  pointer-events: auto;
+  isolation: isolate;
+}
+
+.split-edit-well .mock-slot .qz svg,
+.split-edit-well .mock-slot .qz .qz-svg,
+.split-edit-well .mock-slot .qz .qz-svg svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.split-edit-well .mock-glow {
+  display: block;
+  inset: var(--pw);
+  z-index: 2;
+  border-radius: 3px;
+  mix-blend-mode: screen;
+  box-shadow:
+    0 0 3px 0.5px rgba(209, 236, 250, 0.45),
+    0 0 10px 1px rgba(110, 187, 232, 0.3),
+    0 -4px 12px 2px rgba(72, 159, 212, 0.26);
+}
+
+.split-edit-well .stack-swipe-edit.qbtn.is-flush {
+  display: block !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: auto !important;
+  height: auto !important;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 1.5px 1.5px 0;
+  background: transparent;
+  transform: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.split-edit-well .qb-flush,
+.split-edit-well .qb-quill,
+.split-edit-well .qb-quill svg {
+  display: block;
+  visibility: visible;
+  opacity: 1;
+}
+
+.split-edit-well .qb-quill {
+  width: auto;
+  height: auto;
+}
+
 .split-stack-head {
   --stack-hole: 25.5px;
   --stack-chamfer: 3.4px;
@@ -2702,9 +2879,25 @@ html[data-ball="cobalt"] .pull-ball {
 
 .flap-tile.is-cursor {
   z-index: 2;
-  outline: 2px solid #f6e7c1;
+}
+
+.desc-board .flap-tile.is-cursor {
+  outline: none;
+  box-shadow: none;
+}
+
+.desc-board-text .split-flap {
+  overflow: visible;
+}
+
+.desc-board.is-focused .desc-board-text .flap-tile.is-cursor {
+  z-index: 4;
+  outline: 2px solid #7dd3fc;
   outline-offset: 0;
-  box-shadow: inset 0 0 0 2px #f6e7c1;
+  box-shadow:
+    inset 0 0 0 1px #e0f2fe,
+    0 0 0 1px #7dd3fc,
+    0 0 7px 1px rgba(125, 211, 252, 0.95);
 }
 
 
@@ -2929,8 +3122,16 @@ html[data-ball="cobalt"] .pull-ball {
   visibility: hidden;
 }
 
-.stack-swipe.is-edit .stack-swipe-delete {
-  visibility: hidden;
+.stack-swipe.is-edit .stack-swipe-delete,
+.stack-swipe.is-edit-mode .stack-swipe-delete,
+.stack-swipe.is-feed-canceling .stack-swipe-delete,
+.stack-swipe.is-feed-saving .stack-swipe-delete,
+.stack-swipe.is-feed-canceling .stack-swipe-plate,
+.stack-swipe.is-feed-saving .stack-swipe-plate,
+.stack-swipe.is-feed-canceling .delete-amber,
+.stack-swipe.is-feed-saving .delete-amber {
+  visibility: hidden !important;
+  opacity: 0 !important;
 }
 
 .stack-swipe-edit {
@@ -4593,10 +4794,11 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .stack-swipe.is-edit-mode .stack-swipe-window {
   position: relative;
   z-index: 6;
-  transform: translateY(calc(-100% - 10px)) scale(1.02);
+  transform: translateY(var(--face-shift, 0px)) scale(1.04);
   filter:
     drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
     drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
+  transition: transform 320ms ease, filter 180ms ease;
 }
 
 .stack-swipe.is-edit .mock-glow,
@@ -4696,6 +4898,11 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .split-stack.is-arriving .split-rows,
 .split-stack.is-arriving .split-total {
   animation: stack-lower 250ms ease-out both;
+}
+
+.split-stack.is-speed-tuned.is-arriving .split-rows,
+.split-stack.is-speed-tuned.is-arriving .split-total {
+  animation-duration: var(--stack-lower-ms, 250ms);
 }
 
 .split-stack.is-arriving .split-rows,
@@ -6894,6 +7101,27 @@ html[data-compact="3"][data-plate] .frame-rivet[data-corner="br"] { bottom: calc
   min-width: 0;
 }
 
+.reel-tune-speeds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reel-tune-speed-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.reel-tune-speed-slider {
+  width: 100%;
+  min-height: 44px;
+  pointer-events: auto;
+}
+
 .reel-tune-master-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
@@ -8216,6 +8444,471 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   .brass-shutter-handle::before,
   .brass-shutter-plate,
   .brass-shutter-plate::before {
+    transition: none;
+  }
+}
+
+/* ==== v8.17 CUSTOMIZABLE DESCRIPTION flop board and Pack-Ice Edit Mode ==== */
+.desc-board {
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  width: calc(100% - 1.5rem);
+  margin: 8px auto 10px;
+}
+
+.desc-board-plate {
+  position: relative;
+  box-sizing: border-box;
+  padding: 18px 12px 12px;
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg, #f0d48a 0%, #c4963e 38%, #8a6230 72%, #e0c078 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -3px 6px rgba(70, 40, 8, 0.4),
+    0 8px 14px rgba(0, 0, 0, 0.28);
+}
+
+.desc-board-plate > .rivet {
+  width: 10px;
+  height: 10px;
+}
+
+.desc-board-label {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f4f0e6, #d8d0c0);
+  color: #2a241c;
+  font-family: var(--font-display), Palatino, serif;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.desc-board-trough {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 1px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #0c1014;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+  --flap-h: 26px;
+  --flap-font: calc(var(--flap-h) * 0.88 * 0.945);
+}
+
+.desc-board-trough .flap-tile {
+  width: 19.7px;
+  height: 26px;
+}
+
+.desc-board-weight .flap-tile,
+.desc-board-gap .flap-tile,
+.desc-board-purity .flap-tile {
+  background: #b8964e;
+  color: #1a120c;
+}
+
+.desc-board-weight .flap-top,
+.desc-board-weight .flap-leaf,
+.desc-board-gap .flap-top,
+.desc-board-gap .flap-leaf,
+.desc-board-purity .flap-top,
+.desc-board-purity .flap-leaf {
+  background: linear-gradient(180deg, #c4a45c, #b8964e);
+}
+
+.desc-board-weight .flap-bottom,
+.desc-board-gap .flap-bottom,
+.desc-board-purity .flap-bottom {
+  background: linear-gradient(180deg, #b8964e, #ad8b44);
+}
+
+.desc-board-text .flap-tile {
+  background: #000;
+  color: #f6e7c1;
+}
+
+.desc-board-trough:focus-within,
+.desc-board.is-editing .desc-board-trough {
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.55),
+    0 0 0 2px #e0a84a,
+    0 0 10px rgba(224, 168, 74, 0.55);
+}
+
+.desc-board-key {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  font-size: 16px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  -webkit-text-fill-color: transparent;
+  pointer-events: auto;
+}
+
+.desc-board-key::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-drum {
+  background:
+    linear-gradient(180deg, #000 0, rgba(0, 0, 0, 0.85) 7px, rgba(0, 0, 0, 0) 18px, rgba(0, 0, 0, 0) calc(100% - 18px), rgba(0, 0, 0, 0.85) calc(100% - 7px), #000 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 26%, transparent 74%, rgba(255, 255, 255, 0.16)),
+    linear-gradient(115deg, transparent 28%, rgba(255, 255, 255, 0.1) 40%, transparent 48%),
+    radial-gradient(circle at 50% 40%, rgba(255, 214, 140, 0.05), transparent 60%),
+    #120e0a;
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-column + .reel-column::after,
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-outer-light {
+  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.38) 3%, rgba(0,0,0,0.56) 7%, rgba(0,0,0,0.75) 11%, rgba(0,0,0,0.90) 15%, #000 20%, #000 80%, rgba(0,0,0,0.90) 85%, rgba(0,0,0,0.75) 89%, rgba(0,0,0,0.56) 93%, rgba(0,0,0,0.38) 97%, rgba(0,0,0,0.28) 100%);
+  mask-image: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.38) 3%, rgba(0,0,0,0.56) 7%, rgba(0,0,0,0.75) 11%, rgba(0,0,0,0.90) 15%, #000 20%, #000 80%, rgba(0,0,0,0.90) 85%, rgba(0,0,0,0.75) 89%, rgba(0,0,0,0.56) 93%, rgba(0,0,0,0.38) 97%, rgba(0,0,0,0.28) 100%);
+}
+
+.desc-board-trough::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
+  box-shadow:
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-trough {
+  box-shadow: none;
+}
+
+
+.mk-unit[data-unit="purity"] .mk-pane::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
+  box-shadow:
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
+}
+
+
+html.is-desc-keyboard,
+html.is-desc-keyboard body {
+  padding-bottom: var(--desc-keyboard-slack, 0px);
+}
+
+.reel-stage::before {
+  content: "";
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
+  box-shadow:
+    inset 0 0 18px 4px rgba(125, 211, 252, 0.85),
+    inset 0 0 6px 2px rgba(186, 230, 253, 0.95);
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::after {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 170, 0.08),
+    inset 0 -1px 0 rgba(255, 226, 170, 0.08),
+    inset 0 1px 0 rgba(0, 0, 0, 0.7),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    inset 0 7px 8px -2px rgba(0, 0, 0, 0.28),
+    inset 0 -7px 8px -2px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .reel-stage::before {
+  z-index: 9;
+}
+
+html[data-pack-glow="in"] .cabinet .reel-stage::before,
+html[data-pack-glow="in"] .cabinet .mk-unit[data-unit="purity"] .mk-pane::after,
+html[data-pack-glow="in"] .cabinet .desc-board-trough::after {
+  opacity: 1;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
+}
+
+html[data-save-glow="fade"] .cabinet .reel-stage::before,
+html[data-save-glow="fade"] .cabinet .mk-unit[data-unit="purity"] .mk-pane::after,
+html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
+  opacity: 0;
+  transition: opacity var(--glow-fade-ms, 1200ms) ease;
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .pull-rig,
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .pull-handle {
+  z-index: 12;
+}
+
+.cabinet[data-edit-phase]:not([data-edit-phase="idle"]) .desc-board-plate {
+  background:
+    linear-gradient(180deg, #f0d48a 0%, #c4963e 38%, #8a6230 72%, #e0c078 100%);
+}
+
+
+.pull-ball.is-save .pull-ball-blue {
+  background: radial-gradient(circle at 34% 30%, #f4fbff 0%, var(--pack-ice-pale) 10%, var(--pack-ice) 32%, var(--pack-ice-deep) 62%, var(--pack-ice-dark) 100%);
+}
+
+.pull-ball.is-save .save-word {
+  font-family: var(--font-display), Cinzel, Palatino, serif;
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  paint-order: stroke fill;
+}
+
+.stack-swipe.is-quill-held .mock-slot .qz > .stack-swipe-edit.is-flush,
+.stack-swipe.is-wait-well .mock-slot .qz > .stack-swipe-edit.is-flush {
+  visibility: visible !important;
+  display: block !important;
+  pointer-events: auto;
+}
+
+.stack-swipe.is-quill-held .qb-flush .qb-cut,
+.stack-swipe.is-wait-well .qb-flush .qb-cut {
+  display: block;
+}
+
+.split-stack.is-edit-feed .stack-swipe .stack-swipe-window {
+  transition: transform var(--feed-climb-ms, 520ms) ease, box-shadow 180ms ease, filter 180ms ease;
+  transform: translateY(var(--face-shift, 0px));
+}
+
+/* The edit pickup uses the reorder lift. No separate pop scale or shadow. */
+
+.split-stack.is-edit-feed .stack-swipe.is-edit-mode .stack-swipe-window {
+  filter: none;
+}
+
+.split-stack.is-edit-feed.is-reordering .stack-swipe.is-lifted .stack-swipe-window {
+  /* Edit pickup and climb use the reorder lift, including its scale and shadow. */
+  transition: none;
+  transform: translate(var(--drag-x, 0px), var(--drag-y, 0px)) scale(1.04);
+  filter:
+    drop-shadow(0 18px 22px rgba(0, 0, 0, 0.58))
+    drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
+}
+
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe,
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed {
+  z-index: auto;
+}
+
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe > .mock-plate,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe > .mock-plate,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe > .mock-plate {
+  z-index: 1;
+}
+
+.split-stack.is-edit-feed .stack-swipe:not(.is-feed) .stack-swipe-window {
+  z-index: 12;
+  transform: translateY(var(--slot-shift, 0px));
+  transition: transform 180ms cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
+
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-face {
+  /* Close the edit swipe before the climb, and keep the face at x = 0 while it passes cards. */
+  transform: translateX(0);
+  transition: none;
+}
+
+
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-dock .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-tuck .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-saving .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-edit-feed.is-feed-canceling .stack-swipe.is-feed .stack-swipe-window,
+.stack-swipe.is-feed-dock .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-saving .stack-swipe-window,
+.stack-swipe.is-feed-canceling .stack-swipe-window {
+  z-index: 20;
+}
+
+
+.split-stack.is-feed-snap .stack-swipe,
+.split-stack.is-feed-snap .stack-swipe-window {
+  transition: none !important;
+}
+
+.split-stack.is-chains-docked .split-rows {
+  margin-top: 0;
+  transform: translateY(calc(-1 * var(--dock-lift, 8px)));
+  transition: transform var(--feed-dock-ms, 520ms) ease;
+}
+
+.split-stack.is-chains-docked .stack-swipe:first-child .mock-link {
+  height: 0;
+  opacity: 0;
+}
+
+.split-stack.is-chains-docked[data-edit-phase="idle"] .split-rows {
+  transition: none;
+}
+
+.stack-swipe.is-feed-dock .stack-swipe-window,
+.stack-swipe.is-feed-seat .stack-swipe-window {
+  transform: translateY(var(--face-shift, 0px)) scale(1);
+  box-shadow: none;
+  filter: none;
+  opacity: 1;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-tuck .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-editing .stack-swipe-window {
+  transform: translateY(calc(var(--face-shift, 0px) - 100% - 36px)) scale(1);
+  transition: transform var(--feed-tuck-ms, 1200ms) ease, opacity var(--feed-tuck-ms, 1200ms) ease;
+}
+
+.stack-card.is-edit-tucked {
+  transform: none;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-card.is-edit-tucked {
+  opacity: 1;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-editing .stack-swipe-window,
+.stack-swipe.is-feed-editing .stack-swipe-window,
+.split-stack.is-feed-editing .stack-card.is-edit-tucked {
+  opacity: 1;
+}
+
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-saving .stack-swipe-window,
+.split-stack.is-edit-feed .stack-swipe.is-feed.is-feed-canceling .stack-swipe-window,
+.stack-swipe.is-feed-saving .stack-swipe-window,
+.stack-swipe.is-feed-canceling .stack-swipe-window {
+  transform: translateY(var(--face-shift, 0px)) scale(1);
+  box-shadow: none;
+  opacity: 1;
+  transition: transform var(--feed-exit-ms, 1500ms) ease, opacity var(--feed-exit-ms, 1500ms) ease;
+}
+
+.split-stack.is-feed-saving .stack-swipe.is-feed .stack-card,
+.split-stack.is-feed-canceling .stack-swipe.is-feed .stack-card {
+  opacity: 1;
+}
+
+.stack-swipe.is-feed-tuck .stack-swipe-window,
+.stack-swipe.is-feed-editing .stack-swipe-window,
+.stack-swipe.is-feed-tuck .stack-swipe-face,
+.stack-swipe.is-feed-editing .stack-swipe-face,
+.split-stack.is-feed-editing .stack-swipe.is-wait-well .stack-swipe-window,
+.split-stack.is-feed-editing .stack-swipe.is-wait-well .stack-swipe-face,
+.split-stack.is-feed-tuck .stack-swipe.is-wait-well .stack-swipe-window,
+.split-stack.is-feed-tuck .stack-swipe.is-wait-well .stack-swipe-face {
+  pointer-events: none;
+}
+
+.split-stack.is-feed-tuck .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-feed-tuck .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-feed-saving .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-feed-saving .stack-swipe.is-feed .stack-swipe-face,
+.split-stack.is-feed-canceling .stack-swipe.is-feed .stack-swipe-window,
+.split-stack.is-feed-canceling .stack-swipe.is-feed .stack-swipe-face {
+  pointer-events: auto;
+}
+
+.stack-swipe.is-wait-well .stack-swipe-edit,
+.stack-swipe.is-wait-well .mock-slot {
+  display: block;
+  inset: var(--pw);
+  z-index: 8;
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--pack-ice) 70%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--pack-ice-pale) 40%, transparent);
+}
+
+.stack-swipe.is-wait-well .qb-quill {
+  filter: hue-rotate(160deg) saturate(1.4) brightness(1.15);
+}
+
+/* Edit climb reuses the long-press reorder session. Passed cards keep their faces.
+   A feed transform on a card creates a stacking context. Neighbor plates and
+   windows then paint above the climbing face, so the passed slot reads as a well.
+   Drop that transform for the open reorder session. The lifted face stays above
+   the passed cards through its own window layer, and a face sliding into the
+   vacated slot still covers that slot's well. */
+.split-stack.is-edit-feed.is-reordering .stack-swipe,
+.split-stack.is-edit-feed.is-reordering .stack-swipe.is-feed {
+  transform: none;
+}
+
+.split-stack.is-edit-feed.is-reordering .stack-swipe:not(.is-hole):not(.is-lifted) > .mock-slot {
+  z-index: -1;
+  inset: 9px 11px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.split-stack.is-edit-feed.is-reordering .stack-swipe:not(.is-hole):not(.is-lifted) > .mock-glow {
+  display: none;
+}
+
+.split-stack.is-edit-feed.is-reordering .stack-swipe:not(.is-lifted) .stack-swipe-window {
+  z-index: 9;
+}
+
+.stack-swipe.is-feed:not(.is-quill-held):not(.is-wait-well) .mock-slot .qz > .stack-swipe-edit.is-flush {
+  visibility: hidden !important;
+  display: none !important;
+  pointer-events: none;
+}
+
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed:not(.is-quill-held) .mock-slot .qz > .stack-swipe-edit.is-flush,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed:not(.is-quill-held) .mock-slot .qz > .stack-swipe-edit.is-flush,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed:not(.is-quill-held) .mock-slot .qz > .stack-swipe-edit.is-flush {
+  /* The edit swipe closes during the pop, and the quill stays hidden for the climb. */
+  visibility: hidden !important;
+  display: none !important;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-stack.is-edit-feed .stack-swipe {
     transition: none;
   }
 }

@@ -5,6 +5,7 @@
  * reaches a gauge meets the side of the ring rather than tucking behind it. One mask, one piece.
  */
 import { circ, f } from "@/components/cast-brass";
+import { svgRadius } from "@/lib/svg-radius";
 
 export type Sheet = { fills: string[]; strokes: { d: string; w: number }[]; holes: string[]; emboss: string[]; dots: [number, number, number][] };
 export const emptySheet = (): Sheet => ({ fills: [], strokes: [], holes: [], emboss: [], dots: [] });
@@ -217,8 +218,8 @@ export function SheetPiece({ id, w, h, s }: { id: string; w: number; h: number; 
         {s.emboss.map((d, i) => <path key={`s${i}`} d={d} stroke="#643E0F" strokeOpacity="0.6" strokeWidth="0.55" transform="translate(0.3 0.35)" />)}
       </g>
       <g pointerEvents="none">
-        {s.dots.map(([x, y, r], i) => <circle key={`d${i}`} cx={x + 0.15} cy={y + 0.2} r={r} fill="#643E0F" fillOpacity="0.7" />)}
-        {s.dots.map(([x, y, r], i) => <circle key={`e${i}`} cx={x - 0.2} cy={y - 0.25} r={r * 0.45} fill="#fbeec8" fillOpacity="0.6" />)}
+        {s.dots.map(([x, y, r], i) => <circle key={`d${i}`} cx={x + 0.15} cy={y + 0.2} r={svgRadius(r)} fill="#643E0F" fillOpacity="0.7" />)}
+        {s.dots.map(([x, y, r], i) => <circle key={`e${i}`} cx={x - 0.2} cy={y - 0.25} r={svgRadius(r * 0.45)} fill="#fbeec8" fillOpacity="0.6" />)}
       </g>
     </>
   );

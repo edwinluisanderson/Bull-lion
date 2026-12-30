@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
 
@@ -13,11 +13,13 @@ import { PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { downloadComboScrollTop, downloadTrayFloor } from "@/lib/page-floor";
 import { syncPageFloor } from "@/components/page-floor";
-import { scrollPageTo } from "@/components/page-snap";
+import { releasePageScrollPin, scrollPageTo } from "@/components/page-snap";
 import { DownloadList } from "@/components/download-list";
 import { CoinFace } from "@/components/coin-face";
 import { RoundedLight } from "@/components/rounded-light";
 import { SplitFlap } from "@/components/split-flap";
+import { EditQuill } from "@/components/edit-quill";
+import { QuartzWell } from "@/components/quartz-well";
 import { DELETE_SHOOT_MS } from "@/lib/delete-alarm";
 import {
   COVER_FRAME_MS,
@@ -66,6 +68,7 @@ import {
   clearAllLines,
   removeLine,
   renameLine,
+  updateLine,
   rowMelt,
   STACK_CASCADE_MS,
   writeStack,
@@ -86,11 +89,28 @@ import {
   type CascadeSlot,
 } from "@/lib/stack-cascade";
 import { backspaceFlap, moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar } from "@/lib/flap-edit";
-import { commitDescription, detailLayout, cardMoneyRow, metalTone, type FlapSpan } from "@/lib/stack-face";
+import { commitDescription, cardRowLayout, cardMoneyRow, metalTone, type FlapSpan } from "@/lib/stack-face";
 import { freshCardSnaps } from "@/lib/stack-flips";
 import { STACK_LOWER_MS } from "@/lib/stack-motion";
+import {
+  EDIT_SPEED_DEFAULTS,
+  clientEditSpeeds,
+  editPayoutMs,
+  subscribeEditSpeeds,
+} from "@/lib/edit-speeds";
 import { stackExport, type StackExportKind } from "@/lib/stack-export";
 import { formatTotalAmount, totalBoardCopy } from "@/lib/stack-total";
+import {
+  editFeedTiming,
+  cardTucked,
+  chainsDocked,
+  feedPlan,
+  quillHeldUntilCovered,
+  saveDescription,
+  type EditFeedTiming,
+  type EditSession,
+} from "@/lib/edit-mode";
+import { playSeatClick, stopPeacefulMusic } from "@/lib/edit-sound";
 
 export type StackSelection = {
   symbol: string;
@@ -138,15 +158,38 @@ export function StackTable({
   selection,
   quotes,
   pullSerial = 0,
+  descText = "",
 }: {
   selection: StackSelection | null;
   quotes: readonly StackQuote[];
   /** Increments once each time a full pull starts a spin. */
   pullSerial?: number;
+  descText?: string;
 }) {
   const [lines, setLines] = useState<StackLine[]>([]);
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [feed, setFeed] = useState<EditSession | null>(null);
+  const [feedGeom, setFeedGeom] = useState({ rise: 0, pitch: 80, dockLift: 8 });
+  const [chainHold, setChainHold] = useState(false);
+  const chainHoldRef = useRef(false);
+  const [feedMs, setFeedMs] = useState<EditFeedTiming>(() => editFeedTiming(0));
+  const editSpeeds = useSyncExternalStore(subscribeEditSpeeds, clientEditSpeeds, () => EDIT_SPEED_DEFAULTS);
+  const payoutMs = editPayoutMs(editSpeeds.machineMs);
+  const payoutRef = useRef(payoutMs);
+  payoutRef.current = payoutMs;
+  useEffect(() => {
+    const current = feedRef.current;
+    if (!current) return;
+    setFeedMs(editFeedTiming(current.fromIndex));
+  }, [editSpeeds]);
+  const [feedSnap, setFeedSnap] = useState(false);
+  const feedRef = useRef<EditSession | null>(null);
+  const saveCommitted = useRef(false);
+  const feedTimers = useRef<number[]>([]);
+  const descTextRef = useRef(descText);
+  descTextRef.current = descText;
+  feedRef.current = feed;
   const [editDraft, setEditDraft] = useState("");
   const [editCursor, setEditCursor] = useState(0);
   const draftRef = useRef<{ id: string; text: string; cursor: number; cap: number } | null>(null);
@@ -270,6 +313,9 @@ export function StackTable({
   const reorderPin = useRef<(() => void) | null>(null);
   const reorderScrollTo = useRef<((next: number) => void) | null>(null);
   const dropTimer = useRef(0);
+  const editClimbFrame = useRef(0);
+  const editClimbOwned = useRef(false);
+  const pendingEdit = useRef<{ id: string; fromIndex: number; originalDescription: string } | null>(null);
   const [reorder, setReorder] = useState<{
     id: string;
     from: number;
@@ -699,14 +745,15 @@ export function StackTable({
     paidRef.current = incoming.id;
     loweringRef.current = incoming.id;
     setLoweringId(incoming.id);
+    const lowerMs = payoutRef.current || STACK_LOWER_MS;
     window.setTimeout(() => {
       if (loweringRef.current !== incoming.id) return;
       loweringRef.current = null;
       setLoweringId(null);
-    }, STACK_LOWER_MS);
+    }, lowerMs);
     window.setTimeout(() => {
       if (paidRef.current === incoming.id) releaseQueue(incoming.id);
-    }, STACK_LOWER_MS + FLAP_CAP_MS + 400);
+    }, lowerMs + FLAP_CAP_MS + 400);
   }
 
   function landNewest(finalLines: StackLine[]) {
@@ -718,9 +765,322 @@ export function StackTable({
     if (!result.playNow || !result.draft) return;
     const incoming = result.phase.lines[0];
     if (!incoming) return;
+    const custom = descTextRef.current.trim();
+    if (custom) {
+      incoming.description = custom;
+      result.phase.lines[0] = { ...incoming, description: custom };
+    }
     unlockReelClick();
     unlockFlapSamples();
     landNewest(result.phase.lines);
+  }
+
+  function clearFeedTimers() {
+    for (const timer of feedTimers.current) window.clearTimeout(timer);
+    feedTimers.current = [];
+  }
+
+  function publishFeed(next: EditSession | null) {
+    feedRef.current = next;
+    setFeed(next);
+    const root = document.documentElement;
+    if (!next) {
+      delete root.dataset.editMode;
+      delete root.dataset.editPhase;
+      delete root.dataset.quillHeld;
+      delete root.dataset.quillSeen;
+      window.dispatchEvent(new CustomEvent("bull-lion-edit-session", { detail: null }));
+      return;
+    }
+    root.dataset.editMode = next.phase === "idle" ? "0" : "1";
+    root.dataset.editPhase = next.phase;
+    if (quillHeldUntilCovered(next.fromIndex, next.phase)) {
+      root.dataset.quillHeld = "1";
+      root.dataset.quillSeen = "1";
+    } else delete root.dataset.quillHeld;
+    const line = linesRef.current.find((entry) => entry.id === next.id) ?? null;
+    window.dispatchEvent(new CustomEvent("bull-lion-edit-session", { detail: { ...next, line } }));
+  }
+
+  function measureFeedGeom(fromIndex: number) {
+    const cards = [...(boardRef.current?.querySelectorAll<HTMLElement>(".stack-swipe") ?? [])];
+    const first = cards[0]?.getBoundingClientRect();
+    const edited = cards[fromIndex]?.getBoundingClientRect();
+    const head = headRef.current?.getBoundingClientRect();
+    const pitch = cards[1] && first ? cards[1].getBoundingClientRect().top - first.top : (first?.height ?? 72) + 8;
+    setFeedGeom({
+      rise: first && edited ? first.top - edited.top : 0,
+      pitch,
+      dockLift: chainHoldRef.current ? feedGeom.dockLift : head && first ? Math.max(0, first.top - head.bottom) : 8,
+    });
+  }
+
+  function beginDockAfterClimb(pending: { id: string; fromIndex: number; originalDescription: string }) {
+    const { id, fromIndex, originalDescription } = pending;
+    clearFeedTimers();
+    measureFeedGeom(0);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timing = editFeedTiming(fromIndex);
+    setFeedMs(timing);
+    setFeedSnap(false);
+    publishFeed({ id, fromIndex, phase: "seat", originalDescription });
+    playSeatClick();
+    setFeedSnap(true);
+    const snapTimer = window.setTimeout(() => setFeedSnap(false), reduced ? 0 : 32);
+    feedTimers.current.push(snapTimer);
+    const dockTimer = window.setTimeout(() => {
+      const live = feedRef.current;
+      if (!live || live.id !== id) return;
+      publishFeed({ ...live, phase: "dock" });
+    }, reduced ? 0 : timing.seat);
+    feedTimers.current.push(dockTimer);
+    const tuckTimer = window.setTimeout(() => {
+      const settleTuck = (previousTop: number | null, attempt: number) => {
+        const currentFeed = feedRef.current;
+        if (!currentFeed || currentFeed.id !== id) return;
+        if (currentFeed.phase !== "dock" && currentFeed.phase !== "seat") {
+          if (attempt < 500) {
+            const retry = window.setTimeout(() => settleTuck(previousTop, attempt + 1), 16);
+            feedTimers.current.push(retry);
+          }
+          return;
+        }
+        setFeedSnap(false);
+        const stack = boardRef.current;
+        stack?.classList.remove("is-feed-snap");
+        const rows = stack?.querySelector(".split-rows");
+        const docked = stack?.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+        const top = rows instanceof HTMLElement ? rows.getBoundingClientRect().top : 0;
+        if (docked instanceof HTMLElement) void docked.getBoundingClientRect();
+        const lift = stack ? Number.parseFloat(getComputedStyle(stack).getPropertyValue("--dock-lift")) || 8 : 8;
+        const shifted = rows instanceof HTMLElement ? new DOMMatrixReadOnly(getComputedStyle(rows).transform).m42 : -lift;
+        const dockedRows = Math.abs(shifted + lift) < 0.5;
+        const moving = previousTop != null && Math.abs(top - previousTop) > 0.4;
+        if (!reduced && (!dockedRows || moving || previousTop == null) && attempt < 40) {
+          const retry = window.setTimeout(() => settleTuck(top, attempt + 1), 16);
+          feedTimers.current.push(retry);
+          return;
+        }
+        publishFeed({ ...currentFeed, phase: "tuck" });
+        const editTimer = window.setTimeout(() => {
+          const editingFeed = feedRef.current;
+          if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+          publishFeed({ ...editingFeed, phase: "editing" });
+          const scrollTimer = window.setTimeout(() => {
+            if (feedRef.current?.phase !== "editing") return;
+            const ball = document.querySelector(".pull-ball");
+            if (ball instanceof HTMLElement) {
+              const ballTop = ball.getBoundingClientRect().top + window.scrollY;
+              scrollPageTo(Math.max(0, ballTop - 12), reduced ? 0 : 280);
+            }
+          }, reduced ? 0 : 1400);
+          feedTimers.current.push(scrollTimer);
+        }, reduced ? 0 : timing.tuck);
+        feedTimers.current.push(editTimer);
+      };
+      settleTuck(null, 0);
+    }, reduced ? 0 : timing.seat + timing.dock);
+    feedTimers.current.push(tuckTimer);
+  }
+
+  function beginEdit(id: string) {
+    const fromIndex = linesRef.current.findIndex((line) => line.id === id);
+    const line = linesRef.current[fromIndex];
+    if (!line || fromIndex < 0) return;
+    clearFeedTimers();
+    if (fromIndex > 0) {
+      // Plain long-press reorder. Edit Mode stays off until the session ends at #1.
+      document.documentElement.dataset.quillSeen = "1";
+      setOpenId(null);
+      const pickup = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"]`);
+      const pickupBox = pickup instanceof HTMLElement ? pickup.getBoundingClientRect() : null;
+      const clientY = pickupBox ? pickupBox.top + pickupBox.height / 2 : 0;
+      onReorderStart(id, clientY);
+      if (!reorderRef.current || reorderRef.current.id !== id) return;
+      pendingEdit.current = { id, fromIndex, originalDescription: line.description };
+      editClimbOwned.current = true;
+      document.documentElement.dataset.editClimbPath = "reorder";
+      const timing = editFeedTiming(fromIndex);
+      setFeedMs(timing);
+      driveEditClimb(id, timing.drift);
+      return;
+    }
+    const start: EditSession = {
+      id,
+      fromIndex,
+      phase: "pop",
+      originalDescription: line.description,
+    };
+    const cards = [...(boardRef.current?.querySelectorAll<HTMLElement>(".stack-swipe") ?? [])];
+    const first = cards[0]?.getBoundingClientRect();
+    const edited = cards[fromIndex]?.getBoundingClientRect();
+    const head = headRef.current?.getBoundingClientRect();
+    const pitch = cards[1] && first ? cards[1].getBoundingClientRect().top - first.top : (first?.height ?? 72) + 8;
+    setFeedGeom({
+      rise: first && edited ? first.top - edited.top : 0,
+      pitch,
+      dockLift: chainHoldRef.current ? feedGeom.dockLift : head && first ? Math.max(0, first.top - head.bottom) : 8,
+    });
+    publishFeed(start);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timing = editFeedTiming(fromIndex);
+    setFeedMs(timing);
+    const plan = feedPlan(fromIndex).filter((phase) => phase !== "pop");
+    let wait = reduced ? 0 : timing.pop;
+    setFeedSnap(false);
+    for (const phase of plan) {
+      const timer = window.setTimeout(() => {
+        const current = feedRef.current;
+        if (!current || current.id !== id) return;
+        if (phase === "seat" || phase === "dock") {
+          const startedWait = performance.now();
+          const afterClimb = () => {
+            const live = feedRef.current;
+            if (!live || live.id !== id) return;
+            const climbing = editClimbOwned.current || editClimbFrame.current !== 0 || reorderRef.current?.id === id;
+            if (climbing && performance.now() - startedWait < 8000) {
+              const retry = window.setTimeout(afterClimb, 16);
+              feedTimers.current.push(retry);
+              return;
+            }
+            if (phase === "seat") {
+              playSeatClick();
+              setFeedSnap(true);
+              const snapTimer = window.setTimeout(() => setFeedSnap(false), reduced ? 0 : 32);
+              feedTimers.current.push(snapTimer);
+            }
+            publishFeed({ ...live, phase });
+          };
+          afterClimb();
+          return;
+        }
+        if (phase === "tuck") {
+          const settleTuck = (previousTop: number | null, attempt: number) => {
+            const currentFeed = feedRef.current;
+            if (!currentFeed || currentFeed.id !== id) return;
+            if (currentFeed.phase !== "dock" && currentFeed.phase !== "seat") {
+              if (attempt < 500) {
+                const retry = window.setTimeout(() => settleTuck(previousTop, attempt + 1), 16);
+                feedTimers.current.push(retry);
+              }
+              return;
+            }
+            setFeedSnap(false);
+            const stack = boardRef.current;
+            stack?.classList.remove("is-feed-snap");
+            const rows = stack?.querySelector(".split-rows");
+            const docked = stack?.querySelector(".stack-swipe.is-feed .stack-swipe-window");
+            const top = rows instanceof HTMLElement ? rows.getBoundingClientRect().top : 0;
+            if (docked instanceof HTMLElement) void docked.getBoundingClientRect();
+            const lift = stack ? Number.parseFloat(getComputedStyle(stack).getPropertyValue("--dock-lift")) || 8 : 8;
+            const shifted = rows instanceof HTMLElement ? new DOMMatrixReadOnly(getComputedStyle(rows).transform).m42 : -lift;
+            const dockedRows = Math.abs(shifted + lift) < 0.5;
+            const moving = previousTop != null && Math.abs(top - previousTop) > 0.4;
+            if (!reduced && (!dockedRows || moving || previousTop == null) && attempt < 40) {
+              const retry = window.setTimeout(() => settleTuck(top, attempt + 1), 16);
+              feedTimers.current.push(retry);
+              return;
+            }
+            publishFeed({ ...currentFeed, phase: "tuck" });
+            const editTimer = window.setTimeout(() => {
+              const editingFeed = feedRef.current;
+              if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+              publishFeed({ ...editingFeed, phase: "editing" });
+              const scrollTimer = window.setTimeout(() => {
+                if (feedRef.current?.phase !== "editing") return;
+                const ball = document.querySelector(".pull-ball");
+                if (ball instanceof HTMLElement) {
+                  const ballTop = ball.getBoundingClientRect().top + window.scrollY;
+                  scrollPageTo(Math.max(0, ballTop - 12), reduced ? 0 : 280);
+                }
+              }, reduced ? 0 : 1400);
+              feedTimers.current.push(scrollTimer);
+            }, reduced ? 0 : timing.tuck);
+            feedTimers.current.push(editTimer);
+          };
+          settleTuck(null, 0);
+          return;
+        }
+        if (phase === "editing") return;
+        publishFeed({ ...current, phase });
+      }, wait);
+      feedTimers.current.push(timer);
+      if (phase !== "editing" && phase !== "idle") wait += reduced ? 0 : timing[phase];
+      if (phase === "drift") wait += reduced ? 0 : REORDER_SLIDE_MS;
+    }
+  }
+
+  function finishFeed() {
+    stopEditClimb();
+    const phase = feedRef.current?.phase;
+    if (phase && chainsDocked(phase)) {
+      chainHoldRef.current = true;
+      setChainHold(true);
+    }
+    clearFeedTimers();
+    stopPeacefulMusic();
+    setFeedSnap(false);
+    saveCommitted.current = false;
+    publishFeed(null);
+    releasePageScrollPin();
+  }
+
+  function cancelEdit() {
+    if (saveCommitted.current) return;
+    const current = feedRef.current;
+    if (!current) return;
+    clearFeedTimers();
+    if (!cardTucked(current.phase) && current.phase !== "saving" && current.phase !== "canceling") {
+      finishFeed();
+      return;
+    }
+    document.documentElement.dataset.editExit = "cancel";
+    publishFeed({ ...current, phase: "canceling" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timing = editFeedTiming(current.fromIndex);
+    setFeedMs(timing);
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.canceling);
+    feedTimers.current.push(timer);
+  }
+
+  function writeEditedLine() {
+    const current = feedRef.current;
+    const shown = selectionRef.current;
+    if (!current || current.phase !== "editing" || !shown) return false;
+    const description = saveDescription(descTextRef.current, current.originalDescription);
+    const next = updateLine(linesRef.current, current.id, {
+      symbol: shown.symbol,
+      mark: shown.mark,
+      weightLabel: shown.weightLabel,
+      grams: shown.grams,
+      qty: shown.qty,
+      description,
+      purity: shown.purity,
+    });
+    phaseRef.current = { ...phaseRef.current, lines: next };
+    setLines(next);
+    return true;
+  }
+
+  function commitEdit() {
+    if (saveCommitted.current) return;
+    if (!writeEditedLine()) return;
+    saveCommitted.current = true;
+  }
+
+  function saveEdit() {
+    const current = feedRef.current;
+    if (!current || current.phase !== "editing") return;
+    if (!saveCommitted.current && !writeEditedLine()) return;
+    saveCommitted.current = false;
+    clearFeedTimers();
+    document.documentElement.dataset.editExit = "save";
+    publishFeed({ ...current, phase: "saving" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timing = editFeedTiming(current.fromIndex);
+    setFeedMs(timing);
+    const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.saving);
+    feedTimers.current.push(timer);
   }
 
   useEffect(() => {
@@ -733,6 +1093,19 @@ export function StackTable({
     const result = notePullAdd(phaseRef.current, shown, price, FLAP_DESCRIPTION);
     applyPull(result);
   }, [pullSerial, ready]);
+
+  useEffect(() => {
+    const onCommit = () => commitEdit();
+    const onSave = () => saveEdit();
+    window.addEventListener("bull-lion-commit-edit", onCommit);
+    window.addEventListener("bull-lion-save-edit", onSave);
+    return () => {
+      window.removeEventListener("bull-lion-commit-edit", onCommit);
+      window.removeEventListener("bull-lion-save-edit", onSave);
+    };
+  });
+
+  useEffect(() => () => clearFeedTimers(), []);
 
   const downloadLines = phaseRef.current.cascading ? phaseRef.current.lines : lines;
 
@@ -1050,11 +1423,12 @@ export function StackTable({
     });
   }
 
-  function onReorderStart(id: string, clientY: number) {
-    if (reorderRef.current || shiftRef.current || coverRef.current) return;
+  function startReorderSession(id: string, clientY: number) {
+    if (reorderRef.current || shiftRef.current || coverRef.current) return false;
+    if (feedRef.current) finishFeed();
     const rows = linesRef.current;
     const from = rows.findIndex((line) => line.id === id);
-    if (from < 0) return;
+    if (from < 0) return false;
     const slots = measureReorderSlots(rows);
     const windowNode = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"] .stack-swipe-window`);
     reorderRef.current = {
@@ -1073,6 +1447,11 @@ export function StackTable({
     hapticClick();
     playBoardLiftPop();
     pinReorderScroll();
+    return true;
+  }
+
+  function onReorderStart(id: string, clientY: number) {
+    startReorderSession(id, clientY);
   }
 
   function paintNeighbors(session: { id: string; from: number; hole: number; slots: SlotBox[] }) {
@@ -1082,7 +1461,16 @@ export function StackTable({
       if (!line || line.id === session.id) continue;
       const shift = restingTranslate(index, session.from, session.hole, session.slots);
       const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
-      if (node instanceof HTMLElement) node.style.setProperty("--slot-shift", `${shift}px`);
+      if (node instanceof HTMLElement) {
+        node.style.setProperty("--slot-shift", `${shift}px`);
+        if (editClimbOwned.current) {
+          const win = node.querySelector(".stack-swipe-window");
+          if (win instanceof HTMLElement) {
+            win.style.transition = "none";
+            win.style.transform = `translateY(${shift}px)`;
+          }
+        }
+      }
     }
     paintVacatedWell(session);
   }
@@ -1106,7 +1494,7 @@ export function StackTable({
     }
   }
 
-  function onReorderMove(id: string, clientY: number, clientX = 0) {
+  function moveReorderSession(id: string, clientY: number, clientX = 0) {
     const session = reorderRef.current;
     if (!session || session.id !== id) return;
     if (!Number.isFinite(session.anchorX)) session.anchorX = clientX;
@@ -1117,17 +1505,25 @@ export function StackTable({
     const top = clampLiftTop(rawTop, height, session.slots);
     const dragY = top - (session.slots[session.from]?.top ?? 0);
     const dragX = reorderDrift(clientX - session.anchorX);
-    const hole = holeFromLift(top, height, session.slots);
+    let hole = holeFromLift(top, height, session.slots);
+    const slot0 = session.slots[0]?.top ?? top;
+    if (editClimbOwned.current && hole === 0 && top > slot0 + 2) hole = Math.max(1, session.hole);
     const holeChanged = hole !== session.hole;
     session.hole = hole;
     session.dragY = dragY;
     session.dragX = dragX;
+    const liveWindow = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"] .stack-swipe-window`);
+    if (liveWindow instanceof HTMLElement) session.windowNode = liveWindow;
     if (session.windowNode) session.windowNode.style.transform = `translate(${dragX}px, ${dragY}px) scale(1.04)`;
     if (holeChanged) {
       paintNeighbors(session);
       setReorder((current) => (current && current.id === id ? { ...current, hole, dragY, dragX } : current));
       hapticClick();
     }
+  }
+
+  function onReorderMove(id: string, clientY: number, clientX = 0) {
+    moveReorderSession(id, clientY, clientX);
   }
 
   function onReorderCancel(id: string) {
@@ -1143,6 +1539,11 @@ export function StackTable({
       const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
       if (node instanceof HTMLElement) {
         node.style.setProperty("--slot-shift", "0px");
+        const win = node.querySelector(".stack-swipe-window");
+        if (win instanceof HTMLElement && line.id !== id) {
+          win.style.transition = "";
+          win.style.transform = "";
+        }
         node.classList.remove("is-hole", "qz-on", "qz-rest");
         node.classList.add("qz-lit");
       }
@@ -1152,7 +1553,7 @@ export function StackTable({
     setReorder(null);
   }
 
-  function onReorderEnd(id: string) {
+  function endReorderSession(id: string) {
     const session = reorderRef.current;
     if (!session || session.id !== id) return;
     hapticClick();
@@ -1182,18 +1583,96 @@ export function StackTable({
     window.clearTimeout(dropTimer.current);
     dropTimer.current = window.setTimeout(() => {
       const latest = reorderRef.current;
-      if (latest?.windowNode) {
-        latest.windowNode.style.transition = "";
-        latest.windowNode.style.transform = "";
+      const liveWindow = latest
+        ? document.querySelector(`[data-swipe-id="${CSS.escape(latest.id)}"] .stack-swipe-window`)
+        : null;
+      if (liveWindow instanceof HTMLElement) {
+        liveWindow.style.transition = "none";
+        liveWindow.style.transform = "";
+      }
+      for (const line of linesRef.current) {
+        if (latest && line.id === latest.id) continue;
+        const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"] .stack-swipe-window`);
+        if (node instanceof HTMLElement && node.style.transform) {
+          node.style.transition = "";
+          node.style.transform = "";
+        }
       }
       reorderRef.current = null;
       reorderPin.current?.();
       setReorder(null);
-      if (!latest || latest.from === latest.hole) return;
-      const next = reorderLines(linesRef.current, latest.from, latest.hole);
-      phaseRef.current = { ...phaseRef.current, lines: next };
-      setLines(next);
+      const pending = pendingEdit.current;
+      if (latest && latest.from !== latest.hole) {
+        const at = linesRef.current.findIndex((line) => line.id === latest.id);
+        const next = reorderLines(linesRef.current, at < 0 ? latest.from : at, latest.hole);
+        linesRef.current = next;
+        phaseRef.current = { ...phaseRef.current, lines: next };
+        setLines(next);
+        window.requestAnimationFrame(() => {
+          if (liveWindow instanceof HTMLElement) liveWindow.style.transition = "";
+        });
+      } else if (liveWindow instanceof HTMLElement) {
+        window.requestAnimationFrame(() => {
+          liveWindow.style.transition = "";
+        });
+      }
+      if (pending && latest && pending.id === latest.id) {
+        pendingEdit.current = null;
+        beginDockAfterClimb(pending);
+      }
     }, reducedMotion ? 0 : REORDER_SLIDE_MS);
+  }
+
+  function onReorderEnd(id: string) {
+    endReorderSession(id);
+  }
+
+  function stopEditClimb() {
+    if (editClimbFrame.current) window.cancelAnimationFrame(editClimbFrame.current);
+    editClimbFrame.current = 0;
+    pendingEdit.current = null;
+    if (!editClimbOwned.current) return;
+    editClimbOwned.current = false;
+    const session = reorderRef.current;
+    if (session) onReorderCancel(session.id);
+    delete document.documentElement.dataset.editClimbPath;
+  }
+
+  function driveEditClimb(id: string, climbMs: number) {
+    const session = reorderRef.current;
+    if (!session || session.id !== id) {
+      editClimbOwned.current = false;
+      return;
+    }
+    const from = session.from;
+    const anchorY = session.anchorY;
+    const anchorX = 0;
+    session.anchorX = anchorX;
+    const started = performance.now();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = reduced ? 0 : Math.max(0, climbMs);
+    const tick = (now: number) => {
+      const live = reorderRef.current;
+      if (!live || live.id !== id) {
+        editClimbOwned.current = false;
+        return;
+      }
+      live.slots = measureReorderSlots(linesRef.current);
+      const startTop = live.slots[from]?.top ?? 0;
+      const endTop = live.slots[0]?.top ?? startTop;
+      const t = duration <= 0 ? 1 : Math.min(1, Math.max(0, (now - started) / duration));
+      const desiredTop = startTop + (endTop - startTop) * t;
+      onReorderMove(id, anchorY + (desiredTop - startTop), anchorX);
+      document.documentElement.dataset.editClimbPath = "reorder";
+      if (t < 1) {
+        editClimbFrame.current = window.requestAnimationFrame(tick);
+        return;
+      }
+      editClimbFrame.current = 0;
+      onReorderEnd(id);
+      editClimbOwned.current = false;
+    };
+    editClimbFrame.current = window.requestAnimationFrame(tick);
   }
 
   const shown: StackFace[] = shift ? (shift[shiftStep] ?? shift[0] ?? []) : lines;
@@ -1206,7 +1685,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${reorder ? " is-reordering" : ""}`} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase) && !(feed.fromIndex === 0 && feed.phase === "dock")) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
@@ -1263,6 +1742,19 @@ export function StackTable({
         </button>
         {exportOpen ? <DownloadList onPick={downloadStack} docked={exportDocked} glow={downloadGlow} panelRef={exportPanel} /> : null}
       </div>
+      {feed && feed.fromIndex > 0 && (feed.phase === "dock" || feed.phase === "tuck" || feed.phase === "editing" || feed.phase === "canceling" || feed.phase === "saving") ? (
+        <div className="split-edit-well is-wait-well is-edit is-edit-mode qz-on qz-lit" data-base-well="crystal">
+          <span className="mock-plate" aria-hidden="true" />
+          <span className="mock-slot" data-base-well="crystal">
+            <QuartzWell id="split-edit-cancel" lit>
+              <button type="button" className="stack-swipe-edit qbtn is-flush" aria-label="Cancel edit" onClick={() => cancelEdit()}>
+                <EditQuill id="split-edit-cancel" />
+              </button>
+            </QuartzWell>
+          </span>
+          <span className="mock-glow" aria-hidden="true" />
+        </div>
+      ) : null}
       <ul className="split-rows">{shown.map((line, index) => {
           const blank = line == null;
           const dropping = line != null && (payingId === line.id || loweringId === line.id);
@@ -1279,7 +1771,7 @@ export function StackTable({
                   : (meltFace?.instant ?? false)
             : false;
           void introVersion;
-          const layout = line && !dropping ? detailLayout(line.weightLabel, line.description, undefined, linePurityLabel(line)) : null;
+          const layout = line && !dropping ? cardRowLayout(line.weightLabel, line.description, linePurityLabel(line)) : null;
           const detailText = layout?.row ?? "";
           const bottomText = dropping ? "" : (meltFace?.text ?? "");
           const holdFixed = (event: { preventDefault: () => void; stopPropagation: () => void }) => {
@@ -1343,7 +1835,7 @@ export function StackTable({
               label={line?.description ?? "entry"}
               open={line != null && openId === line.id}
               locked={deleteRowLocked(shift !== null, blank, cover?.id ?? null, line?.id ?? null)}
-              canReorder={line != null && shift == null && cover == null && reorder == null}
+              canReorder={line != null && shift == null && cover == null && reorder == null && (feed == null || feed.id !== line.id || feed.phase === "canceling" || feed.phase === "saving")}
               reordering={reorder != null}
               reorderShift={neighborShift}
               reorderRole={moving == null ? (holeCard ? "hole" : "idle") : moving.settling ? "settling" : "lifted"}
@@ -1355,6 +1847,17 @@ export function StackTable({
               onReorderMove={onReorderMove}
               onReorderEnd={onReorderEnd}
               onReorderCancel={onReorderCancel}
+              feedPhase={feed && line?.id === feed.id ? feed.phase : "idle"}
+              holdQuill={!!feed && !!line && line.id === feed.id && (quillHeldUntilCovered(feed.fromIndex, feed.phase) || feed.phase === "tuck" || feed.phase === "canceling" || feed.phase === "saving")}
+              waitWell={!!feed && feed.fromIndex === 0 && index === 0 && (feed.phase === "editing" || feed.phase === "saving" || feed.phase === "canceling" || feed.phase === "tuck")}
+              feedShift={0}
+              faceShift={0}
+              onBeginEdit={beginEdit}
+              onCancelEdit={() => cancelEdit()}
+              onFeedRelease={() => {
+                const current = feedRef.current;
+                if (current && (current.phase === "canceling" || current.phase === "saving")) finishFeed();
+              }}
               leaving={line != null && cover?.id === line.id}
               winch={cover?.phase === "slide" && index === cover.index - 1}
               paying={false}
@@ -1378,7 +1881,7 @@ export function StackTable({
               }}
             >
             <div
-              className={`stack-card${payingId === line?.id ? " is-paying" : ""}`}
+              className={`stack-card${payingId === line?.id ? " is-paying" : ""}${feed && line?.id === feed.id && cardTucked(feed.phase) ? " is-edit-tucked" : ""}`}
               data-rows={2}
               ref={(node) => {
                 if (!line) return;

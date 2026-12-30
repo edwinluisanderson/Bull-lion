@@ -13,10 +13,9 @@ async function pullLever(page: Page) {
   await page.mouse.up();
 }
 
-test("local badge stays v8.16", async ({ page }) => {
+test("local badge stays v8.17", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.16");
 });
 
 test("cold load keeps the brass shutter closed over purity, haggle, gauges, and nameplates", async ({ page }) => {
