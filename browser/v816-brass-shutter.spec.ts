@@ -1,7 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { APP_VERSION } from "../lib/version";
-
 async function pullLever(page: Page) {
   const ball = page.locator(".pull-ball");
   await ball.scrollIntoViewIfNeeded();
@@ -12,11 +10,6 @@ async function pullLever(page: Page) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 180, { steps: 10 });
   await page.mouse.up();
 }
-
-test("local badge stays v8.18", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-});
 
 test("cold load keeps the brass shutter closed over purity, haggle, gauges, and nameplates", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 900 });

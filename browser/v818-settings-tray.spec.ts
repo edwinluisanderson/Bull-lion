@@ -2,6 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { APP_VERSION } from "../lib/version";
 
+test("local badge stays v8.18", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
+  await expect(page.locator(".app-version")).toHaveText("v8.18");
+});
+
 async function openSettings(page: Page) {
   const gear = page.getByRole("button", { name: "Settings" });
   await gear.click();

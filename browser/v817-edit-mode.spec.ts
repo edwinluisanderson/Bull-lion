@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { inflateSync } from "node:zlib";
 
-import { APP_VERSION } from "../lib/version";
-
 function icyPixelsInClimbGap(png: Buffer, box?: { x: number; y: number; width: number; height: number }): number {
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
@@ -195,12 +193,6 @@ async function swipeEdit(page: Page, card = page.locator(".stack-swipe").first()
     await expect(card).toHaveClass(/is-edit/, { timeout: 4000 });
   }
 }
-
-test("local badge stays v8.17", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.17");
-});
 
 test("the 14-flap description board sits under the dyno tubes and autofills until typed", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });

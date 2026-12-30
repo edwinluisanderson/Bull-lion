@@ -23,6 +23,8 @@ import {
   SETTINGS_ROW_W,
   settingsPlateOutline,
 } from "@/lib/settings-plate";
+import { APP_PREVIEW_VERSION, APP_VERSION, PREVIEW_ROUND, appVersionBadge } from "@/lib/version";
+
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 const machine = readFileSync(new URL("../components/slot-machine.tsx", import.meta.url), "utf8");
 const header = readFileSync(new URL("../components/header-nameplate.tsx", import.meta.url), "utf8");
@@ -30,6 +32,15 @@ const tray = readFileSync(new URL("../components/settings-tray.tsx", import.meta
 const hint = readFileSync(new URL("../components/steam-hint.tsx", import.meta.url), "utf8");
 const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
 const tune = readFileSync(new URL("../components/reel-tune-panel.tsx", import.meta.url), "utf8");
+
+test("v8.18 preview badge uses round 23", () => {
+  assert.equal(APP_VERSION, "v8.18");
+  assert.equal(PREVIEW_ROUND, 23);
+  assert.equal(APP_PREVIEW_VERSION, "v8.18-23");
+  assert.equal(appVersionBadge("preview"), "v8.18-23");
+  assert.equal(appVersionBadge("production"), "v8.18");
+  assert.equal(appVersionBadge(""), "v8.18");
+});
 
 test("settings defaults, volume clamp, and currency list", () => {
   assert.deepEqual(SETTINGS_DEFAULTS, {
