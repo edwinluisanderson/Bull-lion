@@ -8874,9 +8874,9 @@ html[data-save-glow="fade"] .cabinet[data-edit-phase] .desc-board-trough::after 
   pointer-events: none;
 }
 
-.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed .mock-slot .qz > .stack-swipe-edit.is-flush,
-.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed .mock-slot .qz > .stack-swipe-edit.is-flush,
-.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed .mock-slot .qz > .stack-swipe-edit.is-flush {
+.split-stack.is-edit-feed.is-feed-pop .stack-swipe.is-feed:not(.is-quill-held) .mock-slot .qz > .stack-swipe-edit.is-flush,
+.split-stack.is-edit-feed.is-feed-drift .stack-swipe.is-feed:not(.is-quill-held) .mock-slot .qz > .stack-swipe-edit.is-flush,
+.split-stack.is-edit-feed.is-feed-shuffle .stack-swipe.is-feed:not(.is-quill-held) .mock-slot .qz > .stack-swipe-edit.is-flush {
   /* The edit swipe closes during the pop, and the quill stays hidden for the climb. */
   visibility: hidden !important;
   display: none !important;

@@ -890,6 +890,7 @@ export function StackTable({
     clearFeedTimers();
     if (fromIndex > 0) {
       // Plain long-press reorder. Edit Mode stays off until the session ends at #1.
+      document.documentElement.dataset.quillSeen = "1";
       setOpenId(null);
       const pickup = document.querySelector(`[data-swipe-id="${CSS.escape(id)}"]`);
       const pickupBox = pickup instanceof HTMLElement ? pickup.getBoundingClientRect() : null;
@@ -1659,7 +1660,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase)) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase) && !(feed.fromIndex === 0 && feed.phase === "dock")) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
