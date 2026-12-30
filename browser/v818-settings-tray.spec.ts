@@ -1278,7 +1278,7 @@ for (const start of [
     await page.evaluate((y) => window.scrollTo(0, y), start.y);
     const settingsSamples = await sampleOpen(page, "Settings");
     await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
-    await expect(page.locator(".A-plaque .settings-tray")).toHaveCount(1);
+    await expect(page.locator(".A-stage .settings-tray")).toHaveCount(1);
     const settingsDocked = await logoFrame(page);
     expect(settingsDocked.logos).toBe(1);
     expect(Math.abs(settingsDocked.scrollY - infoDocked.scrollY)).toBeLessThanOrEqual(1);

@@ -262,7 +262,7 @@ test("the Download crescent waits until the panel slide ends, then fades in", ()
   assert.equal(painted.slice(0, painted.indexOf("afterPanelSlide")).includes("setDownloadGlow"), false);
   const close = table.slice(table.indexOf("function closeExport"), table.indexOf("function toggleDownload"));
   assert.ok(close.indexOf("setDownloadGlow(false)") < close.indexOf("setExportDocked(false)"));
-  assert.match(table, /window\.setTimeout\(finish, PLATE_SLIDE_MS \+ 600\)/);
+  assert.match(table, /window\.setTimeout\(finish, traySlideMs\(prefersReducedMotion\(\)\) \+ 600\)/);
   assert.match(toggle, /if \(reduce\) \{[^}]*setDownloadGlow\(true\)/);
   assert.match(list, /glow \? " is-glow"/);
   assert.match(css, /\.stack-export\.is-glow::before[\s\S]*?transition:\s*none !important/);

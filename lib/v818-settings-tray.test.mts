@@ -161,7 +161,7 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(dockedOpen, /setInfoStowed\(true\)/);
   assert.ok(openBlock.indexOf("setSettingsOpen(true)") < openBlock.indexOf("afterPlateSlide"));
   assert.ok(openBlock.indexOf("setInfoStowed(false)") < openBlock.indexOf("setSettingsDocked(false)"));
-  assert.match(header, /scrollLogo\(PLATE_SLIDE_MS\)/);
+  assert.match(header, /scrollLogo\(traySlideMs\(\)\)/);
   assert.match(header, /scrollPageTo\(savedScroll\.current/);
   assert.match(tray, /preloadDeleteOpenArt/);
   assert.match(tray, /delete-open-unlit\.png/);
