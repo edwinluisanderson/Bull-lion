@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { createPortal } from "react-dom";
 
 import { AssayPanel } from "@/components/assay-dialog";
 import { BlurVeil, armCoinGlint } from "@/components/blur-veil";
@@ -13,14 +12,6 @@ import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedM
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
-import {
-  armSettingsScrollGuard,
-  glideSettingsPageToTop,
-  lockSettingsPageScroll,
-  rememberSettingsScroll,
-  settingsPageAtTop,
-  unlockSettingsPageScroll,
-} from "@/lib/settings-scroll-lock";
 import { scrollPageTo } from "@/components/page-snap";
 import {
   COIN_PX,
@@ -136,12 +127,11 @@ export function HeaderNameplate() {
   const [settingsSettled, setSettingsSettled] = useState(false);
   /** Stays through the underglow fade so the rim and the glow leave together. */
   const [settingsRaised, setSettingsRaised] = useState(false);
-  const [gearPin, setGearPin] = useState<{ left: number; top: number; size: number } | null>(null);
-  const [logoPin, setLogoPin] = useState<{ left: number; top: number; size: number; scale: number } | null>(null);
   const infoBusy = useRef(false);
   const openRef = useRef(false);
   const crestRef = useRef<HTMLDivElement | null>(null);
   const gearRef = useRef<HTMLButtonElement | null>(null);
+  const infoRef = useRef<HTMLButtonElement | null>(null);
   const glintTimer = useRef(0);
   const savedScroll = useRef(0);
   const [infoGlint, setInfoGlint] = useState(false);
@@ -187,90 +177,13 @@ export function HeaderNameplate() {
     return () => resumePageScroll();
   }, [infoOpen]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!settingsOpen) return;
     document.documentElement.dataset.settingsOpen = "1";
-    let frame = 0;
-    const lockWhenAtTop = () => {
-      if (settingsPageAtTop()) lockSettingsPageScroll();
-      if (document.body.style.position === "fixed") {
-        window.requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
-        return;
-      }
-      frame = window.requestAnimationFrame(lockWhenAtTop);
-    };
-    lockWhenAtTop();
+    pausePageScroll();
     return () => {
-      window.cancelAnimationFrame(frame);
       delete document.documentElement.dataset.settingsOpen;
-      unlockSettingsPageScroll();
-    };
-  }, [settingsOpen]);
-
-  useLayoutEffect(() => {
-    if (!settingsOpen) return;
-    const pin = () => {
-      const ring = document.querySelector(".pack-ice-ring.is-gear");
-      const stage = document.querySelector(".A-stage");
-      if (!(ring instanceof HTMLElement) || !(stage instanceof HTMLElement)) return;
-      const socket = ring.getBoundingClientRect();
-      const scale = stage.getBoundingClientRect().width / 334;
-      const size = 44 * scale;
-      if (socket.width < 8) return;
-      setGearPin({
-        left: socket.left + socket.width / 2 - size / 2,
-        top: socket.top + socket.height / 2 - size / 2,
-        size,
-      });
-    };
-    pin();
-    const frame = window.requestAnimationFrame(pin);
-    window.addEventListener("resize", pin);
-    const plaque = document.querySelector(".A-plaque");
-    const observer = plaque instanceof HTMLElement ? new ResizeObserver(pin) : null;
-    if (plaque instanceof HTMLElement) observer?.observe(plaque);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", pin);
-      observer?.disconnect();
-      setGearPin(null);
-    };
-  }, [settingsOpen]);
-
-  useLayoutEffect(() => {
-    if (!settingsOpen) return;
-    const pinLogo = () => {
-      const logo = document.querySelector(".hp-logo-coin");
-      if (!(logo instanceof HTMLElement)) return;
-      const box = logo.getBoundingClientRect();
-      if (box.width < 8) return;
-      setLogoPin((current) => {
-        const next = { left: box.left, top: box.top, size: box.width, scale: box.width / 150 };
-        if (
-          current &&
-          Math.abs(current.left - next.left) < 0.2 &&
-          Math.abs(current.top - next.top) < 0.2 &&
-          Math.abs(current.size - next.size) < 0.2
-        ) {
-          return current;
-        }
-        return next;
-      });
-    };
-    pinLogo();
-    let frame = 0;
-    const follow = () => {
-      pinLogo();
-      frame = window.requestAnimationFrame(follow);
-    };
-    frame = window.requestAnimationFrame(follow);
-    window.addEventListener("resize", pinLogo);
-    window.addEventListener("scroll", pinLogo, { passive: true });
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", pinLogo);
-      window.removeEventListener("scroll", pinLogo);
-      setLogoPin(null);
+      resumePageScroll();
     };
   }, [settingsOpen]);
 
@@ -368,18 +281,17 @@ export function HeaderNameplate() {
       const gen = settingsGenRef.current + 1;
       settingsGenRef.current = gen;
       window.clearTimeout(settingsCloseTimer.current);
-      rememberSettingsScroll();
-      armSettingsScrollGuard();
+      savedScroll.current = document.scrollingElement?.scrollTop ?? 0;
       settingsOpenRef.current = true;
       setSettingsDocked(() => false);
       setSettingsSettled(false);
       setSettingsOpen(true);
       if (reduce) {
-        glideSettingsPageToTop(0);
         setSettingsDocked(true);
         setSettingsSettled(true);
         setInfoStowed(true);
         settingsBusy.current = false;
+        scrollLogo(0);
         return;
       }
       const dock = () => {
@@ -390,12 +302,15 @@ export function HeaderNameplate() {
         }
         void settingsRef.current.getBoundingClientRect();
         setSettingsDocked(true);
-        glideSettingsPageToTop(PLATE_SLIDE_MS);
+        scrollLogo(PLATE_SLIDE_MS);
         afterPlateSlide(settingsRef.current, () => {
           if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
           setSettingsSettled(true);
           setInfoStowed(true);
-          settingsBusy.current = false;
+          afterTransform(infoRef.current, GEAR_SLIDE_MS, () => {
+            if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
+            settingsBusy.current = false;
+          });
         });
       };
       afterPaint(dock);
@@ -406,6 +321,7 @@ export function HeaderNameplate() {
     settingsOpenRef.current = false;
     setSettingsSettled(false);
     setInfoStowed(false);
+    scrollPageTo(savedScroll.current, reduce ? 0 : PLATE_SLIDE_MS);
     if (reduce) {
       setSettingsDocked(false);
       setSettingsOpen(false);
@@ -413,7 +329,7 @@ export function HeaderNameplate() {
       return;
     }
     window.clearTimeout(settingsCloseTimer.current);
-    settingsCloseTimer.current = window.setTimeout(() => {
+    afterTransform(infoRef.current, GEAR_SLIDE_MS, () => {
       if (settingsGenRef.current !== closeGen || settingsOpenRef.current) return;
       setSettingsDocked(false);
       afterPlateSlide(settingsRef.current, () => {
@@ -421,7 +337,7 @@ export function HeaderNameplate() {
         setSettingsOpen(false);
         settingsBusy.current = false;
       });
-    }, 250);
+    });
   }
 
   function restoreInfoRaised(event: PointerEvent<HTMLButtonElement>) {
@@ -546,7 +462,7 @@ export function HeaderNameplate() {
   }
 
   return (
-    <div ref={crestRef} className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}`}>
+    <div ref={crestRef} className={`cabinet-crest hp-crest${infoOpen ? " is-dropped is-info-open" : ""}${settingsOpen ? " is-dropped is-settings-open" : ""}`}>
       {infoOpen ? (
         <BlurVeil open={plateDocked} onBlockedTap={pulseInfo} lift={[crestRef]} />
       ) : null}
@@ -564,49 +480,22 @@ export function HeaderNameplate() {
       >
         <div className="hp-art" style={{ width: HEADER_ART_W, height: HEADER_ART_H }}>
           <div className="A-stage" style={{ width: STAGE_W, height: STAGE_H }}>
-            {(() => {
-              const logoCoin = (
-                <span
-                  className="hp-logo-coin"
-                  aria-hidden="true"
-                  style={
-                    settingsOpen && logoPin
-                      ? {
-                          position: "fixed",
-                          left: logoPin.left,
-                          top: logoPin.top,
-                          width: 150,
-                          height: 150,
-                          zIndex: 94,
-                          transform: `scale(${logoPin.scale})`,
-                          transformOrigin: "top left",
-                        }
-                      : undefined
-                  }
-                >
-                  <img
-                    className="hp-logo"
-                    src={LOGO_SRC}
-                    alt=""
-                    width={LOGO_ASSET.width}
-                    height={LOGO_ASSET.height}
-                    draggable={false}
-                  />
-                  <BullLionLids awake={awake} />
-                </span>
-              );
-              if (!(settingsOpen && logoPin)) return logoCoin;
-              return (
-                <>
-                  <span className="hp-logo-coin" aria-hidden="true" style={{ visibility: "hidden" }} />
-                  {createPortal(logoCoin, document.body)}
-                </>
-              );
-            })()}
+            <span className="hp-logo-coin" aria-hidden="true">
+              <img
+                className="hp-logo"
+                src={LOGO_SRC}
+                alt=""
+                width={LOGO_ASSET.width}
+                height={LOGO_ASSET.height}
+                draggable={false}
+              />
+              <BullLionLids awake={awake} />
+            </span>
             <span className="pack-ice-ring is-info" aria-hidden="true" />
             <span className="pack-ice-ring is-gear" aria-hidden="true" />
             <button
               type="button"
+              ref={infoRef}
               className={`hp-coin assay-info${infoPointer ? ` ${COIN_PRESS_CLASS}` : ""}${infoIce ? " is-ice" : ""}${infoRaised ? " is-raised" : ""}`}
               data-stowed={infoStowed ? "" : undefined}
               data-glint={infoGlint ? "" : undefined}
@@ -641,64 +530,44 @@ export function HeaderNameplate() {
               </span>
             </button>
             {/* Switch back to aria-expanded when the Settings tray lands. */}
-            {(() => {
-              const gearButton = (
-                <button
-                  type="button"
-                  ref={gearRef}
-                  className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${settingsRaised ? " is-raised" : ""}`}
-                  aria-label="Settings"
-                  data-above-veil={settingsOpen && gearPin ? "" : undefined}
-                  aria-hidden={infoOpen || undefined}
-                  disabled={infoOpen}
-                  aria-pressed={gearOpen}
-                  {...coinPressProps(setSettingsPointer)}
-                  onPointerDown={(event) => {
-                    noteCoinScrollStart(event);
-                    if (event.pointerType !== "touch" && event.pointerType !== "pen") {
-                      coinPressProps(setSettingsPointer).onPointerDown(event);
-                    }
-                  }}
-                  onPointerMove={noteCoinScrollMove}
-                  onPointerEnter={(event) => {
-                    if (event.pointerType === "touch" || event.pointerType === "pen") return;
-                    coinPressProps(setSettingsPointer).onPointerEnter(event);
-                  }}
-                  onPointerUp={(event) => {
-                    coinPressProps(setSettingsPointer).onPointerUp(event);
-                    finishCoinTouchTap(event, () => setGearOpen((open) => !open));
-                  }}
-                  onClickCapture={blockCoinScrollClick}
-                  onClick={() => setGearOpen((open) => !open)}
-                  style={
-                    settingsOpen && gearPin
-                      ? {
-                          position: "fixed",
-                          left: gearPin.left + gearPin.size / 2 - COIN_PX / 2,
-                          top: gearPin.top + gearPin.size / 2 - COIN_PX / 2,
-                          right: "auto",
-                          width: COIN_PX,
-                          height: COIN_PX,
-                          zIndex: 90,
-                          transform: `scale(${gearPin.size / COIN_PX})`,
-                          transformOrigin: "center center",
-                        }
-                      : {
-                          right: GEAR_COIN.right,
-                          top: GEAR_COIN.top,
-                          width: COIN_PX,
-                          height: COIN_PX,
-                        }
-                  }
-                >
-                  <CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px={COIN_PX} />
-                  <span className="coin-enamel" aria-hidden="true">
-                    <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
-                  </span>
-                </button>
-              );
-              return settingsOpen && gearPin ? createPortal(gearButton, document.body) : gearButton;
-            })()}
+            <button
+              type="button"
+              ref={gearRef}
+              className={`hp-coin hp-settings${gearStowed ? " is-stowed" : ""}${gearPressed || settingsPointer ? ` ${COIN_PRESS_CLASS}` : ""}${settingsRaised ? " is-raised" : ""}`}
+              aria-label="Settings"
+              aria-hidden={infoOpen || undefined}
+              disabled={infoOpen}
+              aria-pressed={gearOpen}
+              {...coinPressProps(setSettingsPointer)}
+              onPointerDown={(event) => {
+                noteCoinScrollStart(event);
+                if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+                  coinPressProps(setSettingsPointer).onPointerDown(event);
+                }
+              }}
+              onPointerMove={noteCoinScrollMove}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "touch" || event.pointerType === "pen") return;
+                coinPressProps(setSettingsPointer).onPointerEnter(event);
+              }}
+              onPointerUp={(event) => {
+                coinPressProps(setSettingsPointer).onPointerUp(event);
+                finishCoinTouchTap(event, () => setGearOpen((open) => !open));
+              }}
+              onClickCapture={blockCoinScrollClick}
+              onClick={() => setGearOpen((open) => !open)}
+              style={{
+                right: GEAR_COIN.right,
+                top: GEAR_COIN.top,
+                width: COIN_PX,
+                height: COIN_PX,
+              }}
+            >
+              <CoinFace v="D" g="gear" color="emerald" lit id="hp-gear" px={COIN_PX} />
+              <span className="coin-enamel" aria-hidden="true">
+                <CoinFace v="D" g="gear" color="emerald" enamel="iron" lit id="hp-gear-open" px={COIN_PX} />
+              </span>
+            </button>
             {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} glow={infoGlow} plateRef={plateRef} /> : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
@@ -709,6 +578,9 @@ export function HeaderNameplate() {
             <div className="A-row">
               <span className="hp-tag">{HEADER_TAGLINE}</span>
             </div>
+            {settingsOpen ? (
+              <SettingsTray id={settingsId} docked={settingsDocked} settled={settingsSettled} plateRef={settingsRef} onClose={closeSettingsTray} />
+            ) : null}
           </div>
         </div>
         <span className="rivet" data-corner="tl" />
@@ -716,9 +588,6 @@ export function HeaderNameplate() {
         <span className="rivet" data-corner="bl" />
         <span className="rivet" data-corner="br" />
       </div>
-      {settingsOpen ? (
-        <SettingsTray id={settingsId} docked={settingsDocked} settled={settingsSettled} plateRef={settingsRef} onClose={closeSettingsTray} />
-      ) : null}
     </div>
   );
 }

@@ -3972,7 +3972,8 @@ html[data-settings-open="1"] .A-plaque > .pack-ice-spill.is-gear {
 }
 
 .split-stack-head.is-dropped,
-.hp-crest.is-dropped {
+.hp-crest.is-dropped,
+.hp-crest.is-settings-open {
   z-index: 60;
 }
 
@@ -8499,23 +8500,30 @@ html[data-shutter-awake="1"] .hp-logo-lids {
 
 /* ==== v8.18 Locked Pass 6 Settings Tray ==== */
 .settings-tray {
-  position: fixed;
-  z-index: 86;
-  left: var(--settings-left, 50%);
-  top: var(--settings-top, 64px);
+  position: absolute;
+  z-index: 7;
+  left: var(--settings-left, 0px);
+  top: var(--settings-top, -4px);
   bottom: auto;
-  width: var(--settings-w, 360px);
-  height: min(var(--settings-h, 92dvh), calc(100dvh - var(--settings-top, 64px) - 4px));
+  width: var(--settings-w, 326px);
+  height: var(--settings-h, 92dvh);
   margin-left: 0;
   pointer-events: none;
-  transform: translateY(110%);
+  transform: scale(var(--settings-unscale, 1)) translateY(110%);
+  transform-origin: top left;
   transition: transform var(--settings-slide-ms, 350ms) ease-in;
 }
 .settings-tray.is-docked {
   pointer-events: auto;
-  transform: translateY(0);
+  transform: scale(var(--settings-unscale, 1)) translateY(0);
   transition: transform var(--settings-slide-ms, 350ms) ease-out;
   touch-action: none;
+}
+html[data-settings-open="1"] .A-plaque {
+  z-index: 6;
+}
+html[data-settings-open="1"] .A-stage {
+  z-index: 8;
 }
 .settings-tray-cast {
   z-index: 1;

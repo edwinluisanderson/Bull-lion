@@ -228,7 +228,7 @@ export function SettingsTray({
       const ring = document.querySelector(".pack-ice-ring.is-gear");
       const plaqueRect = plaque instanceof HTMLElement ? plaque.getBoundingClientRect() : null;
       const width = plaqueRect ? plaqueRect.width : Math.min(window.innerWidth - 12, 390);
-      const trayLeft = plaqueRect ? plaqueRect.left : (window.innerWidth - width) / 2;
+      const trayLeft = 0;
       let top = 64;
       let cx = width - 52;
       let plaqueLeft = 8;
@@ -241,28 +241,31 @@ export function SettingsTray({
         scale = plaqueRect.width / 326;
         plaqueLeft = 0;
         plaqueTop = PLATE_HEADROOM * scale;
-        top = Math.max(8, plaqueRect.top - plaqueTop);
+        top = -plaqueTop;
       }
-      if (ring instanceof HTMLElement) {
+      if (ring instanceof HTMLElement && plaqueRect) {
         const ringRect = ring.getBoundingClientRect();
-        cx = ringRect.left + ringRect.width / 2 - trayLeft;
+        cx = ringRect.left + ringRect.width / 2 - plaqueRect.left;
         glowX = cx;
         glowY = plaqueTop;
         glowR = ringRect.width / 2;
-      } else if (gear instanceof HTMLElement) {
+      } else if (gear instanceof HTMLElement && plaqueRect) {
         const rect = gear.getBoundingClientRect();
-        cx = rect.left + rect.width / 2 - trayLeft;
+        cx = rect.left + rect.width / 2 - plaqueRect.left;
         glowX = cx;
       }
       const visible = window.visualViewport?.height ?? window.innerHeight;
-      const height = Math.max(320, Math.min(visible, window.innerHeight) - top - 4);
+      const trayScreenTop = plaqueRect ? plaqueRect.top - plaqueTop : top;
+      const height = Math.max(320, Math.min(visible, window.innerHeight) - trayScreenTop - 4);
       setBox({ w: width, h: height, cx, top, left: trayLeft, plaqueLeft, plaqueTop, scale, glowX, glowY, glowR });
     };
     measure();
     window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, { passive: true });
     window.visualViewport?.addEventListener("resize", measure);
     return () => {
       window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure);
       window.visualViewport?.removeEventListener("resize", measure);
     };
   }, [docked]);
@@ -512,7 +515,7 @@ export function SettingsTray({
   if (typeof document === "undefined") return null;
   const host = document.body;
 
-  return createPortal(
+  return (
     <div
       ref={plateRef}
       id={id}
@@ -531,6 +534,7 @@ export function SettingsTray({
           "--settings-glow-x": `${box.glowX}px`,
           "--settings-glow-y": `${box.glowY}px`,
           "--settings-glow-r": `${box.glowR}px`,
+          "--settings-unscale": `${box.scale > 0 ? 1 / box.scale : 1}`,
         } as CSSProperties
       }
     >
@@ -802,7 +806,6 @@ export function SettingsTray({
             host,
           )
         : null}
-    </div>,
-    host,
+    </div>
   );
 }

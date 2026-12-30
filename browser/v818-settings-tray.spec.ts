@@ -1204,6 +1204,79 @@ test("a tap during the Settings close slide leaves the next tap free to open", a
   await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-pressed", "true");
 });
 
+async function logoFrame(page: Page) {
+  return page.evaluate(() => {
+    const logo = document.querySelector(".hp-logo-coin");
+    const box = logo instanceof HTMLElement ? logo.getBoundingClientRect() : null;
+    return {
+      scrollY: document.scrollingElement?.scrollTop ?? window.scrollY,
+      logoTop: box?.top ?? 999,
+      logoWidth: box?.width ?? 0,
+      logos: [...document.querySelectorAll(".hp-logo-coin")].filter((node) => getComputedStyle(node).visibility !== "hidden").length,
+    };
+  });
+}
+
+async function sampleOpen(page: Page, coin: "Settings" | "Operator's Manual") {
+  await page.evaluate(() => {
+    const bag = window as Window & { __dockSamples?: { y: number; logoTop: number }[]; __dockTimer?: number };
+    bag.__dockSamples = [];
+    bag.__dockTimer = window.setInterval(() => {
+      const logo = document.querySelector(".hp-logo-coin");
+      bag.__dockSamples?.push({
+        y: document.scrollingElement?.scrollTop ?? window.scrollY,
+        logoTop: logo instanceof HTMLElement ? logo.getBoundingClientRect().top : 999,
+      });
+    }, 20);
+  });
+  await page.getByRole("button", { name: coin }).click();
+  await page.waitForTimeout(900);
+  return page.evaluate(() => {
+    const bag = window as Window & { __dockSamples?: { y: number; logoTop: number }[]; __dockTimer?: number };
+    if (bag.__dockTimer) window.clearInterval(bag.__dockTimer);
+    return bag.__dockSamples ?? [];
+  });
+}
+
+for (const start of [
+  { name: "scrollTop 0", y: 0 },
+  { name: "logo half-visible", y: 86 },
+] as const) {
+  test(`Settings open and close match Info from ${start.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto("/");
+    await page.getByRole("slider", { name: "Metal reel" }).waitFor();
+    await page.evaluate((y) => window.scrollTo(0, y), start.y);
+    const before = await logoFrame(page);
+    const infoSamples = await sampleOpen(page, "Operator's Manual");
+    await expect(page.locator(".info-plate.is-docked")).toBeVisible();
+    const infoDocked = await logoFrame(page);
+    await page.getByRole("button", { name: "Operator's Manual" }).click();
+    await expect(page.locator(".info-plate")).toHaveCount(0, { timeout: 2500 });
+    await expect.poll(async () => (await logoFrame(page)).scrollY).toBe(before.scrollY);
+
+    await page.evaluate((y) => window.scrollTo(0, y), start.y);
+    const settingsSamples = await sampleOpen(page, "Settings");
+    await expect(page.locator(".settings-tray.is-docked")).toBeVisible();
+    await expect(page.locator(".A-plaque .settings-tray")).toHaveCount(1);
+    const settingsDocked = await logoFrame(page);
+    expect(settingsDocked.logos).toBe(1);
+    expect(Math.abs(settingsDocked.scrollY - infoDocked.scrollY)).toBeLessThanOrEqual(1);
+    expect(Math.abs(settingsDocked.logoTop - infoDocked.logoTop)).toBeLessThanOrEqual(1);
+    expect(Math.abs(settingsDocked.logoWidth - infoDocked.logoWidth)).toBeLessThanOrEqual(1);
+    const jumps = settingsSamples.filter((sample, index) => index > 0 && Math.abs(sample.y - (settingsSamples[index - 1]?.y ?? sample.y)) > 40);
+    expect(jumps, `Settings scroll jumped ${JSON.stringify(jumps)}`).toEqual([]);
+    expect(settingsSamples.some((sample) => Math.abs(sample.y - before.scrollY) > 2 || Math.abs(sample.logoTop - before.logoTop) > 2) || Math.abs(settingsDocked.scrollY - before.scrollY) <= 1).toBe(true);
+    expect(infoSamples.length).toBeGreaterThan(2);
+
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.locator(".settings-tray")).toHaveCount(0, { timeout: 2500 });
+    await expect.poll(async () => (await logoFrame(page)).scrollY).toBe(before.scrollY);
+    const closed = await logoFrame(page);
+    expect(Math.abs(closed.logoTop - before.logoTop)).toBeLessThanOrEqual(1);
+  });
+}
+
 test("tapping Tune closes the Settings Tray before the Tune panel opens", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 740 });
   await page.goto("/");
