@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type PointerEvent,
   type RefObject,
@@ -31,7 +32,8 @@ import {
   wrapCurrencyIndex,
 } from "@/lib/currency-drum";
 import { currencyDrumStops, type CurrencyDrumStop } from "@/lib/world-currencies";
-import { PLATE_HEADROOM, PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { clientEditSpeeds, subscribeEditSpeeds } from "@/lib/edit-speeds";
+import { PLATE_HEADROOM } from "@/lib/info-plate";
 import { armDisplayMoney } from "@/lib/format";
 import { hydrateFxRates, subscribeFxBook } from "@/lib/fx-rates";
 import { cancelHaptics, hapticPressTick } from "@/lib/haptics";
@@ -214,6 +216,7 @@ export function SettingsTray({
     setDrumPosition(index);
   }, [settings.currency]);
   useEffect(() => subscribeFxBook(() => setSettings(readAppSettings())), []);
+  const traySlide = useSyncExternalStore(subscribeEditSpeeds, () => clientEditSpeeds().traySlideMs, () => 350);
   useEffect(() => {
     hydrateAppSettings();
     armDisplayMoney();
@@ -225,10 +228,12 @@ export function SettingsTray({
     const measure = () => {
       const gear = document.querySelector(".hp-settings");
       const plaque = document.querySelector(".A-plaque");
+      const stage = document.querySelector(".A-stage");
       const ring = document.querySelector(".pack-ice-ring.is-gear");
       const plaqueRect = plaque instanceof HTMLElement ? plaque.getBoundingClientRect() : null;
+      const stageRect = stage instanceof HTMLElement ? stage.getBoundingClientRect() : null;
       const width = plaqueRect ? plaqueRect.width : Math.min(window.innerWidth - 12, 390);
-      const trayLeft = 0;
+      let trayLeft = 0;
       let top = 64;
       let cx = width - 52;
       let plaqueLeft = 8;
@@ -243,6 +248,10 @@ export function SettingsTray({
         plaqueLeft = 0;
         plaqueTop = PLATE_HEADROOM * scale;
         top = -plaqueTop;
+        if (stageRect && scale > 0) {
+          trayLeft = (plaqueRect.left - stageRect.left) / scale;
+          top = (plaqueRect.top - stageRect.top) / scale - plaqueTop;
+        }
       }
       if (ring instanceof HTMLElement && plaqueRect) {
         const ringRect = ring.getBoundingClientRect();
@@ -284,7 +293,7 @@ export function SettingsTray({
       window.removeEventListener("scroll", measure);
       window.visualViewport?.removeEventListener("resize", measure);
     };
-  }, [docked]);
+  }, [docked, plateRef]);
 
   useEffect(() => {
     if (!armed) return;
@@ -546,7 +555,7 @@ export function SettingsTray({
           "--settings-h": `${box.h}px`,
           "--settings-top": `${box.top}px`,
           "--settings-left": `${box.left}px`,
-          "--settings-slide-ms": `${PLATE_SLIDE_MS}ms`,
+          "--settings-slide-ms": `${traySlide}ms`,
           "--settings-glow-x": `${box.glowX}px`,
           "--settings-glow-y": `${box.glowY}px`,
           "--settings-glow-r": `${box.glowR}px`,

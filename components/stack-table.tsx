@@ -9,7 +9,7 @@ function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
   return touchTargetCanScroll(target, deltaY);
 }
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
-import { PLATE_SLIDE_MS } from "@/lib/info-plate";
+import { applyTraySlideMs, traySlideMs } from "@/lib/edit-speeds";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { downloadComboScrollTop, downloadTrayFloor } from "@/lib/page-floor";
 import { syncPageFloor } from "@/components/page-floor";
@@ -228,6 +228,9 @@ export function StackTable({
   const [loweringId, setLoweringId] = useState<string | null>(null);
   /** The Download panel is mounted: sliding up, docked, or sliding down. */
   const [exportOpen, setExportOpen] = useState(false);
+  useLayoutEffect(() => {
+    applyTraySlideMs(exportPanel.current, traySlideMs(prefersReducedMotion()));
+  }, [editSpeeds.traySlideMs, exportOpen]);
   /** The panel has slid up and sits on the nameplate. */
   const [exportDocked, setExportDocked] = useState(false);
   /** The notch crescent. Stays off while the panel is sliding, then fades in. */
@@ -1144,7 +1147,7 @@ export function StackTable({
       if (event.target === panel && event.propertyName === "transform") finish();
     };
     panel?.addEventListener("transitionend", onEnd);
-    const net = window.setTimeout(finish, PLATE_SLIDE_MS + 600);
+    const net = window.setTimeout(finish, traySlideMs(prefersReducedMotion()) + 600);
   }
 
   /** The nameplate's push, in px. The head's own `--push` drives the lettering, the top section and the stretch. */
@@ -1179,7 +1182,7 @@ export function StackTable({
   }
 
   function alignStack(opening: boolean, attempt = 0) {
-    const ms = prefersReducedMotion() ? 0 : PLATE_SLIDE_MS;
+    const ms = traySlideMs(prefersReducedMotion());
     if (!opening) {
       syncPageFloor(0, 0);
       scrollPageTo(savedScroll.current, ms);

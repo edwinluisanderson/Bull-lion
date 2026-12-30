@@ -41,6 +41,9 @@ import {
   EDIT_SPEED_MAX_MS,
   EDIT_SPEED_MIN_MS,
   EDIT_SPEED_STEP_MS,
+  TRAY_SLIDE_MAX_MS,
+  TRAY_SLIDE_MIN_MS,
+  TRAY_SLIDE_STEP_MS,
   clientEditSpeeds,
   resetEditSpeeds,
   setEditSpeeds,
@@ -532,6 +535,24 @@ export function ReelTuneDock({
                 aria-valuenow={speeds.glowFadeMs}
                 aria-label="Pack-Ice glow fade speed"
                 onChange={(event) => onSpeeds?.({ glowFadeMs: Number(event.target.value) })}
+              />
+              <label className="reel-tune-speed-row" htmlFor="edit-speed-tray">
+                <span>Tray slide speed</span>
+                <strong>{speeds.traySlideMs} ms</strong>
+              </label>
+              <input
+                id="edit-speed-tray"
+                className="reel-tune-speed-slider"
+                type="range"
+                min={TRAY_SLIDE_MIN_MS}
+                max={TRAY_SLIDE_MAX_MS}
+                step={TRAY_SLIDE_STEP_MS}
+                value={speeds.traySlideMs}
+                aria-valuemin={TRAY_SLIDE_MIN_MS}
+                aria-valuemax={TRAY_SLIDE_MAX_MS}
+                aria-valuenow={speeds.traySlideMs}
+                aria-label="Tray slide speed"
+                onChange={(event) => onSpeeds?.({ traySlideMs: Number(event.target.value) })}
               />
               <button
                 type="button"

@@ -9,6 +9,7 @@ import { BullLionLids } from "@/components/bull-lion-lids";
 import { CoinFace } from "@/components/coin-face";
 import { hydrateMachineWake, useShutterPhase } from "@/lib/machine-wake";
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
+import { applyTraySlideMs, traySlideMs } from "@/lib/edit-speeds";
 import { GEAR_SLIDE_MS, PLATE_SLIDE_MS } from "@/lib/info-plate";
 import { logoScrollTop } from "@/lib/page-floor";
 import { pausePageScroll, resumePageScroll } from "@/lib/page-scroll-lock";
@@ -52,7 +53,9 @@ function afterGearSlide(gear: HTMLElement | null, done: () => void) {
 }
 
 function afterPlateSlide(plate: HTMLElement | null, done: () => void) {
-  afterTransform(plate, PLATE_SLIDE_MS, done);
+  const ms = traySlideMs(prefersReducedMotion());
+  applyTraySlideMs(plate, ms);
+  afterTransform(plate, ms || PLATE_SLIDE_MS, done);
 }
 
 /** The Info coin is back in its rest pose after the unstow slide. */
@@ -330,7 +333,7 @@ export function HeaderNameplate() {
         }
         void settingsRef.current.getBoundingClientRect();
         setSettingsDocked(true);
-        scrollLogo(PLATE_SLIDE_MS);
+        scrollLogo(traySlideMs());
         afterPlateSlide(settingsRef.current, () => {
           if (settingsGenRef.current !== gen || !settingsOpenRef.current) return;
           setSettingsSettled(true);
@@ -349,7 +352,7 @@ export function HeaderNameplate() {
     settingsOpenRef.current = false;
     setSettingsSettled(false);
     setInfoStowed(false);
-    scrollPageTo(savedScroll.current, reduce ? 0 : PLATE_SLIDE_MS);
+    scrollPageTo(savedScroll.current, traySlideMs(reduce));
     if (reduce) {
       setSettingsDocked(false);
       setSettingsOpen(false);
@@ -432,7 +435,7 @@ export function HeaderNameplate() {
     if (settingsOpenRef.current) closeSettingsTray();
     infoBusy.current = true;
     const reduce = prefersReducedMotion();
-    const ms = reduce ? 0 : PLATE_SLIDE_MS;
+    const ms = traySlideMs(reduce);
     if (!openRef.current) {
       openRef.current = true;
       infoRaiseGen.current += 1;
@@ -597,6 +600,9 @@ export function HeaderNameplate() {
               </span>
             </button>
             {infoOpen ? <AssayPanel id={infoId} docked={plateDocked} glow={infoGlow} plateRef={plateRef} /> : null}
+            {settingsOpen ? (
+              <SettingsTray id={settingsId} docked={settingsDocked} settled={settingsSettled} plateRef={settingsRef} onClose={closeSettingsTray} />
+            ) : null}
           </div>
           <div className="A-plaque" style={{ width: PLAQUE_W, height: PLAQUE_H }}>
             <span className="pack-ice-spill is-info" aria-hidden="true" />
@@ -606,9 +612,6 @@ export function HeaderNameplate() {
             <div className="A-row">
               <span className="hp-tag">{HEADER_TAGLINE}</span>
             </div>
-            {settingsOpen ? (
-              <SettingsTray id={settingsId} docked={settingsDocked} settled={settingsSettled} plateRef={settingsRef} onClose={closeSettingsTray} />
-            ) : null}
           </div>
         </div>
         <span className="rivet" data-corner="tl" />

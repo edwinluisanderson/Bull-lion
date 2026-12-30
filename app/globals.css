@@ -4336,6 +4336,15 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   z-index: 8;
 }
 
+.hp-crest.is-settings-open .hp-settings {
+  z-index: 8;
+}
+
+/* The logo coin stays above the Settings tray, the same way it stayed above the raised stage. */
+.hp-crest.is-settings-open .hp-logo-coin {
+  z-index: 9;
+}
+
 /* The gear coin sinks a hair, then slides straight down behind the plate (z 6 under the plate's 7), and
    comes back the same way. It is disabled for the whole trip. */
 .hp-crest .hp-coin.hp-settings {
@@ -4396,6 +4405,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 
 /* The plate is cast over the nameplate's corner screws, so they hide while it is open. */
 .hp-crest.is-info-open .hp-fit > .rivet {
+  visibility: hidden;
+}
+
+.hp-crest.is-settings-open .hp-fit > .rivet {
   visibility: hidden;
 }
 
@@ -8518,12 +8531,6 @@ html[data-shutter-awake="1"] .hp-logo-lids {
   transform: scale(var(--settings-unscale, 1)) translateY(0);
   transition: transform var(--settings-slide-ms, 350ms) ease-out;
   touch-action: none;
-}
-html[data-settings-open="1"] .A-plaque {
-  z-index: 6;
-}
-html[data-settings-open="1"] .A-stage {
-  z-index: 8;
 }
 .settings-tray-cast {
   z-index: 1;
