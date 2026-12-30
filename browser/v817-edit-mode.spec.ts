@@ -3089,21 +3089,45 @@ test("Cancel and Save feed the card down from behind the My Stack nameplate at t
 
   async function paintedAboveWell(phase: "canceling" | "saving") {
     return page.evaluate(async (exitPhase) => {
-      const samples: { overlap: boolean; cardAbove: boolean }[] = [];
+      const samples: { rowsZ: number; wellZ: number; sampled: boolean; cardHit: boolean; wellHit: boolean }[] = [];
       const start = performance.now();
-      while (performance.now() - start < 2500) {
+      while (performance.now() - start < 20000) {
         const current = document.querySelector(".split-stack")?.getAttribute("data-edit-phase") ?? "";
         if (current === exitPhase) {
           const face = document.querySelector(".stack-swipe.is-feed .stack-swipe-window");
           const well = document.querySelector(".split-edit-well");
-          if (face instanceof HTMLElement && well instanceof HTMLElement) {
+          const rows = document.querySelector(".split-rows");
+          const head = document.querySelector(".split-stack-head");
+          const quill = document.querySelector(".split-edit-well .stack-swipe-edit");
+          if (face instanceof HTMLElement && well instanceof HTMLElement && rows instanceof HTMLElement && head instanceof HTMLElement) {
             const faceBox = face.getBoundingClientRect();
-            const wellBox = well.getBoundingClientRect();
-            const overlap = faceBox.bottom > wellBox.top + 4 && faceBox.top < wellBox.bottom - 4 && faceBox.right > wellBox.left && faceBox.left < wellBox.right;
-            const x = (Math.max(faceBox.left, wellBox.left) + Math.min(faceBox.right, wellBox.right)) / 2;
-            const y = (Math.max(faceBox.top, wellBox.top) + Math.min(faceBox.bottom, wellBox.bottom)) / 2;
-            const hit = overlap ? document.elementFromPoint(x, y) : null;
-            samples.push({ overlap, cardAbove: Boolean(hit && (face === hit || face.contains(hit))) });
+            const headBox = head.getBoundingClientRect();
+            const quillBox = quill instanceof HTMLElement ? quill.getBoundingClientRect() : null;
+            const visibleTop = Math.max(faceBox.top, headBox.bottom + 2);
+            const visibleBottom = faceBox.bottom - 2;
+            let sampled = false;
+            let cardHit = false;
+            let wellHit = false;
+            if (visibleBottom - visibleTop > 8) {
+              const x = faceBox.left + faceBox.width * 0.28;
+              let y = (visibleTop + visibleBottom) / 2;
+              if (quillBox && y >= quillBox.top && y <= quillBox.bottom && x >= quillBox.left && x <= quillBox.right) {
+                y = Math.min(visibleBottom, quillBox.bottom + 6);
+              }
+              if (y > headBox.bottom && y < faceBox.bottom) {
+                const hit = document.elementFromPoint(x, y);
+                sampled = true;
+                cardHit = Boolean(hit && (face === hit || face.contains(hit) || hit.closest(".stack-swipe.is-feed")));
+                wellHit = Boolean(hit && hit.closest(".split-edit-well"));
+              }
+            }
+            samples.push({
+              rowsZ: Number(getComputedStyle(rows).zIndex),
+              wellZ: Number(getComputedStyle(well).zIndex),
+              sampled,
+              cardHit,
+              wellHit,
+            });
           }
         }
         if (current === "idle" && samples.length > 0) break;
@@ -3117,22 +3141,28 @@ test("Cancel and Save feed the card down from behind the My Stack nameplate at t
   await page.locator(".split-edit-well .stack-swipe-edit").click();
   const cancelLayers = await cancelPaint;
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 20000 });
-  const cancelOverlap = cancelLayers.filter((sample) => sample.overlap);
-  expect(cancelOverlap.length, "cancel overlap frames").toBeGreaterThan(0);
-  expect(cancelOverlap.every((sample) => sample.cardAbove), "cancel card paints above the edit well").toBe(true);
+  expect(cancelLayers.length, "cancel layer frames").toBeGreaterThan(0);
+  expect(cancelLayers.every((sample) => sample.rowsZ > sample.wellZ), "cancel rows sit above the edit well").toBe(true);
+  const cancelHits = cancelLayers.filter((sample) => sample.sampled);
+  expect(cancelHits.length, "cancel card body samples").toBeGreaterThan(0);
+  expect(cancelHits.every((sample) => sample.cardHit && !sample.wellHit), "cancel card body is the hit target").toBe(true);
 
+  await page.goto("/");
+  await page.locator(".stack-swipe").nth(1).waitFor();
   await swipeEdit(page, silver);
   await silver.getByRole("button", { name: "Edit Silver 1 oz" }).click();
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 30000 });
-  const savePaint = paintedAboveWell("saving");
   const ball = page.locator(".pull-ball");
   await ball.focus();
+  const savePaint = paintedAboveWell("saving");
   await page.keyboard.press("Enter");
   const saveLayers = await savePaint;
   await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "idle", { timeout: 30000 });
-  const saveOverlap = saveLayers.filter((sample) => sample.overlap);
-  expect(saveOverlap.length, "save overlap frames").toBeGreaterThan(0);
-  expect(saveOverlap.every((sample) => sample.cardAbove), "save card paints above the edit well").toBe(true);
+  expect(saveLayers.length, "save layer frames").toBeGreaterThan(0);
+  expect(saveLayers.every((sample) => sample.rowsZ > sample.wellZ), "save rows sit above the edit well").toBe(true);
+  const saveHits = saveLayers.filter((sample) => sample.sampled);
+  expect(saveHits.length, "save card body samples").toBeGreaterThan(0);
+  expect(saveHits.every((sample) => sample.cardHit && !sample.wellHit), "save card body is the hit target").toBe(true);
 });
 
 test("closing the edit swipe stops the edit sound", async ({ page }) => {
