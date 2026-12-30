@@ -237,8 +237,9 @@ export function SettingsTray({
       let glowX = cx;
       let glowY = plaqueTop;
       let glowR = 26;
-      if (plaqueRect) {
-        scale = plaqueRect.width / 326;
+      if (plaqueRect && plaque instanceof HTMLElement) {
+        const layoutWidth = plaque.offsetWidth || 326;
+        scale = plaqueRect.width / layoutWidth;
         plaqueLeft = 0;
         plaqueTop = PLATE_HEADROOM * scale;
         top = -plaqueTop;
@@ -257,6 +258,21 @@ export function SettingsTray({
       const visible = window.visualViewport?.height ?? window.innerHeight;
       const trayScreenTop = plaqueRect ? plaqueRect.top - plaqueTop : top;
       const height = Math.max(320, Math.min(visible, window.innerHeight) - trayScreenTop - 4);
+      const tray = plateRef.current;
+      const nextUnscale = scale > 0 ? 1 / scale : 1;
+      if (tray?.classList.contains("is-docked")) {
+        const currentUnscale = Number(tray.style.getPropertyValue("--settings-unscale") || "1");
+        const transform = getComputedStyle(tray).transform;
+        const slideY = transform && transform !== "none" ? new DOMMatrix(transform).m42 : 0;
+        if (Math.abs(currentUnscale - nextUnscale) > 0.0001 && Math.abs(slideY) < 1) {
+          tray.style.transition = "none";
+          tray.style.setProperty("--settings-unscale", String(nextUnscale));
+          void tray.getBoundingClientRect();
+          window.requestAnimationFrame(() => {
+            if (plateRef.current) plateRef.current.style.transition = "";
+          });
+        }
+      }
       setBox({ w: width, h: height, cx, top, left: trayLeft, plaqueLeft, plaqueTop, scale, glowX, glowY, glowR });
     };
     measure();

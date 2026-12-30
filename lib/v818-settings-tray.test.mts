@@ -35,9 +35,9 @@ const tune = readFileSync(new URL("../components/reel-tune-panel.tsx", import.me
 
 test("v8.18 preview badge uses round 23", () => {
   assert.equal(APP_VERSION, "v8.18");
-  assert.equal(PREVIEW_ROUND, 24);
-  assert.equal(APP_PREVIEW_VERSION, "v8.18-24");
-  assert.equal(appVersionBadge("preview"), "v8.18-24");
+  assert.equal(PREVIEW_ROUND, 25);
+  assert.equal(APP_PREVIEW_VERSION, "v8.18-25");
+  assert.equal(appVersionBadge("preview"), "v8.18-25");
   assert.equal(appVersionBadge("production"), "v8.18");
   assert.equal(appVersionBadge(""), "v8.18");
 });

@@ -55,6 +55,34 @@ function afterPlateSlide(plate: HTMLElement | null, done: () => void) {
   afterTransform(plate, PLATE_SLIDE_MS, done);
 }
 
+/** The Info coin is back in its rest pose after the unstow slide. */
+function infoCoinUnstowed(el: HTMLElement | null) {
+  if (!el || el.hasAttribute("data-stowed")) return false;
+  const transform = getComputedStyle(el).transform;
+  if (!transform || transform === "none") return true;
+  const matrix = new DOMMatrix(transform);
+  return Math.abs(matrix.m42) < 1 && Math.abs(matrix.a - 1) < 0.02;
+}
+
+/** Wait for the Info coin's unstow transform, ignoring the earlier stow transition. */
+function afterInfoUnstow(el: HTMLElement | null, done: () => void) {
+  let finished = false;
+  const started = performance.now();
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    el?.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(net);
+    const remain = Math.max(0, GEAR_SLIDE_MS - (performance.now() - started));
+    window.setTimeout(done, remain);
+  };
+  const onEnd = (event: TransitionEvent) => {
+    if (event.target === el && event.propertyName === "transform" && infoCoinUnstowed(el)) finish();
+  };
+  el?.addEventListener("transitionend", onEnd);
+  const net = window.setTimeout(finish, GEAR_SLIDE_MS + 600);
+}
+
 /** Two frames so the plate can paint off-screen before the docked class starts the slide. */
 function afterPaint(run: () => void) {
   window.requestAnimationFrame(() => window.requestAnimationFrame(run));
@@ -329,7 +357,7 @@ export function HeaderNameplate() {
       return;
     }
     window.clearTimeout(settingsCloseTimer.current);
-    afterTransform(infoRef.current, GEAR_SLIDE_MS, () => {
+    afterInfoUnstow(infoRef.current, () => {
       if (settingsGenRef.current !== closeGen || settingsOpenRef.current) return;
       setSettingsDocked(false);
       afterPlateSlide(settingsRef.current, () => {
