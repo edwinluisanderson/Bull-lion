@@ -1460,7 +1460,16 @@ export function StackTable({
       if (!line || line.id === session.id) continue;
       const shift = restingTranslate(index, session.from, session.hole, session.slots);
       const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
-      if (node instanceof HTMLElement) node.style.setProperty("--slot-shift", `${shift}px`);
+      if (node instanceof HTMLElement) {
+        node.style.setProperty("--slot-shift", `${shift}px`);
+        if (editClimbOwned.current) {
+          const win = node.querySelector(".stack-swipe-window");
+          if (win instanceof HTMLElement) {
+            win.style.transition = "none";
+            win.style.transform = `translateY(${shift}px)`;
+          }
+        }
+      }
     }
     paintVacatedWell(session);
   }
@@ -1495,7 +1504,9 @@ export function StackTable({
     const top = clampLiftTop(rawTop, height, session.slots);
     const dragY = top - (session.slots[session.from]?.top ?? 0);
     const dragX = reorderDrift(clientX - session.anchorX);
-    const hole = holeFromLift(top, height, session.slots);
+    let hole = holeFromLift(top, height, session.slots);
+    const slot0 = session.slots[0]?.top ?? top;
+    if (editClimbOwned.current && hole === 0 && top > slot0 + 2) hole = Math.max(1, session.hole);
     const holeChanged = hole !== session.hole;
     session.hole = hole;
     session.dragY = dragY;
@@ -1527,6 +1538,11 @@ export function StackTable({
       const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"]`);
       if (node instanceof HTMLElement) {
         node.style.setProperty("--slot-shift", "0px");
+        const win = node.querySelector(".stack-swipe-window");
+        if (win instanceof HTMLElement && line.id !== id) {
+          win.style.transition = "";
+          win.style.transform = "";
+        }
         node.classList.remove("is-hole", "qz-on", "qz-rest");
         node.classList.add("qz-lit");
       }
@@ -1572,6 +1588,14 @@ export function StackTable({
       if (liveWindow instanceof HTMLElement) {
         liveWindow.style.transition = "none";
         liveWindow.style.transform = "";
+      }
+      for (const line of linesRef.current) {
+        if (latest && line.id === latest.id) continue;
+        const node = document.querySelector(`[data-swipe-id="${CSS.escape(line.id)}"] .stack-swipe-window`);
+        if (node instanceof HTMLElement && node.style.transform) {
+          node.style.transition = "";
+          node.style.transform = "";
+        }
       }
       reorderRef.current = null;
       reorderPin.current?.();
@@ -1635,7 +1659,7 @@ export function StackTable({
       live.slots = measureReorderSlots(linesRef.current);
       const startTop = live.slots[from]?.top ?? 0;
       const endTop = live.slots[0]?.top ?? startTop;
-      const t = duration <= 0 ? 1 : Math.min(1, (now - started) / duration);
+      const t = duration <= 0 ? 1 : Math.min(1, Math.max(0, (now - started) / duration));
       const desiredTop = startTop + (endTop - startTop) * t;
       onReorderMove(id, anchorY + (desiredTop - startTop), anchorX);
       document.documentElement.dataset.editClimbPath = "reorder";
