@@ -30,7 +30,7 @@ const sound = readFileSync(new URL("../lib/furnace-sound.ts", import.meta.url), 
 
 test("v8.19 furnace geometry matches Pass 11 mockup scale", () => {
   assert.equal(APP_VERSION, "v8.19");
-  assert.equal(PREVIEW_ROUND, 2);
+  assert.equal(PREVIEW_ROUND, 3);
   assert.equal(GRATE_SLOT_COUNT, 11);
   assert.equal(GRATE_SLOT_W, 61);
   assert.equal(GRATE_BAR_W, 28);

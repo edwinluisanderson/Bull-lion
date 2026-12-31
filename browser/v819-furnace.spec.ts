@@ -69,14 +69,18 @@ test("Edit melt-down, Save, and Cancel re-forge without requiring a blank card",
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 12 });
   await page.mouse.up();
   await expect(page.locator(".split-stack .stack-swipe")).toHaveCount(1, { timeout: 8000 });
-  await page.locator(".stack-swipe").first().dispatchEvent("pointerdown");
   const card = page.locator(".stack-swipe").first();
-  await card.hover();
+  await card.scrollIntoViewIfNeeded();
+  const cardBox = await card.boundingBox();
+  if (!cardBox) throw new Error("missing stack card");
+  const startX = cardBox.x + cardBox.width * 0.72;
+  const startY = cardBox.y + cardBox.height / 2;
+  await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.waitForTimeout(700);
+  await page.mouse.move(startX - 96, startY, { steps: 6 });
   await page.mouse.up();
-  const edit = page.getByRole("button", { name: /edit/i }).first();
-  if (await edit.count()) {
-    await edit.click({ force: true }).catch(() => undefined);
-  }
+  const edit = card.getByRole("button", { name: /edit/i });
+  await expect(edit).toBeVisible();
+  await edit.click();
+  await expect(page.locator(".split-stack")).toHaveAttribute("data-edit-phase", "editing", { timeout: 20000 });
 });

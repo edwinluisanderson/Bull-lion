@@ -66,6 +66,8 @@ export function FurnaceGrate({ children }: { children: ReactNode }) {
         </div>
       ) : null}
       <div className="furnace-trough">{children}</div>
+      {/* Same raw img as the other cabinet art, so the grate stays pixel-aligned. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="furnace-grate-iron" src="/furnace/unified-grate.png" alt="" draggable={false} />
       <div className="furnace-slots" aria-hidden="true">
         {Array.from({ length: GRATE_SLOT_COUNT }, (_, index) => (

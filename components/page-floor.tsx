@@ -51,7 +51,6 @@ export function syncPageFloor(push = pendingPush, trayFloor = pendingTrayFloor):
       ? slideInflation(panel.getBoundingClientRect().bottom + root.scrollTop, layoutBottom(panel))
       : 0;
   const headTop = head.getBoundingClientRect().top + root.scrollTop;
-  const settingsTop = settings.getBoundingClientRect().top + root.scrollTop;
   const settingsBottom = settings.getBoundingClientRect().bottom + root.scrollTop;
   const scrap = document.querySelector(".scrap-dock");
   const scrapBottom =
@@ -78,11 +77,21 @@ export function syncPageFloor(push = pendingPush, trayFloor = pendingTrayFloor):
   // Short stacks rest on My Stack's top. Size that tail to the tallest viewport so
   // the plate can still reach the top stop after the address bar collapses.
   const gapView = pendingTrayFloor <= 0 && floor <= stackTop + 1 ? Math.max(view, reachView) : view;
-  const extra = floorGap(root.scrollHeight - inflation, floor, gapView);
+  // A docked Download tray is absolutely positioned and can stick out past
+  // My Stack. That overflow is already in scrollHeight, so counting it again
+  // would leave the spacer too short for the centering scroll.
+  const trayLayoutBottom = panel instanceof HTMLElement ? layoutBottom(panel) : 0;
+  const trayOverflow = Math.max(0, trayLayoutBottom - contentBottom);
+  const extra = floorGap(root.scrollHeight - inflation - trayOverflow, floor, gapView);
   if (extra >= 0) spacer.style.height = `${extra}px`;
   else spacer.style.marginBottom = `${extra}px`;
   stackSnap.style.top = `${-pendingPush}px`;
-  floorSnap.style.top = `${floor - settingsTop}px`;
+  // The floor mark is absolutely positioned. Its containing block is the
+  // nearest positioned ancestor, which is no longer the removed scrap plate.
+  const floorParent = floorSnap.offsetParent;
+  const floorParentTop =
+    floorParent instanceof HTMLElement ? floorParent.getBoundingClientRect().top + root.scrollTop : 0;
+  floorSnap.style.top = `${floor - floorParentTop}px`;
 }
 
 export function PageFloor() {

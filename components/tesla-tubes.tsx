@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import type { ReelSpinFrame } from "@/lib/gauge-spin";
-import { SPHERE_CLEAR, SPHERE_R, dynoLevel, dynoReach } from "@/lib/furnace";
+import { SPHERE_CLEAR, dynoLevel, dynoReach } from "@/lib/furnace";
 
 const LABELS = ["Metal", "Weight", "Stack"] as const;
 
@@ -31,6 +31,10 @@ function TubeCanvas({
     const draw = (now: number) => {
       if (!alive) return;
       const rect = canvas.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.width < 1) {
+        frame = 0;
+        return;
+      }
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(1, Math.round(rect.width * dpr));
       const h = Math.max(1, Math.round(rect.height * dpr));
@@ -129,9 +133,18 @@ function TubeCanvas({
       drawCap(ctx, W - cap * 0.55, H, false);
       frame = window.requestAnimationFrame(draw);
     };
+    const kick = () => {
+      if (!alive || frame) return;
+      frame = window.requestAnimationFrame(draw);
+    };
     frame = window.requestAnimationFrame(draw);
+    const observer = new IntersectionObserver(kick);
+    observer.observe(canvas);
+    window.addEventListener("scroll", kick, { passive: true });
     return () => {
       alive = false;
+      observer.disconnect();
+      window.removeEventListener("scroll", kick);
       window.cancelAnimationFrame(frame);
     };
   }, []);

@@ -1422,6 +1422,10 @@ export function StackTable({
           if (downloadOpen.current) setDownloadGlow(true);
           settlePush(true);
           syncPageFloor(headRef.current ? pushMax(headRef.current.offsetHeight) : 0);
+          // The sliding tray inflates scroll height, then that extra vanishes
+          // when it docks. Recenter from the docked box so the floor can hold
+          // the nameplate-and-tray combo on screen.
+          alignStack(true);
           downloadBusy.current = false;
         });
       }),
@@ -1733,9 +1737,10 @@ export function StackTable({
     const anchorY = session.anchorY;
     const anchorX = 0;
     session.anchorX = anchorX;
-    const started = performance.now();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = reduced ? 0 : Math.max(0, climbMs);
+    // Begin a frame into the climb so the shut swipe and the lifted card paint together.
+    const started = performance.now() - (reduced ? 0 : 32);
     const tick = (now: number) => {
       const live = reorderRef.current;
       if (!live || live.id !== id) {
@@ -1757,7 +1762,8 @@ export function StackTable({
       onReorderEnd(id);
       editClimbOwned.current = false;
     };
-    editClimbFrame.current = window.requestAnimationFrame(tick);
+    // Apply that opening step in the Edit click, after the swipe has snapped shut.
+    tick(performance.now());
   }
 
   const shown: StackFace[] = shift ? (shift[shiftStep] ?? shift[0] ?? []) : lines;
