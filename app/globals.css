@@ -9941,18 +9941,31 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 
 .furnace-fire {
   position: absolute;
-  z-index: 2;
+  z-index: 5;
   left: 0;
   right: 0;
   top: 48%;
   height: 42%;
   pointer-events: none;
+  background: none;
+  opacity: 1;
+}
+
+.furnace-fire::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 55%;
+  pointer-events: none;
   background: linear-gradient(180deg, #57200c 0%, #a64012 46%, #ff8a22 78%, #3a1008 100%);
   opacity: 0.28;
 }
 
-.furnace-grate.is-roaring .furnace-fire {
-  opacity: 1;
+.furnace-grate.is-roaring .furnace-fire::before {
+  opacity: 0.45;
 }
 
 .furnace-flame {
@@ -9964,36 +9977,47 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   background: transparent;
 }
 
+.furnace-flame {
+  z-index: 5;
+}
+
 .furnace-flame-film {
   position: absolute;
-  left: 50%;
-  bottom: 22%;
-  width: 160%;
-  height: 110%;
-  transform: translateX(-50%);
-  object-fit: contain;
+  left: 0;
+  bottom: 55%;
+  width: 100%;
+  height: 118%;
+  object-fit: cover;
   object-position: center bottom;
   pointer-events: none;
   z-index: 1;
+  filter: brightness(1.35) saturate(1.25);
 }
 
 .furnace-flame-film.is-pilot {
-  width: 10px;
-  height: 18px;
-  bottom: 52%;
-  opacity: 1;
-  filter: saturate(1.8) brightness(1.25) drop-shadow(0 0 2px #164aab);
+  left: 50%;
+  width: 16px;
+  height: 24px;
+  max-width: none;
+  bottom: 55%;
+  transform: translateX(-50%);
+  object-fit: cover;
+  object-position: center top;
+  object-view-box: inset(6% 8% 52% 8%);
+  opacity: 0.96;
+  filter: brightness(1.6) saturate(1.6) drop-shadow(0 0 3px #3d7bff);
 }
 
 .furnace-ember {
   position: absolute;
   left: 46%;
-  bottom: 30%;
-  width: 2px;
-  height: 2px;
+  bottom: 36%;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
-  background: #ffd27a;
-  opacity: 0.8;
+  background: #fff1c0;
+  opacity: 1;
+  box-shadow: 0 0 3px #ffd27a;
   animation: furnace-ember 1.4s linear infinite;
   animation-delay: var(--ember-delay, 0s);
 }
@@ -10085,11 +10109,12 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   justify-content: center;
   gap: 1px;
   padding: 1px 6px;
-  color: #f0c477;
+  color: #ffe0a0;
   font-family: var(--font-display), Palatino, serif;
-  font-size: 11px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.03em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
   background:
     linear-gradient(180deg, rgba(255, 214, 140, 0.16), transparent 42%, rgba(0, 0, 0, 0.35)),
     linear-gradient(180deg, #21170e, #49321c 52%, #21170e);
@@ -10119,7 +10144,7 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 
 .forge-card.is-docked,
 .forge-card.is-feeding {
-  transform: translateY(46%);
+  transform: translateY(280%);
   opacity: 1;
 }
 
@@ -10222,18 +10247,20 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 }
 
 @keyframes forge-card-feed {
-  from { transform: translateY(-78%); opacity: 1; }
-  to { transform: translateY(46%); opacity: 1; }
+  0% { transform: translateY(-78%); opacity: 1; }
+  34% { transform: translateY(46%); opacity: 1; }
+  68% { transform: translateY(280%); opacity: 1; }
+  100% { transform: translateY(280%); opacity: 1; }
 }
 
 @keyframes forge-card-melt {
-  from { transform: translateY(46%); opacity: 1; }
+  from { transform: translateY(280%); opacity: 1; }
   to { transform: translateY(-78%); opacity: 1; }
 }
 
 @keyframes furnace-ember {
-  from { transform: translateY(0); opacity: 0.85; }
-  to { transform: translateY(-16px); opacity: 0; }
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(-24px); opacity: 0; }
 }
 
 @media (max-width: 340px) {

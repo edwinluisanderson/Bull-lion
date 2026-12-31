@@ -740,11 +740,15 @@ export function StackTable({
   function releaseQueue(id?: string) {
     if (id && paidRef.current !== id) return;
     if (!phaseRef.current.cascading && paidRef.current == null) return;
+    const forgePhase = typeof document === "undefined" ? "" : document.documentElement.dataset.forgePhase;
+    const landed = paidRef.current;
+    if (landed) snapFresh.current.add(landed);
     paidRef.current = null;
     payingRef.current = null;
     loweringRef.current = null;
     setPayingId(null);
     setLoweringId(null);
+    if (forgePhase === "docking" || forgePhase === "rolling" || forgePhase === "docked" || forgePhase === "feeding") restForge();
     phaseRef.current = { ...phaseRef.current, cascading: false };
     const result = finishPullCascade(phaseRef.current);
     phaseRef.current = result.phase;
@@ -801,11 +805,8 @@ export function StackTable({
       window.setTimeout(() => {
         if (paidRef.current !== incoming.id) return;
         publishForge({ phase: "feeding", ms: Math.round(lowerMs * 0.32), reverse: false, card });
-        boardRef.current?.classList.remove("is-forging");
         window.setTimeout(() => {
-          if (loweringRef.current !== incoming.id) return;
-          loweringRef.current = null;
-          setLoweringId(null);
+          if (paidRef.current !== incoming.id) return;
           restForge();
         }, Math.round(lowerMs * 0.32));
         window.setTimeout(() => {
@@ -1776,7 +1777,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase) && !(feed.fromIndex === 0 && feed.phase === "dock")) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving is-forging" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase) && !(feed.fromIndex === 0 && feed.phase === "dock")) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
@@ -1859,11 +1860,12 @@ export function StackTable({
       <ul className="split-rows">{shown.map((line, index) => {
           const blank = line == null;
           const dropping = false;
+          const arriving = line != null && loweringId === line.id;
           const melt = blank ? null : rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty, linePurityFactor(line));
           const money = blank || !line ? null : cardMoneyRow(line.qty, melt);
           const meltFace = blank || !line || !money ? null : faceFor(line.id, money.text);
           const boardInstant = line
-            ? dropping
+            ? dropping || arriving
               ? true
               : snapFresh.current.has(line.id)
                 ? true

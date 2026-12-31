@@ -100,6 +100,23 @@ test("a roar plays roar.webm in all 11 slots and lock returns the pilots", async
   }
 });
 
+test("back-to-back pulls return the forge to rest and clear the drum", async ({ page }) => {
+  await page.goto("/");
+  for (let pull = 0; pull < 3; pull += 1) {
+    const ball = page.locator(".pull-ball");
+    await ball.scrollIntoViewIfNeeded();
+    const box = await ball.boundingBox();
+    if (!box) throw new Error("missing pull ball");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 12 });
+    await page.mouse.up();
+    await expect(page.locator(".split-stack .stack-swipe")).toHaveCount(pull + 1, { timeout: 10000 });
+    await expect(page.locator("html")).toHaveAttribute("data-forge-phase", "idle", { timeout: 8000 });
+    await expect(page.locator("[data-forge-card]")).toHaveCount(0);
+  }
+});
+
 test("Edit melt-down, Save, and Cancel re-forge without requiring a blank card", async ({ page }) => {
   await page.goto("/");
   const ball = page.locator(".pull-ball");
