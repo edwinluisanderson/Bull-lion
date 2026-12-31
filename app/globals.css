@@ -9796,3 +9796,353 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
     transition: none;
   }
 }
+
+/* ==== v8.19 furnace grate, forge roller, Tesla dyno tubes, standby Upload coin ==== */
+.stack-plate {
+  margin-top: -2px;
+}
+
+.cabinet {
+  padding-bottom: 0;
+}
+
+.cabinet {
+  padding-bottom: 0;
+  overflow: visible;
+}
+
+.tesla-tubes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: calc(100% - 1.5rem);
+  margin: 6px auto 4px;
+  min-height: 28px;
+}
+
+.tesla-tube {
+  position: relative;
+  height: 28px;
+}
+
+.tesla-tube canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.furnace-grate {
+  --grate-slot: 20.333px;
+  --grate-bar: 9.333px;
+  --grate-border: 7.333px;
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 4px auto 0;
+  aspect-ratio: 995 / 382;
+  overflow: visible;
+}
+
+.furnace-grate-iron {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.furnace-trough {
+  position: absolute;
+  z-index: 7;
+  left: 0;
+  right: 0;
+  top: 4%;
+  height: 48%;
+}
+
+.furnace-trough .desc-board {
+  width: calc(100% - 8px);
+  margin: 0 auto;
+}
+
+.furnace-trough .desc-board-plate {
+  padding: 18px 12px 12px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.furnace-trough .desc-board-trough {
+  min-height: 32px;
+}
+
+.furnace-trough .desc-board-plate > .rivet {
+  display: none;
+}
+
+.furnace-fire {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 54.4%;
+  bottom: 7.3%;
+  pointer-events: none;
+}
+
+.furnace-flame {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5.93%;
+  overflow: hidden;
+  background: #070504;
+}
+
+.furnace-flame[data-grate-slot="1"] { left: 5.63%; }
+.furnace-flame[data-grate-slot="2"] { left: 13.77%; }
+.furnace-flame[data-grate-slot="3"] { left: 22.11%; }
+.furnace-flame[data-grate-slot="4"] { left: 30.35%; }
+.furnace-flame[data-grate-slot="5"] { left: 38.69%; }
+.furnace-flame[data-grate-slot="6"] { left: 47.04%; }
+.furnace-flame[data-grate-slot="7"] { left: 55.28%; }
+.furnace-flame[data-grate-slot="8"] { left: 63.52%; }
+.furnace-flame[data-grate-slot="9"] { left: 71.86%; }
+.furnace-flame[data-grate-slot="10"] { left: 80.10%; }
+.furnace-flame[data-grate-slot="11"] { left: 88.34%; }
+
+.furnace-flame.is-pilot-slot::before,
+.furnace-grate.is-roaring .furnace-flame::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 28%;
+  width: 46%;
+  height: 42%;
+  transform: translateX(-50%);
+  border-radius: 50% 50% 40% 40%;
+  background: radial-gradient(circle at 50% 70%, #e8f7ff 0%, #6ebbe8 42%, #1d5f9a 74%, transparent 100%);
+  filter: blur(0.3px);
+  animation: pilot-flicker 1.4s ease-in-out infinite;
+  z-index: 1;
+}
+
+.furnace-grate.is-roaring .furnace-flame::before {
+  width: 92%;
+  height: 96%;
+  bottom: 2%;
+  background:
+    radial-gradient(circle at 50% 80%, #fff1b0 0%, #ffb13a 28%, #ff6a12 58%, #8a2208 82%, transparent 100%);
+  animation: furnace-roar 0.28s ease-in-out infinite;
+}
+
+.furnace-slots {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+
+.forge-roller {
+  position: absolute;
+  z-index: 3;
+  left: 4.8%;
+  right: 4.8%;
+  top: 68%;
+  height: 78%;
+  pointer-events: none;
+  opacity: 0.18;
+}
+
+.furnace-grate.is-rolling .forge-roller,
+.furnace-grate.is-roaring .forge-roller {
+  opacity: 1;
+}
+
+.forge-roller-drum {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 40% / 50%;
+  background:
+    linear-gradient(180deg, rgba(255, 214, 140, 0.12), transparent 28%, transparent 72%, rgba(0, 0, 0, 0.55)),
+    repeating-linear-gradient(to right, #1a140e 0 10px, #3a2c1c 10px 12px, #120e0a 12px 22px),
+    linear-gradient(180deg, #14100c, #3a2e1c 42%, #0c0a08);
+  box-shadow: inset 0 8px 10px rgba(255, 220, 150, 0.12), inset 0 -10px 12px rgba(0, 0, 0, 0.65);
+}
+
+.furnace-grate.is-rolling .forge-roller-drum {
+  animation: forge-roll var(--forge-ms, 400ms) linear infinite;
+}
+
+.furnace-grate.is-reverse .forge-roller-drum {
+  animation-direction: reverse;
+}
+
+.forge-roller-cap {
+  position: absolute;
+  top: 8%;
+  width: 10px;
+  height: 84%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #f0d48a, #8a6230 62%, #2a1a0c);
+  box-shadow: 0 0 0 1px rgba(40, 22, 6, 0.6);
+}
+
+.forge-roller-cap.is-left { left: -4px; }
+.forge-roller-cap.is-right { right: -4px; }
+
+.forge-card {
+  position: absolute;
+  z-index: 4;
+  left: 6%;
+  right: 6%;
+  top: 58%;
+  height: 34%;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 6px;
+  color: #f6e7c1;
+  font-family: var(--font-readout), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #c4a45c, #8a6230);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transform-origin: 50% 0;
+}
+
+.forge-card.is-docking,
+.forge-card.is-rolling,
+.forge-card.is-saving,
+.forge-card.is-canceling {
+  animation: forge-card-feed var(--forge-ms, 400ms) ease-in-out both;
+}
+
+.forge-card.is-melting {
+  animation: forge-card-melt var(--forge-ms, 400ms) ease-in-out both;
+}
+
+.split-stack-head {
+  --stack-cut-from-left: calc(var(--stack-cut-clear) + var(--stack-outer));
+  border-radius: 11px 11px 14px 14px;
+  margin-bottom: 8px;
+}
+
+.split-stack-head::before {
+  -webkit-mask:
+    radial-gradient(circle at var(--stack-cut-from-left) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px)),
+    radial-gradient(circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px));
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle at var(--stack-cut-from-left) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px)),
+    radial-gradient(circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px));
+  mask-composite: intersect;
+}
+
+.stack-upload::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: calc(2 * var(--stack-outer));
+  height: calc(2 * var(--stack-outer));
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(135deg, #3b2407 0%, #8a6521 32%, #ecd48a 55%, #fff6d2 100%);
+  -webkit-mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
+}
+
+.split-stack-title {
+  padding-inline: 76px;
+}
+
+.stack-upload {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--stack-cut-from-left) - 22px);
+  z-index: 5;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform: translateY(-50%);
+  place-items: center;
+  pointer-events: none;
+}
+
+.stack-upload svg {
+  width: 44px;
+  height: 44px;
+}
+
+.split-stack-head > .pack-ice-ring.is-upload {
+  right: auto;
+  left: calc(var(--stack-cut-from-left) - 25.5px);
+  opacity: 0;
+}
+
+.split-stack.is-forging .stack-swipe.is-lowering,
+.split-stack.is-forging .stack-swipe.is-paying {
+  opacity: 0;
+}
+
+@keyframes pilot-flicker {
+  0%, 100% { transform: translateX(-50%) scaleY(1); opacity: 0.75; }
+  50% { transform: translateX(-50%) scaleY(1.18); opacity: 1; }
+}
+
+@keyframes furnace-roar {
+  0%, 100% { transform: translateX(-50%) scaleY(1); }
+  50% { transform: translateX(-50%) scaleY(1.12); }
+}
+
+@keyframes forge-roll {
+  from { filter: brightness(1); background-position: 0 0, 0 0, 0 0; }
+  to { filter: brightness(1.08); background-position: 0 0, 22px 0, 0 0; }
+}
+
+@keyframes forge-card-feed {
+  from { transform: translateY(-70%) rotateX(55deg); opacity: 0.2; }
+  to { transform: translateY(40%) rotateX(0deg); opacity: 1; }
+}
+
+@keyframes forge-card-melt {
+  from { transform: translateY(40%); opacity: 1; }
+  to { transform: translateY(-80%); opacity: 0.15; }
+}
+
+@media (max-width: 340px) {
+  .tesla-tubes { gap: 3px; }
+  .furnace-grate { width: calc(100% - 10px); }
+  .split-stack-title { font-size: 24px; padding-inline: 64px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .furnace-flame::before,
+  .forge-roller-drum,
+  .forge-card {
+    animation: none !important;
+  }
+}

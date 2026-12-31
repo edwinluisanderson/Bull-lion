@@ -37,7 +37,7 @@ export function syncPageFloor(push = pendingPush, trayFloor = pendingTrayFloor):
   pendingTrayFloor = Math.max(0, trayFloor);
   const root = document.scrollingElement;
   const head = document.querySelector(".split-stack-head");
-  const settings = document.querySelector(".gear-panel");
+  const settings = document.querySelector(".gear-panel") ?? document.querySelector(".stack-plate");
   const stackSnap = document.querySelector(".stack-snap");
   const floorSnap = document.querySelector(".settings-snap");
   const spacer = document.querySelector(".page-floor");
@@ -90,7 +90,7 @@ export function PageFloor() {
     const apply = () => syncPageFloor();
     apply();
     const observer = new ResizeObserver(apply);
-    for (const selector of [".stack-plate", ".gear-panel", ".scrap-dock"]) {
+    for (const selector of [".stack-plate", ".gear-panel", ".scrap-dock", ".split-stack"]) {
       const node = document.querySelector(selector);
       if (node) observer.observe(node);
     }

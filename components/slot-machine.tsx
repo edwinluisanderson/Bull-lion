@@ -10,6 +10,8 @@ import { WheelLamps } from "@/components/wheel-lamps";
 import { pulseWheelLamp } from "@/lib/wheel-lamp";
 import { StackTable } from "@/components/stack-table";
 import { CustomDescription } from "@/components/custom-description";
+import { FurnaceGrate } from "@/components/furnace-grate";
+import { TeslaTubes } from "@/components/tesla-tubes";
 import {
   layoutDescBoard,
   openDescDraft,
@@ -22,7 +24,6 @@ import {
 import { moveFlapCursor, openFlapCursor, pasteFlaps, typeFlapChar } from "@/lib/flap-edit";
 import { FastenerSkin } from "@/components/fastener-skin";
 import { PullBall } from "@/components/lever";
-import { SilverNameTag } from "@/components/silver-name-tag";
 import { SteamHintBinder, SteamReelFog } from "@/components/steam-hint";
 import { ReelHardware } from "@/components/reel-hardware";
 import { BrassShutter } from "@/components/brass-shutter";
@@ -584,10 +585,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
       <main className="machine-wrap">
         <section className="cabinet" data-edit-phase={editPhase} aria-label="Bullion slot machine">
           <FastenerSkin />
-          <span className="rivet" data-corner="tl" />
-          <span className="rivet" data-corner="tr" />
-          <span className="rivet" data-corner="bl" />
-          <span className="rivet" data-corner="br" />
 
           <HeaderNameplate />
           <BrassShutter />
@@ -802,6 +799,9 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             <WheelLamps />
           </div>
 
+          <TeslaTubes spin={reelSpin} />
+
+          <FurnaceGrate>
           <CustomDescription
             weightLabel={boardWeight}
             purityLabel={boardPurity}
@@ -859,6 +859,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               setDescCursor(state.cursor);
             }}
           />
+          </FurnaceGrate>
 
           {book.note === LIVE_SPOT_NOTE ? null : (
             <footer className="cabinet-foot">
@@ -867,6 +868,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
           )}
         </section>
         <div className="stack-plate" data-snap="stack">
+          <span className="settings-snap" data-snap="floor" aria-hidden="true" />
           <StackTable
             selection={
               metal
@@ -885,13 +887,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             pullSerial={pullSerial}
             descText={liveDraft.text}
           />
-        </div>
-        <div className="gear-panel">
-          <span className="settings-snap" data-snap="floor" aria-hidden="true" />
-          <div className="scrap-dock">
-            <SilverNameTag className="scrap-plate-tag" label="Scrap Plate" />
-            <p className="scrap-plate-note">Temporary workspace.</p>
-          </div>
         </div>
         {lampCompare ? (
           <div className="lamp-compare">

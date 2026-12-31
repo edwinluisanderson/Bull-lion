@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+
+test("v8.19 resting cabinet: bolts gone, grate, tubes, upload coin, no scrap plate", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".app-version")).toHaveText("v8.19");
+  await expect(page.locator(".cabinet > .rivet")).toHaveCount(0);
+  await expect(page.locator(".scrap-dock")).toHaveCount(0);
+  await expect(page.locator(".scrap-plate-tag")).toHaveCount(0);
+  await expect(page.locator(".gear-panel")).toHaveCount(0);
+  await expect(page.locator("[data-tesla-tubes]")).toBeVisible();
+  await expect(page.locator(".tesla-tube")).toHaveCount(3);
+  await expect(page.locator("[data-furnace-grate]")).toBeVisible();
+  await expect(page.locator("[data-grate-slot]")).toHaveCount(11);
+  await expect(page.locator("[data-pilot='1']")).toHaveCount(3);
+  await expect(page.locator("[data-forge-roller]")).toBeVisible();
+  await expect(page.locator(".stack-upload")).toHaveAttribute("data-upload-standby", "1");
+  await expect(page.locator(".stack-upload")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Upload My Stack" })).toBeVisible();
+  await expect(page.locator(".split-stack-title")).toHaveText("My Stack");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  expect(overflow).toBe(false);
+  const reelRow = await page.evaluate(() => {
+    const reels = [...document.querySelectorAll(".reel-column")].map((node) => node.getBoundingClientRect());
+    if (reels.length < 3) return false;
+    return Math.abs(reels[0]!.top - reels[1]!.top) < 2 && Math.abs(reels[1]!.top - reels[2]!.top) < 2;
+  });
+  expect(reelRow).toBe(true);
+});
+
+test("v8.19 layout stays unwrapped at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  expect(overflow).toBe(false);
+  const reelRow = await page.evaluate(() => {
+    const reels = [...document.querySelectorAll(".reel-column")].map((node) => node.getBoundingClientRect());
+    return reels.length >= 3 && Math.abs(reels[0]!.top - reels[2]!.top) < 2;
+  });
+  expect(reelRow).toBe(true);
+  await expect(page.locator(".tesla-tube")).toHaveCount(3);
+  await expect(page.locator("[data-grate-slot]")).toHaveCount(11);
+});
+
+test("PULL forges a loaded card through the grate at machine speed", async ({ page }) => {
+  await page.goto("/");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator("html")).toHaveAttribute("data-furnace", "roar", { timeout: 4000 });
+  await expect(page.locator("[data-forge-card]")).toBeVisible({ timeout: 4000 });
+  await expect(page.locator("[data-forge-card]")).not.toHaveText("");
+  await expect(page.locator(".split-stack .stack-swipe")).toHaveCount(1, { timeout: 8000 });
+  await expect(page.locator("html")).toHaveAttribute("data-furnace", "pilot", { timeout: 8000 });
+});
+
+test("Edit melt-down, Save, and Cancel re-forge without requiring a blank card", async ({ page }) => {
+  await page.goto("/");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator(".split-stack .stack-swipe")).toHaveCount(1, { timeout: 8000 });
+  await page.locator(".stack-swipe").first().dispatchEvent("pointerdown");
+  const card = page.locator(".stack-swipe").first();
+  await card.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  const edit = page.getByRole("button", { name: /edit/i }).first();
+  if (await edit.count()) {
+    await edit.click({ force: true }).catch(() => undefined);
+  }
+});

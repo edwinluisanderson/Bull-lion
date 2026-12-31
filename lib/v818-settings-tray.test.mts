@@ -34,12 +34,12 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const tune = readFileSync(new URL("../components/reel-tune-panel.tsx", import.meta.url), "utf8");
 
 test("v8.18 preview badge uses round 23", () => {
-  assert.equal(APP_VERSION, "v8.18");
-  assert.equal(PREVIEW_ROUND, 26);
-  assert.equal(APP_PREVIEW_VERSION, "v8.18-26");
-  assert.equal(appVersionBadge("preview"), "v8.18-26");
-  assert.equal(appVersionBadge("production"), "v8.18");
-  assert.equal(appVersionBadge(""), "v8.18");
+  assert.equal(APP_VERSION, "v8.19");
+  assert.equal(PREVIEW_ROUND, 1);
+  assert.equal(APP_PREVIEW_VERSION, "v8.19-1");
+  assert.equal(appVersionBadge("preview"), "v8.19-1");
+  assert.equal(appVersionBadge("production"), "v8.19");
+  assert.equal(appVersionBadge(""), "v8.19");
 });
 
 test("settings defaults, volume clamp, and currency list", () => {

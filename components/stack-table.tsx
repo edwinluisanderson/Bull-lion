@@ -16,6 +16,8 @@ import { syncPageFloor } from "@/components/page-floor";
 import { releasePageScrollPin, scrollPageTo } from "@/components/page-snap";
 import { DownloadList } from "@/components/download-list";
 import { CoinFace } from "@/components/coin-face";
+import { playFurnaceRoar, stopFurnaceRoar } from "@/lib/furnace-sound";
+import { publishForge, restForge, type ForgeCard } from "@/lib/furnace";
 import { RoundedLight } from "@/components/rounded-light";
 import { SplitFlap } from "@/components/split-flap";
 import { EditQuill } from "@/components/edit-quill";
@@ -754,6 +756,20 @@ export function StackTable({
     beginArrival(result.phase.lines);
   }
 
+  function forgeCardFrom(line: StackLine): ForgeCard {
+    const melt = rowMelt(priceFor(quotesRef.current, line.symbol), line.grams, line.qty, linePurityFactor(line));
+    const money = cardMoneyRow(line.qty, melt);
+    return {
+      metal: line.symbol,
+      mark: line.mark,
+      weight: line.weightLabel,
+      qty: line.qty,
+      description: line.description,
+      purity: linePurityLabel(line),
+      price: money.text,
+    };
+  }
+
   function beginArrival(finalLines: StackLine[]) {
     const incoming = finalLines[0];
     phaseRef.current = { ...phaseRef.current, lines: finalLines, cascading: true };
@@ -762,6 +778,7 @@ export function StackTable({
     finalRef.current = null;
     setLines(finalLines);
     if (!incoming || motionReduced()) {
+      restForge();
       releaseQueue();
       return;
     }
@@ -769,14 +786,33 @@ export function StackTable({
     loweringRef.current = incoming.id;
     setLoweringId(incoming.id);
     const lowerMs = payoutRef.current || STACK_LOWER_MS;
+    const card = forgeCardFrom(incoming);
+    boardRef.current?.classList.add("is-forging");
+    publishForge({ phase: "docking", ms: lowerMs, reverse: false, card });
+    playFurnaceRoar(lowerMs);
     window.setTimeout(() => {
       if (loweringRef.current !== incoming.id) return;
-      loweringRef.current = null;
-      setLoweringId(null);
-    }, lowerMs);
+      publishForge({ phase: "rolling", ms: lowerMs, reverse: false, card });
+    }, Math.round(lowerMs * 0.15));
     window.setTimeout(() => {
-      if (paidRef.current === incoming.id) releaseQueue(incoming.id);
-    }, lowerMs + FLAP_CAP_MS + 400);
+      if (paidRef.current !== incoming.id) return;
+      publishForge({ phase: "docked", ms: lowerMs, reverse: false, card });
+      stopFurnaceRoar(280);
+      window.setTimeout(() => {
+        if (paidRef.current !== incoming.id) return;
+        publishForge({ phase: "feeding", ms: lowerMs, reverse: false, card });
+        boardRef.current?.classList.remove("is-forging");
+        window.setTimeout(() => {
+          if (loweringRef.current !== incoming.id) return;
+          loweringRef.current = null;
+          setLoweringId(null);
+          restForge();
+        }, lowerMs);
+        window.setTimeout(() => {
+          if (paidRef.current === incoming.id) releaseQueue(incoming.id);
+        }, lowerMs + FLAP_CAP_MS + 400);
+      }, 160);
+    }, lowerMs);
   }
 
   function landNewest(finalLines: StackLine[]) {
@@ -885,9 +921,16 @@ export function StackTable({
           return;
         }
         publishFeed({ ...currentFeed, phase: "tuck" });
+        const meltLine = linesRef.current.find((entry) => entry.id === id);
+        if (meltLine) {
+          publishForge({ phase: "melting", ms: timing.tuck, reverse: true, card: forgeCardFrom(meltLine) });
+          playFurnaceRoar(timing.tuck);
+        }
         const editTimer = window.setTimeout(() => {
           const editingFeed = feedRef.current;
           if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+          stopFurnaceRoar(280);
+          restForge();
           publishFeed({ ...editingFeed, phase: "editing" });
           const scrollTimer = window.setTimeout(() => {
             if (feedRef.current?.phase !== "editing") return;
@@ -1005,9 +1048,16 @@ export function StackTable({
               return;
             }
             publishFeed({ ...currentFeed, phase: "tuck" });
+            const meltLine = linesRef.current.find((entry) => entry.id === id);
+            if (meltLine) {
+              publishForge({ phase: "melting", ms: timing.tuck, reverse: true, card: forgeCardFrom(meltLine) });
+              playFurnaceRoar(timing.tuck);
+            }
             const editTimer = window.setTimeout(() => {
               const editingFeed = feedRef.current;
               if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+              stopFurnaceRoar(280);
+              restForge();
               publishFeed({ ...editingFeed, phase: "editing" });
               const scrollTimer = window.setTimeout(() => {
                 if (feedRef.current?.phase !== "editing") return;
@@ -1042,6 +1092,8 @@ export function StackTable({
     }
     clearFeedTimers();
     stopPeacefulMusic();
+    stopFurnaceRoar(240);
+    restForge();
     setFeedSnap(false);
     saveCommitted.current = false;
     publishFeed(null);
@@ -1062,6 +1114,11 @@ export function StackTable({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timing = editFeedTiming(current.fromIndex);
     setFeedMs(timing);
+    const cancelLine = linesRef.current.find((entry) => entry.id === current.id);
+    if (cancelLine) {
+      publishForge({ phase: "canceling", ms: timing.canceling, reverse: false, card: forgeCardFrom(cancelLine) });
+      playFurnaceRoar(timing.canceling);
+    }
     const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.canceling);
     feedTimers.current.push(timer);
   }
@@ -1102,6 +1159,11 @@ export function StackTable({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timing = editFeedTiming(current.fromIndex);
     setFeedMs(timing);
+    const saveLine = linesRef.current.find((entry) => entry.id === current.id);
+    if (saveLine) {
+      publishForge({ phase: "saving", ms: timing.saving, reverse: false, card: forgeCardFrom(saveLine) });
+      playFurnaceRoar(timing.saving);
+    }
     const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.saving);
     feedTimers.current.push(timer);
   }
@@ -1735,7 +1797,17 @@ export function StackTable({
         <span className="rivet" data-corner="br" />
         <p className="split-stack-title">My Stack</p>
         <span className="dl-glow-top" aria-hidden="true" />
+        <span className="pack-ice-ring is-upload" aria-hidden="true" />
         <span className="pack-ice-ring" aria-hidden="true" />
+        <button
+          type="button"
+          className="stack-upload"
+          aria-label="Upload My Stack"
+          data-upload-standby="1"
+          disabled
+        >
+          <CoinFace v="D" g="up" color="emerald" lit={false} id="stack-up" px={44} />
+        </button>
         <button
           ref={downloadCoin}
           type="button"
@@ -1796,7 +1868,7 @@ export function StackTable({
           void introVersion;
           const layout = line && !dropping ? cardRowLayout(line.weightLabel, line.description, linePurityLabel(line)) : null;
           const detailText = layout?.row ?? "";
-          const bottomText = dropping ? "" : (meltFace?.text ?? "");
+          const bottomText = meltFace?.text ?? "";
           const holdFixed = (event: { preventDefault: () => void; stopPropagation: () => void }) => {
             event.preventDefault();
             event.stopPropagation();
