@@ -39,24 +39,29 @@ function FlameFilm({
     const start = () => {
       const span = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1.4;
       video.currentTime = ((slot * 0.17) % span);
-      if (reduce) video.pause();
-      else void video.play().catch(fail);
+      if (reduce) {
+        video.pause();
+        return;
+      }
+      void video.play().then(() => {
+        if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) fail();
+      }).catch((error: unknown) => {
+        const name = error instanceof DOMException ? error.name : "";
+        if (name === "AbortError" || name === "NotAllowedError") return;
+        fail();
+      });
     };
     const sources = [...video.querySelectorAll("source")];
-    video.addEventListener("error", fail);
-    for (const source of sources) source.addEventListener("error", fail);
-    if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) fail();
+    const lastSource = sources[sources.length - 1];
+    lastSource?.addEventListener("error", fail);
     if (video.readyState >= 1) start();
     else video.addEventListener("loadedmetadata", start, { once: true });
     const stall = window.setTimeout(() => {
-      if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE || video.readyState < 2 || video.videoWidth === 0) {
-        fail();
-      }
+      if (video.readyState < 2 && video.paused) fail();
     }, 800);
     return () => {
       window.clearTimeout(stall);
-      video.removeEventListener("error", fail);
-      for (const source of sources) source.removeEventListener("error", fail);
+      lastSource?.removeEventListener("error", fail);
     };
   }, [fallback, kind, slot]);
 
@@ -126,7 +131,7 @@ export function FurnaceGrate({ children }: { children: ReactNode }) {
               data-grate-slot={slot}
               data-pilot={pilot ? "1" : "0"}
             >
-              {roaring ? <FlameFilm kind="roar" slot={slot} /> : pilot ? <FlameFilm kind="pilot" slot={slot} /> : null}
+              {roaring ? <FlameFilm key={`roar-${slot}`} kind="roar" slot={slot} /> : pilot ? <FlameFilm key={`pilot-${slot}`} kind="pilot" slot={slot} /> : null}
               {roaring ? <span className="furnace-ember" style={{ ["--ember-delay" as string]: `${slot * 0.18}s` }} /> : null}
             </span>
           );

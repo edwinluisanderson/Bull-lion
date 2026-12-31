@@ -66,6 +66,40 @@ test("aborted WebM fire requests fall back to the WebP films", async ({ page }) 
   await expect(page.locator("video.furnace-flame-film")).toHaveCount(0);
 });
 
+test("a roar plays roar.webm in all 11 slots and lock returns the pilots", async ({ page }) => {
+  await page.goto("/");
+  const ball = page.locator(".pull-ball");
+  await ball.scrollIntoViewIfNeeded();
+  const box = await ball.boundingBox();
+  if (!box) throw new Error("missing pull ball");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator("html")).toHaveAttribute("data-furnace", "roar", { timeout: 4000 });
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const videos = [...document.querySelectorAll("video.furnace-flame-film.is-roar")];
+        const images = document.querySelectorAll("img.furnace-flame-film").length;
+        return (
+          images === 0 &&
+          videos.length === 11 &&
+          videos.every((node) => node instanceof HTMLVideoElement && node.currentSrc.includes("roar.webm") && !node.paused)
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(page.locator("html")).toHaveAttribute("data-furnace", "pilot", { timeout: 8000 });
+  for (const slot of [3, 6, 9]) {
+    const pilot = page.locator(`[data-grate-slot="${slot}"] video.furnace-flame-film.is-pilot`);
+    await expect(pilot).toHaveCount(1);
+    await expect
+      .poll(async () => pilot.evaluate((node) => node instanceof HTMLVideoElement && node.currentSrc.includes("pilot.webm")))
+      .toBe(true);
+  }
+});
+
 test("Edit melt-down, Save, and Cancel re-forge without requiring a blank card", async ({ page }) => {
   await page.goto("/");
   const ball = page.locator(".pull-ball");
