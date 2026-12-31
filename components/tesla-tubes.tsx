@@ -207,7 +207,7 @@ function forgeBolts(
   };
   for (const dir of [-1, 1] as const) {
     for (let i = 0; i < mains; i++) {
-      const fan = mains === 1 ? 0 : -0.55 + (1.1 * i) / (mains - 1);
+      const fan = -0.55 + (1.1 * i) / (mains - 1);
       const startX = cx + dir * sphereR * 0.75;
       const startY = cy + fan * sphereR * 0.5;
       const length = Math.max(3, half * (Math.abs(fan) > 0.4 ? 0.86 : 1) - sphereR * 0.6);
