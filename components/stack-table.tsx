@@ -9,13 +9,15 @@ function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
   return touchTargetCanScroll(target, deltaY);
 }
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
-import { applyTraySlideMs, traySlideMs } from "@/lib/edit-speeds";
+import { applyTraySlideMs, EDIT_MACHINE_DEFAULT_MS, traySlideMs } from "@/lib/edit-speeds";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { downloadComboScrollTop, downloadTrayFloor } from "@/lib/page-floor";
 import { syncPageFloor } from "@/components/page-floor";
 import { releasePageScrollPin, scrollPageTo } from "@/components/page-snap";
 import { DownloadList } from "@/components/download-list";
 import { CoinFace } from "@/components/coin-face";
+import { playFurnaceRoar, stopFurnaceRoar } from "@/lib/furnace-sound";
+import { publishForge, restForge, type ForgeCard } from "@/lib/furnace";
 import { RoundedLight } from "@/components/rounded-light";
 import { SplitFlap } from "@/components/split-flap";
 import { EditQuill } from "@/components/edit-quill";
@@ -738,11 +740,15 @@ export function StackTable({
   function releaseQueue(id?: string) {
     if (id && paidRef.current !== id) return;
     if (!phaseRef.current.cascading && paidRef.current == null) return;
+    const forgePhase = typeof document === "undefined" ? "" : document.documentElement.dataset.forgePhase;
+    const landed = paidRef.current;
+    if (landed) snapFresh.current.add(landed);
     paidRef.current = null;
     payingRef.current = null;
     loweringRef.current = null;
     setPayingId(null);
     setLoweringId(null);
+    if (forgePhase === "docking" || forgePhase === "rolling" || forgePhase === "docked" || forgePhase === "feeding") restForge();
     phaseRef.current = { ...phaseRef.current, cascading: false };
     const result = finishPullCascade(phaseRef.current);
     phaseRef.current = result.phase;
@@ -754,6 +760,20 @@ export function StackTable({
     beginArrival(result.phase.lines);
   }
 
+  function forgeCardFrom(line: StackLine): ForgeCard {
+    const melt = rowMelt(priceFor(quotesRef.current, line.symbol), line.grams, line.qty, linePurityFactor(line));
+    const money = cardMoneyRow(line.qty, melt);
+    return {
+      metal: line.symbol,
+      mark: line.mark,
+      weight: line.weightLabel,
+      qty: line.qty,
+      description: line.description,
+      purity: linePurityLabel(line),
+      price: money.text,
+    };
+  }
+
   function beginArrival(finalLines: StackLine[]) {
     const incoming = finalLines[0];
     phaseRef.current = { ...phaseRef.current, lines: finalLines, cascading: true };
@@ -762,6 +782,7 @@ export function StackTable({
     finalRef.current = null;
     setLines(finalLines);
     if (!incoming || motionReduced()) {
+      restForge();
       releaseQueue();
       return;
     }
@@ -769,14 +790,33 @@ export function StackTable({
     loweringRef.current = incoming.id;
     setLoweringId(incoming.id);
     const lowerMs = payoutRef.current || STACK_LOWER_MS;
+    const pace = lowerMs / EDIT_MACHINE_DEFAULT_MS;
+    const dockHoldMs = Math.round(160 * pace);
+    const settleMs = Math.round((FLAP_CAP_MS + 400) * pace);
+    const card = forgeCardFrom(incoming);
+    boardRef.current?.classList.add("is-forging");
+    publishForge({ phase: "docking", ms: lowerMs, reverse: false, card });
+    playFurnaceRoar(Math.round(lowerMs * 0.68));
     window.setTimeout(() => {
       if (loweringRef.current !== incoming.id) return;
-      loweringRef.current = null;
-      setLoweringId(null);
-    }, lowerMs);
+      publishForge({ phase: "rolling", ms: lowerMs, reverse: false, card });
+    }, Math.round(lowerMs * 0.34));
     window.setTimeout(() => {
-      if (paidRef.current === incoming.id) releaseQueue(incoming.id);
-    }, lowerMs + FLAP_CAP_MS + 400);
+      if (paidRef.current !== incoming.id) return;
+      publishForge({ phase: "docked", ms: lowerMs, reverse: false, card });
+      stopFurnaceRoar(Math.round(280 * pace));
+      window.setTimeout(() => {
+        if (paidRef.current !== incoming.id) return;
+        publishForge({ phase: "feeding", ms: Math.round(lowerMs * 0.32), reverse: false, card });
+        window.setTimeout(() => {
+          if (paidRef.current !== incoming.id) return;
+          restForge();
+        }, Math.round(lowerMs * 0.32));
+        window.setTimeout(() => {
+          if (paidRef.current === incoming.id) releaseQueue(incoming.id);
+        }, Math.round(lowerMs * 0.32) + settleMs);
+      }, dockHoldMs);
+    }, Math.round(lowerMs * 0.68));
   }
 
   function landNewest(finalLines: StackLine[]) {
@@ -885,9 +925,16 @@ export function StackTable({
           return;
         }
         publishFeed({ ...currentFeed, phase: "tuck" });
+        const meltLine = linesRef.current.find((entry) => entry.id === id);
+        if (meltLine) {
+          publishForge({ phase: "melting", ms: timing.tuck, reverse: true, card: forgeCardFrom(meltLine) });
+          playFurnaceRoar(timing.tuck);
+        }
         const editTimer = window.setTimeout(() => {
           const editingFeed = feedRef.current;
           if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+          stopFurnaceRoar(280);
+          restForge();
           publishFeed({ ...editingFeed, phase: "editing" });
           const scrollTimer = window.setTimeout(() => {
             if (feedRef.current?.phase !== "editing") return;
@@ -1005,9 +1052,16 @@ export function StackTable({
               return;
             }
             publishFeed({ ...currentFeed, phase: "tuck" });
+            const meltLine = linesRef.current.find((entry) => entry.id === id);
+            if (meltLine) {
+              publishForge({ phase: "melting", ms: timing.tuck, reverse: true, card: forgeCardFrom(meltLine) });
+              playFurnaceRoar(timing.tuck);
+            }
             const editTimer = window.setTimeout(() => {
               const editingFeed = feedRef.current;
               if (!editingFeed || editingFeed.id !== id || editingFeed.phase !== "tuck") return;
+              stopFurnaceRoar(280);
+              restForge();
               publishFeed({ ...editingFeed, phase: "editing" });
               const scrollTimer = window.setTimeout(() => {
                 if (feedRef.current?.phase !== "editing") return;
@@ -1042,6 +1096,8 @@ export function StackTable({
     }
     clearFeedTimers();
     stopPeacefulMusic();
+    stopFurnaceRoar(240);
+    restForge();
     setFeedSnap(false);
     saveCommitted.current = false;
     publishFeed(null);
@@ -1062,6 +1118,11 @@ export function StackTable({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timing = editFeedTiming(current.fromIndex);
     setFeedMs(timing);
+    const cancelLine = linesRef.current.find((entry) => entry.id === current.id);
+    if (cancelLine) {
+      publishForge({ phase: "canceling", ms: timing.canceling, reverse: false, card: forgeCardFrom(cancelLine) });
+      playFurnaceRoar(timing.canceling);
+    }
     const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.canceling);
     feedTimers.current.push(timer);
   }
@@ -1102,6 +1163,11 @@ export function StackTable({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timing = editFeedTiming(current.fromIndex);
     setFeedMs(timing);
+    const saveLine = linesRef.current.find((entry) => entry.id === current.id);
+    if (saveLine) {
+      publishForge({ phase: "saving", ms: timing.saving, reverse: false, card: forgeCardFrom(saveLine) });
+      playFurnaceRoar(timing.saving);
+    }
     const timer = window.setTimeout(() => finishFeed(), reduced ? 0 : timing.saving);
     feedTimers.current.push(timer);
   }
@@ -1360,6 +1426,10 @@ export function StackTable({
           if (downloadOpen.current) setDownloadGlow(true);
           settlePush(true);
           syncPageFloor(headRef.current ? pushMax(headRef.current.offsetHeight) : 0);
+          // The sliding tray inflates scroll height, then that extra vanishes
+          // when it docks. Recenter from the docked box so the floor can hold
+          // the nameplate-and-tray combo on screen.
+          alignStack(true);
           downloadBusy.current = false;
         });
       }),
@@ -1671,9 +1741,10 @@ export function StackTable({
     const anchorY = session.anchorY;
     const anchorX = 0;
     session.anchorX = anchorX;
-    const started = performance.now();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = reduced ? 0 : Math.max(0, climbMs);
+    // Begin a frame into the climb so the shut swipe and the lifted card paint together.
+    const started = performance.now() - (reduced ? 0 : 32);
     const tick = (now: number) => {
       const live = reorderRef.current;
       if (!live || live.id !== id) {
@@ -1695,7 +1766,8 @@ export function StackTable({
       onReorderEnd(id);
       editClimbOwned.current = false;
     };
-    editClimbFrame.current = window.requestAnimationFrame(tick);
+    // Apply that opening step in the Edit click, after the swipe has snapped shut.
+    tick(performance.now());
   }
 
   const shown: StackFace[] = shift ? (shift[shiftStep] ?? shift[0] ?? []) : lines;
@@ -1708,7 +1780,7 @@ export function StackTable({
   const amountFace = faceFor(TOTAL_BOARD_ID, totalCopy.bottom);
 
   return (
-    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase) && !(feed.fromIndex === 0 && feed.phase === "dock")) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
+    <section ref={boardRef} className={`split-stack${loweringId ? " is-arriving is-forging" : ""}${payoutMs !== STACK_LOWER_MS ? " is-speed-tuned" : ""}${reorder ? " is-reordering" : ""}${feed ? ` is-edit-feed is-feed-${feed.phase}` : ""}${feedSnap ? " is-feed-snap" : ""}${(feed && chainsDocked(feed.phase) && !(feed.fromIndex === 0 && feed.phase === "dock")) || chainHold ? " is-chains-docked" : ""}`} data-edit-phase={feed?.phase ?? "idle"} style={{ ["--dock-lift" as string]: `${feedGeom.dockLift}px`, ["--slot-pitch" as string]: `${feedGeom.pitch}px`, ["--feed-climb-ms" as string]: `${feedMs.climb}ms`, ["--feed-dock-ms" as string]: `${feedMs.dock}ms`, ["--feed-tuck-ms" as string]: `${feedMs.tuck}ms`, ["--feed-exit-ms" as string]: `${feedMs.canceling}ms`, ["--stack-lower-ms" as string]: `${payoutMs}ms` }} aria-label="My Stack">
       {exportOpen ? (
         <BlurVeil open={exportDocked} onBlockedTap={pulseDownload} lift={[headRef]} />
       ) : null}
@@ -1735,7 +1807,17 @@ export function StackTable({
         <span className="rivet" data-corner="br" />
         <p className="split-stack-title">My Stack</p>
         <span className="dl-glow-top" aria-hidden="true" />
+        <span className="pack-ice-ring is-upload" aria-hidden="true" />
         <span className="pack-ice-ring" aria-hidden="true" />
+        <button
+          type="button"
+          className="stack-upload"
+          aria-label="Upload My Stack"
+          data-upload-standby="1"
+          disabled
+        >
+          <CoinFace v="D" g="up" color="emerald" lit={false} id="stack-up" px={44} />
+        </button>
         <button
           ref={downloadCoin}
           type="button"
@@ -1780,12 +1862,13 @@ export function StackTable({
       ) : null}
       <ul className="split-rows">{shown.map((line, index) => {
           const blank = line == null;
-          const dropping = line != null && (payingId === line.id || loweringId === line.id);
+          const dropping = false;
+          const arriving = line != null && loweringId === line.id;
           const melt = blank ? null : rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty, linePurityFactor(line));
           const money = blank || !line ? null : cardMoneyRow(line.qty, melt);
           const meltFace = blank || !line || !money ? null : faceFor(line.id, money.text);
           const boardInstant = line
-            ? dropping
+            ? dropping || arriving
               ? true
               : snapFresh.current.has(line.id)
                 ? true
@@ -1796,7 +1879,7 @@ export function StackTable({
           void introVersion;
           const layout = line && !dropping ? cardRowLayout(line.weightLabel, line.description, linePurityLabel(line)) : null;
           const detailText = layout?.row ?? "";
-          const bottomText = dropping ? "" : (meltFace?.text ?? "");
+          const bottomText = meltFace?.text ?? "";
           const holdFixed = (event: { preventDefault: () => void; stopPropagation: () => void }) => {
             event.preventDefault();
             event.stopPropagation();
@@ -1884,7 +1967,7 @@ export function StackTable({
               leaving={line != null && cover?.id === line.id}
               winch={cover?.phase === "slide" && index === cover.index - 1}
               paying={false}
-              lowering={false}
+              lowering={line != null && loweringId === line.id}
               hanging={true}
               rising={rising}
               reelCard={rising && line != null && line.id === cover?.id}

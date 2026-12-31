@@ -34,12 +34,12 @@ const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url
 const tune = readFileSync(new URL("../components/reel-tune-panel.tsx", import.meta.url), "utf8");
 
 test("v8.18 preview badge uses round 23", () => {
-  assert.equal(APP_VERSION, "v8.18");
-  assert.equal(PREVIEW_ROUND, 26);
-  assert.equal(APP_PREVIEW_VERSION, "v8.18-26");
-  assert.equal(appVersionBadge("preview"), "v8.18-26");
-  assert.equal(appVersionBadge("production"), "v8.18");
-  assert.equal(appVersionBadge(""), "v8.18");
+  assert.equal(APP_VERSION, "v8.19");
+  assert.equal(PREVIEW_ROUND, 13);
+  assert.equal(APP_PREVIEW_VERSION, "v8.19-13");
+  assert.equal(appVersionBadge("preview"), "v8.19-13");
+  assert.equal(appVersionBadge("production"), "v8.19");
+  assert.equal(appVersionBadge(""), "v8.19");
 });
 
 test("settings defaults, volume clamp, and currency list", () => {
@@ -211,12 +211,12 @@ test("settings tray shell, rows, and scrap-plate cleanup", () => {
   assert.match(css, /#FF8E25/);
   assert.match(css, /#B5121B/);
   assert.match(css, /html\[data-lefty="1"\] \.mk-unit \{[^}]*flex-direction:\s*row-reverse/);
-  const dock = machine.slice(machine.indexOf('className="scrap-dock"'));
-  assert.equal(dock.includes("SteamHintReset"), false);
-  assert.equal(dock.includes("scrap-clear"), false);
-  assert.equal(dock.includes("scrap-same"), false);
-  assert.equal(dock.includes("Delete all cards"), false);
-  assert.match(dock, /Temporary workspace/);
+  assert.equal(machine.includes('className="scrap-dock"'), false);
+  assert.equal(machine.includes("SteamHintReset"), false);
+  assert.equal(machine.includes("scrap-clear"), false);
+  assert.equal(machine.includes("scrap-same"), false);
+  assert.equal(machine.includes("Delete all cards"), false);
+  assert.equal(machine.includes("Temporary workspace"), false);
   assert.match(tune, /Master/);
   assert.match(hint, /Reset fog hint/);
   assert.match(snap, /pageZoomEnabled/);

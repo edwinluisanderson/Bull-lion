@@ -259,11 +259,26 @@ button,
 .cabinet {
   --reel-inset-left: calc(0.75rem + 14px);
   --reel-inset-right: calc(0.75rem + 14px);
+  --cabinet-wood-bottom: 0px;
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   border-radius: var(--cabinet-radius);
   padding-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cabinet::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: var(--cabinet-wood-bottom);
+  border-radius: var(--cabinet-radius);
   background:
     repeating-linear-gradient(
       90deg,
@@ -272,6 +287,7 @@ button,
     ),
     linear-gradient(180deg, #6d4528 0%, #4a2e1b 18%, #3a2416 55%, #2a180f 100%);
   box-shadow: 0 28px 50px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }
 
 .rivet {
@@ -2207,6 +2223,7 @@ html[data-settings-open="1"] .A-plaque > .pack-ice-spill.is-gear {
 
 .cabinet::after {
   z-index: 7;
+  bottom: var(--cabinet-wood-bottom);
 }
 
 .gear-panel::after {
@@ -4031,6 +4048,13 @@ html[data-blur-veil] .machine-wrap {
   z-index: auto;
 }
 
+/* Wood uses z-index -1, so the cabinet isolates that layer at rest.
+   The crest and My Stack head live inside the cabinet. Their lift above the
+   page veil only escapes if that isolation is off while the veil is open. */
+html[data-blur-veil] .cabinet {
+  isolation: auto;
+}
+
 html[data-blur-veil] .hp-crest[data-above-veil],
 html[data-blur-veil] .split-stack-head[data-above-veil] {
   position: relative;
@@ -4972,8 +4996,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 @keyframes stack-lower {
-  from { transform: translateY(calc(-1 * var(--pay-drop))); }
-  to { transform: translateY(0); }
+  0% { transform: translateY(calc(-1 * var(--pay-drop))); }
+  34% { transform: translateY(calc(-0.58 * var(--pay-drop))); }
+  68% { transform: translateY(calc(-0.58 * var(--pay-drop))); }
+  100% { transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6122,6 +6148,43 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   text-transform: uppercase;
   white-space: nowrap;
 }
+/* Same plate as the gauge and melt tags. Kept on its own selector so the shared rule stays intact. */
+.desc-board-tag {
+  --step-x: 3.5px;
+  --step-y: 3px;
+  --tag-step: polygon(
+    var(--step-x) 0,
+    calc(100% - var(--step-x)) 0,
+    calc(100% - var(--step-x)) var(--step-y),
+    100% var(--step-y),
+    100% calc(100% - var(--step-y)),
+    calc(100% - var(--step-x)) calc(100% - var(--step-y)),
+    calc(100% - var(--step-x)) 100%,
+    var(--step-x) 100%,
+    var(--step-x) calc(100% - var(--step-y)),
+    0 calc(100% - var(--step-y)),
+    0 var(--step-y),
+    var(--step-x) var(--step-y)
+  );
+  --tag-silver:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 250, 240, 0.16) 0 1px,
+      rgba(62, 50, 36, 0.055) 1px 2px
+    ),
+    #d8d2c6;
+  position: relative; z-index: 1;
+  display: inline-grid; box-sizing: border-box; width: max-content;
+  height: 20px;
+  align-items: center; justify-content: center;
+  padding: 0 6px 0 calc(7px + 0.06em);
+  background: none;
+  color: #140c06;
+  font-family: var(--font-display), Palatino, serif;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.06em; line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 .gauge-unit .gauge-nameplate { margin-top: -10px; }
 .name-tag-metal,
 .name-tag-etch,
@@ -6188,7 +6251,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 .gauge-unit .gauge-nameplate > .gauge-nameplate-cut,
 .melt-price-tag > .gauge-nameplate-shade,
 .melt-price-tag > .gauge-nameplate-light,
-.melt-price-tag > .gauge-nameplate-cut {
+.melt-price-tag > .gauge-nameplate-cut,
+.desc-board-tag > .gauge-nameplate-shade,
+.desc-board-tag > .gauge-nameplate-light,
+.desc-board-tag > .gauge-nameplate-cut {
   position: relative;
   z-index: 2;
   grid-area: 1 / 1;
@@ -6203,9 +6269,9 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
   margin: 0;
   transform: translate(-50%, -50%);
 }
-.gauge-unit .gauge-nameplate-shade, .melt-price-tag .gauge-nameplate-shade { color: rgba(0, 0, 0, 0.28); transform: translateY(0.1px); }
-.gauge-unit .gauge-nameplate-light, .melt-price-tag .gauge-nameplate-light { display: none; }
-.gauge-unit .gauge-nameplate-cut, .melt-price-tag .gauge-nameplate-cut { color: #0a0705; text-shadow: none; transform: translateY(0.6px); }
+.gauge-unit .gauge-nameplate-shade, .melt-price-tag .gauge-nameplate-shade, .desc-board-tag .gauge-nameplate-shade { color: rgba(0, 0, 0, 0.28); transform: translateY(0.1px); }
+.gauge-unit .gauge-nameplate-light, .melt-price-tag .gauge-nameplate-light, .desc-board-tag .gauge-nameplate-light { display: none; }
+.gauge-unit .gauge-nameplate-cut, .melt-price-tag .gauge-nameplate-cut, .desc-board-tag .gauge-nameplate-cut { color: #0a0705; text-shadow: none; transform: translateY(0.6px); }
 /* Edwin: ~20px clear gap between melt plate and dial bezels */
 .gauge-row:has(.gauge--round-b) { padding-top: calc(20px - var(--gauge-b) * 5.5 / 96); }
 /* Brass surround casting around the three round gauges (mockup, scratch) */
@@ -6255,6 +6321,7 @@ html[data-compact="3"] { --pull-lower: 44px; }
    margin is 5px tighter so the reels and cabinet height stay put. Melt Price stays absolute. */
 html[data-compact="3"] .gauge-row .gauge-unit .gauge-nameplate,
 html[data-compact="3"] .melt-price-tag { height: 20px; font-size: 13px; letter-spacing: 0.06em; padding: 0 6px 0 calc(7px + 0.06em); }
+html[data-compact="3"] .desc-board-tag { height: 20px; font-size: 13px; letter-spacing: 0.06em; padding: 0 14px; }
 html[data-compact="3"] .gauge-row .gauge-unit .gauge-nameplate { margin-top: -5px; }
 /* ?plate=a|b|c (mockup): 3px of room under the plates so the backplate never crops; same overall height. */
 html[data-compact="3"][data-plate] .gauge-row:has(.gauge--round-b) { --gauge-bottom-gap: 3px; }
@@ -9794,5 +9861,496 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 @media (prefers-reduced-motion: reduce) {
   .split-stack.is-edit-feed .stack-swipe {
     transition: none;
+  }
+}
+
+/* ==== v8.19 furnace grate, forge roller, Tesla dyno tubes, standby Upload coin ==== */
+.stack-plate {
+  position: relative;
+  z-index: 8;
+  margin-top: -2px;
+}
+
+/* At rest the plate stays above the cabinet ring. An open veil needs My Stack's
+   own lift, and the Settings crest, to escape this plate's stacking context. */
+html[data-blur-veil] .stack-plate {
+  z-index: auto;
+}
+
+.cabinet {
+  padding-bottom: 0;
+}
+
+.cabinet {
+  padding-bottom: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.cabinet > .cabinet-gears {
+  min-height: 0;
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.cabinet > .cabinet-gears .wheel-lamps {
+  display: none;
+}
+
+.tesla-tubes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  width: 80.9%;
+  margin: 0 auto 1px;
+  min-height: 18px;
+}
+
+.tesla-tube {
+  position: relative;
+  height: 18px;
+}
+
+.tesla-tube canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.furnace-grate {
+  --grate-slot: 20.333px;
+  --grate-bar: 9.333px;
+  --grate-border: 7.333px;
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 93%;
+  margin: 16px auto 0;
+  aspect-ratio: 995 / 420;
+  overflow: visible;
+}
+
+.furnace-grate-iron {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.furnace-trough {
+  position: absolute;
+  z-index: 7;
+  left: 3.2%;
+  right: 3.2%;
+  /* Tag is 20px and centered on the grate top, so its lower half reaches 10px down. */
+  top: 16px;
+  height: 35%;
+  overflow: visible;
+}
+
+.furnace-grate > .desc-board-tag {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  top: 0;
+  max-width: calc(100% - 28px);
+  padding: 0 14px;
+  transform: translate(-50%, -50%);
+}
+
+.furnace-trough .desc-board {
+  width: 100%;
+  margin: 0;
+}
+
+.furnace-trough .desc-board-plate {
+  padding: 8px 6px 4px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.furnace-trough .desc-board-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+  justify-content: center;
+}
+
+.furnace-trough .desc-board-trough {
+  min-height: 34px;
+  height: auto;
+  padding: 3px 4px;
+  background: linear-gradient(180deg, #30261b, #15110e);
+  box-shadow: inset 0 1px 0 rgba(232, 196, 120, 0.45), inset 0 2px 6px rgba(0, 0, 0, 0.55);
+  --flap-h: 26px;
+  --flap-font: calc(var(--flap-h) * 0.88 * 0.945);
+}
+
+.furnace-trough .desc-board-trough .flap-tile {
+  width: 19.7px;
+  height: 26px;
+}
+
+@media (max-width: 340px) {
+  .furnace-trough .desc-board-trough {
+    --flap-h: 20px;
+    --flap-font: calc(var(--flap-h) * 0.88 * 0.945);
+  }
+  .furnace-trough .desc-board-trough .flap-tile {
+    width: 15.6px;
+    height: 22px;
+  }
+}
+
+.furnace-trough .desc-board-plate > .rivet {
+  display: none;
+}
+
+.furnace-fire {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 48%;
+  height: 42%;
+  pointer-events: none;
+  background: none;
+  opacity: 1;
+}
+
+.furnace-fire::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 55%;
+  pointer-events: none;
+  background: linear-gradient(180deg, #57200c 0%, #a64012 46%, #ff8a22 78%, #3a1008 100%);
+  opacity: 0;
+}
+
+.furnace-grate.is-roaring .furnace-fire::before {
+  opacity: 0.45;
+}
+
+.furnace-flame {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6.13%;
+  overflow: hidden;
+  background: #12100e;
+}
+
+.furnace-flame {
+  z-index: 5;
+}
+
+.furnace-flame-film {
+  position: absolute;
+  left: 0;
+  /* Fire box ends at 90% of the grate. 48% puts the flame root just under the roller top at 67%. */
+  bottom: 48%;
+  width: 100%;
+  height: 128%;
+  object-fit: cover;
+  object-position: center bottom;
+  pointer-events: none;
+  z-index: 1;
+  filter: brightness(1.35) saturate(1.25);
+}
+
+.furnace-pilot-clip {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  /* Fire box ends at 90% of the grate. Roller top is 67%, so 54.76% up from the fire bottom. */
+  bottom: 54.76%;
+  width: 10px;
+  height: 17px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.furnace-flame-film.is-pilot {
+  /* Source is 30x46. The left flame runs about y=2..19, so native size puts its base on the clip bottom. */
+  left: -6px;
+  width: 30px;
+  height: 46px;
+  max-width: none;
+  bottom: -27px;
+  transform: none;
+  object-fit: fill;
+  object-position: center top;
+  opacity: 0.96;
+  filter: brightness(1.6) saturate(1.6) drop-shadow(0 0 3px #3d7bff);
+}
+
+.furnace-ember {
+  position: absolute;
+  left: 46%;
+  bottom: 58%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #fff1c0;
+  opacity: 1;
+  box-shadow: 0 0 3px #ffd27a;
+  animation: furnace-ember 1.4s linear infinite;
+  animation-delay: var(--ember-delay, 0s);
+}
+
+.furnace-flame[data-grate-slot="1"] { left: 2.21%; }
+.furnace-flame[data-grate-slot="2"] { left: 11.16%; }
+.furnace-flame[data-grate-slot="3"] { left: 20.10%; }
+.furnace-flame[data-grate-slot="4"] { left: 29.05%; }
+.furnace-flame[data-grate-slot="5"] { left: 37.99%; }
+.furnace-flame[data-grate-slot="6"] { left: 46.93%; }
+.furnace-flame[data-grate-slot="7"] { left: 55.88%; }
+.furnace-flame[data-grate-slot="8"] { left: 64.82%; }
+.furnace-flame[data-grate-slot="9"] { left: 73.77%; }
+.furnace-flame[data-grate-slot="10"] { left: 82.71%; }
+.furnace-flame[data-grate-slot="11"] { left: 91.66%; }
+
+.furnace-flame.is-pilot-slot::before,
+.furnace-grate.is-roaring .furnace-flame::before {
+  content: none;
+}
+
+.furnace-slots {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+
+.forge-roller {
+  position: absolute;
+  z-index: 3;
+  left: 2.2%;
+  right: 2.2%;
+  top: 67%;
+  height: 26%;
+  pointer-events: none;
+  opacity: 0.96;
+}
+
+.furnace-grate.is-rolling .forge-roller,
+.furnace-grate.is-roaring .forge-roller {
+  opacity: 1;
+}
+
+.forge-roller-drum {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, #211d19 0%, #4b4640 38%, #2d2925 68%, #11100e 100%);
+  background-size: 100% 180%;
+  box-shadow:
+    inset 0 7px 8px rgba(255, 220, 150, 0.28),
+    inset 0 -9px 10px rgba(0, 0, 0, 0.72);
+}
+
+.furnace-grate.is-rolling .forge-roller-drum {
+  animation: forge-roll var(--forge-ms, 400ms) linear infinite;
+}
+
+.furnace-grate.is-reverse .forge-roller-drum {
+  animation-direction: reverse;
+}
+
+.forge-card {
+  position: absolute;
+  z-index: 4;
+  left: 2.4%;
+  right: 2.4%;
+  top: 67%;
+  height: 26%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 1px 6px;
+  color: #ffe0a0;
+  font-family: var(--font-display), Palatino, serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+  background:
+    linear-gradient(180deg, rgba(255, 214, 140, 0.16), transparent 42%, rgba(0, 0, 0, 0.35)),
+    linear-gradient(180deg, #21170e, #49321c 52%, #21170e);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 160, 0.28);
+  transform-origin: 50% 0;
+  text-align: center;
+  overflow: hidden;
+  opacity: 1;
+}
+
+.forge-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: #ffe0a0;
+}
+
+.forge-card.is-feed {
+  animation: forge-card-feed var(--forge-ms, 400ms) linear both;
+}
+
+.forge-card.is-melt {
+  animation: forge-card-melt var(--forge-ms, 400ms) linear both;
+}
+
+.forge-card.is-docked,
+.forge-card.is-feeding {
+  transform: translateY(280%);
+  opacity: 1;
+}
+
+.split-stack-head {
+  --stack-cut-from-left: calc(var(--stack-cut-clear) + var(--stack-outer));
+  border-radius: 11px 11px 14px 14px;
+  margin-bottom: 8px;
+}
+
+.split-stack-head::before {
+  -webkit-mask:
+    radial-gradient(circle at var(--stack-cut-from-left) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px)),
+    radial-gradient(circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px));
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle at var(--stack-cut-from-left) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px)),
+    radial-gradient(circle at calc(100% - var(--stack-cut-from-right)) var(--plate-hole-y, 50%), transparent var(--stack-hole), #000 calc(var(--stack-hole) + 0.35px));
+  mask-composite: intersect;
+}
+
+.stack-upload::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: calc(2 * var(--stack-outer));
+  height: calc(2 * var(--stack-outer));
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(135deg, #3b2407 0%, #8a6521 32%, #ecd48a 55%, #fff6d2 100%);
+  -webkit-mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
+  mask: radial-gradient(
+    circle,
+    transparent calc(var(--stack-hole) - 0.15px),
+    #000 var(--stack-hole),
+    #000 calc(var(--stack-hole) + var(--stack-chamfer)),
+    transparent calc(var(--stack-hole) + var(--stack-chamfer) + 0.35px)
+  );
+}
+
+.split-stack-title {
+  padding-inline: 76px;
+}
+
+.stack-upload {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--stack-cut-from-left) - 22px);
+  z-index: 5;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform: translateY(-50%);
+  place-items: center;
+  pointer-events: none;
+}
+
+.stack-upload svg {
+  width: 44px;
+  height: 44px;
+}
+
+.split-stack-head > .pack-ice-ring.is-upload {
+  right: auto;
+  left: calc(var(--stack-cut-from-left) - 25.5px);
+  opacity: 0;
+}
+
+.split-stack.is-forging .stack-swipe.is-lowering,
+.split-stack.is-forging .stack-swipe.is-paying {
+  opacity: 0;
+}
+
+@keyframes pilot-flicker {
+  0%, 100% { transform: translateX(-50%) scaleY(1); opacity: 0.5; }
+  50% { transform: translateX(-50%) scaleY(1.08); opacity: 0.68; }
+}
+
+@keyframes furnace-roar {
+  0%, 100% { transform: translateX(-50%) scaleY(1); }
+  50% { transform: translateX(-50%) scaleY(1.12); }
+}
+
+@keyframes forge-roll {
+  from { filter: brightness(1); background-position: 0 0; }
+  to { filter: brightness(1.06); background-position: 0 18px; }
+}
+
+@keyframes forge-card-feed {
+  0% { transform: translateY(-78%); opacity: 1; }
+  34% { transform: translateY(46%); opacity: 1; }
+  68% { transform: translateY(280%); opacity: 1; }
+  100% { transform: translateY(280%); opacity: 1; }
+}
+
+@keyframes forge-card-melt {
+  from { transform: translateY(280%); opacity: 1; }
+  to { transform: translateY(-78%); opacity: 1; }
+}
+
+@keyframes furnace-ember {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(-24px); opacity: 0; }
+}
+
+@media (max-width: 340px) {
+  .tesla-tubes { gap: 5px; }
+  .split-stack-title { font-size: 24px; padding-inline: 64px; }
+  html[data-compact="3"] .furnace-grate > .desc-board-tag { max-width: calc(100% - 18px); padding: 0 14px; letter-spacing: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .furnace-flame-film,
+  .furnace-ember,
+  .forge-roller-drum,
+  .forge-card {
+    animation: none !important;
   }
 }

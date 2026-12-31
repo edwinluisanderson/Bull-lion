@@ -5,7 +5,7 @@ import { APP_VERSION } from "../lib/version";
 test("local badge stays v8.18", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".app-version")).toHaveText(APP_VERSION);
-  await expect(page.locator(".app-version")).toHaveText("v8.18");
+  await expect(page.locator(".app-version")).toHaveText("v8.19");
 });
 
 async function openSettings(page: Page) {
@@ -566,7 +566,9 @@ test("lifted DELETE ALL cover closes on a real touch tap at 320px", async ({ pag
 
 test("scrap plate no longer carries the user-facing temp controls", async ({ page }) => {
   await page.goto("/");
-  await page.locator(".scrap-plate-tag").scrollIntoViewIfNeeded();
+  await page.locator(".stack-plate").scrollIntoViewIfNeeded();
+  await expect(page.locator(".scrap-plate-tag")).toHaveCount(0);
+  await expect(page.locator(".scrap-dock")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reset fog hint" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete all cards" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Pull lever: Keep same" })).toHaveCount(0);

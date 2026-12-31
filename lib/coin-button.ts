@@ -33,7 +33,7 @@ export const CRYSTAL_TEAL = COIN_COLORS.emerald.hi;
 export const DISH_GLOW = "#a06c3c";
 
 export type CoinColor = keyof typeof COIN_COLORS;
-export type CoinGlyph = "info" | "gear" | "down";
+export type CoinGlyph = "info" | "gear" | "down" | "up";
 export type CoinVariant = "A" | "B" | "C" | "D";
 
 type Glyph = {
@@ -124,6 +124,17 @@ const GLYPH: Record<CoinGlyph, Glyph> = {
       <path d="M43 21H50V41H33L50 61Z" fill="#fff" opacity=".30"/><path d="M50 21H57V41H67L50 61Z" fill="#000" opacity=".26"/>
       <path d="M33 41L50 61L35 41Z" fill="#000" opacity=".16"/>
       <path d="M28 66H72V70.2H28Z" fill="#fff" opacity=".32"/><path d="M28 70.2H72V77H28Z" fill="#000" opacity=".3"/>`,
+  },
+  up: {
+    d: () =>
+      "M43.6 77.5H56.4V58.8H66.8L50 39.6L33.2 58.8H43.6Z" + "M31.6 24H68.4L71 26.6V31L68.4 33.6H31.6L29 31V26.6Z",
+    skel: "M50 75V48M33 28.8H67",
+    spark: [44.6, 75.2],
+    facets: () =>
+      `<path d="M42 79H50V59H30V38H50V79Z" fill="#fff" opacity=".0"/>
+      <path d="M43 79H50V59H33L50 39Z" fill="#fff" opacity=".30"/><path d="M50 79H57V59H67L50 39Z" fill="#000" opacity=".26"/>
+      <path d="M33 59L50 39L35 59Z" fill="#000" opacity=".16"/>
+      <path d="M28 23H72V27.2H28Z" fill="#fff" opacity=".32"/><path d="M28 27.2H72V34H28Z" fill="#000" opacity=".3"/>`,
   },
 };
 
