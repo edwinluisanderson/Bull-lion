@@ -28,18 +28,37 @@ function FlameFilm({
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || fallback) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let settled = false;
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      setFallback(true);
+    };
     const start = () => {
       const span = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1.4;
       video.currentTime = ((slot * 0.17) % span);
       if (reduce) video.pause();
-      else void video.play().catch(() => setFallback(true));
+      else void video.play().catch(fail);
     };
+    const sources = [...video.querySelectorAll("source")];
+    video.addEventListener("error", fail);
+    for (const source of sources) source.addEventListener("error", fail);
+    if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) fail();
     if (video.readyState >= 1) start();
     else video.addEventListener("loadedmetadata", start, { once: true });
-    video.addEventListener("error", () => setFallback(true), { once: true });
-  }, [kind, slot]);
+    const stall = window.setTimeout(() => {
+      if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE || video.readyState < 2 || video.videoWidth === 0) {
+        fail();
+      }
+    }, 800);
+    return () => {
+      window.clearTimeout(stall);
+      video.removeEventListener("error", fail);
+      for (const source of sources) source.removeEventListener("error", fail);
+    };
+  }, [fallback, kind, slot]);
 
   if (fallback) {
     return (

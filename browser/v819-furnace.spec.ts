@@ -57,6 +57,15 @@ test("PULL forges a loaded card through the grate at machine speed", async ({ pa
   await expect(page.locator("html")).toHaveAttribute("data-furnace", "pilot", { timeout: 8000 });
 });
 
+test("aborted WebM fire requests fall back to the WebP films", async ({ page }) => {
+  await page.route("**/*.webm", (route) => route.abort());
+  await page.goto("/");
+  const pilots = page.locator("img.furnace-flame-film.is-pilot");
+  await expect(pilots).toHaveCount(3);
+  await expect(pilots.first()).toBeVisible();
+  await expect(page.locator("video.furnace-flame-film")).toHaveCount(0);
+});
+
 test("Edit melt-down, Save, and Cancel re-forge without requiring a blank card", async ({ page }) => {
   await page.goto("/");
   const ball = page.locator(".pull-ball");
