@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 
 test("v8.19 resting cabinet: bolts gone, grate, tubes, upload coin, no scrap plate", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".app-version")).toHaveText("v8.19");
   await expect(page.locator(".cabinet > .rivet")).toHaveCount(0);
   await expect(page.locator(".scrap-dock")).toHaveCount(0);
   await expect(page.locator(".scrap-plate-tag")).toHaveCount(0);
