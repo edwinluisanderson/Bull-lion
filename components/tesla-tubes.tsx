@@ -103,7 +103,7 @@ function TubeCanvas({
         ctx.fillRect(cx - half - 4, boreTop, half * 2 + 8, boreBot - boreTop);
         for (const bolt of boltRef.current.bolts) {
           const boltFlicker = flicker * (0.72 + 0.28 * hash01(tick * 13 + bolt.pts[0]!.x));
-          strokeBolt(ctx, bolt.pts, bolt.strength * boltFlicker, bolt.width * Math.max(0.85, Math.min(1.25, H / 16)));
+          strokeBolt(ctx, bolt.pts, bolt.strength * boltFlicker, bolt.width);
           if (bolt.kiss) {
             ctx.fillStyle = `rgba(255, 150, 40, ${0.78 * bolt.strength * boltFlicker})`;
             ctx.beginPath();
@@ -195,7 +195,7 @@ function forgeBolts(
 ): Bolt[] {
   const bolts: Bolt[] = [];
   const mains = live < 0.4 ? 2 : 3;
-  const branches = live < 0.4 ? 1 : live < 0.8 ? 2 : 3;
+  const branches = live < 0.4 ? 1 : live < 0.8 ? 1 : 2;
   const bore = boreBot - boreTop;
   const amp = bore * (live < 0.4 ? 0.16 : live < 0.8 ? 0.2 : 0.24);
   const waves = live < 0.4 ? 1.6 : live < 0.8 ? 2 : 2.6;
@@ -261,18 +261,22 @@ function wavy(
   boreBot: number,
   rnd: () => number,
 ): { x: number; y: number }[] {
-  const steps = 28;
+  const steps = 22;
   const pts = [{ x, y }];
   const phase = rnd() * Math.PI * 2;
   const phase2 = rnd() * Math.PI * 2;
   const a2 = 0.3 + rnd() * 0.4;
   const bend = (rnd() - 0.5) * 0.6;
+  let kink = 0;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const along = t * length;
+    if (i % 2 === 0) kink = (rnd() - 0.5) * amp * 2.4;
+    else kink *= 0.35;
     let off = amp * Math.sin(Math.PI * 2 * waves * t + phase) * (0.35 + 0.65 * t);
     off += amp * a2 * Math.sin(Math.PI * 2 * waves * 2.1 * t + phase2) * t;
     off += bend * t * t * length * 0.25;
+    off += kink;
     const px = x + Math.cos(ang) * along - Math.sin(ang) * off;
     const py = y + Math.sin(ang) * along + Math.cos(ang) * off;
     if (px < 0 || py < boreTop - 0.4 || py > boreBot + 0.4) break;
@@ -298,21 +302,21 @@ function strokeBolt(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }
     ctx.moveTo(pts[0]!.x, pts[0]!.y);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y);
   };
-  ctx.shadowColor = `rgba(255, 120, 25, ${0.85 * strength})`;
-  ctx.shadowBlur = 5.2 * width;
+  ctx.shadowColor = `rgba(255, 120, 25, ${0.7 * strength})`;
+  ctx.shadowBlur = 1.8 * width;
   trace();
-  ctx.strokeStyle = `rgba(255, 120, 25, ${0.7 * strength})`;
-  ctx.lineWidth = 2.4 * width;
+  ctx.strokeStyle = `rgba(255, 120, 25, ${0.42 * strength})`;
+  ctx.lineWidth = 1.35 * width;
   ctx.stroke();
-  ctx.shadowBlur = 2.2 * width;
+  ctx.shadowBlur = 0.6 * width;
   trace();
-  ctx.strokeStyle = `rgba(255, 196, 92, ${0.92 * strength})`;
-  ctx.lineWidth = 1.15 * width;
+  ctx.strokeStyle = `rgba(255, 196, 92, ${0.8 * strength})`;
+  ctx.lineWidth = 0.95 * width;
   ctx.stroke();
   ctx.shadowBlur = 0;
   trace();
   ctx.strokeStyle = `rgba(255, 246, 206, ${0.98 * strength})`;
-  ctx.lineWidth = Math.max(0.55, 0.48 * width);
+  ctx.lineWidth = Math.max(0.6, 0.7 * width);
   ctx.stroke();
 }
 

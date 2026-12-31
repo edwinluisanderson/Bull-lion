@@ -9957,6 +9957,7 @@ html[data-blur-veil] .stack-plate {
   z-index: 8;
   left: 50%;
   top: 0;
+  max-width: calc(100% - 28px);
   padding: 0 14px;
   transform: translate(-50%, -50%);
 }
@@ -10071,16 +10072,29 @@ html[data-blur-veil] .stack-plate {
   filter: brightness(1.35) saturate(1.25);
 }
 
-.furnace-flame-film.is-pilot {
+.furnace-pilot-clip {
+  position: absolute;
+  z-index: 1;
   left: 50%;
-  width: 16px;
-  height: 24px;
-  max-width: none;
-  bottom: 48%;
+  /* Fire box ends at 90% of the grate. Roller top is 67%, so 54.76% up from the fire bottom. */
+  bottom: 54.76%;
+  width: 10px;
+  height: 17px;
+  overflow: hidden;
   transform: translateX(-50%);
-  object-fit: cover;
+  pointer-events: none;
+}
+
+.furnace-flame-film.is-pilot {
+  /* Source is 30x46. The left flame runs about y=2..19, so native size puts its base on the clip bottom. */
+  left: -6px;
+  width: 30px;
+  height: 46px;
+  max-width: none;
+  bottom: -27px;
+  transform: none;
+  object-fit: fill;
   object-position: center top;
-  object-view-box: inset(6% 8% 52% 8%);
   opacity: 0.96;
   filter: brightness(1.6) saturate(1.6) drop-shadow(0 0 3px #3d7bff);
 }
@@ -10329,6 +10343,7 @@ html[data-blur-veil] .stack-plate {
 @media (max-width: 340px) {
   .tesla-tubes { gap: 5px; }
   .split-stack-title { font-size: 24px; padding-inline: 64px; }
+  html[data-compact="3"] .furnace-grate > .desc-board-tag { padding: 0 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

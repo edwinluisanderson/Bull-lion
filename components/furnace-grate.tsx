@@ -67,13 +67,10 @@ function FlameFilm({
     };
   }, [fallback, kind, slot]);
 
-  if (fallback) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img className={`furnace-flame-film is-${kind}`} src={`/furnace/${kind}.webp`} alt="" draggable={false} />
-    );
-  }
-  return (
+  const film = fallback ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className={`furnace-flame-film is-${kind}`} src={`/furnace/${kind}.webp`} alt="" draggable={false} />
+  ) : (
     <video
       ref={videoRef}
       className={`furnace-flame-film is-${kind}`}
@@ -88,6 +85,8 @@ function FlameFilm({
       <source src={`/furnace/${kind}.webp`} type="image/webp" />
     </video>
   );
+  if (kind !== "pilot") return film;
+  return <span className="furnace-pilot-clip">{film}</span>;
 }
 
 export function FurnaceGrate({ children }: { children: ReactNode }) {
