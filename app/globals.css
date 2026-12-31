@@ -10343,7 +10343,7 @@ html[data-blur-veil] .stack-plate {
 @media (max-width: 340px) {
   .tesla-tubes { gap: 5px; }
   .split-stack-title { font-size: 24px; padding-inline: 64px; }
-  html[data-compact="3"] .furnace-grate > .desc-board-tag { padding: 0 8px; }
+  html[data-compact="3"] .furnace-grate > .desc-board-tag { max-width: calc(100% - 18px); padding: 0 14px; letter-spacing: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
