@@ -363,13 +363,13 @@ for (const view of [
     await seedStack(page);
     await page.setViewportSize(view);
     await page.goto("/");
-    await page.locator(".scrap-plate-tag").scrollIntoViewIfNeeded();
+    await page.locator(".stack-plate").scrollIntoViewIfNeeded();
     const floor = await page.evaluate(() => {
       const root = document.scrollingElement;
       if (!root) return null;
       root.scrollTop = root.scrollHeight;
-      const panel = document.querySelector(".gear-panel");
-      const tag = document.querySelector(".scrap-plate-tag");
+      const panel = document.querySelector(".stack-plate");
+      const tag = document.querySelector(".split-stack-head");
       const panelBox = panel instanceof HTMLElement ? panel.getBoundingClientRect() : null;
       const tagBox = tag instanceof HTMLElement ? tag.getBoundingClientRect() : null;
       return {
@@ -413,13 +413,13 @@ test("page floor springs back and Scrap Plate stays reachable", async ({ page })
   await seedStack(page);
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/");
-  await page.locator(".scrap-plate-tag").scrollIntoViewIfNeeded();
-  await expect(page.locator(".scrap-plate-tag")).toBeVisible();
+  await page.locator(".stack-plate").scrollIntoViewIfNeeded();
+  await expect(page.locator(".stack-plate")).toBeVisible();
   const floor = await page.evaluate(() => {
     const root = document.scrollingElement;
     if (!root) return null;
     root.scrollTop = root.scrollHeight;
-    const scrap = document.querySelector(".gear-panel");
+    const scrap = document.querySelector(".stack-plate");
     const box = scrap instanceof HTMLElement ? scrap.getBoundingClientRect() : null;
     return {
       max: root.scrollHeight - root.clientHeight,

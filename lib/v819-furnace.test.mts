@@ -30,7 +30,7 @@ const sound = readFileSync(new URL("../lib/furnace-sound.ts", import.meta.url), 
 
 test("v8.19 furnace geometry matches Pass 11 mockup scale", () => {
   assert.equal(APP_VERSION, "v8.19");
-  assert.equal(PREVIEW_ROUND, 1);
+  assert.equal(PREVIEW_ROUND, 2);
   assert.equal(GRATE_SLOT_COUNT, 11);
   assert.equal(GRATE_SLOT_W, 61);
   assert.equal(GRATE_BAR_W, 28);
@@ -79,6 +79,8 @@ test("standby Upload coin mirrors Download on the left of My Stack", () => {
 
 test("unified grate, pilots, roller, and Tesla dynos are wired", () => {
   assert.match(grate, /unified-grate\.png/);
+  assert.match(css, /\.cabinet > \.cabinet-gears \{[^}]*height:\s*0/);
+  assert.match(css, /\.furnace-trough \.desc-board-label \{[^}]*min-width:\s*96%/);
   assert.match(grate, /data-grate-slots=\{GRATE_SLOT_COUNT\}/);
   assert.match(grate, /data-forge-roller/);
   assert.match(grate, /PILOT_SLOTS/);

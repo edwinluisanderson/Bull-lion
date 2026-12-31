@@ -351,10 +351,10 @@ test("the scrap plate stacks the eight sliders under the button row", () => {
   const tune = readFileSync(new URL("../components/reel-tune-panel.tsx", import.meta.url), "utf8");
   const snap = readFileSync(new URL("../components/page-snap.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  const panel = machine.slice(machine.indexOf('className="gear-panel"'));
-  const dock = panel.indexOf('className="scrap-dock"');
+  const panel = machine.slice(machine.indexOf('className="stack-plate"'));
+  const dock = machine.indexOf('className="scrap-dock"');
   const mixer = panel.indexOf("<SoundMixer");
-  assert.ok(dock > 0);
+  assert.equal(dock, -1);
   assert.equal(mixer, -1);
   assert.match(tune, /<SoundMixer/);
   assert.equal(machine.includes("localStorage"), false);

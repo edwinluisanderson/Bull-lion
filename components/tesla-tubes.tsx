@@ -43,25 +43,32 @@ function TubeCanvas({
       const H = rect.height;
       ctx.clearRect(0, 0, W, H);
 
-      const cap = Math.max(7, H * 0.42);
-      const boreTop = H * 0.22;
-      const boreBot = H * 0.78;
+      const cap = Math.max(8, H * 0.46);
+      const boreTop = H * 0.18;
+      const boreBot = H * 0.82;
       const cy = (boreTop + boreBot) / 2;
-      const sphereR = Math.max(2.4, (SPHERE_R / 3) * (H / 8));
-      const clear = Math.max(1, SPHERE_CLEAR / 3);
+      const boreH = boreBot - boreTop;
+      const clear = Math.max(1.1, boreH * (SPHERE_CLEAR / 24));
+      const sphereR = Math.max(2.6, boreH / 2 - clear);
 
+      ctx.fillStyle = "#120e0a";
+      roundRect(ctx, cap * 0.42, boreTop - 1.5, W - cap * 0.84, boreH + 3, 2);
+      ctx.fill();
       const glass = ctx.createLinearGradient(0, boreTop, 0, boreBot);
-      glass.addColorStop(0, "rgba(255,255,255,0.55)");
-      glass.addColorStop(0.18, "rgba(40,32,24,0.2)");
-      glass.addColorStop(0.5, "rgba(12,10,8,0.55)");
-      glass.addColorStop(0.82, "rgba(20,16,12,0.35)");
-      glass.addColorStop(1, "rgba(0,0,0,0.7)");
-      ctx.fillStyle = "#1a120c";
-      roundRect(ctx, cap * 0.35, boreTop - 1, W - cap * 0.7, boreBot - boreTop + 2, 3);
-      ctx.fill();
+      glass.addColorStop(0, "rgba(255,255,255,0.72)");
+      glass.addColorStop(0.12, "rgba(70, 62, 52, 0.35)");
+      glass.addColorStop(0.48, "rgba(8, 7, 6, 0.82)");
+      glass.addColorStop(0.88, "rgba(18, 14, 10, 0.55)");
+      glass.addColorStop(1, "rgba(0, 0, 0, 0.85)");
       ctx.fillStyle = glass;
-      roundRect(ctx, cap * 0.35, boreTop - 1, W - cap * 0.7, boreBot - boreTop + 2, 3);
+      roundRect(ctx, cap * 0.42, boreTop - 1.5, W - cap * 0.84, boreH + 3, 2);
       ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cap * 0.7, boreTop + 0.4);
+      ctx.lineTo(W - cap * 0.7, boreTop + 0.4);
+      ctx.stroke();
 
       const live = levelRef.current;
       const reach = dynoReach(live);
@@ -101,19 +108,20 @@ function TubeCanvas({
         ctx.restore();
       }
 
-      const sphere = ctx.createRadialGradient(cx - sphereR * 0.35, cy - sphereR * 0.4, sphereR * 0.1, cx, cy, sphereR);
+      const sphere = ctx.createRadialGradient(cx - sphereR * 0.38, cy - sphereR * 0.42, sphereR * 0.08, cx, cy, sphereR);
       if (live > 0.01) {
-        sphere.addColorStop(0, "#fff6d6");
-        sphere.addColorStop(0.35, "#ffd27a");
-        sphere.addColorStop(0.75, "#e08a28");
+        sphere.addColorStop(0, "#fff8e4");
+        sphere.addColorStop(0.32, "#ffd27a");
+        sphere.addColorStop(0.72, "#e08a28");
         sphere.addColorStop(1, "#7a3a10");
       } else {
-        sphere.addColorStop(0, "#8a8478");
-        sphere.addColorStop(0.45, "#4a453c");
-        sphere.addColorStop(1, "#1c1814");
+        sphere.addColorStop(0, "#d8d2c6");
+        sphere.addColorStop(0.28, "#8e887c");
+        sphere.addColorStop(0.7, "#3e3a34");
+        sphere.addColorStop(1, "#161310");
       }
       ctx.beginPath();
-      ctx.arc(cx, cy, Math.min(sphereR, (boreBot - boreTop) / 2 - clear), 0, Math.PI * 2);
+      ctx.arc(cx, cy, sphereR, 0, Math.PI * 2);
       ctx.fillStyle = sphere;
       ctx.fill();
 
@@ -146,9 +154,9 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 function drawCap(ctx: CanvasRenderingContext2D, x: number, h: number, left: boolean) {
-  const w = Math.max(8, h * 0.38);
-  const y = h * 0.12;
-  const ch = h * 0.76;
+  const w = Math.max(9, h * 0.42);
+  const y = h * 0.06;
+  const ch = h * 0.88;
   const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
   g.addColorStop(0, left ? "#6a4a18" : "#f0d48a");
   g.addColorStop(0.45, "#c4963e");

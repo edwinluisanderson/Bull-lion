@@ -225,7 +225,7 @@ test("Reset hint is a 44px scrap-plate control that restores the fog and scrolls
   }
 
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.locator(".scrap-plate-tag").scrollIntoViewIfNeeded();
+  await page.locator(".stack-plate").scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
   expect(before).toBeGreaterThan(40);
   await openSettingsTray(page);

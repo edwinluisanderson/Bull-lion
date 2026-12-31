@@ -6,8 +6,8 @@ const machine = readFileSync(new URL("../components/slot-machine.tsx", import.me
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 test("the scrap plate is blank wood under the machine", () => {
-  const cabinet = machine.slice(machine.indexOf('className="cabinet"'), machine.indexOf('className="gear-panel"'));
-  const panel = machine.slice(machine.indexOf('className="gear-panel"'));
+  const cabinet = machine.slice(machine.indexOf('className="cabinet"'), machine.indexOf('className="stack-plate"'));
+  const panel = machine.slice(machine.indexOf('className="stack-plate"'));
   assert.equal(cabinet.includes("<Gear"), false);
   assert.equal(panel.includes("<Gear"), false);
   assert.equal(panel.includes("gear-panel-bg"), false);
@@ -34,7 +34,10 @@ test("the scrap plate is blank wood under the machine", () => {
   assert.match(css, /\.cabinet::after \{[^}]*z-index:\s*7/);
   assert.match(css, /\.gear-panel::after \{[^}]*z-index:\s*9/);
   assert.match(css, /\.gear-panel > \.rivet \{[^}]*z-index:\s*6/);
-  assert.equal(panel.includes('className="rivet"'), false, "scrap-plate rivets are gone");
-  assert.match(cabinet, /className="rivet"/, "the cabinet fasteners stay");
+  assert.equal(machine.includes('className="scrap-dock"'), false, "scrap-plate rivets are gone");
+  const cabinetOpen = machine.slice(machine.indexOf('className="cabinet"'), machine.indexOf("<HeaderNameplate"));
+  assert.equal(cabinetOpen.includes('className="rivet" data-corner="tl"'), false, "the four cabinet corner hex bolts are gone");
+  assert.equal(cabinetOpen.includes('className="rivet" data-corner="br"'), false, "the four cabinet corner hex bolts are gone");
+  assert.match(cabinet, /className="rivet frame-rivet"/, "the window-frame fasteners stay");
   assert.match(css, /\.cabinet-gears \{[^}]*min-height:\s*calc\(36px \+ 2\.05rem\)/);
 });

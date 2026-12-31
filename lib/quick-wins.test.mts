@@ -517,8 +517,11 @@ test("the operator manual is a dark well with brass headings and a masked glass 
 test("the info well fades at both inner edges and the scrap plate has no rivets", () => {
   assert.match(css, /\.info-plate-well::before,\s*\.info-plate-well::after \{[^}]*pointer-events:\s*none/);
   assert.match(css, /\.info-plate-scroll \{[^}]*overscroll-behavior:\s*contain/);
-  const panel = machine.slice(machine.indexOf('className="gear-panel"'));
-  const cabinet = machine.slice(machine.indexOf('className="cabinet"'), machine.indexOf('className="gear-panel"'));
-  assert.equal(panel.includes('className="rivet"'), false);
-  assert.match(cabinet, /className="rivet"/);
+  const panel = machine.slice(machine.indexOf('className="stack-plate"'));
+  const cabinet = machine.slice(machine.indexOf('className="cabinet"'), machine.indexOf('className="stack-plate"'));
+  assert.equal(machine.includes('className="scrap-dock"'), false);
+  assert.equal(panel.includes('className="scrap-plate-tag"'), false);
+  const cabinetOpen = machine.slice(machine.indexOf('className="cabinet"'), machine.indexOf("<HeaderNameplate"));
+  assert.equal(cabinetOpen.includes('className="rivet" data-corner="tl"'), false);
+  assert.match(cabinet, /className="rivet frame-rivet"/);
 });

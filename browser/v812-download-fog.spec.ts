@@ -79,44 +79,18 @@ test("scrap-plate actions stack vertically with the v8.12-2 wording", async ({ p
 test("Scrap Plate nameplate and subtitle sit above Reset fog hint", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("slider", { name: "Metal reel" }).waitFor();
-  const tag = page.locator(".scrap-plate-tag");
-  const note = page.locator(".scrap-plate-note");
   await expect(page.getByRole("button", { name: "Reset fog hint" })).toHaveCount(0);
-  await expect(tag).toBeVisible();
-  await expect(note).toHaveText("Temporary workspace.");
-  await expect(tag.locator(".gauge-nameplate-cut")).toHaveText("Scrap Plate");
+  await expect(page.locator(".scrap-plate-tag")).toHaveCount(0);
+  await expect(page.locator(".scrap-plate-note")).toHaveCount(0);
+  await expect(page.locator(".scrap-dock")).toHaveCount(0);
+  await expect(page.locator(".split-stack-title")).toHaveText("My Stack");
 
   for (const width of [412, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
-    await tag.scrollIntoViewIfNeeded();
-    await expect(tag).toBeVisible();
-    await expect(note).toBeVisible();
-    const layout = await page.evaluate(() => {
-      const plate = document.querySelector(".scrap-plate-tag");
-      const subtitle = document.querySelector(".scrap-plate-note");
-      if (!(plate instanceof HTMLElement) || !(subtitle instanceof HTMLElement)) {
-        return null;
-      }
-      const a = plate.getBoundingClientRect();
-      const b = subtitle.getBoundingClientRect();
-      const overflow = [a, b].some((box) => box.left < -0.5 || box.right > window.innerWidth + 0.5);
-      const clipped = [plate, subtitle].some((node) => node.scrollWidth > node.clientWidth + 0.5);
-      return {
-        order: a.bottom <= b.top + 0.5,
-        overlap: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
-        overflow,
-        clipped,
-        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 0.5,
-        centered: Math.abs((a.left + a.right) / 2 - window.innerWidth / 2) < 24,
-      };
-    });
-    expect(layout, `scrap plate heading at ${width}px`).toBeTruthy();
-    expect(layout?.order, `nameplate then subtitle then Reset fog hint at ${width}px`).toBe(true);
-    expect(layout?.overlap, `scrap plate heading overlap at ${width}px`).toBe(false);
-    expect(layout?.overflow, `scrap plate heading overflow at ${width}px`).toBe(false);
-    expect(layout?.clipped, `scrap plate heading clipped at ${width}px`).toBe(false);
-    expect(layout?.pageOverflow, `page overflow at ${width}px`).toBe(false);
-    expect(layout?.centered, `Scrap Plate centered at ${width}px`).toBe(true);
+    await page.locator(".stack-plate").scrollIntoViewIfNeeded();
+    await expect(page.locator(".stack-plate")).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 0.5);
+    expect(overflow, `page overflow at ${width}px`).toBe(false);
   }
 });
 

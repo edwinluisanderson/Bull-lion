@@ -155,12 +155,11 @@ test("scrap-plate actions stack in order with the v8.12-2 wording", () => {
 });
 
 test("scrap plate carries a silver nameplate and temporary-workspace subtitle", () => {
-  const dock = machine.slice(machine.indexOf('className="scrap-dock"'), machine.indexOf("</div>", machine.indexOf('className="scrap-dock"')));
-  assert.ok(dock.indexOf('label="Scrap Plate"') < dock.indexOf("Temporary workspace."));
-  assert.equal(dock.includes("<SteamHintReset />"), false);
+  assert.equal(machine.includes('className="scrap-dock"'), false);
+  assert.equal(machine.includes('label="Scrap Plate"'), false);
+  assert.equal(machine.includes("Temporary workspace."), false);
+  assert.equal(machine.includes("<SteamHintReset />"), false);
   assert.match(readFileSync(new URL("../components/settings-tray.tsx", import.meta.url), "utf8"), /FOG RESET/);
-  assert.match(dock, /<SilverNameTag className="scrap-plate-tag" label="Scrap Plate" \/>/);
-  assert.match(dock, /className="scrap-plate-note"/);
   assert.match(css, /\.scrap-plate-tag \{[^}]*height:\s*20px/);
   assert.match(css, /\.scrap-plate-tag \{[^}]*align-self:\s*center/);
   assert.match(css, /\.scrap-plate-note \{[^}]*font-style:\s*italic/);
