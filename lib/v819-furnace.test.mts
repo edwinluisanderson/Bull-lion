@@ -77,7 +77,7 @@ test("standby Upload coin mirrors Download on the left of My Stack", () => {
 test("unified grate, pilots, roller, and Tesla dynos are wired", () => {
   assert.match(grate, /unified-grate\.png/);
   assert.match(css, /\.cabinet > \.cabinet-gears \{[^}]*height:\s*0/);
-  assert.match(css, /\.furnace-trough \.desc-board-label \{[^}]*min-width:\s*96%/);
+  assert.match(css, /\.furnace-trough \.desc-board-label \{[^}]*justify-content:\s*center/);
   assert.match(grate, /data-grate-slots=\{GRATE_SLOT_COUNT\}/);
   assert.match(grate, /data-forge-roller/);
   assert.match(grate, /PILOT_SLOTS/);

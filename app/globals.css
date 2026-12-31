@@ -4972,8 +4972,10 @@ html[data-blur-veil] .split-stack-head[data-above-veil] {
 }
 
 @keyframes stack-lower {
-  from { transform: translateY(calc(-1 * var(--pay-drop))); }
-  to { transform: translateY(0); }
+  0% { transform: translateY(calc(-1 * var(--pay-drop))); }
+  34% { transform: translateY(calc(-0.58 * var(--pay-drop))); }
+  68% { transform: translateY(calc(-0.58 * var(--pay-drop))); }
+  100% { transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -9825,15 +9827,15 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 .tesla-tubes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  width: calc(100% - 0.7rem);
+  gap: 7px;
+  width: 80.9%;
   margin: 0 auto 1px;
-  min-height: 26px;
+  min-height: 18px;
 }
 
 .tesla-tube {
   position: relative;
-  height: 26px;
+  height: 18px;
 }
 
 .tesla-tube canvas {
@@ -9849,10 +9851,10 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   position: relative;
   z-index: 3;
   box-sizing: border-box;
-  width: calc(100% - 4px);
+  width: 93%;
   margin: 4px auto 0;
-  aspect-ratio: 995 / 382;
-  overflow: hidden;
+  aspect-ratio: 995 / 420;
+  overflow: visible;
 }
 
 .furnace-grate-iron {
@@ -9868,10 +9870,10 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 .furnace-trough {
   position: absolute;
   z-index: 7;
-  left: 2%;
-  right: 2%;
-  top: 3%;
-  height: 46%;
+  left: 3.2%;
+  right: 3.2%;
+  top: 7%;
+  height: 35%;
   overflow: visible;
 }
 
@@ -9881,25 +9883,56 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 }
 
 .furnace-trough .desc-board-plate {
-  padding: 20px 10px 10px;
+  padding: 16px 6px 6px;
   background: transparent;
   box-shadow: none;
 }
 
 .furnace-trough .desc-board-label {
-  top: -6px;
-  min-width: 96%;
-  padding: 3px 22px;
-  font-size: 11px;
-  letter-spacing: 0.16em;
+  top: -11px;
+  left: 50%;
+  width: min(274px, 82%);
+  min-width: 0;
+  height: 19px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 0.02em;
   border: 1px solid #8a8478;
   box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 0 0 1px rgba(70, 58, 40, 0.55),
     0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .furnace-trough .desc-board-trough {
-  min-height: 32px;
+  min-height: 34px;
+  height: auto;
+  padding: 3px 4px;
+  background: linear-gradient(180deg, #30261b, #15110e);
+  box-shadow: inset 0 1px 0 rgba(232, 196, 120, 0.45), inset 0 2px 6px rgba(0, 0, 0, 0.55);
+  --flap-h: 26px;
+  --flap-font: calc(var(--flap-h) * 0.88 * 0.945);
+}
+
+.furnace-trough .desc-board-trough .flap-tile {
+  width: 19.7px;
+  height: 26px;
+}
+
+@media (max-width: 340px) {
+  .furnace-trough .desc-board-trough {
+    --flap-h: 20px;
+    --flap-font: calc(var(--flap-h) * 0.88 * 0.945);
+  }
+  .furnace-trough .desc-board-trough .flap-tile {
+    width: 15.6px;
+    height: 22px;
+  }
 }
 
 .furnace-trough .desc-board-plate > .rivet {
@@ -9911,9 +9944,15 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   z-index: 2;
   left: 0;
   right: 0;
-  top: 54.5%;
-  height: 38%;
+  top: 48%;
+  height: 42%;
   pointer-events: none;
+  background: linear-gradient(180deg, #57200c 0%, #a64012 46%, #ff8a22 78%, #3a1008 100%);
+  opacity: 0.28;
+}
+
+.furnace-grate.is-roaring .furnace-fire {
+  opacity: 1;
 }
 
 .furnace-flame {
@@ -9922,7 +9961,41 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   bottom: 0;
   width: 6.13%;
   overflow: hidden;
-  background: #070504;
+  background: transparent;
+}
+
+.furnace-flame-film {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  width: 160%;
+  height: 110%;
+  transform: translateX(-50%);
+  object-fit: contain;
+  object-position: center bottom;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.furnace-flame-film.is-pilot {
+  width: 10px;
+  height: 18px;
+  bottom: 52%;
+  opacity: 1;
+  filter: saturate(1.8) brightness(1.25) drop-shadow(0 0 2px #164aab);
+}
+
+.furnace-ember {
+  position: absolute;
+  left: 46%;
+  bottom: 30%;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #ffd27a;
+  opacity: 0.8;
+  animation: furnace-ember 1.4s linear infinite;
+  animation-delay: var(--ember-delay, 0s);
 }
 
 .furnace-flame[data-grate-slot="1"] { left: 2.21%; }
@@ -9937,36 +10010,9 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 .furnace-flame[data-grate-slot="10"] { left: 82.71%; }
 .furnace-flame[data-grate-slot="11"] { left: 91.66%; }
 
-.furnace-flame.is-pilot-slot::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 28%;
-  width: 28%;
-  height: 34%;
-  transform: translateX(-50%);
-  border-radius: 50% 50% 46% 46%;
-  background: radial-gradient(circle at 50% 70%, #3d6f96 0%, #1a3f66 48%, #0c2238 78%, transparent 100%);
-  filter: blur(0.8px);
-  opacity: 0.55;
-  animation: pilot-flicker 1.8s ease-in-out infinite;
-  z-index: 1;
-}
-
+.furnace-flame.is-pilot-slot::before,
 .furnace-grate.is-roaring .furnace-flame::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -6%;
-  width: 96%;
-  height: 68%;
-  transform: translateX(-50%);
-  clip-path: polygon(50% 0, 62% 22%, 78% 10%, 70% 38%, 96% 32%, 74% 58%, 86% 100%, 50% 84%, 16% 100%, 28% 58%, 4% 34%, 30% 40%, 22% 12%, 38% 24%);
-  background:
-    radial-gradient(circle at 50% 78%, #ffe7a8 0%, #ff8a22 26%, #e23a0c 56%, #7a1608 80%, transparent 100%);
-  filter: blur(0.2px);
-  animation: furnace-roar 0.22s ease-in-out infinite;
-  z-index: 1;
+  content: none;
 }
 
 .furnace-slots {
@@ -9979,12 +10025,12 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 .forge-roller {
   position: absolute;
   z-index: 3;
-  left: 2.2%;
-  right: 2.2%;
-  top: 70%;
-  height: 24%;
+  left: 1.6%;
+  right: 1.6%;
+  top: 67%;
+  height: 26%;
   pointer-events: none;
-  opacity: 0.92;
+  opacity: 0.96;
 }
 
 .furnace-grate.is-rolling .forge-roller,
@@ -9996,11 +10042,10 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 50% / 48%;
+  border-radius: 2px;
   background:
-    linear-gradient(180deg, rgba(255, 226, 160, 0.34) 0%, transparent 18%, transparent 62%, rgba(0, 0, 0, 0.7) 100%),
-    repeating-linear-gradient(to right, #1c140e 0 8px, #3e2c1a 8px 10px, #100c08 10px 18px),
-    linear-gradient(180deg, #2a2016 0%, #6a4e2c 36%, #2c1e12 64%, #0a0806 100%);
+    linear-gradient(180deg, #211d19 0%, #4b4640 38%, #2d2925 68%, #11100e 100%);
+  background-size: 100% 180%;
   box-shadow:
     inset 0 7px 8px rgba(255, 220, 150, 0.28),
     inset 0 -9px 10px rgba(0, 0, 0, 0.72),
@@ -10033,35 +10078,49 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   z-index: 4;
   left: 2.4%;
   right: 2.4%;
-  top: 71%;
-  height: 22%;
-  display: grid;
-  grid-template-columns: 1fr 1.15fr 2.2fr 0.9fr 1.35fr;
-  align-items: center;
-  padding: 0 2px;
-  color: #1a1008;
+  top: 67%;
+  height: 26%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 1px 6px;
+  color: #f0c477;
   font-family: var(--font-display), Palatino, serif;
-  font-size: 15px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   background:
-    linear-gradient(180deg, rgba(255, 214, 120, 0.18), transparent 36%, rgba(40, 18, 4, 0.28)),
-    linear-gradient(180deg, #e0b45a, #b07a30 52%, #7a4e18);
-  box-shadow: inset 0 1px 0 rgba(255, 236, 180, 0.4);
+    linear-gradient(180deg, rgba(255, 214, 140, 0.16), transparent 42%, rgba(0, 0, 0, 0.35)),
+    linear-gradient(180deg, #21170e, #49321c 52%, #21170e);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 160, 0.28);
   transform-origin: 50% 0;
   text-align: center;
   overflow: hidden;
+  opacity: 1;
 }
 
-.forge-card.is-docking,
-.forge-card.is-rolling,
-.forge-card.is-saving,
-.forge-card.is-canceling {
-  animation: forge-card-feed var(--forge-ms, 400ms) ease-in-out both;
+.forge-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: #ffe0a0;
 }
 
-.forge-card.is-melting {
-  animation: forge-card-melt var(--forge-ms, 400ms) ease-in-out both;
+.forge-card.is-feed {
+  animation: forge-card-feed var(--forge-ms, 400ms) linear both;
+}
+
+.forge-card.is-melt {
+  animation: forge-card-melt var(--forge-ms, 400ms) linear both;
+}
+
+.forge-card.is-docked,
+.forge-card.is-feeding {
+  transform: translateY(46%);
+  opacity: 1;
 }
 
 .split-stack-head {
@@ -10158,28 +10217,34 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
 }
 
 @keyframes forge-roll {
-  from { filter: brightness(1); background-position: 0 0, 0 0, 0 0; }
-  to { filter: brightness(1.08); background-position: 0 0, 22px 0, 0 0; }
+  from { filter: brightness(1); background-position: 0 0; }
+  to { filter: brightness(1.06); background-position: 0 18px; }
 }
 
 @keyframes forge-card-feed {
-  from { transform: translateY(-70%) rotateX(55deg); opacity: 0.2; }
-  to { transform: translateY(40%) rotateX(0deg); opacity: 1; }
+  from { transform: translateY(-78%); opacity: 1; }
+  to { transform: translateY(46%); opacity: 1; }
 }
 
 @keyframes forge-card-melt {
-  from { transform: translateY(40%); opacity: 1; }
-  to { transform: translateY(-80%); opacity: 0.15; }
+  from { transform: translateY(46%); opacity: 1; }
+  to { transform: translateY(-78%); opacity: 1; }
+}
+
+@keyframes furnace-ember {
+  from { transform: translateY(0); opacity: 0.85; }
+  to { transform: translateY(-16px); opacity: 0; }
 }
 
 @media (max-width: 340px) {
-  .tesla-tubes { gap: 3px; }
-  .furnace-grate { width: calc(100% - 10px); }
+  .tesla-tubes { gap: 5px; }
+  .furnace-trough .desc-board-label { font-size: 11px; height: 16px; }
   .split-stack-title { font-size: 24px; padding-inline: 64px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .furnace-flame::before,
+  .furnace-flame-film,
+  .furnace-ember,
   .forge-roller-drum,
   .forge-card {
     animation: none !important;

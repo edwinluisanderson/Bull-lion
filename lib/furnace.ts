@@ -81,7 +81,7 @@ export function publishForge(detail: ForgeDetail): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(FORGE_EVENT, { detail }));
   const root = document.documentElement;
-  root.dataset.furnace = detail.phase === "idle" || detail.phase === "docked" ? "pilot" : "roar";
+  root.dataset.furnace = detail.phase === "idle" || detail.phase === "docked" || detail.phase === "feeding" ? "pilot" : "roar";
   root.dataset.forgePhase = detail.phase;
   root.dataset.forgeReverse = detail.reverse ? "1" : "0";
 }

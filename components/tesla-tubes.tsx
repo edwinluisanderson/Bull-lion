@@ -47,19 +47,19 @@ function TubeCanvas({
       const H = rect.height;
       ctx.clearRect(0, 0, W, H);
 
-      const cap = Math.max(8, H * 0.46);
-      const boreTop = H * 0.18;
-      const boreBot = H * 0.82;
+      const cap = Math.max(6, H * 0.38);
+      const boreTop = H * 0.22;
+      const boreBot = H * 0.78;
       const cy = (boreTop + boreBot) / 2;
       const boreH = boreBot - boreTop;
-      const clear = Math.max(1.1, boreH * (SPHERE_CLEAR / 24));
-      const sphereR = Math.max(2.6, boreH / 2 - clear);
+      const clear = Math.max(0.8, boreH * (SPHERE_CLEAR / 24));
+      const sphereR = Math.min(3.1, Math.max(2.4, boreH / 2 - clear));
 
       ctx.fillStyle = "#120e0a";
       roundRect(ctx, cap * 0.42, boreTop - 1.5, W - cap * 0.84, boreH + 3, 2);
       ctx.fill();
       const glass = ctx.createLinearGradient(0, boreTop, 0, boreBot);
-      glass.addColorStop(0, "rgba(255,255,255,0.72)");
+      glass.addColorStop(0, "rgba(214, 210, 200, 0.42)");
       glass.addColorStop(0.12, "rgba(70, 62, 52, 0.35)");
       glass.addColorStop(0.48, "rgba(8, 7, 6, 0.82)");
       glass.addColorStop(0.88, "rgba(18, 14, 10, 0.55)");
@@ -102,10 +102,10 @@ function TubeCanvas({
               ctx.lineTo(x, cy + wobble + (i - filaments / 2) * 0.6);
             }
             ctx.strokeStyle = `rgba(255, 236, 190, ${0.55 + live * 0.4})`;
-            ctx.lineWidth = 1.1;
+            ctx.lineWidth = 0.7;
             ctx.stroke();
-            ctx.strokeStyle = `rgba(255, 150, 40, ${0.35 + live * 0.4})`;
-            ctx.lineWidth = 2.4;
+            ctx.strokeStyle = `rgba(232, 168, 64, ${0.4 + live * 0.35})`;
+            ctx.lineWidth = 1.15;
             ctx.stroke();
           }
         }

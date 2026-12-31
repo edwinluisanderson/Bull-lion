@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   FORGE_EVENT,
@@ -11,6 +11,58 @@ import {
 } from "@/lib/furnace";
 
 const IDLE: ForgeDetail = { phase: "idle", ms: 0, reverse: false, card: null };
+
+function flameRoaring(phase: ForgeDetail["phase"]): boolean {
+  return phase !== "idle" && phase !== "docked" && phase !== "feeding";
+}
+
+function FlameFilm({
+  kind,
+  slot,
+}: {
+  kind: "roar" | "pilot";
+  slot: number;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [fallback, setFallback] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = () => {
+      const span = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1.4;
+      video.currentTime = ((slot * 0.17) % span);
+      if (reduce) video.pause();
+      else void video.play().catch(() => setFallback(true));
+    };
+    if (video.readyState >= 1) start();
+    else video.addEventListener("loadedmetadata", start, { once: true });
+    video.addEventListener("error", () => setFallback(true), { once: true });
+  }, [kind, slot]);
+
+  if (fallback) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className={`furnace-flame-film is-${kind}`} src={`/furnace/${kind}.webp`} alt="" draggable={false} />
+    );
+  }
+  return (
+    <video
+      ref={videoRef}
+      className={`furnace-flame-film is-${kind}`}
+      muted
+      loop
+      playsInline
+      autoPlay
+      preload="auto"
+      aria-hidden="true"
+    >
+      <source src={`/furnace/${kind}.webm`} type="video/webm" />
+      <source src={`/furnace/${kind}.webp`} type="image/webp" />
+    </video>
+  );
+}
 
 export function FurnaceGrate({ children }: { children: ReactNode }) {
   const [forge, setForge] = useState<ForgeDetail>(IDLE);
@@ -25,8 +77,15 @@ export function FurnaceGrate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(FORGE_EVENT, onForge);
   }, []);
 
-  const roaring = forge.phase !== "idle" && forge.phase !== "docked";
-  const rolling = forge.phase === "rolling" || forge.phase === "docking" || forge.phase === "saving" || forge.phase === "canceling" || forge.phase === "melting" || forge.phase === "feeding";
+  const roaring = flameRoaring(forge.phase);
+  const rolling =
+    forge.phase === "rolling" ||
+    forge.phase === "docking" ||
+    forge.phase === "saving" ||
+    forge.phase === "canceling" ||
+    forge.phase === "melting" ||
+    forge.phase === "feeding";
+  const cardMotion = forge.reverse || forge.phase === "melting" ? "is-melt" : "is-feed";
 
   return (
     <div
@@ -47,7 +106,10 @@ export function FurnaceGrate({ children }: { children: ReactNode }) {
               className={`furnace-flame${pilot ? " is-pilot-slot" : ""}`}
               data-grate-slot={slot}
               data-pilot={pilot ? "1" : "0"}
-            />
+            >
+              {roaring ? <FlameFilm kind="roar" slot={slot} /> : pilot ? <FlameFilm kind="pilot" slot={slot} /> : null}
+              {roaring ? <span className="furnace-ember" style={{ ["--ember-delay" as string]: `${slot * 0.18}s` }} /> : null}
+            </span>
           );
         })}
       </div>
@@ -57,12 +119,17 @@ export function FurnaceGrate({ children }: { children: ReactNode }) {
         <span className="forge-roller-cap is-right" />
       </div>
       {forge.card ? (
-        <div className={`forge-card is-${forge.phase}`} data-forge-card="" aria-hidden="true">
-          <span className="forge-card-metal">{forge.card.mark}</span>
-          <span className="forge-card-weight">{forge.card.weight}</span>
-          <span className="forge-card-desc">{forge.card.description || forge.card.metal}</span>
-          <span className="forge-card-purity">{forge.card.purity}</span>
-          <span className="forge-card-price">{forge.card.price}</span>
+        <div className={`forge-card ${cardMotion} is-${forge.phase}`} data-forge-card="" aria-hidden="true">
+          <span className="forge-card-row">
+            <span className="forge-card-metal">{forge.card.mark}</span>
+            <span className="forge-card-weight">{forge.card.weight}</span>
+            <span className="forge-card-desc">{forge.card.description || forge.card.metal}</span>
+            <span className="forge-card-purity">{forge.card.purity}</span>
+          </span>
+          <span className="forge-card-row">
+            <span className="forge-card-qty">QTY {forge.card.qty}</span>
+            <span className="forge-card-price">{forge.card.price}</span>
+          </span>
         </div>
       ) : null}
       <div className="furnace-trough">{children}</div>

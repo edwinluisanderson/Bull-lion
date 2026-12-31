@@ -789,30 +789,30 @@ export function StackTable({
     const card = forgeCardFrom(incoming);
     boardRef.current?.classList.add("is-forging");
     publishForge({ phase: "docking", ms: lowerMs, reverse: false, card });
-    playFurnaceRoar(lowerMs);
+    playFurnaceRoar(Math.round(lowerMs * 0.68));
     window.setTimeout(() => {
       if (loweringRef.current !== incoming.id) return;
       publishForge({ phase: "rolling", ms: lowerMs, reverse: false, card });
-    }, Math.round(lowerMs * 0.15));
+    }, Math.round(lowerMs * 0.34));
     window.setTimeout(() => {
       if (paidRef.current !== incoming.id) return;
       publishForge({ phase: "docked", ms: lowerMs, reverse: false, card });
       stopFurnaceRoar(280);
       window.setTimeout(() => {
         if (paidRef.current !== incoming.id) return;
-        publishForge({ phase: "feeding", ms: lowerMs, reverse: false, card });
+        publishForge({ phase: "feeding", ms: Math.round(lowerMs * 0.32), reverse: false, card });
         boardRef.current?.classList.remove("is-forging");
         window.setTimeout(() => {
           if (loweringRef.current !== incoming.id) return;
           loweringRef.current = null;
           setLoweringId(null);
           restForge();
-        }, lowerMs);
+        }, Math.round(lowerMs * 0.32));
         window.setTimeout(() => {
           if (paidRef.current === incoming.id) releaseQueue(incoming.id);
-        }, lowerMs + FLAP_CAP_MS + 400);
+        }, Math.round(lowerMs * 0.32) + FLAP_CAP_MS + 400);
       }, 160);
-    }, lowerMs);
+    }, Math.round(lowerMs * 0.68));
   }
 
   function landNewest(finalLines: StackLine[]) {
@@ -1858,7 +1858,7 @@ export function StackTable({
       ) : null}
       <ul className="split-rows">{shown.map((line, index) => {
           const blank = line == null;
-          const dropping = line != null && (payingId === line.id || loweringId === line.id);
+          const dropping = false;
           const melt = blank ? null : rowMelt(priceFor(quotes, line.symbol), line.grams, line.qty, linePurityFactor(line));
           const money = blank || !line ? null : cardMoneyRow(line.qty, melt);
           const meltFace = blank || !line || !money ? null : faceFor(line.id, money.text);
@@ -1962,7 +1962,7 @@ export function StackTable({
               leaving={line != null && cover?.id === line.id}
               winch={cover?.phase === "slide" && index === cover.index - 1}
               paying={false}
-              lowering={false}
+              lowering={line != null && loweringId === line.id}
               hanging={true}
               rising={rising}
               reelCard={rising && line != null && line.id === cover?.id}
