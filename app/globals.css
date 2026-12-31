@@ -9871,6 +9871,12 @@ html[data-save-glow="fade"] .cabinet .desc-board-trough::after {
   margin-top: -2px;
 }
 
+/* At rest the plate stays above the cabinet ring. An open veil needs My Stack's
+   own lift, and the Settings crest, to escape this plate's stacking context. */
+html[data-blur-veil] .stack-plate {
+  z-index: auto;
+}
+
 .cabinet {
   padding-bottom: 0;
 }

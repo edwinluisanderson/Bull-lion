@@ -9,7 +9,7 @@ function scrollsInside(target: EventTarget | null, deltaY: number): boolean {
   return touchTargetCanScroll(target, deltaY);
 }
 import { COIN_PRESS_BOTTOM_MS, COIN_PRESS_CLASS, coinPressProps, prefersReducedMotion } from "@/lib/coin-press";
-import { applyTraySlideMs, traySlideMs } from "@/lib/edit-speeds";
+import { applyTraySlideMs, EDIT_MACHINE_DEFAULT_MS, traySlideMs } from "@/lib/edit-speeds";
 import { PUSH_SEAM_PX, PUSH_STYLE, pushFor, pushMax } from "@/lib/nameplate-push";
 import { downloadComboScrollTop, downloadTrayFloor } from "@/lib/page-floor";
 import { syncPageFloor } from "@/components/page-floor";
@@ -790,6 +790,9 @@ export function StackTable({
     loweringRef.current = incoming.id;
     setLoweringId(incoming.id);
     const lowerMs = payoutRef.current || STACK_LOWER_MS;
+    const pace = lowerMs / EDIT_MACHINE_DEFAULT_MS;
+    const dockHoldMs = Math.round(160 * pace);
+    const settleMs = Math.round((FLAP_CAP_MS + 400) * pace);
     const card = forgeCardFrom(incoming);
     boardRef.current?.classList.add("is-forging");
     publishForge({ phase: "docking", ms: lowerMs, reverse: false, card });
@@ -801,7 +804,7 @@ export function StackTable({
     window.setTimeout(() => {
       if (paidRef.current !== incoming.id) return;
       publishForge({ phase: "docked", ms: lowerMs, reverse: false, card });
-      stopFurnaceRoar(280);
+      stopFurnaceRoar(Math.round(280 * pace));
       window.setTimeout(() => {
         if (paidRef.current !== incoming.id) return;
         publishForge({ phase: "feeding", ms: Math.round(lowerMs * 0.32), reverse: false, card });
@@ -811,8 +814,8 @@ export function StackTable({
         }, Math.round(lowerMs * 0.32));
         window.setTimeout(() => {
           if (paidRef.current === incoming.id) releaseQueue(incoming.id);
-        }, Math.round(lowerMs * 0.32) + FLAP_CAP_MS + 400);
-      }, 160);
+        }, Math.round(lowerMs * 0.32) + settleMs);
+      }, dockHoldMs);
     }, Math.round(lowerMs * 0.68));
   }
 
