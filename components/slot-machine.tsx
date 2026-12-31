@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Gauge } from "@/components/gauge";
 import { WeightDial } from "@/components/weight-dial";
@@ -545,6 +545,27 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
     return () => window.removeEventListener("bull-lion-edit-session", onSession);
   }, []);
 
+  useLayoutEffect(() => {
+    const cabinet = document.querySelector<HTMLElement>(".cabinet");
+    const head = document.querySelector<HTMLElement>(".split-stack-head");
+    if (!cabinet || !head) return;
+    const sync = () => {
+      const cabBox = cabinet.getBoundingClientRect();
+      const headBox = head.getBoundingClientRect();
+      const past = Math.max(0, cabBox.bottom - headBox.bottom);
+      cabinet.style.setProperty("--cabinet-wood-bottom", `${past}px`);
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(cabinet);
+    observer.observe(head);
+    window.addEventListener("resize", sync);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
   useEffect(() => {
     const symbol = metal?.symbol;
     const symbolChanged = metalSymbolRef.current !== symbol;
@@ -866,7 +887,6 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
               <p className="fine-print">{book.note}</p>
             </footer>
           )}
-        </section>
         <div className="stack-plate" data-snap="stack">
           <span className="settings-snap" data-snap="floor" aria-hidden="true" />
           <StackTable
@@ -888,6 +908,7 @@ export function SlotMachine({ initialBook }: { initialBook: PriceBook }) {
             descText={liveDraft.text}
           />
         </div>
+        </section>
         {lampCompare ? (
           <div className="lamp-compare">
             {(

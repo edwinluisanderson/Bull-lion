@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { SilverNameTag } from "@/components/silver-name-tag";
+
 import {
   FORGE_EVENT,
   GRATE_SLOT_COUNT,
@@ -139,8 +141,6 @@ export function FurnaceGrate({ children }: { children: ReactNode }) {
       </div>
       <div className="forge-roller" data-forge-roller="" aria-hidden="true">
         <span className="forge-roller-drum" />
-        <span className="forge-roller-cap is-left" />
-        <span className="forge-roller-cap is-right" />
       </div>
       {forge.card ? (
         <div className={`forge-card ${cardMotion} is-${forge.phase}`} data-forge-card="" aria-hidden="true">
@@ -156,6 +156,7 @@ export function FurnaceGrate({ children }: { children: ReactNode }) {
           </span>
         </div>
       ) : null}
+      <SilverNameTag className="desc-board-tag" label="Customizable Description" />
       <div className="furnace-trough">{children}</div>
       {/* Same raw img as the other cabinet art, so the grate stays pixel-aligned. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}

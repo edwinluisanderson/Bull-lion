@@ -40,17 +40,48 @@ test("v8.19 layout stays unwrapped at 320px", async ({ page }) => {
   await expect(page.locator("[data-grate-slot]")).toHaveCount(11);
 });
 
+async function watchFurnaceRoar(page: import("@playwright/test").Page) {
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const seen = { roar: root.dataset.furnace === "roar", films: false };
+    (window as unknown as { __furnaceRoar: typeof seen }).__furnaceRoar = seen;
+    const filmsReady = () => {
+      const videos = [...document.querySelectorAll("video.furnace-flame-film.is-roar")];
+      const images = document.querySelectorAll("img.furnace-flame-film").length;
+      return (
+        images === 0 &&
+        videos.length === 11 &&
+        videos.every((node) => node instanceof HTMLVideoElement && node.currentSrc.includes("roar.webm") && !node.paused)
+      );
+    };
+    const note = () => {
+      if (root.dataset.furnace === "roar") seen.roar = true;
+      if (filmsReady()) seen.films = true;
+    };
+    const observer = new MutationObserver(note);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-furnace"] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    const timer = window.setInterval(note, 16);
+    (window as unknown as { __furnaceRoarStop: () => void }).__furnaceRoarStop = () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+    };
+    note();
+  });
+}
+
 test("PULL forges a loaded card through the grate at machine speed", async ({ page }) => {
   await page.goto("/");
   const ball = page.locator(".pull-ball");
   await ball.scrollIntoViewIfNeeded();
   const box = await ball.boundingBox();
   if (!box) throw new Error("missing pull ball");
+  await watchFurnaceRoar(page);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 12 });
   await page.mouse.up();
-  await expect(page.locator("html")).toHaveAttribute("data-furnace", "roar", { timeout: 4000 });
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __furnaceRoar: { roar: boolean } }).__furnaceRoar.roar)).toBe(true);
   await expect(page.locator("[data-forge-card]")).toBeVisible({ timeout: 4000 });
   await expect(page.locator("[data-forge-card]")).not.toHaveText("");
   await expect(page.locator(".split-stack .stack-swipe")).toHaveCount(1, { timeout: 8000 });
@@ -72,23 +103,14 @@ test("a roar plays roar.webm in all 11 slots and lock returns the pilots", async
   await ball.scrollIntoViewIfNeeded();
   const box = await ball.boundingBox();
   if (!box) throw new Error("missing pull ball");
+  await watchFurnaceRoar(page);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 12 });
   await page.mouse.up();
-  await expect(page.locator("html")).toHaveAttribute("data-furnace", "roar", { timeout: 4000 });
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __furnaceRoar: { roar: boolean } }).__furnaceRoar.roar)).toBe(true);
   await expect
-    .poll(async () =>
-      page.evaluate(() => {
-        const videos = [...document.querySelectorAll("video.furnace-flame-film.is-roar")];
-        const images = document.querySelectorAll("img.furnace-flame-film").length;
-        return (
-          images === 0 &&
-          videos.length === 11 &&
-          videos.every((node) => node instanceof HTMLVideoElement && node.currentSrc.includes("roar.webm") && !node.paused)
-        );
-      }),
-    )
+    .poll(async () => page.evaluate(() => (window as unknown as { __furnaceRoar: { films: boolean } }).__furnaceRoar.films))
     .toBe(true);
   await expect(page.locator("html")).toHaveAttribute("data-furnace", "pilot", { timeout: 8000 });
   for (const slot of [3, 6, 9]) {
